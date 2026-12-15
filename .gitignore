@@ -1,0 +1,26 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# WXT and build output
+.output/
+.wxt/
+dist/
+*.zip
+
+# tests and bench
+coverage/
+playwright-report/
+test-results/
+blob-report/
+bench/results/
+
+# local secrets and editor state
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+
+# agent worktrees and scratch
+.agents/worktrees/

@@ -1,0 +1,71 @@
+name: Bug report / 问题报告
+description: Something in sidesloth doesn't work as expected / sidesloth 的某处没有按预期工作
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste an API key, cookie or a page with personal data. Redact before attaching a HAR or screenshot.
+        不要粘贴 API key、cookie 或含个人信息的页面；附 HAR 或截图前先脱敏。
+  - type: input
+    id: version
+    attributes:
+      label: sidesloth version / 版本
+      description: chrome://extensions or edge://extensions
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version / 浏览器与版本
+      placeholder: Chrome 140 / Edge 140
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS / 系统
+      placeholder: Windows 11 / macOS 26 / Ubuntu 24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature / 功能
+      options:
+        - Page summary and Q&A / 网页总结问答
+        - Video subtitles / 视频字幕
+        - Extraction and export / 提取整理
+        - API research / API 调研
+        - Automation and forms / 自动化与填表
+        - Settings and model setup / 设置与模型配置
+        - Performance / 性能
+        - Other / 其他
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model provider and model / 模型服务商与模型
+      placeholder: OpenAI-compatible → some-model
+  - type: input
+    id: site
+    attributes:
+      label: Site (URL or a public page that shows the problem) / 站点
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened / 期望与实际
+    validations:
+      required: true

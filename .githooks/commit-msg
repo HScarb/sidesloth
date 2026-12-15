@@ -1,0 +1,42 @@
+#!/bin/sh
+# Checks a commit message against docs/code-standards.md#提交:
+#   subject  "<area>[, <area>...]: <what the user now sees>", at most 100 characters,
+#            areas lowercase (sidepanel, perception, llm, docs, ci, ...);
+#   body     a blank line after the subject, then a body that is not only trailers:
+#            how it was verified, which test fails without it, what wasn't run.
+# Git's own merge, revert, fixup! and squash! messages pass as they are.
+# Enable once per clone: git config core.hooksPath .githooks
+set -eu
+
+msg_file=$1
+# Drop comment lines and everything below git's scissors line.
+clean=$(sed -e '/^# -\{8,\} >8 -\{8,\}$/,$d' -e '/^#/d' "$msg_file")
+subject=$(printf '%s\n' "$clean" | sed -n '1p')
+
+fail() {
+  printf 'commit-msg: %s\n' "$1" >&2
+  printf '  subject: %s\n' "$subject" >&2
+  printf '  see docs/code-standards.md (提交)\n' >&2
+  exit 1
+}
+
+case $subject in
+  'Merge '* | 'Revert '* | 'fixup! '* | 'squash! '* | 'amend! '*) exit 0 ;;
+esac
+
+area='[a-z0-9][a-z0-9._/-]*'
+printf '%s\n' "$subject" | grep -Eq "^$area(, $area)*: [^ ]" ||
+  fail 'subject must be "<area>: <behavior>", area lowercase, e.g. "sidepanel: ..."'
+
+len=$(printf '%s' "$subject" | wc -m | tr -d ' ')
+[ "$len" -le 100 ] || fail "subject is $len characters, at most 100"
+
+second=$(printf '%s\n' "$clean" | sed -n '2p')
+[ -z "$second" ] || fail 'leave a blank line after the subject'
+
+body=$(printf '%s\n' "$clean" | sed '1,2d' |
+  grep -Ev '^(Co-authored-by|Signed-off-by|Reviewed-by|Refs|Fixes): ' |
+  grep -Ev '^[[:space:]]*$' || true)
+[ -n "$body" ] || fail 'the body is empty: say how it was verified and what was not run'
+
+exit 0

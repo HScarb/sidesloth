@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Prepares a fresh agent box (Debian, like magpie's Amp orb) to build and test
+# sidesloth: git hooks from .githooks, Node 24 LTS (docs/code-standards.md#依赖),
+# pnpm through corepack (package.json's packageManager), the workspace's
+# dependencies from the lockfile, and Playwright's Chromium for the extension
+# E2E and bench runs. Before M0 there is no package.json, so it stops after
+# Node. Idempotent: a stale snapshot skips what it already has.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+step() { printf '\n== %s (%s)\n' "$1" "$(date +%T)"; }
+SECONDS=0
+node_major=24
+
+step "git hooks"
+git config core.hooksPath .githooks
+git config --get core.hooksPath
+
+# --- Node: the LTS line the plan names, checked against nodejs.org's sums ----
+step "Node $node_major"
+have=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
+if [ "$have" != "$node_major" ]; then
+  case $(dpkg --print-architecture) in
+    amd64) arch=x64 ;;
+    arm64) arch=arm64 ;;
+    *) echo "unsupported architecture" >&2; exit 1 ;;
+  esac
+  base="https://nodejs.org/dist/latest-v$node_major.x"
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/SHASUMS256.txt" "$base/SHASUMS256.txt"
+  file=$(awk -v want="linux-$arch.tar.xz" 'index($2, want) && substr($2, length($2) - length(want) + 1) == want { print $2; exit }' "$tmp/SHASUMS256.txt")
+  [ -n "$file" ] || { echo "no linux-$arch tarball in $base" >&2; exit 1; }
+  curl -fsSL -o "$tmp/$file" "$base/$file"
+  (cd "$tmp" && grep "  $file\$" SHASUMS256.txt | sha256sum -c -)
+  sudo rm -rf /usr/local/node
+  sudo mkdir -p /usr/local/node
+  sudo tar -C /usr/local/node --strip-components=1 -xJf "$tmp/$file"
+  rm -rf "$tmp"
+  for b in node npm npx corepack; do sudo ln -sf "/usr/local/node/bin/$b" "/usr/local/bin/$b"; done
+fi
+node --version
+
+if [ ! -f package.json ]; then
+  step "no package.json yet (before M0): nothing more to set up, done in ${SECONDS}s"
+  exit 0
+fi
+
+# --- pnpm and the workspace -------------------------------------------------
+step "pnpm"
+sudo corepack enable --install-directory /usr/local/bin pnpm
+pnpm --version
+
+step "pnpm install"
+pnpm install --frozen-lockfile
+
+# --- Playwright's Chromium for test:e2e and bench ---------------------------
+# Installs only what is missing: a browser already in ~/.cache/ms-playwright
+# and system libraries already present are skipped.
+step "Playwright Chromium"
+pnpm exec playwright install --with-deps chromium
+
+step "done in ${SECONDS}s"

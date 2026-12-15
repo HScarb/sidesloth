@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs each time an agent box wakes. sidesloth needs no services or sign-ins
+# to build and test (BYOK keys never live on the box), so this only reports
+# the toolchain .agents/setup installed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+command -v node >/dev/null || { echo "node missing: rerun .agents/setup" >&2; exit 1; }
+node --version
+[ "$(git config --get core.hooksPath || true)" = .githooks ] || { echo "git hooks not set: rerun .agents/setup" >&2; exit 1; }
+if [ -f package.json ]; then
+  command -v pnpm >/dev/null || { echo "pnpm missing: rerun .agents/setup" >&2; exit 1; }
+  pnpm --version
+fi

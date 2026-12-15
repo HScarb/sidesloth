@@ -1,0 +1,4 @@
+# Every text file checks out with LF, whatever core.autocrlf says: the hooks
+# and .agents scripts are run by sh/bash, and Biome writes LF. Windows is a
+# development platform here.
+* text=auto eol=lf

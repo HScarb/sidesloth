@@ -1,0 +1,27 @@
+# sidesloth
+
+[中文](README.zh-CN.md)
+
+An open-source browser side-panel agent for Chrome and Edge (Manifest V3). It works in the
+browser you are already signed in to: summarize and ask about pages, summarize video
+subtitles (YouTube, Bilibili), extract and tidy data, research web pages and APIs, and
+automate forms and chats — with you confirming anything that submits or sends.
+
+- **Bring your own key.** No backend, no account, no telemetry. Keys stay in your browser.
+- **Fast and light first.** Nothing is injected or polled until you open the panel or start a
+  task, and CI holds the panel to fixed startup, input-latency and size budgets.
+
+## Status
+
+Before M0: this repository holds the design and the development workflow only. There is no
+extension to install yet. The v1 design is in
+[docs/plans/2026-12-16-v1-design.md](docs/plans/2026-12-16-v1-design.md) (in Chinese).
+
+## Contributing
+
+Coding agents and people start at [AGENTS.md](AGENTS.md) and
+[docs/workflow.md](docs/workflow.md).
+
+## License
+
+[Apache-2.0](LICENSE)

@@ -1,0 +1,23 @@
+name: Feature request / 功能建议
+description: Something sidesloth should do / sidesloth 应该做的事
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        sidesloth is BYOK with no backend, and adds no `debugger` permission to the store build. Requests that need either go to a separate discussion.
+        sidesloth 只做 BYOK、无后端，商店版本不带 `debugger` 权限；需要这些的建议会单独讨论。
+  - type: textarea
+    id: want
+    attributes:
+      label: What you want to do / 想做什么
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What you do today instead / 现在是怎么做的
+  - type: input
+    id: site
+    attributes:
+      label: Example site / 示例站点
