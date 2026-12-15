@@ -1,16 +1,20 @@
 #!/bin/sh
 # Checks a commit message against docs/code-standards.md#提交:
 #   subject  "<area>[, <area>...]: <what the user now sees>", at most 100 characters,
-#            areas lowercase (sidepanel, perception, llm, docs, ci, ...);
-#   body     a blank line after the subject, then a body that is not only trailers:
+#            areas lowercase (sidepanel, perception, llm, docs, ci, ...), and the
+#            text after the colon holds a non-blank character;
+#   body     a blank line after the subject, then a body that is more than
+#            trailers (Co-authored-by, Acked-by, ... in any letter case):
 #            how it was verified, which test fails without it, what wasn't run.
 # Git's own merge, revert, fixup! and squash! messages pass as they are.
-# Enable once per clone: git config core.hooksPath .githooks
+# Enable once per clone: git config core.hooksPath .githooks (.agents/setup does it).
 set -eu
 
 msg_file=$1
-# Drop comment lines and everything below git's scissors line.
-clean=$(sed -e '/^# -\{8,\} >8 -\{8,\}$/,$d' -e '/^#/d' "$msg_file")
+# Drop comment lines, everything below git's scissors line, and leading blank
+# lines (git strips those too).
+clean=$(sed -e '/^# -\{8,\} >8 -\{8,\}$/,$d' -e '/^#/d' "$msg_file" |
+  awk 'started || /[^[:space:]]/ { started = 1; print }')
 subject=$(printf '%s\n' "$clean" | sed -n '1p')
 
 fail() {
@@ -25,8 +29,10 @@ case $subject in
 esac
 
 area='[a-z0-9][a-z0-9._/-]*'
-printf '%s\n' "$subject" | grep -Eq "^$area(, $area)*: [^ ]" ||
+printf '%s\n' "$subject" | grep -Eq "^$area(, $area)*: " ||
   fail 'subject must be "<area>: <behavior>", area lowercase, e.g. "sidepanel: ..."'
+printf '%s\n' "$subject" | sed 's/^[^:]*: //' | grep -q '[^[:space:]]' ||
+  fail 'the subject has no words after "<area>: "'
 
 len=$(printf '%s' "$subject" | wc -m | tr -d ' ')
 [ "$len" -le 100 ] || fail "subject is $len characters, at most 100"
@@ -34,9 +40,10 @@ len=$(printf '%s' "$subject" | wc -m | tr -d ' ')
 second=$(printf '%s\n' "$clean" | sed -n '2p')
 [ -z "$second" ] || fail 'leave a blank line after the subject'
 
+trailers='(co-authored-by|signed-off-by|acked-by|reviewed-by|tested-by|reported-by|suggested-by|helped-by|cc|refs|fixes|closes|resolves|change-id):'
 body=$(printf '%s\n' "$clean" | sed '1,2d' |
-  grep -Ev '^(Co-authored-by|Signed-off-by|Reviewed-by|Refs|Fixes): ' |
-  grep -Ev '^[[:space:]]*$' || true)
-[ -n "$body" ] || fail 'the body is empty: say how it was verified and what was not run'
+  grep -Eiv "^[[:space:]]*$trailers" |
+  grep -v '^[[:space:]]*$' || true)
+[ -n "$body" ] || fail 'the body is empty or only trailers: say how it was verified and what was not run'
 
 exit 0

@@ -1,13 +1,25 @@
 #!/usr/bin/env bash
 # Runs each time an agent box wakes. sidesloth needs no services or sign-ins
-# to build and test (BYOK keys never live on the box), so this only reports
-# the toolchain .agents/setup installed.
+# to build and test (BYOK keys never live on the box), so this checks that
+# what .agents/setup set up is still in place: Node 24 on PATH, git's hooks
+# pointed at .githooks with the commit-msg hook there, and pnpm after M0.
+# Any miss exits non-zero.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-command -v node >/dev/null || { echo "node missing: rerun .agents/setup" >&2; exit 1; }
+
+want=24
+miss() { printf 'resume: %s\n' "$1" >&2; exit 1; }
+
+command -v node >/dev/null || miss "node missing: switch to Node $want or rerun .agents/setup"
+have=$(node -p 'process.versions.node.split(".")[0]')
+[ "$have" = "$want" ] || miss "Node $(node --version) on PATH, need Node $want: switch (fnm use $want, volta, nvm) or rerun .agents/setup"
 node --version
-[ "$(git config --get core.hooksPath || true)" = .githooks ] || { echo "git hooks not set: rerun .agents/setup" >&2; exit 1; }
+
+[ "$(git config --get core.hooksPath || true)" = .githooks ] || miss "core.hooksPath is not .githooks: rerun .agents/setup"
+[ -x .githooks/commit-msg ] || miss ".githooks/commit-msg is missing or not executable"
+echo "hooks: .githooks"
+
 if [ -f package.json ]; then
-  command -v pnpm >/dev/null || { echo "pnpm missing: rerun .agents/setup" >&2; exit 1; }
+  command -v pnpm >/dev/null || miss "pnpm missing: rerun .agents/setup"
   pnpm --version
 fi

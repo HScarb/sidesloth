@@ -1,44 +1,61 @@
 #!/usr/bin/env bash
-# Prepares a fresh agent box (Debian, like magpie's Amp orb) to build and test
-# sidesloth: git hooks from .githooks, Node 24 LTS (docs/code-standards.md#依赖),
-# pnpm through corepack (package.json's packageManager), the workspace's
-# dependencies from the lockfile, and Playwright's Chromium for the extension
-# E2E and bench runs. Before M0 there is no package.json, so it stops after
-# Node. Idempotent: a stale snapshot skips what it already has.
+# Prepares an agent box to build and test sidesloth: Node 24 LTS
+# (docs/code-standards.md#依赖), git hooks from .githooks, pnpm through
+# corepack (package.json's packageManager), the workspace's dependencies from
+# the lockfile, and Playwright's Chromium for the extension E2E and bench runs.
+#
+# Order matters: Node and the platform are checked first, and nothing in git's
+# config changes until they pass. Node 24 already on PATH is used as is on any
+# platform; installing it is done only on a Debian-based box (dpkg, like
+# magpie's Amp orb). Elsewhere it stops with how to switch. Before M0 there is
+# no package.json, so it stops after the hooks. Idempotent.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 step() { printf '\n== %s (%s)\n' "$1" "$(date +%T)"; }
+die() { printf 'setup: %s\n' "$1" >&2; exit 1; }
+node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo none; }
 SECONDS=0
-node_major=24
+want=24
 
-step "git hooks"
-git config core.hooksPath .githooks
-git config --get core.hooksPath
-
-# --- Node: the LTS line the plan names, checked against nodejs.org's sums ----
-step "Node $node_major"
-have=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
-if [ "$have" != "$node_major" ]; then
+# --- Node 24 and the platform, before anything is changed --------------------
+step "Node $want"
+have=$(node_major)
+if [ "$have" != "$want" ]; then
+  if ! command -v dpkg >/dev/null; then
+    die "found Node ${have} on $(uname -s), need Node $want. This script installs Node only on a
+  Debian-based box (dpkg). Switch this shell to Node $want first, then run it again:
+    fnm install $want && fnm use $want      (or: volta install node@$want, nvm install $want)
+  Nothing was changed."
+  fi
   case $(dpkg --print-architecture) in
     amd64) arch=x64 ;;
     arm64) arch=arm64 ;;
-    *) echo "unsupported architecture" >&2; exit 1 ;;
+    *) die "unsupported architecture $(dpkg --print-architecture); nothing was changed" ;;
   esac
-  base="https://nodejs.org/dist/latest-v$node_major.x"
+  base="https://nodejs.org/dist/latest-v$want.x"
   tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
   curl -fsSL -o "$tmp/SHASUMS256.txt" "$base/SHASUMS256.txt"
-  file=$(awk -v want="linux-$arch.tar.xz" 'index($2, want) && substr($2, length($2) - length(want) + 1) == want { print $2; exit }' "$tmp/SHASUMS256.txt")
-  [ -n "$file" ] || { echo "no linux-$arch tarball in $base" >&2; exit 1; }
+  file=$(awk -v w="linux-$arch.tar.xz" 'substr($2, length($2) - length(w) + 1) == w { print $2; exit }' "$tmp/SHASUMS256.txt")
+  [ -n "$file" ] || die "no linux-$arch tarball listed in $base"
   curl -fsSL -o "$tmp/$file" "$base/$file"
   (cd "$tmp" && grep "  $file\$" SHASUMS256.txt | sha256sum -c -)
   sudo rm -rf /usr/local/node
   sudo mkdir -p /usr/local/node
   sudo tar -C /usr/local/node --strip-components=1 -xJf "$tmp/$file"
-  rm -rf "$tmp"
   for b in node npm npx corepack; do sudo ln -sf "/usr/local/node/bin/$b" "/usr/local/bin/$b"; done
+  hash -r
+  have=$(node_major)
+  [ "$have" = "$want" ] || die "installed Node $want in /usr/local/node, but \`node\` on PATH is still ${have}: put /usr/local/bin first"
 fi
 node --version
+
+# --- git hooks: only now that Node is right ---------------------------------
+step "git hooks"
+[ -x .githooks/commit-msg ] || die ".githooks/commit-msg is missing or not executable"
+git config core.hooksPath .githooks
+git config --get core.hooksPath
 
 if [ ! -f package.json ]; then
   step "no package.json yet (before M0): nothing more to set up, done in ${SECONDS}s"
@@ -47,7 +64,13 @@ fi
 
 # --- pnpm and the workspace -------------------------------------------------
 step "pnpm"
-sudo corepack enable --install-directory /usr/local/bin pnpm
+if ! command -v pnpm >/dev/null; then
+  if command -v sudo >/dev/null && [ "$(uname -s)" = Linux ]; then
+    sudo corepack enable --install-directory /usr/local/bin pnpm
+  else
+    corepack enable pnpm
+  fi
+fi
 pnpm --version
 
 step "pnpm install"
@@ -55,8 +78,12 @@ pnpm install --frozen-lockfile
 
 # --- Playwright's Chromium for test:e2e and bench ---------------------------
 # Installs only what is missing: a browser already in ~/.cache/ms-playwright
-# and system libraries already present are skipped.
+# and system libraries already present are skipped. --with-deps needs apt.
 step "Playwright Chromium"
-pnpm exec playwright install --with-deps chromium
+if command -v dpkg >/dev/null; then
+  pnpm exec playwright install --with-deps chromium
+else
+  pnpm exec playwright install chromium
+fi
 
 step "done in ${SECONDS}s"

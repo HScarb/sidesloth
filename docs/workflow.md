@@ -43,7 +43,8 @@ git config core.hooksPath .githooks
 ## 1. 计划
 
 需要计划的情形和计划的格式见 [docs/plans](plans/README.md)。计划是 `accepted` 之前不开始
-实现。实现中发现计划不对，停下来改计划，在变更记录里写明并取得 owner 同意。
+实现。开工时把计划状态改为 `in-progress`，并在变更记录里写上分支名；这个改动随第一个 PR
+提交。实现中发现计划不对，停下来改计划，在变更记录里写明并取得 owner 同意。
 
 ## 2. 工作区和分支
 
@@ -55,6 +56,7 @@ git config core.hooksPath .githooks
 
 ## 3. 实现
 
+- 修 issue 先按[议题与报告](code-standards.md#议题与报告)审议题、用原场景复现，再写补丁。
 - 按[代码规范](code-standards.md)写。修 bug 先写一条在旧代码上失败的测试。
 - 改了子系统契约，同一个 PR 里更新[子系统参考](subsystems/README.md)。
 - 新增依赖、权限、网络目的地、触及性能门槛时，按代码规范对应章节在 PR 里说明。
@@ -77,12 +79,28 @@ git config core.hooksPath .githooks
 ## 7. 检视与合并
 
 检视者按[检视 PR](code-standards.md#检视-pr)和[子系统参考的检视步骤](subsystems/README.md#检视一个改动)
-做，社区 PR 先按[贡献者](contributors.md)查伤害。通过后在 PR 上写下检视记录（在哪个 head
-上跑了什么），再用 `gh pr merge --rebase --match-head-commit <检视过的 sha>` 合并。
+做，社区 PR 先按[贡献者](contributors.md)查伤害。通过后在 PR 上写下检视记录：base、远端
+PR 头、本地实测的提交和代码树分开记，各自跑了什么、完整日志在哪里（见
+[验收标准](code-standards.md#验收标准)末尾）。合并时匹配远端 PR 头：
+`gh pr merge <n> --rebase --match-head-commit <记录的 PR 头>`；任何一个版本有变动，先重新验证。
 
 ## 8. 合并之后
 
-- 计划状态：开始实现改为 `in-progress`，全部完成改为 `done` 并链接到子系统参考。
+- 计划状态：全部完成改为 `done` 并链接到子系统参考（开工时已改为 `in-progress`，见第 1 步）。
 - 发布按[发布](code-standards.md#发布m0-起细化)。
+- issue 在原场景里确认修复后才关闭（见[议题与报告](code-standards.md#议题与报告)）。
 - 每个里程碑结束（以及合并量多的日子），检视者复盘这段时间合并的提交，写进
   [LESSONS.md](../LESSONS.md)；在 3 个不同日子出现的教训移进代码规范，能自动检查的补检查。
+
+## 交接
+
+工作在任何一步中断、换人或换会话时，写一份交接说明：有 PR 时写成 PR 评论，没有 PR 时写在
+任务的说明里。必须包含：
+
+- 分支名，以及工作区路径（如果接手方在同一台机器上）；
+- 最新提交号，是否已推送；rebase 基于的 `origin/main` 提交号；
+- 做过的检查：命令、在哪个提交上、结果、完整日志在哪里；没做的检查；
+- 阻塞点：卡在哪里、等谁、需要 owner 决定什么；
+- 下一步：接手的人第一件要做的事。
+
+接手的人先核对分支头与交接说明里的提交号一致，不一致就先问清楚，再继续。
