@@ -166,13 +166,19 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 
 | 版本 | 是什么 | 怎么取 |
 | --- | --- | --- |
-| base | rebase 时 `origin/main` 的提交 | `git rev-parse origin/main` |
+| base | rebase 时远端 `main` 的提交 | `git fetch origin` 之后 `git rev-parse origin/main` |
 | PR 头 | 远端 PR 的头提交，也就是作者推送、将被合并的那个提交 | `gh pr view <n> --json headRefOid` |
-| 实测树 | 检视者本地 rebase 后实际跑检查的提交和代码树 | `git rev-parse HEAD 'HEAD^{tree}'` |
+| 实测提交 | 检视者本地 rebase 后实际跑检查的提交 | `git rev-parse HEAD` |
+| 实测 tree | 实测提交的代码树，rebase 后提交号会变，tree 才说明跑的是哪份代码 | `git rev-parse 'HEAD^{tree}'` |
 
-合并时匹配远端 PR 头：`gh pr merge <n> --rebase --match-head-commit <记录的 PR 头>`。合并前再取
-一次 PR 头和 `origin/main`：PR 头变了，按新 head 重新检视；`origin/main` 前进了，重新 rebase，
-得到的代码树和实测树不同就重新跑检查、更新记录，再合并。检视期间又有推送时，
+合并时匹配远端 PR 头：`gh pr merge <n> --rebase --match-head-commit <记录的 PR 头>`。合并前先
+显式拉取，再核对：
+
+1. `git fetch origin main` 和 `git fetch origin pull/<n>/head`。不 fetch，本地的
+   `origin/main` 就是上次拉取时的样子，拿它核对没有意义。
+2. 用刚拉取的 `origin/main` 和 `gh pr view <n> --json headRefOid` 对照记录的 base 和 PR 头。
+3. PR 头变了：按新 head 重新检视。`origin/main` 前进了：重新 rebase，得到的 tree 和记录的
+   实测 tree 不同，就重新跑检查、更新记录，再合并。检视期间又有推送时，
 `--match-head-commit` 会拒绝合并。Draft PR 标成 Ready for review 之前不能合并。
 
 ## 检视 PR

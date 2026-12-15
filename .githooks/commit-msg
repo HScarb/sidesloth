@@ -4,8 +4,13 @@
 #            areas lowercase (sidepanel, perception, llm, docs, ci, ...), and the
 #            text after the colon holds a non-blank character;
 #   body     a blank line after the subject, then a body that is more than
-#            trailers (Co-authored-by, Acked-by, ... in any letter case):
-#            how it was verified, which test fails without it, what wasn't run.
+#            trailers: how it was verified, which test fails without it, what
+#            wasn't run. A trailer is what git interpret-trailers takes for one:
+#            a line "<token><optional blanks>:<value>" (token = letters, digits
+#            and '-', any case, any name, so Co-developed-by and
+#            "co-authored-by : x" count) in the message's last paragraph, with
+#            its indented continuation lines. A "Key: value" line in an earlier
+#            paragraph is body, as it is to git.
 # Git's own merge, revert, fixup! and squash! messages pass as they are.
 # Enable once per clone: git config core.hooksPath .githooks (.agents/setup does it).
 set -eu
@@ -40,10 +45,26 @@ len=$(printf '%s' "$subject" | wc -m | tr -d ' ')
 second=$(printf '%s\n' "$clean" | sed -n '2p')
 [ -z "$second" ] || fail 'leave a blank line after the subject'
 
-trailers='(co-authored-by|signed-off-by|acked-by|reviewed-by|tested-by|reported-by|suggested-by|helped-by|cc|refs|fixes|closes|resolves|change-id):'
-body=$(printf '%s\n' "$clean" | sed '1,2d' |
-  grep -Eiv "^[[:space:]]*$trailers" |
-  grep -v '^[[:space:]]*$' || true)
-[ -n "$body" ] || fail 'the body is empty or only trailers: say how it was verified and what was not run'
+# Exit 0 when the body has a line that is neither blank nor a trailer.
+has_body() {
+  awk '
+    function blank(l) { return l ~ /^[[:space:]]*$/ }
+    { line[NR] = $0 }
+    END {
+      n = NR
+      while (n > 0 && blank(line[n])) n--
+      if (n == 0) exit 1
+      s = n
+      while (s > 1 && !blank(line[s - 1])) s--
+      for (i = 1; i < s; i++) if (!blank(line[i])) exit 0
+      for (i = s; i <= n; i++) {
+        if (i > s && line[i] ~ /^[[:space:]]/) continue
+        if (line[i] !~ /^[A-Za-z0-9-]+[[:space:]]*:/) exit 0
+      }
+      exit 1
+    }'
+}
+printf '%s\n' "$clean" | sed '1,2d' | has_body ||
+  fail 'the body is empty or only trailers: say how it was verified and what was not run'
 
 exit 0

@@ -22,11 +22,12 @@
 
 ## 验证
 
-<!-- base（origin/main 提交）、PR 头提交、实际跑检查的提交，分开写；每项写输出和完整日志位置。 -->
+<!-- 先 git fetch origin。base（origin/main 提交）、PR 头提交、实际跑检查的提交和它的 tree，分开写；每项写输出和完整日志位置。 -->
 
 - base：
 - PR 头：
 - 实测的提交：
+- 实测 tree（`git rev-parse 'HEAD^{tree}'`）：
 - [ ] 没有改动就失败的测试：<测试名>，旧代码上的失败输出：
 - [ ] `pnpm check`
 - [ ] `pnpm test`（整个 workspace）
