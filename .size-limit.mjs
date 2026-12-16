@@ -29,17 +29,15 @@ function panelScripts(root, html) {
   return initial;
 }
 
-export default ["chrome-mv3", "chrome-mv3-tabs"].flatMap((variant) => {
-  const root = `apps/extension/.output/${variant}`;
-  const initial = panelScripts(root, `${root}/sidepanel.html`);
-  const checks = budgets.map((budget) => ({
-    ...budget,
-    name: `${variant} ${budget.name}`,
-    path: budget.name === "sidepanel" ? [...initial] : `${root}/${budget.path}`,
-  }));
-  for (const chunk of globSync(`${root}/chunks/**/*.js`)) {
-    const path = chunk.replaceAll("\\", "/");
-    if (!initial.has(path)) checks.push({ name: `${variant} lazy ${path}`, path, gzip: true });
-  }
-  return checks;
-});
+const root = "apps/extension/.output/chrome-mv3";
+const initial = panelScripts(root, `${root}/sidepanel.html`);
+const checks = budgets.map((budget) => ({
+  ...budget,
+  path: budget.name === "sidepanel" ? [...initial] : `${root}/${budget.path}`,
+}));
+for (const chunk of globSync(`${root}/chunks/**/*.js`)) {
+  const path = chunk.replaceAll("\\", "/");
+  if (!initial.has(path)) checks.push({ name: `lazy ${path}`, path, gzip: true });
+}
+
+export default checks;

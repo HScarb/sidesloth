@@ -2,7 +2,7 @@
 title: M0 代码结构与实施计划
 status: in-progress
 date: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-17
 owner: sidesloth owner
 authors: [claude]
 decided: 2026-12-16
@@ -65,6 +65,7 @@ v1 设计 §1 的决策全部继承，下面只列 M0 直接用到的，以及�
 | --- | --- |
 | 浏览器下限 | Chrome / Edge 116，逐项检查能力，缺少时降级，Edge 单独验证 |
 | 白名单外依赖 | owner 同意 §3.10 表里的依赖，`@mozilla/readability` 除外，等第 6 步数据再定 |
+| 当前页 URL 与按站点授权 | 方案 A：加 `tabs` 权限，切换标签页后直接拿到 URL；首次读某站点时按 origin 申请可选主机权限（owner 于 2026-12-17 选定） |
 | 打开侧边栏的方式 | 不用 `openPanelOnActionClick: true`，改为 `action.onClicked` 里调用 `sidePanel.open`（§3.2），理由见那一节 |
 | 常驻注入 | M0 没有常驻 content script；读页与高亮都按需注入 |
 | 消息列表 | 不自写虚拟列表：CSS `content-visibility: auto` 加 `contain-intrinsic-size`，默认只渲染最近 50 条，提供"加载更早"；bench 回放 500 条与 1000 条，超标再上虚拟列表 |
@@ -172,16 +173,11 @@ flowchart LR
 处理函数在用户手势内调用 `sidePanel.open({ tabId })`（Chrome 116+），之前不能有 `await`。面板打开后重新查询
 活动页和授权状态；面板已开着时再点图标，SW 的消息让面板重新查询。
 
-**从浏览器自带的侧栏菜单打开**：这时没有 activeTab。面板显示"没有权限读取此页"的状态，并给出重新授权的入口：
-方案 A 下是"授权此站点"按钮（按 origin 调 `permissions.request`）；方案 B 下是"点一次工具栏图标"的说明（B 拿不到
-URL，无法按 origin 申请）。
+**从浏览器自带的侧栏菜单打开**：这时没有 activeTab。面板显示"没有权限读取此页"的状态，并给出"授权此站点"
+按钮（按 origin 调 `permissions.request`）。浏览器没有给出 URL 时（极少见）改为提示点一次工具栏图标。
 
-**当前页 URL 与按站点授权**（[未决问题](#未决问题) 2，第 1 步实测后由 owner 最终确认）：
-
-| 方案 | 权限 | 体验 | 倾向 |
-| --- | --- | --- | --- |
-| A | 加 `tabs`，安装时提示"读取浏览记录" | 切换标签页后直接拿到 URL；首次读某站点时按 origin 申请可选主机权限 | claude：更流畅 |
-| B | 只用 `activeTab` | 无安装提示；切到新标签页后要再点一次工具栏图标才能读 | gpt：权限最少 |
+**当前页 URL 与按站点授权**：owner 于 2026-12-17 选定方案 A。manifest 加 `tabs`（安装时提示"读取浏览记录"），
+切换标签页后直接拿到 URL；首次读某站点时按 origin 申请可选主机权限；点工具栏图标得到的 activeTab 仍可临时读当前页。
 
 **第 1 步的授权实测**（结果写进本计划的变更记录）：用全新的浏览器配置、真实点击工具栏图标（不经 Playwright），覆盖
 首次读取、从标签页 A 切到 B、面板开着时重复点击、两个窗口各开一个面板；用 `runtime.getContexts({ contextTypes:
@@ -489,7 +485,7 @@ export function ask(
 
 ```ts
 // src/platform/page-access.ts —— seam：生产是 chrome adapter，测试是内存 adapter
-export type TargetTab = { tabId: number; url: string | null; title: string | null }; // 方案 B 下 url 可能为 null
+export type TargetTab = { tabId: number; url: string | null; title: string | null }; // 有 tabs 时 url 仍可能缺失（极少见）
 export type Access = "granted" | "needs-grant" | "denied" | "unsupported"; // unsupported：chrome://、商店页、PDF 查看器等
 export type Snapshot = { doc: PageDoc; documentId: string }; // documentId 只在内存里，不落盘
 
@@ -498,7 +494,7 @@ export interface PageAccess {
   /** 活动页变化、导航、或 SW 转来"图标被点击"时回调。 */
   onTargetChange(cb: (t: TargetTab | null) => void): () => void;
   access(tab: TargetTab): Promise<Access>; // 只查询，不弹窗
-  /** 弹授权（方案 A 按 origin 调 permissions.request）。必须是点击处理里第一个 await。 */
+  /** 弹授权（按 origin 调 permissions.request）。必须是点击处理里第一个 await。 */
   requestAccess(tab: TargetTab): Promise<Access>;
   /** 注入 reader.js；读取期间标签页导航了就作废。 */
   read(tab: TargetTab, signal: AbortSignal): Promise<
@@ -570,7 +566,7 @@ export function requestProviderAccess(baseURL: string): Promise<boolean>;
 export type DocState =
   | { status: "idle" } | { status: "reading" }
   | { status: "ready"; doc: PageDoc }
-  | { status: "no-access"; how: "grant-button" | "click-toolbar" } // 方案 A / 方案 B 的重新授权入口
+  | { status: "no-access"; how: "grant-button" | "click-toolbar" } // 有 URL 时按站点授权，没有 URL 时提示点图标
   | { status: "failed"; reason: "unsupported" | "empty" | "navigated" | "injection-failed" };
 
 export type ChatState = {
@@ -663,7 +659,7 @@ M0 提议的 manifest（权限的任何变化都要 owner 同意）：
   "manifest_version": 3,
   "default_locale": "en",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel", "storage", "scripting", "activeTab"], // 方案 A 再加 "tabs"
+  "permissions": ["sidePanel", "storage", "scripting", "activeTab", "tabs"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "side_panel": { "default_path": "sidepanel.html" },
   "action": {} // 不设 default_popup，否则 action.onClicked 不触发
@@ -673,8 +669,8 @@ M0 提议的 manifest（权限的任何变化都要 owner 同意）：
 
 - `scripting`：注入 `reader.js`、`highlight.js`。
 - `activeTab`：用户点工具栏图标时拿到当前页的临时访问权与 URL（§3.2）。
-- `optional_host_permissions`：按站点授权读页（方案 A）；模型服务商的 origin（`guarded-fetch` 要求它已授权）。
-- `tabs`：只在方案 A 下加。
+- `optional_host_permissions`：按站点授权读页；模型服务商的 origin（`guarded-fetch` 要求它已授权）。
+- `tabs`：切换标签页后直接拿到 URL 与标题，用来显示当前页、按 origin 申请授权、按 URL 存会话（owner 于 2026-12-17 选定方案 A）。
 
 白名单以外、M0 需要的依赖（[未决问题](#未决问题) 3；PR 里再附 `pnpm size` 的实测数字）：
 
@@ -790,7 +786,7 @@ bench/
 | # | 提交标题（草拟） | 内容 | 本步的验证 |
 | --- | --- | --- | --- |
 | 1 | `build: pnpm workspace with WXT and a Solid 1.x side panel opened from the toolbar icon` | 根配置；`background.ts` 的打开方式（§3.2）；侧边栏只有外壳和输入框；`_locales`；`pnpm check / test / build` 可跑 | `pnpm check`、`pnpm build`；手动加载 |
-| 2 | `sidepanel: show the active page and whether sidesloth may read it` | `page-access` 的 `current` / `access` / `requestAccess` / `onTargetChange`；无权限状态与重新授权入口；`reader.ts`、`highlight.ts` 的最小版本（只返回标题，只回 `ping`）。**完成 §3.2 与 §3.7 的全部实测**：授权路径、`getContexts`、产物路径、manifest 无全站注入、`result` 与 `documentId`、不残留、重复注入不叠加监听器、`storage.local.setAccessLevel` | 实测在全新配置下真实点击完成，Chrome 与 Edge 各一次；结果写进提交正文和本计划的变更记录，供 owner 定方案 A / B |
+| 2 | `sidepanel: show the active page and whether sidesloth may read it` | `page-access` 的 `current` / `access` / `requestAccess` / `onTargetChange`；无权限状态与重新授权入口；`reader.ts`、`highlight.ts` 的最小版本（只返回标题，只回 `ping`）。**完成 §3.2 与 §3.7 的全部实测**：授权路径、`getContexts`、产物路径、manifest 无全站注入、`result` 与 `documentId`、不残留、重复注入不叠加监听器、`storage.local.setAccessLevel` | 实测在全新配置下真实点击完成，Chrome 与 Edge 各一次；结果写进提交正文和本计划的变更记录（owner 据此于 2026-12-17 选定方案 A） |
 | 3 | `build: production build checks manifest permissions and scans for remote code` | `scripts/verify-dist.ts` 接在 `pnpm build` 后。先实测 `eval(`、`new Function(` 与网关地址的字符串扫描在依赖上有没有误报，把已知命中写进白名单（文件、命中串、来源依赖） | 故意加一个权限、在自己的代码里加一行 `eval`，构建都失败；白名单外的新命中也失败 |
 | 4 | `ci: size limits and extension E2E load the production build` | `.size-limit.json`（首屏 JS、`highlight.js`、`reader.js` 分开列）；`e2e/fixtures.ts`（Playwright Chromium，拦截并记录所有请求）；`panel.spec.ts`；CI 工作流 | 故意把一个大依赖打进 `highlight.js`，`pnpm size` 失败 |
 
@@ -939,7 +935,6 @@ PSS 与基线的差。容差在有数据之后再提，提议时写明是哪几�
 | --- | --- | --- |
 | Defuddle 核心包约 94KB gz，且 `parse()` 同步、会克隆文档 | `reader.js` 体积大；大页面上读页是一个长任务 | 解析前限定范围与降级（§3.4）；第 6 步与 Readability 对比；预算等数据出来由 owner 定 |
 | `executeScript` 取返回值依赖 `globalName: true`，而它会把结果留在全局 | 页面里残留全文 | 第 2 步实测；不行就改为 `runtime.sendMessage` 回传 |
-| 方案 B 下拿不到切换后标签页的 URL | 会话按什么键存、向哪个 origin 申请权限都不知道；只能引导用户点图标 | 第 2 步实测后由 owner 定方案 |
 | `storage.local.setAccessLevel` 可能只支持 `session` | 注入脚本理论上读得到 key | 第 2 步核实；不支持时靠 import 限制并写进隐私政策 |
 | `ai@7` 静态依赖 `@ai-sdk/gateway` | 字符串扫描证明不了不外发 | 只传 provider 实例；网络层断言（§6.2） |
 | `permissions.request` 要用户手势，前面有 `await` 会丢手势 | 授权弹窗不出现 | `Chat` 与 `settings` 的接口约定它是第一个 await；E2E 覆盖"首次在新站点总结"；真实点击实测 |
@@ -981,18 +976,18 @@ PSS 与基线的差。容差在有数据之后再提，提议时写明是哪几�
 
 ## 未决问题
 
-owner 已确认浏览器下限和大部分依赖（见 §1.2）。授权方案与读页实验相关决定仍待实测。
+owner 已确认浏览器下限、大部分依赖和授权方案（见 §1.2）。读页实验相关决定仍待实测。
 
 | # | 问题 | 现状与提议 | 什么时候定 |
 | --- | --- | --- | --- |
 | 1 | `reader.js` 的体积预算、单次读页（注入 + 解析 + 分块）的耗时预算，以及读页本身产生的长任务是否卡 CI | Defuddle 核心包约 94KB gz，装不进 content script 的 30KB；常驻脚本与 `highlight.js` 仍守 30KB。第 6 步拿出 Defuddle 与 Readability 在 5 个夹具上的质量、体积、耗时数据后，由 owner 定这三项 | 第 6 步之后 |
-| 2 | 当前页 URL 与按站点授权用方案 A（加 `tabs` 权限，安装时提示"读取浏览记录"，切换标签页后直接可读）还是方案 B（只用 activeTab，无安装提示，切到新标签页后要再点一次工具栏图标） | claude 倾向 A（更流畅），gpt 倾向 B（权限最少）。第 2 步在全新配置下真实点击实测后最终确认 | 第 2 步之后 |
 | 3 | 是否允许使用 `@mozilla/readability` | 根据第 6 步实验结果单独确认 | 第 6 步之后 |
 
 ## 变更记录
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
+| 2026-12-17 | owner 于 2026-12-17 选定方案 A（加 `tabs`，按站点申请可选主机权限），未决问题 2 关闭。删去方案 B 的构建变体与分支代码，只产出一个 `chrome-mv3` 包；权限快照、`verify-dist`、size-limit、E2E 与[页面读取](../subsystems/page-reading.md)的手动清单只保留 A。实施改由 claude（Claude Code）在同一工作区与分支继续，owner 授权 claude 决定后续待定事项 | owner |
 | 2026-12-16 | 阶段 1 第 3、4 步。两个生产包扫描均无须例外。额外权限、`eval`、网关地址分别使构建失败，打入 `zod/locales` 后高亮脚本达到 42.49 KB gzip，体积检查失败。核对了 [Playwright 扩展文档](https://playwright.dev/docs/chrome-extensions) 与 1.66.0 的 CDP 类型。实测可用 `Extensions.triggerAction` 打开真实面板并验证授权状态，补充 §6.1 的普通标签页检查。程序触发覆盖不了真实鼠标点击和原生权限弹窗。 | 实测记录，权限方案仍待定 |
 | 2026-12-16 | 阶段 1 第 2 步。Playwright Chromium 160.0.8195.19 全新临时配置，CDP `Extensions.triggerAction` 触发 A/B 生产包的工具栏动作。两者初始均不可注入，A 可见 URL，B 不可见。动作后均可读，主机 `permissions.contains` 仍为 false。切站后 A 有授权按钮，B 提示点图标。再次触发后可读。`getContexts` 确认重复触发仍有一个 `SIDE_PANEL`，双窗口各有一个且切页互不影响。根目录 `reader.js` 用 `globalName: false` 返回标题和 `documentId`，再次注入未发现新增全局键。`highlight.js` 两次注入只注册一次，合法 ping 返回 pong。`storage.local` 在隔离脚本中不可读。未测试正文或 Chrome / Edge 真实鼠标点击与站点弹窗，见[人工清单](../subsystems/page-reading.md#验证)。 | 记录实测，A/B 待 owner 定 |
 | 2026-12-16 | owner 同意，由 Codex 实施。分支 `HScarb/m0-impl` 开始阶段 1（`in-progress`）。确认 §1.2 的依赖与浏览器下限，授权与读页实验待定。 | owner |

@@ -44,92 +44,77 @@ test("a regular panel tab only verifies input and startup, without granting page
   expect(await panels(panelTab)).toEqual({ contexts: 0, views: [] });
 });
 
-for (const variant of ["chrome-mv3", "chrome-mv3-tabs"] as const) {
-  test.describe(variant, () => {
-    test.use({ variant });
-    const withTabs = variant === "chrome-mv3-tabs";
+const locked = (title: string) => ({ title, access: "needs-grant", grantButton: true });
 
-    async function locked(helper: Page, title: string) {
-      return {
-        title: withTabs
-          ? title
-          : await helper.evaluate(() => chrome.i18n.getMessage("current_tab")),
-        access: "needs-grant",
-        grantButton: withTabs,
-      };
-    }
-
-    test("opening the side panel without an action does not grant activeTab", async ({
-      page: fixture,
-      panelTab,
-    }) => {
-      await fixture.goto("https://one.test/");
-      await fixture.bringToFront();
-      const tab = await fixtureTab(panelTab);
-      await panelTab.evaluate((tabId) => chrome.sidePanel.open({ tabId }), tab.tabId);
-      await expect
-        .poll(() => panels(panelTab))
-        .toEqual({
-          contexts: 1,
-          views: [await locked(panelTab, "one.test")],
-        });
+test("opening the side panel without an action does not grant activeTab", async ({
+  page: fixture,
+  panelTab,
+}) => {
+  await fixture.goto("https://one.test/");
+  await fixture.bringToFront();
+  const tab = await fixtureTab(panelTab);
+  await panelTab.evaluate((tabId) => chrome.sidePanel.open({ tabId }), tab.tabId);
+  await expect
+    .poll(() => panels(panelTab))
+    .toEqual({
+      contexts: 1,
+      views: [locked("one.test")],
     });
+});
 
-    test("the extension action grants only the selected page and each panel follows its own window", async ({
-      context,
-      page: first,
-      panelTab,
-      triggerAction,
-    }) => {
-      await first.goto("https://one.test/");
-      await first.bringToFront();
-      const tab = await fixtureTab(panelTab);
-      const injected = await panelTab.evaluate((tabId) => {
-        return chrome.scripting.executeScript({ target: { tabId }, files: ["/reader.js"] }).then(
-          () => true,
-          () => false,
-        );
-      }, tab.tabId);
-      expect(injected).toBe(false);
-      expect(tab.url).toBe(withTabs ? first.url() : undefined);
-      await triggerAction(first);
-      const readable = (title: string) => ({ title, access: "granted", grantButton: false });
-      const one = readable("one.test");
-      const two = readable("two.test");
-      const three = readable("three.test");
-      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [one] });
-      await triggerAction(first);
-      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [one] });
+test("the extension action grants only the selected page and each panel follows its own window", async ({
+  context,
+  page: first,
+  panelTab,
+  triggerAction,
+}) => {
+  await first.goto("https://one.test/");
+  await first.bringToFront();
+  const tab = await fixtureTab(panelTab);
+  const injected = await panelTab.evaluate((tabId) => {
+    return chrome.scripting.executeScript({ target: { tabId }, files: ["/reader.js"] }).then(
+      () => true,
+      () => false,
+    );
+  }, tab.tabId);
+  expect(injected).toBe(false);
+  expect(tab.url).toBe(first.url());
+  await triggerAction(first);
+  const readable = (title: string) => ({ title, access: "granted", grantButton: false });
+  const one = readable("one.test");
+  const two = readable("two.test");
+  const three = readable("three.test");
+  await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [one] });
+  await triggerAction(first);
+  await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [one] });
 
-      const switched = context.waitForEvent("page");
-      await panelTab.evaluate(
-        (windowId) => chrome.tabs.create({ windowId, url: "about:blank" }),
-        tab.windowId,
-      );
-      const second = await switched;
-      await second.goto("https://two.test/");
-      await second.bringToFront();
-      await expect
-        .poll(() => panels(panelTab))
-        .toEqual({
-          contexts: 1,
-          views: [await locked(panelTab, "two.test")],
-        });
-      await triggerAction(second);
-      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [two] });
-
-      const created = context.waitForEvent("page");
-      await panelTab.evaluate(() => chrome.windows.create({ url: "about:blank" }));
-      const third = await created;
-      await third.goto("https://three.test/");
-      await third.bringToFront();
-      await triggerAction(third);
-      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 2, views: [three, two] });
-      await first.bringToFront();
-      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 2, views: [one, three] });
+  const switched = context.waitForEvent("page");
+  await panelTab.evaluate(
+    (windowId) => chrome.tabs.create({ windowId, url: "about:blank" }),
+    tab.windowId,
+  );
+  const second = await switched;
+  await second.goto("https://two.test/");
+  await second.bringToFront();
+  await expect
+    .poll(() => panels(panelTab))
+    .toEqual({
+      contexts: 1,
+      views: [locked("two.test")],
     });
-  });
-}
+  await triggerAction(second);
+  await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [two] });
+
+  const created = context.waitForEvent("page");
+  await panelTab.evaluate(() => chrome.windows.create({ url: "about:blank" }));
+  const third = await created;
+  await third.goto("https://three.test/");
+  await third.bringToFront();
+  await triggerAction(third);
+  await expect.poll(() => panels(panelTab)).toEqual({ contexts: 2, views: [three, two] });
+  await first.bringToFront();
+  await expect.poll(() => panels(panelTab)).toEqual({ contexts: 2, views: [one, three] });
+});
 
 test("reader leaves no globals, storage is private and duplicate highlight injection installs one listener", async ({
   page: fixture,

@@ -1,17 +1,12 @@
 import { type Component, createSignal, onCleanup, onMount, Show } from "solid-js";
-import {
-  type Access,
-  createChromePageAccess,
-  supportsSiteGrant,
-  type TargetTab,
-} from "../platform/page-access";
+import { type Access, createChromePageAccess, type TargetTab } from "../platform/page-access";
 import { msg } from "./i18n";
 
 export const App: Component = () => {
   const page = createChromePageAccess();
   const [target, setTarget] = createSignal<TargetTab | null>(null);
   const [access, setAccess] = createSignal<Access | "checking">("checking");
-  const canGrant = () => target()?.url && supportsSiteGrant();
+  const canGrant = () => Boolean(target()?.url);
   const needsAccess = () => access() === "needs-grant" || access() === "denied";
   const statusText = () => {
     const status = access();

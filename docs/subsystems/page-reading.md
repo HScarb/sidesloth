@@ -4,19 +4,20 @@
 
 ## 事实来源
 
-浏览器决定能看到的标签页字段和能否注入。
-[extensionConfig](../../apps/extension/wxt.config.ts) 产生两份供比较的生产包，区别仅为 A 增加 `tabs`。
-[createChromePageAccess](../../apps/extension/src/platform/page-access.ts) 以 manifest 判断能否申请站点权限。
+浏览器决定能看到的标签页字段和能否注入。[WXT 配置](../../apps/extension/wxt.config.ts) 只产生一份生产包
+`chrome-mv3`，声明 `tabs`（owner 于 2026-12-17 选定方案 A），所以切页后能直接看到网址和标题。
+站点访问权由 [createChromePageAccess](../../apps/extension/src/platform/page-access.ts) 按 origin 申请的可选主机权限，
+或点击工具栏图标得到的 `activeTab` 提供。
 
 ## 运行路径
 
 - [App](../../apps/extension/src/ui/App.tsx) 订阅 `onTargetChange` 后立即查询 `currentWindow` 的活动页。
   切页、页面导航、权限增减和[后台](../../apps/extension/entrypoints/background.ts)发来的同窗口图标消息都会触发重查。
-- `access` 不弹窗。URL 不可见时引导点工具栏图标。URL 可见时过滤非 HTTP(S) 页和扩展商店，
+- `access` 不弹窗。过滤非 HTTP(S) 页和扩展商店，
   通过 [reader](../../apps/extension/entrypoints/reader.ts) 的标题和 `documentId` 确认可读。
   `tabs` 只能让 URL 可见。工具栏授予的 `activeTab` 可以注入，即使 `permissions.contains` 查询主机权限返回 `false`。
-- A 显示“授权此站点”。`requestAccess` 在点击中直接调用 `permissions.request`，只请求当前 `origin` 加 `/*`，
-  同意后再验证读取。B 不申请读页主机权限。两者都可点工具栏图标临时授权。
+- 不可读时显示“授权此站点”。`requestAccess` 在点击中直接调用 `permissions.request`，只请求当前 `origin` 加 `/*`，
+  同意后再验证读取。浏览器没有给出网址时（极少见）不显示按钮，改为引导点工具栏图标临时授权。
 
 ## 状态与生命周期
 
@@ -28,7 +29,7 @@
 ## 约束
 
 不保存 URL、标题或输入，不对外发送。后台每次启动尝试将 `storage.local` 限制在 `TRUSTED_CONTEXTS`。
-注入脚本不导入设置、存储和 UI。两种构建都无默认主机权限。
+注入脚本不导入设置、存储和 UI。生产包无默认主机权限。
 
 ## 失败与兼容
 
@@ -37,8 +38,8 @@
 
 ## 验证
 
-`pnpm test` 覆盖授权范围、拒绝与迟到查询。`pnpm build` 在 `apps/extension/.output/` 生成两份包。
-[verifyDist](../../scripts/verify-dist.ts) 逐包核对[四类权限快照](../../apps/extension/manifest.permissions.json)，
+`pnpm test` 覆盖授权范围、拒绝与迟到查询。`pnpm build` 在 `apps/extension/.output/chrome-mv3` 生成生产包。
+[verifyDist](../../scripts/verify-dist.ts) 核对[四类权限快照](../../apps/extension/manifest.permissions.json)，
 拒绝常驻脚本、必选主机权限、公开资源和 `debugger`。它扫描打包后的脚本、页面、样式和 JSON，
 拦截动态执行、远程脚本地址与网关地址。当前没有例外。字符串扫描无法证明运行时请求的去向。
 Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页打开 `sidepanel.html` 会改变活动页，
@@ -51,19 +52,18 @@ Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页�
 另用 `sidePanel.open` 测无授权状态，用 CDP `Extensions.triggerAction` 触发扩展动作并观察真实侧栏，
 验证换页、重复触发、双窗口和注入结果。原生图标点击与授权弹窗仍按下列清单检查。
 
-### owner 手动清单（尚未执行）
+### 手动清单（尚未执行）
 
-用 Chrome 和 Edge 分别测试 `chrome-mv3-tabs`（A）和 `chrome-mv3`（B）。每轮用全新的浏览器配置，
-只加载一个包并固定图标。记录版本、系统、方案、实际提示与偏差。有条件时另测 116。
+用 Chrome 和 Edge 分别测试 `chrome-mv3`。每轮用全新的浏览器配置，只加载这一个包并固定图标。
+记录版本、系统、实际提示与偏差。有条件时另测 116。
 
 1. 打开两个不同站点的普通网页，记为甲、乙。回到甲，从浏览器侧栏菜单选择 sidesloth。
-   若菜单没有入口则注明。预期均不可读，A 显示网址与授权按钮，B 引导点击工具栏图标。
+   若菜单没有入口则注明。预期不可读，显示网址与“授权此站点”按钮。
 2. 关闭面板，在甲真实点击工具栏图标。预期打开面板并显示甲可读。再点两次，面板保持打开，
    不应切成不可读。在扩展管理页打开 SW 控制台，执行
    `await chrome.runtime.getContexts({contextTypes:["SIDE_PANEL"]})`，预期有一个面板。
-3. 保持面板打开，切至乙。A 应显示乙的网址和站点按钮。先拒绝请求，预期仍不可读，
+3. 保持面板打开，切至乙。应显示乙的网址和站点按钮。先拒绝请求，预期仍不可读，
    再允许，预期可读，另一个同站点标签页也可读，其他站点不受影响。撤销站点权限，预期恢复无权限。
-   B 不显示甲的标题或站点按钮，真实点击图标后才可读乙。
 4. 第二个窗口打开第三个站点，点击其工具栏图标。重复查询 `getContexts`，预期有两个面板。
    在第一个窗口切页、重载、点图标，第二个窗口标题和权限不变。关闭两个面板后预期面板数为零。
 5. 记录首次点击时的打开体验和面板控制台 `performance.getEntriesByName("sidesloth:input-ready")[0]?.startTime`。

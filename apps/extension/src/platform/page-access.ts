@@ -12,10 +12,6 @@ export interface PageAccess {
   requestAccess(tab: TargetTab): Promise<Access>;
 }
 
-export function supportsSiteGrant() {
-  return browser.runtime.getManifest().permissions?.includes("tabs") === true;
-}
-
 function site(url: string) {
   try {
     const { protocol, hostname, pathname, origin } = new URL(url);
@@ -49,7 +45,6 @@ async function requestAccess(tab: TargetTab): Promise<Access> {
   if (!tab.url) return "needs-grant";
   const origin = site(tab.url);
   if (!origin) return "unsupported";
-  if (!supportsSiteGrant()) return "needs-grant";
   try {
     const allowed = await browser.permissions.request({ origins: [`${origin}/*`] });
     return allowed ? access(tab) : "denied";

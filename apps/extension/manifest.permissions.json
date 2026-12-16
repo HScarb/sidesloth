@@ -1,10 +1,4 @@
 {
-  "chrome-mv3": {
-    "permissions": ["sidePanel", "storage", "scripting", "activeTab"],
-    "optional_host_permissions": ["https://*/*", "http://*/*"]
-  },
-  "chrome-mv3-tabs": {
-    "permissions": ["sidePanel", "storage", "scripting", "activeTab", "tabs"],
-    "optional_host_permissions": ["https://*/*", "http://*/*"]
-  }
+  "permissions": ["sidePanel", "storage", "scripting", "activeTab", "tabs"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"]
 }

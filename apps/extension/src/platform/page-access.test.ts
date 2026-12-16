@@ -37,18 +37,12 @@ test("a missing URL or a restricted page never causes a host request or injectio
   expect(read).not.toHaveBeenCalled();
 });
 
-test("only the tabs variant requests the clicked site synchronously and respects denial", async () => {
+test("a site request asks for the visible origin synchronously and respects denial", async () => {
   const adapter = createChromePageAccess();
-  const manifest = vi.spyOn(fakeBrowser.runtime, "getManifest");
   const request = vi
     .spyOn(fakeBrowser.permissions, "request")
     .mockImplementation(async () => false);
   const read = vi.spyOn(fakeBrowser.scripting, "executeScript");
-  const base = { name: "test", manifest_version: 3, version: "1" } as const;
-  manifest.mockReturnValue({ ...base, permissions: ["activeTab"] });
-  expect(await adapter.requestAccess(page)).toBe("needs-grant");
-  expect(request).not.toHaveBeenCalled();
-  manifest.mockReturnValue({ ...base, permissions: ["activeTab", "tabs"] });
   const result = adapter.requestAccess(page);
   expect(request).toHaveBeenCalledWith({ origins: ["https://news.example.test/*"] });
   expect(await result).toBe("denied");

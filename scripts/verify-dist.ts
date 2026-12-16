@@ -1,4 +1,4 @@
-import snapshots from "../apps/extension/manifest.permissions.json" with { type: "json" };
+import snapshot from "../apps/extension/manifest.permissions.json" with { type: "json" };
 
 const permissions = [
   "permissions",
@@ -17,15 +17,10 @@ const prohibited = [
   /\b(?:ai-)?gateway\.vercel\.(?:sh|com|ai|app)\b/i,
 ];
 
-export function verifyDist(
-  variant: keyof typeof snapshots,
-  manifest: Record<string, unknown>,
-  files: Record<string, string>,
-) {
-  const expected: Record<string, string[]> = snapshots[variant];
+export function verifyDist(manifest: Record<string, unknown>, files: Record<string, string>) {
+  const expected: Record<string, string[]> = snapshot;
   for (const field of ["content_scripts", "host_permissions", "web_accessible_resources"]) {
-    if (Object.hasOwn(manifest, field))
-      throw new Error(`${variant}/manifest.json forbids ${field}`);
+    if (Object.hasOwn(manifest, field)) throw new Error(`manifest.json forbids ${field}`);
   }
   for (const field of permissions) {
     const value = manifest[field];
@@ -33,13 +28,13 @@ export function verifyDist(
       (Array.isArray(value) && value.includes("debugger")) ||
       JSON.stringify(value) !== JSON.stringify(expected[field])
     ) {
-      throw new Error(`${variant}/manifest.json unexpected ${field}: ${JSON.stringify(value)}`);
+      throw new Error(`manifest.json unexpected ${field}: ${JSON.stringify(value)}`);
     }
   }
   for (const [path, source] of Object.entries(files)) {
     for (const rule of prohibited) {
       const match = rule.exec(source);
-      if (match) throw new Error(`${variant}/${path} at offset ${match.index}: ${match[0]}`);
+      if (match) throw new Error(`${path} at offset ${match.index}: ${match[0]}`);
     }
   }
 }

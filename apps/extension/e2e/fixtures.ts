@@ -4,16 +4,15 @@ import type { browser } from "wxt/browser";
 declare const chrome: typeof browser;
 
 type Fixtures = {
-  variant: "chrome-mv3" | "chrome-mv3-tabs";
   extensionId: string;
   panelTab: Page;
   triggerAction(page: Page): Promise<void>;
 };
 
 export const test = base.extend<Fixtures>({
-  variant: ["chrome-mv3", { option: true }],
-  context: async ({ variant }, use, info) => {
-    const path = `${info.config.rootDir}/apps/extension/.output/${variant}`;
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads fixture dependencies from the destructuring pattern.
+  context: async ({}, use, info) => {
+    const path = `${info.config.rootDir}/apps/extension/.output/chrome-mv3`;
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
       args: [

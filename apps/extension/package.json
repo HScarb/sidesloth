@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "prepare:types": "wxt prepare",
-    "build": "wxt build && wxt build -c wxt.tabs.config.ts",
+    "build": "wxt build",
     "test": "vitest run"
   },
   "dependencies": {
