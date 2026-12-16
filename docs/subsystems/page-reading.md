@@ -38,6 +38,9 @@
 ## 验证
 
 `pnpm test` 覆盖授权范围、拒绝与迟到查询。`pnpm build` 在 `apps/extension/.output/` 生成两份包。
+[verifyDist](../../scripts/verify-dist.ts) 逐包核对[四类权限快照](../../apps/extension/manifest.permissions.json)，
+拒绝常驻脚本、必选主机权限、公开资源和 `debugger`。它扫描打包后的脚本、页面、样式和 JSON，
+拦截动态执行、远程脚本地址与网关地址。当前没有例外。字符串扫描无法证明运行时请求的去向。
 Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页打开 `sidepanel.html` 会改变活动页，
 仅适合检查界面。`runtime.getContexts` 中的 `SIDE_PANEL` 用来确认真实上下文。
 

@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "noEmit": true,
+    "tsBuildInfoFile": "../node_modules/.cache/scripts.tsbuildinfo"
+  },
+  "include": ["*.ts", "../apps/extension/manifest.permissions.json"]
+}
