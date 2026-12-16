@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**/*.{ts,tsx,js,mjs,json,html,css}",
+      "!!**/.wxt",
+      "!!**/.output",
+      "!!bench/results"
+    ]
+  },
+  "formatter": { "enabled": true, "indentStyle": "space", "lineWidth": 100 },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "security": { "noGlobalEval": "error" },
+      "nursery": { "noImpliedEval": "error" },
+      "suspicious": { "noExplicitAny": "error" },
+      "style": { "noNonNullAssertion": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/extension/entrypoints/{reader,highlight}.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/platform/settings*",
+                      "wxt/utils/storage",
+                      "solid-js",
+                      "solid-js/**"
+                    ],
+                    "message": "Injected scripts cannot load settings, storage or UI."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

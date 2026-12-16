@@ -11,8 +11,10 @@
 
 ## 状态
 
-M0 之前：仓库里只有设计和开发工作流，还没有可安装的扩展。v1 设计见
-[docs/plans/2026-12-16-v1-design.md](docs/plans/2026-12-16-v1-design.md)。
+[M0](docs/plans/2026-12-16-m0-code-structure.md) 实施中。开发构建提供侧边栏和本地输入框，
+还不能向模型发送问题。使用 Node 24 和 pnpm 10.33.2，依次运行 `pnpm install --frozen-lockfile`、
+`pnpm check`、`pnpm test` 和 `pnpm build`。用 Chrome 或 Edge 116+ 的全新配置打开扩展管理页，
+启用开发者模式，加载已解压的扩展 `apps/extension/.output/chrome-mv3`。
 
 ## 参与开发
 

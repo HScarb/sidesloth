@@ -1,0 +1,22 @@
+{
+  "name": "@sidesloth/extension",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:types": "wxt prepare",
+    "build": "wxt build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@webext-core/messaging": "4.0.2",
+    "solid-js": "^1.9.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@wxt-dev/module-solid": "1.1.4",
+    "tailwindcss": "^4.0.0",
+    "vitest": "5.1.2",
+    "wxt": "0.21.5"
+  }
+}

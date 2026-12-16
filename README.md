@@ -13,9 +13,11 @@ automate forms and chats — with you confirming anything that submits or sends.
 
 ## Status
 
-Before M0: this repository holds the design and the development workflow only. There is no
-extension to install yet. The v1 design is in
-[docs/plans/2026-12-16-v1-design.md](docs/plans/2026-12-16-v1-design.md) (in Chinese).
+M0 is in progress. The development build opens a panel with a local input. It cannot
+send questions to a model yet. With Node 24 and pnpm 10.33.2, run `pnpm install --frozen-lockfile`,
+`pnpm check`, `pnpm test` and `pnpm build`. In a fresh Chrome or Edge 116+ profile, enable
+developer mode on the extensions page and load `apps/extension/.output/chrome-mv3` unpacked.
+See the [M0 plan](docs/plans/2026-12-16-m0-code-structure.md) (in Chinese).
 
 ## Contributing
 
