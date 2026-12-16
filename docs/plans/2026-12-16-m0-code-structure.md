@@ -1,11 +1,11 @@
 ---
 title: M0 代码结构与实施计划
-status: draft
+status: in-progress
 date: 2026-12-16
 updated: 2026-12-16
 owner: sidesloth owner
 authors: [claude]
-decided:
+decided: 2026-12-16
 supersedes: none
 superseded-by: none
 ---
@@ -14,8 +14,8 @@ superseded-by: none
 
 > 来源：owner 要求按 [v1 整体设计](2026-12-16-v1-design.md) 的 M0，用 codebase-design 的方法（deep module、seam、
 > adapter、可测试性）设计代码结构，并按 Claude Code plan 模式写成计划；初稿经 claude 与 gpt 检视后由 claude 汇总
-> 修订（见[变更记录](#变更记录)）。范围只到 M0；为 M1 到 M3 预留的接口单独列出。本文是 draft，owner 同意（改为
-> `accepted`）之前不据此实现。实现中如需偏离，先更新本文。
+> 修订（见[变更记录](#变更记录)）。范围只到 M0，单列为 M1 到 M3 预留的接口。owner 已同意本计划。
+> 实现中如需偏离，先更新本文并取得 owner 同意。
 
 本文用 codebase-design 的术语：**模块**（有接口和实现的任何东西）、**接口**（调用方必须知道的一切：类型、不变量、
 顺序约束、错误方式、性能特征）、**深度**（接口背后的行为量）、**seam**（不改那里的代码就能替换行为的位置）、
@@ -59,10 +59,12 @@ v1 设计 §1 的决策全部继承，下面只列 M0 直接用到的，以及�
 | 有副作用的动作每次确认 | v1 §4 | M0 没有任何改变页面外状态的动作；唯一写页面的是引用高亮（CSS Custom Highlight，不改 DOM） |
 | 技术栈与依赖白名单 | v1 §6、代码规范"依赖" | 白名单外的依赖在 §3.10 列出，请 owner 同意 |
 
-### 1.2 本计划的决定（claude 汇总检视后定下，owner 有异议再改）
+### 1.2 本计划的决定
 
 | 项 | 决定 |
 | --- | --- |
+| 浏览器下限 | Chrome / Edge 116，逐项检查能力，缺少时降级，Edge 单独验证 |
+| 白名单外依赖 | owner 同意 §3.10 表里的依赖，`@mozilla/readability` 除外，等第 6 步数据再定 |
 | 打开侧边栏的方式 | 不用 `openPanelOnActionClick: true`，改为 `action.onClicked` 里调用 `sidePanel.open`（§3.2），理由见那一节 |
 | 常驻注入 | M0 没有常驻 content script；读页与高亮都按需注入 |
 | 消息列表 | 不自写虚拟列表：CSS `content-visibility: auto` 加 `contain-intrinsic-size`，默认只渲染最近 50 条，提供"加载更早"；bench 回放 500 条与 1000 条，超标再上虚拟列表 |
@@ -652,7 +654,7 @@ Markdown 渲染规则：模型输出里的图片不加载（渲染成文字链�
 | `ChatStore` 内存版 | — | 删除，用 `fake-indexeddb` |
 | `PageAccess` 内存版 | `createChat` 的状态转换只能在 E2E 里测 | 保留 |
 
-### 3.10 manifest 与依赖（需要 owner 同意）
+### 3.10 manifest 与依赖
 
 M0 提议的 manifest（权限的任何变化都要 owner 同意）：
 
@@ -660,7 +662,7 @@ M0 提议的 manifest（权限的任何变化都要 owner 同意）：
 {
   "manifest_version": 3,
   "default_locale": "en",
-  "minimum_chrome_version": "116", // 见未决问题 4
+  "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage", "scripting", "activeTab"], // 方案 A 再加 "tabs"
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "side_panel": { "default_path": "sidepanel.html" },
@@ -979,18 +981,18 @@ PSS 与基线的差。容差在有数据之后再提，提议时写明是哪几�
 
 ## 未决问题
 
-只有下面 4 个需要 owner 决定；其余在检视中提出的问题已由 claude 定下，写在 §1.2 和正文里。
+owner 已确认浏览器下限和大部分依赖（见 §1.2）。授权方案与读页实验相关决定仍待实测。
 
 | # | 问题 | 现状与提议 | 什么时候定 |
 | --- | --- | --- | --- |
 | 1 | `reader.js` 的体积预算、单次读页（注入 + 解析 + 分块）的耗时预算，以及读页本身产生的长任务是否卡 CI | Defuddle 核心包约 94KB gz，装不进 content script 的 30KB；常驻脚本与 `highlight.js` 仍守 30KB。第 6 步拿出 Defuddle 与 Readability 在 5 个夹具上的质量、体积、耗时数据后，由 owner 定这三项 | 第 6 步之后 |
 | 2 | 当前页 URL 与按站点授权用方案 A（加 `tabs` 权限，安装时提示"读取浏览记录"，切换标签页后直接可读）还是方案 B（只用 activeTab，无安装提示，切到新标签页后要再点一次工具栏图标） | claude 倾向 A（更流畅），gpt 倾向 B（权限最少）。第 2 步在全新配置下真实点击实测后最终确认 | 第 2 步之后 |
-| 3 | 白名单以外的依赖（§3.10 的表：`@ai-sdk/openai-compatible`、`@tailwindcss/vite`、`lucide-solid`、`@size-limit/file`、`@playwright/test`、`typescript-eslint`、`happy-dom`、`fake-indexeddb`，以及视第 6 步结果的 `@mozilla/readability`） | 表里逐项写了用途、进入哪个产物、体积和替代方案；体积在对应 PR 里补实测数字 | 第 1 步开工前（Readability 在第 6 步之后） |
-| 4 | 最低支持的 Chrome / Edge 版本 | 候选 116（`sidePanel.open` 所需）。按实际用到的能力逐项核实（`scheduler.yield`、Long Animation Frames、Event Timing 缺失时降级而不是不可用），Edge 单独验证 | 第 2 步之后 |
+| 3 | 是否允许使用 `@mozilla/readability` | 根据第 6 步实验结果单独确认 | 第 6 步之后 |
 
 ## 变更记录
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
+| 2026-12-16 | owner 同意，由 Codex 实施。分支 `HScarb/m0-impl` 开始阶段 1（`in-progress`）。确认 §1.2 的依赖与浏览器下限，授权与读页实验待定。 | owner |
 | 2026-12-16 | 初稿（draft）：M0 的包划分、接口、seam、运行上下文、文件清单、14 步实施、验证、风险与未决问题 | 待 owner 检视 |
 | 2026-12-16 | 按 claude 和 gpt 的检视修订（仍为 draft）。打开方式改为 `action.onClicked` 加 `sidePanel.open`，不用 `openPanelOnActionClick`，加无权限状态与真实点击实测，授权方案 A / B 列为待定；去掉常驻 content script，改为按需的 `reader.js` 与 `highlight.js`，读页前先限定范围并定降级，加 Defuddle 与 Readability 的对比；外发加 `guarded-fetch`（origin 与授权核对、禁止重定向）、换 origin 清 key、`storage.local` 访问级别，AI SDK 用 `fullStream` 和脱敏 `onError`、三种结果、有上限的重试与显式用量，Markdown 不加载远程图片，网关改由网络层断言保证；`PageDoc` 加 `snapshotId`，`Citation` 带锚点与摘录，运行号核对所有写回，撤销取消全部分组，流式中节流落盘，快照缓存限 3 份，会话键规范化，多窗口后写为准；预算分开列，长任务改用对照页差值与 trace，Event Timing 设 16ms 阈值，加故障构建自检，内存只出报告；消息列表改用 `content-visibility`，评测改在 Node 里跑，`estimateTokens` 移进 core，`ChatStore` 只留 idb，加删除测试；补质量测试与每次调用的记录；实施顺序重排为四个阶段、17 个提交，商店未公开安装单列为验收项；未决问题收敛为 4 个，其余由 claude 定下写进 §1.2 | 待 owner 检视 |
