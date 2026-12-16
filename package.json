@@ -9,12 +9,17 @@
   "scripts": {
     "check": "biome check . && eslint . && pnpm --filter @sidesloth/extension prepare:types && tsc -b --noEmit",
     "test": "vitest run scripts && pnpm -r run test",
-    "build": "pnpm --filter @sidesloth/extension build && node scripts/check-build.mjs"
+    "build": "pnpm --filter @sidesloth/extension build && node scripts/check-build.mjs",
+    "test:e2e": "playwright test apps/extension/e2e --workers=1",
+    "size": "size-limit --config .size-limit.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.0",
+    "@size-limit/file": "14.3.0",
     "eslint": "^10.0.0",
     "eslint-plugin-solid": "0.20.1",
+    "size-limit": "14.3.0",
     "typescript": "~6.0.0",
     "typescript-eslint": "8.76.0",
     "vitest": "5.1.2"

@@ -1,0 +1,201 @@
+import { expect, type Page } from "@playwright/test";
+import type { browser } from "wxt/browser";
+import { test } from "./fixtures";
+
+declare const chrome: typeof browser;
+
+async function fixtureTab(helper: Page) {
+  return helper.evaluate(async () => {
+    const current = await chrome.windows.getCurrent();
+    const active = await chrome.tabs.query({ active: true });
+    const tab = active.find((candidate) => candidate.windowId !== current.id);
+    if (!tab?.id) throw new Error("Missing active tab in the separate fixture window");
+    return { tabId: tab.id, windowId: tab.windowId, url: tab.url };
+  });
+}
+
+async function panels(helper: Page) {
+  return helper.evaluate(async () => ({
+    contexts: (await chrome.runtime.getContexts({ contextTypes: ["SIDE_PANEL"] })).length,
+    views: chrome.extension
+      .getViews()
+      .filter((view) => view !== window)
+      .map((view) => {
+        const panel = "document" in view ? (view.document as Document) : null;
+        return {
+          title: panel?.querySelector("h2")?.textContent,
+          access: panel?.querySelector("[data-access]")?.getAttribute("data-access"),
+          grantButton: Boolean(panel?.querySelector("button")),
+        };
+      })
+      .sort((first, second) => (first.title ?? "").localeCompare(second.title ?? "")),
+  }));
+}
+
+test("a regular panel tab only verifies input and startup, without granting page access", async ({
+  panelTab,
+}) => {
+  const input = panelTab.getByRole("textbox");
+  await input.fill("test input");
+  await expect(input).toHaveValue("test input");
+  expect(
+    await panelTab.evaluate(() => performance.getEntriesByName("sidesloth:input-ready").length),
+  ).toBe(1);
+  expect(await panels(panelTab)).toEqual({ contexts: 0, views: [] });
+});
+
+for (const variant of ["chrome-mv3", "chrome-mv3-tabs"] as const) {
+  test.describe(variant, () => {
+    test.use({ variant });
+    const withTabs = variant === "chrome-mv3-tabs";
+
+    async function locked(helper: Page, title: string) {
+      return {
+        title: withTabs
+          ? title
+          : await helper.evaluate(() => chrome.i18n.getMessage("current_tab")),
+        access: "needs-grant",
+        grantButton: withTabs,
+      };
+    }
+
+    test("opening the side panel without an action does not grant activeTab", async ({
+      page: fixture,
+      panelTab,
+    }) => {
+      await fixture.goto("https://one.test/");
+      await fixture.bringToFront();
+      const tab = await fixtureTab(panelTab);
+      await panelTab.evaluate((tabId) => chrome.sidePanel.open({ tabId }), tab.tabId);
+      await expect
+        .poll(() => panels(panelTab))
+        .toEqual({
+          contexts: 1,
+          views: [await locked(panelTab, "one.test")],
+        });
+    });
+
+    test("the extension action grants only the selected page and each panel follows its own window", async ({
+      context,
+      page: first,
+      panelTab,
+      triggerAction,
+    }) => {
+      await first.goto("https://one.test/");
+      await first.bringToFront();
+      const tab = await fixtureTab(panelTab);
+      const injected = await panelTab.evaluate((tabId) => {
+        return chrome.scripting.executeScript({ target: { tabId }, files: ["/reader.js"] }).then(
+          () => true,
+          () => false,
+        );
+      }, tab.tabId);
+      expect(injected).toBe(false);
+      expect(tab.url).toBe(withTabs ? first.url() : undefined);
+      await triggerAction(first);
+      const readable = (title: string) => ({ title, access: "granted", grantButton: false });
+      const one = readable("one.test");
+      const two = readable("two.test");
+      const three = readable("three.test");
+      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [one] });
+      await triggerAction(first);
+      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [one] });
+
+      const switched = context.waitForEvent("page");
+      await panelTab.evaluate(
+        (windowId) => chrome.tabs.create({ windowId, url: "about:blank" }),
+        tab.windowId,
+      );
+      const second = await switched;
+      await second.goto("https://two.test/");
+      await second.bringToFront();
+      await expect
+        .poll(() => panels(panelTab))
+        .toEqual({
+          contexts: 1,
+          views: [await locked(panelTab, "two.test")],
+        });
+      await triggerAction(second);
+      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [two] });
+
+      const created = context.waitForEvent("page");
+      await panelTab.evaluate(() => chrome.windows.create({ url: "about:blank" }));
+      const third = await created;
+      await third.goto("https://three.test/");
+      await third.bringToFront();
+      await triggerAction(third);
+      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 2, views: [three, two] });
+      await first.bringToFront();
+      await expect.poll(() => panels(panelTab)).toEqual({ contexts: 2, views: [one, three] });
+    });
+  });
+}
+
+test("reader leaves no globals, storage is private and duplicate highlight injection installs one listener", async ({
+  page: fixture,
+  panelTab,
+  triggerAction,
+}) => {
+  await fixture.goto("https://one.test/");
+  await fixture.bringToFront();
+  await triggerAction(fixture);
+  await expect.poll(async () => (await panels(panelTab)).views[0]?.access).toBe("granted");
+  const probe = await panelTab.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: "https://one.test/*" });
+    if (!tab?.id) throw new Error("Missing target");
+    const target = { tabId: tab.id };
+    const keys = async () => {
+      const [result] = await chrome.scripting.executeScript({
+        target,
+        func: () => Reflect.ownKeys(globalThis).map(String),
+      });
+      if (!result?.result) throw new Error("Missing isolated world");
+      return result.result;
+    };
+    const before = await keys();
+    const [read] = await chrome.scripting.executeScript({ target, files: ["/reader.js"] });
+    const added = (await keys()).filter((key) => !before.includes(key));
+    const [storage] = await chrome.scripting.executeScript({
+      target,
+      func: async () => {
+        const event = chrome.runtime.onMessage;
+        const original = event.addListener.bind(event);
+        let count = 0;
+        event.addListener = (listener) => {
+          count++;
+          original(listener);
+        };
+        Reflect.set(globalThis, "listenerCount", () => count);
+        try {
+          await chrome.storage.local.get("private-test");
+          return "readable";
+        } catch {
+          return "blocked";
+        }
+      },
+    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await chrome.scripting.executeScript({ target, files: ["/highlight.js"] });
+    }
+    const [listeners] = await chrome.scripting.executeScript({
+      target,
+      func: () => Reflect.get(globalThis, "listenerCount")(),
+    });
+    const ping = (data: unknown) =>
+      chrome.tabs.sendMessage(target.tabId, { type: "ping", data, timestamp: Date.now(), id: 1 });
+    return {
+      read,
+      added,
+      storage: storage?.result,
+      count: listeners?.result,
+      valid: await ping(null),
+      invalid: await ping("wrong"),
+    };
+  });
+  expect(probe.read).toMatchObject({ result: "one.test", documentId: expect.any(String) });
+  expect(probe.added).toEqual([]);
+  expect(probe.storage).toBe("blocked");
+  expect(probe.count).toBe(1);
+  expect(probe.valid).toEqual({ res: "pong" });
+  expect(probe.invalid).not.toEqual({ res: "pong" });
+});

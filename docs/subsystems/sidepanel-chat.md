@@ -33,3 +33,8 @@
 
 `pnpm check` 生成 WXT 类型并检查代码。`pnpm test` 覆盖双语键和点击的同步调用。
 `pnpm build` 后按[加载步骤](../../README.zh-CN.md#状态)安装，固定图标并点击，检查面板能输入。
+
+`pnpm size` 使用[预算](../../.size-limit.json)和[首屏文件列表](../../.size-limit.mjs)，
+从侧栏 HTML 收集脚本、预加载模块和递归静态依赖，去重后累计每个文件的 gzip 大小。
+按十进制 KB 计算，size-limit 允许等于上限，因此首屏上限为 199999 字节，`highlight.js` 为 29999 字节。
+其他懒加载块和 `reader.js` 分别报数。`reader.js` 预算待定。

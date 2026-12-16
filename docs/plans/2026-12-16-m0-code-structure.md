@@ -993,6 +993,7 @@ owner 已确认浏览器下限和大部分依赖（见 §1.2）。授权方案�
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
+| 2026-12-16 | 阶段 1 第 3、4 步。两个生产包扫描均无须例外。额外权限、`eval`、网关地址分别使构建失败，打入 `zod/locales` 后高亮脚本达到 42.49 KB gzip，体积检查失败。核对了 [Playwright 扩展文档](https://playwright.dev/docs/chrome-extensions) 与 1.66.0 的 CDP 类型。实测可用 `Extensions.triggerAction` 打开真实面板并验证授权状态，补充 §6.1 的普通标签页检查。程序触发覆盖不了真实鼠标点击和原生权限弹窗。 | 实测记录，权限方案仍待定 |
 | 2026-12-16 | 阶段 1 第 2 步。Playwright Chromium 160.0.8195.19 全新临时配置，CDP `Extensions.triggerAction` 触发 A/B 生产包的工具栏动作。两者初始均不可注入，A 可见 URL，B 不可见。动作后均可读，主机 `permissions.contains` 仍为 false。切站后 A 有授权按钮，B 提示点图标。再次触发后可读。`getContexts` 确认重复触发仍有一个 `SIDE_PANEL`，双窗口各有一个且切页互不影响。根目录 `reader.js` 用 `globalName: false` 返回标题和 `documentId`，再次注入未发现新增全局键。`highlight.js` 两次注入只注册一次，合法 ping 返回 pong。`storage.local` 在隔离脚本中不可读。未测试正文或 Chrome / Edge 真实鼠标点击与站点弹窗，见[人工清单](../subsystems/page-reading.md#验证)。 | 记录实测，A/B 待 owner 定 |
 | 2026-12-16 | owner 同意，由 Codex 实施。分支 `HScarb/m0-impl` 开始阶段 1（`in-progress`）。确认 §1.2 的依赖与浏览器下限，授权与读页实验待定。 | owner |
 | 2026-12-16 | 初稿（draft）：M0 的包划分、接口、seam、运行上下文、文件清单、14 步实施、验证、风险与未决问题 | 待 owner 检视 |

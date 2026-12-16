@@ -7,7 +7,7 @@
 表单与聊天自动化——任何提交或发送都先经你确认。
 
 - **自带 key（BYOK）。** 无后端、无账号、无遥测，key 只留在你的浏览器里。
-- **快和省优先。** 打开面板或发起任务之前不注入、不轮询；CI 卡住启动、输入延迟和体积门槛。
+- **快和省优先。** 打开面板或发起任务之前不注入、不轮询。CI 检查体积，启动与输入延迟门槛在 M0 后续阶段接入。
 
 ## 状态
 
@@ -17,6 +17,8 @@
 启用开发者模式，在 `apps/extension/.output` 中加载一份已解压的扩展。用不同配置分别测试
 `chrome-mv3`（B，点图标临时授权）和 `chrome-mv3-tabs`（A，另可显示网址并按站点授权）。
 详见[授权实测清单](docs/subsystems/page-reading.md#验证)。
+构建后运行 `pnpm size`。首次安装测试浏览器用 `pnpm exec playwright install --no-shell chromium`，
+然后运行 `pnpm test:e2e`。
 
 ## 参与开发
 

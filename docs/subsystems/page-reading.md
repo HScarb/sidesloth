@@ -44,6 +44,13 @@
 Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页打开 `sidepanel.html` 会改变活动页，
 仅适合检查界面。`runtime.getContexts` 中的 `SIDE_PANEL` 用来确认真实上下文。
 
+首次运行 `pnpm exec playwright install --no-shell chromium`。构建后运行 `pnpm test:e2e`。
+[fixtures](../../apps/extension/e2e/fixtures.ts) 为每个测试新建临时配置，通过路由在本机返回测试页面，
+拦截未知请求，记录请求列表并关闭上下文。调试开关只传给测试 Chromium，扩展没有 `debugger` 权限。
+[panel.spec.ts](../../apps/extension/e2e/panel.spec.ts) 在独立窗口打开辅助标签页，检查输入和打点。
+另用 `sidePanel.open` 测无授权状态，用 CDP `Extensions.triggerAction` 触发扩展动作并观察真实侧栏，
+验证换页、重复触发、双窗口和注入结果。原生图标点击与授权弹窗仍按下列清单检查。
+
 ### owner 手动清单（尚未执行）
 
 用 Chrome 和 Edge 分别测试 `chrome-mv3-tabs`（A）和 `chrome-mv3`（B）。每轮用全新的浏览器配置，

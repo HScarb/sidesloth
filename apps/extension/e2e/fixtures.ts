@@ -1,0 +1,80 @@
+import { test as base, chromium, expect, type Page } from "@playwright/test";
+import type { browser } from "wxt/browser";
+
+declare const chrome: typeof browser;
+
+type Fixtures = {
+  variant: "chrome-mv3" | "chrome-mv3-tabs";
+  extensionId: string;
+  panelTab: Page;
+  triggerAction(page: Page): Promise<void>;
+};
+
+export const test = base.extend<Fixtures>({
+  variant: ["chrome-mv3", { option: true }],
+  context: async ({ variant }, use, info) => {
+    const path = `${info.config.rootDir}/apps/extension/.output/${variant}`;
+    const context = await chromium.launchPersistentContext("", {
+      channel: "chromium",
+      args: [
+        `--disable-extensions-except=${path}`,
+        `--load-extension=${path}`,
+        "--enable-unsafe-extension-debugging",
+        "--host-resolver-rules=MAP * ~NOTFOUND",
+      ],
+    });
+    const requests: string[] = [];
+    const unexpected: string[] = [];
+    const errors: string[] = [];
+    try {
+      context.on("request", (request) => requests.push(request.url()));
+      context.on("weberror", (error) => errors.push(error.error().message));
+      await context.route("**/*", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.protocol === "chrome-extension:") return route.continue();
+        if (["https://one.test/", "https://two.test/", "https://three.test/"].includes(url.href)) {
+          return route.fulfill({
+            contentType: "text/html",
+            body: `<title>${url.hostname}</title><main>Local page</main>`,
+          });
+        }
+        unexpected.push(url.href);
+        await route.abort();
+      });
+      await use(context);
+    } finally {
+      await context.close();
+      await info.attach("requests", { body: requests.join("\n"), contentType: "text/plain" });
+      expect(unexpected).toEqual([]);
+      expect(errors).toEqual([]);
+    }
+  },
+  extensionId: async ({ context }, use) => {
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+    await use(new URL(worker.url()).hostname);
+  },
+  panelTab: async ({ context, extensionId }, use) => {
+    const worker = context.serviceWorkers()[0];
+    if (!worker) throw new Error("Missing extension worker");
+    const url = `chrome-extension://${extensionId}/sidepanel.html`;
+    const opened = context.waitForEvent("page");
+    await worker.evaluate((url) => chrome.windows.create({ url }), url);
+    const panel = await opened;
+    await panel.waitForURL(url);
+    await use(panel);
+  },
+  triggerAction: async ({ context, extensionId }, use) => {
+    const browser = context.browser();
+    if (!browser) throw new Error("Missing Chromium instance");
+    const session = await browser.newBrowserCDPSession();
+    await use(async (page) => {
+      const { targetInfos } = await session.send("Target.getTargets", {
+        filter: [{ type: "tab" }],
+      });
+      const tab = targetInfos.find((target) => target.url === page.url());
+      if (!tab) throw new Error(`Missing tab ${page.url()}`);
+      await session.send("Extensions.triggerAction", { id: extensionId, targetId: tab.targetId });
+    });
+    await session.detach();
+  },
+});

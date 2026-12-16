@@ -4,8 +4,8 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 在用户自己已登录的浏览器里读网页、看视频字幕、整理数据、调研 API、做网页自动化。
 最高优先级的非功能要求是**速度快、内存省、绝对流畅不卡**，功能可以克制。
 
-当前阶段：**M0 阶段 1**。已建立 `pnpm check`、`pnpm test`、`pnpm build`，其余命令按
-[M0 计划](docs/plans/2026-12-16-m0-code-structure.md) 分步建立，尚未实现的检查要写明未运行。
+当前处于 **M0 阶段 1**。已建立 `pnpm check`、`pnpm test`、`pnpm build`、`pnpm test:e2e` 和
+`pnpm size`。[M0 计划](docs/plans/2026-12-16-m0-code-structure.md) 中的 bench 与 eval 尚未实现。
 
 ## 开工前读
 

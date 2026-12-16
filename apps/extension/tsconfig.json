@@ -5,5 +5,5 @@
     "jsxImportSource": "solid-js",
     "tsBuildInfoFile": ".wxt/check.tsbuildinfo"
   },
-  "include": [".wxt/wxt.d.ts", "*.ts", "entrypoints", "src", "public/_locales/**/*.json"]
+  "include": [".wxt/wxt.d.ts", "*.ts", "entrypoints", "src", "e2e", "public/_locales/**/*.json"]
 }
