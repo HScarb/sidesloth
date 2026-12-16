@@ -1,4 +1,12 @@
 {
   "app_name": { "message": "sidesloth" },
+  "current_tab": { "message": "Current tab" },
+  "checking": { "message": "Checking page access…" },
+  "granted": { "message": "sidesloth can read this page." },
+  "needs_grant": { "message": "sidesloth needs permission to read this page." },
+  "denied": { "message": "Page access was not granted." },
+  "unsupported": { "message": "This page cannot be read." },
+  "click_toolbar": { "message": "Click the sidesloth toolbar icon on a web page." },
+  "grant_site": { "message": "Allow access to this site" },
   "question_label": { "message": "Question about this page" }
 }

@@ -3,6 +3,10 @@ import { defineBackground } from "wxt/utils/define-background";
 import { sendMessage } from "../src/platform/protocol";
 
 export default defineBackground(() => {
+  void browser.storage.local
+    .setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" })
+    .catch(() => undefined);
+
   browser.runtime.onInstalled.addListener(() => {
     void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
   });

@@ -14,7 +14,9 @@
 [M0](docs/plans/2026-12-16-m0-code-structure.md) 实施中。开发构建提供侧边栏和本地输入框，
 还不能向模型发送问题。使用 Node 24 和 pnpm 10.33.2，依次运行 `pnpm install --frozen-lockfile`、
 `pnpm check`、`pnpm test` 和 `pnpm build`。用 Chrome 或 Edge 116+ 的全新配置打开扩展管理页，
-启用开发者模式，加载已解压的扩展 `apps/extension/.output/chrome-mv3`。
+启用开发者模式，在 `apps/extension/.output` 中加载一份已解压的扩展。用不同配置分别测试
+`chrome-mv3`（B，点图标临时授权）和 `chrome-mv3-tabs`（A，另可显示网址并按站点授权）。
+详见[授权实测清单](docs/subsystems/page-reading.md#验证)。
 
 ## 参与开发
 

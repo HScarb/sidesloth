@@ -1,4 +1,12 @@
 {
   "app_name": { "message": "sidesloth" },
+  "current_tab": { "message": "当前标签页" },
+  "checking": { "message": "正在检查读取权限…" },
+  "granted": { "message": "sidesloth 可以读取此页。" },
+  "needs_grant": { "message": "没有权限读取此页。" },
+  "denied": { "message": "未获得读取权限。" },
+  "unsupported": { "message": "此页不支持读取。" },
+  "click_toolbar": { "message": "请在网页上点一次工具栏的 sidesloth 图标。" },
+  "grant_site": { "message": "授权此站点" },
   "question_label": { "message": "关于此页的问题" }
 }

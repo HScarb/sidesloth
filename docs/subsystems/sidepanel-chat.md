@@ -13,6 +13,7 @@
 [background](../../apps/extension/entrypoints/background.ts) 安装时关闭图标自动切换面板的行为。
 `action.onClicked` 直接用被点击的 `tab.id` 调 `sidePanel.open`，在此之前没有异步等待，保留用户手势。
 打开后发送带 `windowId` 的 `targetChanged`。首次打开时接收方可能还没挂载。
+面板挂载时主动[查询本窗口的活动页与权限](page-reading.md)，无需依赖首次消息。
 
 ## 状态与生命周期
 

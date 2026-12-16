@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "prepare:types": "wxt prepare",
-    "build": "wxt build",
+    "build": "wxt build && wxt build -c wxt.tabs.config.ts",
     "test": "vitest run"
   },
   "dependencies": {
     "@webext-core/messaging": "4.0.2",
-    "solid-js": "^1.9.0"
+    "solid-js": "^1.9.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
