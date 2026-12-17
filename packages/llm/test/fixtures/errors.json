@@ -1,0 +1,37 @@
+{
+  "401": {
+    "error": {
+      "message": "Incorrect API key provided: sk-test-UNIQUEkey9f3b2. You can find your API key at https://platform.openai.com/account/api-keys.",
+      "type": "invalid_request_error",
+      "param": null,
+      "code": "invalid_api_key"
+    }
+  },
+  "429": {
+    "error": {
+      "message": "Rate limit reached for gpt-4o-mini in organization org-xxxx on tokens per min (TPM): Limit 200000, Used 199000, Requested 2000. Please try again in 300ms.",
+      "type": "tokens",
+      "param": null,
+      "code": "rate_limit_exceeded"
+    }
+  },
+  "400": {
+    "error": {
+      "message": "This model's maximum context length is 128000 tokens. However, your messages resulted in 130211 tokens. Please reduce the length of the messages.",
+      "type": "invalid_request_error",
+      "param": "messages",
+      "code": "context_length_exceeded"
+    }
+  },
+  "408": {
+    "error": { "message": "Request timed out.", "type": "timeout", "param": null, "code": null }
+  },
+  "503": {
+    "error": {
+      "message": "The server is overloaded or not ready yet.",
+      "type": "server_error",
+      "param": null,
+      "code": null
+    }
+  }
+}

@@ -1,0 +1,10 @@
+data: {"id":"5f0c7a5e-1111-4a8b-9c3d-000000000001","object":"chat.completion.chunk","created":1765900000,"model":"deepseek-chat","system_fingerprint":"fp_ds_0001","choices":[{"index":0,"delta":{"role":"assistant","content":""},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"5f0c7a5e-1111-4a8b-9c3d-000000000001","object":"chat.completion.chunk","created":1765900000,"model":"deepseek-chat","system_fingerprint":"fp_ds_0001","choices":[{"index":0,"delta":{"content":"本页介绍"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"5f0c7a5e-1111-4a8b-9c3d-000000000001","object":"chat.completion.chunk","created":1765900000,"model":"deepseek-chat","system_fingerprint":"fp_ds_0001","choices":[{"index":0,"delta":{"content":"了图书馆改造[2]。"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"5f0c7a5e-1111-4a8b-9c3d-000000000001","object":"chat.completion.chunk","created":1765900000,"model":"deepseek-chat","system_fingerprint":"fp_ds_0001","choices":[{"index":0,"delta":{"content":""},"logprobs":null,"finish_reason":"length"}],"usage":{"prompt_tokens":2100,"completion_tokens":512,"total_tokens":2612,"prompt_cache_hit_tokens":2048,"prompt_cache_miss_tokens":52}}
+
+data: [DONE]
+
