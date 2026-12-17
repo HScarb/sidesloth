@@ -36,6 +36,14 @@
   回答代替。
 - 一台机器同时只跑一套 bench 或 E2E。CI 用 GitHub 托管的 Linux runner；抖动大到误报时换自托管 runner。
 
+## 内存与残留（只出报告）
+
+`pnpm bench:memory`（[memory.ts](../../bench/report/memory.ts)）每轮在同一夹具页上各启动一次不带、带扩展的 Chromium，
+对所有 Chromium 进程求和（Linux 读 `/proc/<pid>/smaps_rollup` 的 PSS，Windows 与 macOS 用私有内存）：空闲增量、读页
+加高亮时的峰值增量、开关面板 20 次后的值；页面的 DOM 节点数、事件监听数、`CSS.highlights` 前后对照；扩展渲染进程在
+强制 GC 之后的 JS 堆与文档数。进程级内存在关掉页面后不一定回落（渲染进程复用、分配器保留），残留以 GC 后的 JS 堆、
+文档数和页面计数为准。不卡 CI，容差提议见计划变更记录。
+
 ## 验证
 
 `pnpm bench` 自身就是检查；`--self-test` 证明它会报错。读页与提取器的对比另见
