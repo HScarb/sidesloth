@@ -11,6 +11,7 @@
 | 侧边栏外壳 | [侧边栏](sidepanel-chat.md) |
 | 活动页、读页与高亮 | [页面读取](page-reading.md) |
 | 模型网关 | [模型网关](model-gateway.md) |
+| 固定流程（总结、问答） | [固定流程](fixed-flows.md) |
 
 v1 设计中预计会有的子系统（[§3 架构](../plans/2026-12-16-v1-design.md#3-架构)）：侧边栏外壳、
 固定流程、Agent Runtime、感知层、动作层、本地批处理、证据系统、技能系统、模型网关、站点

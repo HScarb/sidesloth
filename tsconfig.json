@@ -8,6 +8,9 @@
       "path": "./packages/llm"
     },
     {
+      "path": "./packages/core"
+    },
+    {
       "path": "./apps/extension"
     },
     {

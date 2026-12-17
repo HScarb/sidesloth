@@ -1,0 +1,73 @@
+import type { RecordedCall } from "@sidesloth/llm/testing";
+import type { Chunk, PageDoc } from "@sidesloth/perception";
+import { estimateTokens } from "../src/budget";
+import type { AnswerEvent } from "../src/types";
+
+export type Section = { heading: string; paragraphs: string[] };
+
+export function makeDoc(sections: Section[], url = "https://page.test/a"): PageDoc {
+  const chunks: Chunk[] = [];
+  for (const section of sections) {
+    for (const [i, paragraph] of section.paragraphs.entries()) {
+      const text = i === 0 ? `## ${section.heading}\n\n${paragraph}` : paragraph;
+      chunks.push({
+        id: `c${chunks.length + 1}`,
+        headings: [section.heading],
+        text,
+        anchor: { start: paragraph.slice(0, 20), end: paragraph.slice(-20) },
+      });
+    }
+  }
+  return {
+    snapshotId: `snap-${url}`,
+    url,
+    title: "Test page",
+    lang: "en",
+    byline: null,
+    published: null,
+    chunks,
+    chars: chunks.reduce((n, c) => n + c.text.length, 0),
+    scope: "full",
+    truncated: false,
+  };
+}
+
+export const shortDoc = makeDoc([
+  { heading: "Intro", paragraphs: ["Fetch replaces XMLHttpRequest for network calls."] },
+  { heading: "Usage", paragraphs: ["Call fetch with a URL and await the response."] },
+]);
+
+/** About 60k tokens of English in 12 sections, so a summary must be grouped. */
+export const longDoc = makeDoc(
+  Array.from({ length: 12 }, (_, s) => ({
+    heading: `Chapter ${s + 1}`,
+    paragraphs: Array.from(
+      { length: 4 },
+      (_, p) =>
+        `Chapter ${s + 1} part ${p + 1}. ${"Words about this chapter go here. ".repeat(140)}`,
+    ),
+  })),
+);
+
+export async function drain(events: AsyncIterable<AnswerEvent>) {
+  const all: AnswerEvent[] = [];
+  for await (const event of events) all.push(event);
+  const end = all.at(-1);
+  if (end?.type !== "end") throw new Error("flow did not end with an end event");
+  return {
+    all,
+    end,
+    text: all.flatMap((e) => (e.type === "text" ? [e.text] : [])).join(""),
+    sources: all[0]?.type === "sources" ? all[0].sources : [],
+  };
+}
+
+export const opts = (signal = new AbortController().signal) => ({ signal, outputLang: "zh-CN" });
+
+export function requestTokens(call: RecordedCall) {
+  return (
+    estimateTokens(call.system) +
+    call.messages.reduce((n, m) => n + estimateTokens(m.content), 0) +
+    (call.maxOutputTokens ?? 0)
+  );
+}

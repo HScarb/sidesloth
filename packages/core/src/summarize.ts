@@ -1,0 +1,127 @@
+// Summarizes one snapshot. A page that fits the budget goes to the main model
+// in one call; a longer one is packed by section into groups that the cheap
+// model summarizes two at a time, then the main model merges them. Citation
+// numbers are assigned once per run, so they never collide across groups.
+import type { CallRecord, Llm } from "@sidesloth/llm";
+import type { PageDoc } from "@sidesloth/perception";
+import { estimateTokens, OUTPUT_TOKENS, room } from "./budget";
+import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
+import { groupSystem, mergeSystem, renderParts, renderPassages, summarySystem } from "./prompts";
+import { answer, collect, endFrom } from "./stream";
+import type { AnswerEvent, FlowOptions } from "./types";
+
+export const GROUP_OUTPUT_TOKENS = 600;
+const CONCURRENCY = 2;
+
+/** Packs passages in order, starting a new group at a top-level section when the current one is half full. */
+export function packGroups(passages: readonly Numbered[], limit: number): Numbered[][] {
+  const groups: Numbered[][] = [];
+  let current: Numbered[] = [];
+  let size = 0;
+  let section: string | undefined;
+  for (const passage of passages) {
+    const tokens = estimateTokens(renderPassages([passage]));
+    const top = passage.chunk.headings[0];
+    const newSection = top !== section && size > limit / 2;
+    if (current.length && (size + tokens > limit || newSection)) {
+      groups.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(passage);
+    size += tokens;
+    section = top;
+  }
+  if (current.length) groups.push(current);
+  return groups;
+}
+
+type GroupResult = { index: number; text: string; call: CallRecord };
+
+export async function* summarize(
+  doc: PageDoc,
+  llm: Llm,
+  opts: FlowOptions,
+): AsyncGenerator<AnswerEvent> {
+  const passages = numberChunks([doc]);
+  yield { type: "sources", sources: passages.map(toCitation) };
+  const rewriter = createCitationRewriter(new Set(passages.map((p) => p.label)));
+  const calls: CallRecord[] = [];
+  const lang = opts.outputLang;
+  const whole = renderPassages(passages);
+  const system = summarySystem(lang);
+
+  if (estimateTokens(whole) <= room([system])) {
+    const call = yield* answer(
+      llm,
+      {
+        tier: "main",
+        system,
+        messages: [{ role: "user", content: whole }],
+        maxOutputTokens: OUTPUT_TOKENS,
+        signal: opts.signal,
+      },
+      rewriter,
+      calls,
+    );
+    yield endFrom(call, calls, rewriter.invalid());
+    return;
+  }
+
+  const groups = packGroups(passages, room([groupSystem(lang)], GROUP_OUTPUT_TOKENS));
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  opts.signal.addEventListener("abort", stop, { once: true });
+  try {
+    yield { type: "progress", done: 0, total: groups.length };
+    const parts: string[] = new Array(groups.length);
+    const running = new Map<number, Promise<GroupResult>>();
+    let next = 0;
+    let done = 0;
+    const start = (index: number) => {
+      const group = groups[index] ?? [];
+      running.set(
+        index,
+        collect(llm, {
+          tier: "cheap",
+          system: groupSystem(lang),
+          messages: [{ role: "user", content: renderPassages(group) }],
+          maxOutputTokens: GROUP_OUTPUT_TOKENS,
+          signal: controller.signal,
+        }).then(({ text, call }) => ({ index, text, call })),
+      );
+    };
+    while (done < groups.length) {
+      while (running.size < CONCURRENCY && next < groups.length) start(next++);
+      const result = await Promise.race(running.values());
+      running.delete(result.index);
+      calls.push(result.call);
+      if (result.call.outcome !== "success") {
+        // One failed or cancelled group ends the run; the others are aborted
+        // and their records kept.
+        controller.abort();
+        for (const other of await Promise.all(running.values())) calls.push(other.call);
+        yield endFrom(result.call, calls, 0);
+        return;
+      }
+      parts[result.index] = result.text;
+      done++;
+      yield { type: "progress", done, total: groups.length };
+    }
+    const call = yield* answer(
+      llm,
+      {
+        tier: "main",
+        system: mergeSystem(lang),
+        messages: [{ role: "user", content: renderParts(parts) }],
+        maxOutputTokens: OUTPUT_TOKENS,
+        signal: controller.signal,
+      },
+      rewriter,
+      calls,
+    );
+    yield endFrom(call, calls, rewriter.invalid());
+  } finally {
+    opts.signal.removeEventListener("abort", stop);
+  }
+}
