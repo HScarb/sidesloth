@@ -1,6 +1,7 @@
 import type { AnswerEvent, Citation, FlowOptions, Turn } from "@sidesloth/core";
 import type { CallRecord, Llm, ProviderConfig } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
+import type { ChatStore } from "../platform/chat-store";
 import type { Access, PageAccess, ReadFailure, Snapshot, TargetTab } from "../platform/page-access";
 import type { SettingsRead } from "../platform/settings";
 import type { PanelErrorKind } from "../ui/errors";
@@ -52,6 +53,7 @@ export type Flows = {
 
 export type ChatDeps = {
   page: PageAccess;
+  store: ChatStore;
   settings: () => SettingsRead;
   llmFor: (provider: ProviderConfig) => Llm;
   /** BCP 47 tag for answers, normally the browser UI language. */

@@ -13,12 +13,14 @@
     "@sidesloth/llm": "workspace:*",
     "@sidesloth/perception": "workspace:*",
     "@webext-core/messaging": "4.0.2",
+    "idb": "8.0.4",
     "solid-js": "^1.9.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
     "@wxt-dev/module-solid": "1.1.4",
+    "fake-indexeddb": "6.2.9",
     "tailwindcss": "^4.0.0",
     "vitest": "5.1.2",
     "wxt": "0.21.5"

@@ -7,7 +7,8 @@
 // old one; anything the old run produces later is dropped.
 import type { AnswerEvent, Citation, Turn } from "@sidesloth/core";
 import { onCleanup } from "solid-js";
-import { createStore, produce, reconcile } from "solid-js/store";
+import { createStore, produce, reconcile, unwrap } from "solid-js/store";
+import { conversationKey } from "../platform/chat-store";
 import { originOf, type Snapshot, type TargetTab } from "../platform/page-access";
 import type { PanelErrorKind } from "../ui/errors";
 import { createFrameBuffer } from "./stream-text";
@@ -15,7 +16,8 @@ import type { ChatDeps, ChatState, CitationOutcome, DocState, Message } from "./
 
 const SNAPSHOTS = 3;
 
-export const conversationKey = (url: string) => url.split("#", 1)[0] ?? url;
+/** Streaming messages are saved at most this often; the final state is saved at once. */
+const SAVE_EVERY_MS = 1000;
 
 const sameTarget = (a: TargetTab | null, b: TargetTab | null) =>
   a?.tabId === b?.tabId && a?.url === b?.url;
@@ -34,7 +36,9 @@ export function createChat(deps: ChatDeps) {
   // Store setters merge objects; a doc state is replaced whole so no field of
   // the previous state (such as a snapshot) survives into the next.
   const setDoc = (doc: DocState) => setState("doc", reconcile(doc));
-  const conversations = new Map<string, Message[]>();
+  const saves = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> | null }>();
+  let targetRun = 0;
+  let historyLoaded: Promise<void> = Promise.resolve();
   const snapshots = new Map<string, Snapshot>();
   let run = 0;
   let accessRun = 0;
@@ -47,6 +51,29 @@ export function createChat(deps: ChatDeps) {
     snapshots.set(key, snapshot);
     while (snapshots.size > SNAPSHOTS) snapshots.delete(snapshots.keys().next().value ?? "");
   };
+
+  function persist(id: string) {
+    const message = state.messages.find((m) => m.id === id);
+    if (!message) return;
+    const entry = saves.get(id);
+    if (entry?.timer) clearTimeout(entry.timer);
+    saves.set(id, { at: now(), timer: null });
+    void deps.store.put(structuredClone(unwrap(message))).catch(() => undefined);
+  }
+
+  /** Saves a streaming message no more than once a second, merging writes. */
+  function persistSoon(id: string) {
+    const entry = saves.get(id);
+    if (entry?.timer) return;
+    const wait = entry ? Math.max(0, SAVE_EVERY_MS - (now() - entry.at)) : 0;
+    const timer = setTimeout(() => persist(id), wait);
+    saves.set(id, { at: entry?.at ?? 0, timer });
+  }
+
+  function cancelSaves() {
+    for (const entry of saves.values()) if (entry.timer) clearTimeout(entry.timer);
+    saves.clear();
+  }
 
   /** Ends the current run: aborts its requests and marks a streaming message stopped. */
   function endRun() {
@@ -66,13 +93,8 @@ export function createChat(deps: ChatDeps) {
         }),
       );
       setState("streaming", null);
+      persist(streaming.messageId);
     }
-    saveConversation();
-  }
-
-  function saveConversation() {
-    const url = state.target?.url;
-    if (url) conversations.set(conversationKey(url), state.messages.slice());
   }
 
   async function checkAccess(tab: TargetTab | null) {
@@ -85,17 +107,33 @@ export function createChat(deps: ChatDeps) {
     if (access === "unsupported") setDoc({ status: "failed", reason: "unsupported" });
   }
 
+  async function loadConversation(tab: TargetTab) {
+    const mine = ++targetRun;
+    if (!tab.url) return;
+    try {
+      const { messages } = await deps.store.open(tab.url, tab.title ?? "");
+      if (mine !== targetRun) return;
+      // Keep anything added while the history was loading.
+      setState("messages", (current) => {
+        const stored = new Set(messages.map((m) => m.id));
+        return [...messages, ...current.filter((m) => !stored.has(m.id))];
+      });
+      void deps.store.prune().catch(() => undefined);
+    } catch {
+      // History that cannot be read stays empty; nothing is overwritten.
+    }
+  }
+
   function onTarget(tab: TargetTab | null) {
     if (!sameTarget(tab, state.target)) {
       endRun();
+      cancelSaves();
       const key = tab?.url ? conversationKey(tab.url) : null;
       const cached = key ? snapshots.get(key) : undefined;
-      setState({
-        target: tab,
-        messages: key ? (conversations.get(key) ?? []).slice() : [],
-        error: null,
-      });
+      setState({ target: tab, messages: [], error: null });
       setDoc(cached ? { status: "ready", snapshot: cached } : { status: "idle" });
+      if (tab) historyLoaded = loadConversation(tab);
+      else targetRun++;
     } else {
       setState("target", tab);
     }
@@ -177,6 +215,7 @@ export function createChat(deps: ChatDeps) {
       updatedAt: now(),
     };
     setState("messages", (messages) => [...messages, full]);
+    persist(full.id);
     return full.id;
   }
 
@@ -191,10 +230,11 @@ export function createChat(deps: ChatDeps) {
         }),
       );
     const buffer = createFrameBuffer((chunk) => {
-      if (mine === run)
-        update((m) => {
-          m.text += chunk;
-        });
+      if (mine !== run) return;
+      update((m) => {
+        m.text += chunk;
+      });
+      persistSoon(messageId);
     }, deps.frames);
     stopStream = () => buffer.stop();
     setState("streaming", { messageId, progress: null });
@@ -221,7 +261,7 @@ export function createChat(deps: ChatDeps) {
         });
         setState("streaming", null);
         stopStream = null;
-        saveConversation();
+        persist(messageId);
       }
     }
   }
@@ -238,6 +278,7 @@ export function createChat(deps: ChatDeps) {
       return;
     }
     const snapshot = await snapshotFor(tab, mine, signal);
+    await historyLoaded;
     if (!snapshot || mine !== run) return;
     const history = turns(state.messages);
     if (question !== null) {
@@ -301,7 +342,11 @@ export function createChat(deps: ChatDeps) {
     if (state.target) setDoc(noAccess(state.target));
   });
   onCleanup(() => {
-    endRun();
+    run++;
+    controller?.abort();
+    stopStream?.();
+    cancelSaves();
+    targetRun++;
     accessRun++;
     unsubscribe();
     unrevoke();

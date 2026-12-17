@@ -1,6 +1,7 @@
 import { checkProvider, type ProviderConfig, providerConfigSchema } from "@sidesloth/llm";
 import { type Component, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createStore } from "solid-js/store";
+import { createChatStore } from "../platform/chat-store";
 import { createGuardedFetch } from "../platform/guarded-fetch";
 import {
   clearApiKey,
@@ -120,6 +121,11 @@ const SettingsView: Component = () => {
     );
   };
 
+  const clearChats = async () => {
+    await createChatStore().clear();
+    setNotice({ key: "settings_chats_cleared", tone: "ok" });
+  };
+
   const clear = async () => {
     await clearApiKey();
     setForm("apiKey", "");
@@ -206,6 +212,9 @@ const SettingsView: Component = () => {
           </button>
         </div>
       </Show>
+      <button type="button" class={`${button} justify-self-start`} onClick={clearChats}>
+        {msg("settings_clear_chats")}
+      </button>
       <ul class="grid list-disc gap-1 ps-5 text-stone-600 dark:text-stone-400">
         <li>{msg("settings_key_note")}</li>
         <Show when={!form.cheapModel.trim()}>

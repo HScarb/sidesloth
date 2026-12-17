@@ -2,6 +2,7 @@ import { createLlm } from "@sidesloth/llm";
 import { type Component, createSignal, lazy, onCleanup, onMount, Show, Suspense } from "solid-js";
 import { browser } from "wxt/browser";
 import { createChat } from "../chat/chat";
+import { createChatStore } from "../platform/chat-store";
 import { createGuardedFetch } from "../platform/guarded-fetch";
 import { createChromePageAccess } from "../platform/page-access";
 import { loadSettings, type SettingsRead, watchSettings } from "../platform/settings";
@@ -18,6 +19,7 @@ export const App: Component = () => {
   const guarded = createGuardedFetch(settings);
   const chat = createChat({
     page: createChromePageAccess(),
+    store: createChatStore(),
     settings,
     llmFor: (provider) => createLlm(provider, { fetch: guarded }),
     language: () => browser.i18n.getUILanguage(),

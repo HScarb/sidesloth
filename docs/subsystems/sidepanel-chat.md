@@ -25,8 +25,13 @@ UI 只和 [createChat](../../apps/extension/src/chat/chat.ts) 打交道（类型
   停止、站点授权被撤销也一样。旧运行迟到的读页结果、流式增量和结束事件一律丢弃，进行中的消息标为 `stopped`。
 - 点击里的第一个 await 是 `page.requestAccess`（需要时），之后才读设置、读页。设置读不出是 `settings-unreadable`，
   没配置服务商是 `no-provider`，两者都不读页、不发请求。
-- 快照按规范化 URL（去 hash）缓存最近 3 份；回到之前的标签页直接用缓存的快照。M0 第 12 步的消息只按 URL 存在内存里，
-  第 13 步改为落盘。
+- 快照按规范化 URL 缓存最近 3 份；回到之前的标签页直接用缓存的快照。
+- 会话存 IndexedDB（[chat-store](../../apps/extension/src/platform/chat-store.ts)，库 `sidesloth` 版本 1，`conversations`
+  与 `messages` 两个表）。一页一个会话，键是 `conversationKey`：去掉 hash、`utm_*`、`fbclid`、`gclid` 等追踪参数，
+  其余参数排序。切到某页时 `open` 读出它的消息（读取校验失败的记录跳过），仍是 `streaming` 的改为 `stopped`；
+  读完前加进来的消息保留，提问会等历史读完再写。消息按 id 整条替换、后写为准，多个窗口不加锁；靠 hash 路由的单页应用
+  会并成一个会话。流式中最多每秒落盘一次，结束、停止、出错时立刻落盘终态；面板关闭后旧运行的任何结果都不再写。
+  会话超过 300 个时按 `updatedAt` 删最旧的及其消息。设置页可删除全部会话。
 - 流式文字经 [createFrameBuffer](../../apps/extension/src/chat/stream-text.ts) 合并，每帧最多写一次 store。
 - `onAccessRevoked` 命中当前页 origin 时中止运行（包括分组总结的每一组），授权回到 `needs-grant`。
 - `openCitation`：引用所在快照就是当前快照时按它的 `documentId` 高亮；否则按锚点在当前页尝试，找不到或文档已变返回
@@ -69,9 +74,11 @@ guarded-fetch 是模型网关在扩展里唯一的 fetch：目的地 origin 必�
 
 ## 验证
 
-`pnpm check` 生成 WXT 类型并检查代码。`pnpm test` 覆盖双语键和点击的同步调用，[chat.test.ts](../../apps/extension/src/chat/chat.test.ts) 用内存 `PageAccess` 与假模型覆盖每帧一次的流式写入、A→B→A 的迟到增量与快照缓存、停止、分组总结两组并发时撤销、无服务商与设置读不出、点击里先弹授权、引用回退、追问带上历史，[markdown-parse.test.ts](../../apps/extension/src/ui/markdown-parse.test.ts) 覆盖渲染用的解析，以及设置的读写、换 origin 清 key、读失败为 unreadable、guarded-fetch 的放行与拦截。
+`pnpm check` 生成 WXT 类型并检查代码。`pnpm test` 覆盖双语键和点击的同步调用，[chat-store.test.ts](../../apps/extension/src/platform/chat-store.test.ts) 用 fake-indexeddb 覆盖会话键、整条替换、
+重开时 streaming 改 stopped、校验失败跳过、LRU 淘汰、清空；[chat.test.ts](../../apps/extension/src/chat/chat.test.ts) 用内存 `PageAccess` 与假模型覆盖关闭面板后会话恢复、每帧一次的流式写入、A→B→A 的迟到增量与快照缓存、停止、分组总结两组并发时撤销、无服务商与设置读不出、点击里先弹授权、引用回退、追问带上历史，[markdown-parse.test.ts](../../apps/extension/src/ui/markdown-parse.test.ts) 覆盖渲染用的解析，以及设置的读写、换 origin 清 key、读失败为 unreadable、guarded-fetch 的放行与拦截。
 [settings.spec.ts](../../apps/extension/e2e/settings.spec.ts) 保存后重开面板，key 不回到页面，未授权时测试连接不发出任何请求，换 origin 清 key。
 [chat.spec.ts](../../apps/extension/e2e/chat.spec.ts) 在真实侧栏里：没配置服务商时总结给出提示且零外发；配置了但未授权时读页成功、回答以 `no-permission` 失败、对服务商零请求、key 不出现在页面和控制台。
+[restore.spec.ts](../../apps/extension/e2e/restore.spec.ts) 预先写入一段会话，打开页面后恢复，留在 streaming 的回答显示为已停止，旧快照的引用展示摘录。
 Playwright 不能应答浏览器的权限弹窗，已授权服务商的流式路径只在单测里覆盖。
 `pnpm build` 后按[加载步骤](../../README.zh-CN.md#状态)安装，固定图标并点击，检查面板能输入。
 

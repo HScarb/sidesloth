@@ -92,5 +92,7 @@
   "cite_content_changed": {
     "message": "The page has changed since this answer. Here is what the passage said:"
   },
-  "cite_other_page": { "message": "This passage is from another page. Here is what it said:" }
+  "cite_other_page": { "message": "This passage is from another page. Here is what it said:" },
+  "settings_clear_chats": { "message": "Delete all saved conversations" },
+  "settings_chats_cleared": { "message": "All saved conversations were deleted." }
 }

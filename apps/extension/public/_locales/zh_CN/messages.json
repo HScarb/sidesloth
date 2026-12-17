@@ -76,5 +76,7 @@
   "cite_not_found": { "message": "在页面上找不到这段内容，原文摘录如下：" },
   "cite_ambiguous": { "message": "这段内容在页面上出现了多处，原文摘录如下：" },
   "cite_content_changed": { "message": "回答之后页面已经变了，这段原文摘录如下：" },
-  "cite_other_page": { "message": "这段内容来自另一个页面，原文摘录如下：" }
+  "cite_other_page": { "message": "这段内容来自另一个页面，原文摘录如下：" },
+  "settings_clear_chats": { "message": "删除所有已保存的对话" },
+  "settings_chats_cleared": { "message": "已删除所有保存的对话。" }
 }

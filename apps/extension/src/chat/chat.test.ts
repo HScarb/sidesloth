@@ -1,8 +1,10 @@
+import "fake-indexeddb/auto";
 import { ask, summarize } from "@sidesloth/core";
 import type { ProviderConfig, StreamRequest } from "@sidesloth/llm";
 import { createFakeLlm, type FakeTurn } from "@sidesloth/llm/testing";
 import { createRoot } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
+import { createChatStore } from "../platform/chat-store";
 import type { SettingsRead } from "../platform/settings";
 import { createFakePageAccess, fakeDoc } from "../testing/fake-page-access";
 import { type Chat, createChat } from "./chat";
@@ -47,9 +49,12 @@ afterEach(() => {
   for (const dispose of disposers.splice(0)) dispose();
 });
 
+let dbs = 0;
+
 function setup(
   script: FakeTurn[] | ((req: StreamRequest, i: number) => FakeTurn),
   settings = configured,
+  store = createChatStore(`chat-test-${++dbs}`),
 ) {
   const page = createFakePageAccess();
   page.add({ tab: A, access: "granted", doc: fakeDoc(A.url), documentId: "doc-a" });
@@ -62,6 +67,7 @@ function setup(
     disposers.push(dispose);
     chat = createChat({
       page: page.adapter,
+      store,
       settings: () => settings,
       llmFor: () => llm,
       language: () => "en",
@@ -69,7 +75,7 @@ function setup(
       frames: paint.frames,
     });
   });
-  return { page, llm, paint, chat };
+  return { page, llm, paint, chat, store };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -146,7 +152,9 @@ test("A to B to A: B never sees A's late text, and A reuses its cached snapshot"
   page.switchTo(A.tabId);
   await flush();
   expect(chat.state.doc.status).toBe("ready");
-  expect(chat.state.messages.map((m) => [m.text, m.status])).toEqual([["", "stopped"]]);
+  await vi.waitFor(() =>
+    expect(chat.state.messages.map((m) => [m.text, m.status])).toEqual([["", "stopped"]]),
+  );
   expect(page.calls.read.map((r) => r.tab.url)).toEqual([A.url, B.url]);
 });
 
@@ -259,4 +267,28 @@ test("a follow-up carries the finished question and answer", async () => {
   expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
   expect(messages[1]?.content).toBe("First [1](cite:1).");
   expect(messages[2]?.content).toBe("And then?");
+});
+
+test("a conversation survives closing the panel: the streaming answer comes back stopped with its text", async () => {
+  let calls = 0;
+  const never = new Promise<void>(() => undefined);
+  const first = setup([
+    { text: ["partial ", "more"], gate: () => (calls++ === 0 ? Promise.resolve() : never) },
+  ]);
+  await flush();
+  void first.chat.summarize();
+  await vi.waitFor(() => expect(first.paint.pending()).toBe(1));
+  first.paint.paint();
+  // The streaming text is saved within a second, before the panel closes.
+  await vi.waitFor(
+    async () => {
+      const { messages } = await first.store.open(A.url, "A");
+      expect(messages[0]?.text).toBe("partial ");
+    },
+    { timeout: 2000 },
+  );
+  for (const dispose of disposers.splice(0)) dispose();
+  const again = setup([], configured, first.store);
+  await vi.waitFor(() => expect(again.chat.state.messages).toHaveLength(1));
+  expect(again.chat.state.messages[0]).toMatchObject({ status: "stopped", text: "partial " });
 });
