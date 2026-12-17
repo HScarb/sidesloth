@@ -71,3 +71,22 @@ export function requestTokens(call: RecordedCall) {
     (call.maxOutputTokens ?? 0)
   );
 }
+
+export const zhDoc = makeDoc(
+  [
+    {
+      heading: "馆舍",
+      paragraphs: [`施工发现屋顶木梁有白蚁蛀蚀。${"馆舍翻新的细节。".repeat(1500)}`],
+    },
+    {
+      heading: "数字化",
+      paragraphs: [`扫描室完成了老照片数字化。${"数字化的细节。".repeat(1500)}`],
+    },
+    { heading: "经费", paragraphs: [`项目总预算六百八十万元。${"经费的细节。".repeat(1500)}`] },
+    {
+      heading: "读者",
+      paragraphs: [`银发数字课堂累计两千三百人次。${"读者的细节。".repeat(1500)}`],
+    },
+  ],
+  "https://page.test/zh",
+);

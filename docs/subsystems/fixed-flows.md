@@ -15,6 +15,12 @@
   1500 token 输出预留在 24k 预算内（[budget](../../packages/core/src/budget.ts)：CJK 字符 1 token，其余 4 字符 1 token）
   就一次 `main` 调用；超出时按顶层章节把块打包成组（当前组过半且换章节时另起），`cheap` 档两组并发、每组最多 600
   输出 token，出 `progress` 事件，再用 `main` 档合并。只有合并那次的文字流给读者。
+- [ask](../../packages/core/src/ask.ts)：`docs` 是数组（多个页面一起问，编号跨页面唯一；M0 界面只传当前页）。
+  历史最多占预算的三分之一，超出时从最早的轮次丢起。页面放得下就整份放进第一条 user 消息，追问时这条消息不变，
+  利于服务商复用前缀缓存；放不下就用 [retrieval](../../packages/core/src/retrieval.ts)：MiniSearch（BM25，标题加权 2）
+  `addAllAsync` 分批建索引，用上一轮问题加本轮问题检索（省略主语的追问也能找到上一轮的主题），取前 6 个命中及其
+  同页前后邻块，按排名装进预算，再按页面顺序排列。[tokenize](../../packages/core/src/tokenize.ts) 把拉丁文切成
+  小写词，CJK 切成单字加二元组，单字查询也能命中。`sources` 只含这次放进上下文的块。
 - [引用](../../packages/core/src/citations.ts)：一次运行开始时给每个块一个全局编号，组内用自己块的全局编号，所以
   跨组不冲突。流式改写 `[n]`、`[n, m]` 为 `[n](cite:n)`，标记被拆在两次增量之间时先缓冲；不在 `sources` 里的编号原样
   留下并计入 `invalidCitations`。
@@ -33,6 +39,8 @@
 
 ## 验证
 
-`pnpm test` 跑 [summarize.test.ts](../../packages/core/src/summarize.test.ts)，用 `createFakeLlm` 记录提示、回放回答：
+`pnpm test` 跑 [ask.test.ts](../../packages/core/src/ask.test.ts)：整页时追问的第一条消息不变、多页编号唯一、
+长中文页单字查询命中、省略主语的追问找回上一轮主题且长历史下不超预算、取消；[tokenize.test.ts](../../packages/core/src/tokenize.test.ts)；
+以及 [summarize.test.ts](../../packages/core/src/summarize.test.ts)，用 `createFakeLlm` 记录提示、回放回答：
 短文一次调用且页面在围栏里、跨增量与列表引用改写、编造引用计数、围栏不能被关、长文分组编号唯一且首尾章都在、
 每次请求不超预算、进度单调、两组并发时取消、一组失败。

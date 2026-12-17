@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@sidesloth/llm": "workspace:*",
-    "@sidesloth/perception": "workspace:*"
+    "@sidesloth/perception": "workspace:*",
+    "minisearch": "7.2.0"
   },
   "devDependencies": {
     "vitest": "5.1.2"
