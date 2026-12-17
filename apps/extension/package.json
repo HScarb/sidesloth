@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@sidesloth/core": "workspace:*",
     "@sidesloth/llm": "workspace:*",
     "@sidesloth/perception": "workspace:*",
     "@webext-core/messaging": "4.0.2",

@@ -38,6 +38,9 @@ importers:
 
   apps/extension:
     dependencies:
+      '@sidesloth/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@sidesloth/llm':
         specifier: workspace:*
         version: link:../../packages/llm

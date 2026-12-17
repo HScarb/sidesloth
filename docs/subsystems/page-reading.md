@@ -45,7 +45,7 @@
   在页面上并不存在），找不到再忽略大小写；取每个终点之前最近的起点，唯一时返回 `Range`，多处为 `ambiguous`。
 
 - [PageOutline](../../apps/extension/src/ui/PageOutline.tsx) 列出以标题开头的块。点击时
-  `PageAccess.highlight` 以 `documentIds: [快照的 documentId]` 注入 [highlight.js](../../apps/extension/entrypoints/highlight.ts)，
+  （经 `createChat.openCitation`）`PageAccess.highlight` 以 `documentIds: [快照的 documentId]` 注入 [highlight.js](../../apps/extension/entrypoints/highlight.ts)，
   再用 `func` 调它放在隔离环境里的处理对象（键见 [highlight-handler](../../apps/extension/src/platform/highlight-handler.ts)），
   参数在页面一侧用 `anchorSchema` 校验。[highlight](../../packages/perception/src/highlight.ts) 用 `locate` 找到范围，
   以 CSS Custom Highlight（`sidesloth-cite`）显示，样式放在一个 adopted 的构造样式表里，不改页面 DOM；再点别处替换原高亮。

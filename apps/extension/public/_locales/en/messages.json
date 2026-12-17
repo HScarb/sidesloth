@@ -20,9 +20,6 @@
   "read_failed": { "message": "sidesloth could not read this page." },
   "read_truncated": { "message": "The page is long; only its beginning was read." },
   "outline_title": { "message": "Sections" },
-  "highlight_not_found": { "message": "This passage could not be found on the page." },
-  "highlight_ambiguous": { "message": "This passage appears in several places on the page." },
-  "highlight_gone": { "message": "The page has changed since it was read. Read it again." },
   "settings_open": { "message": "Settings" },
   "settings_close": { "message": "Back" },
   "settings_title": { "message": "Model provider" },
@@ -76,5 +73,24 @@
   "error_no_provider": { "message": "Set up a model provider in settings first." },
   "error_settings_unreadable": {
     "message": "Your settings could not be read. Open settings to fix them."
-  }
+  },
+  "summarize_page": { "message": "Summarize this page" },
+  "send": { "message": "Ask" },
+  "stop": { "message": "Stop" },
+  "summary_progress": {
+    "message": "Summarizing part $DONE$ of $TOTAL$…",
+    "placeholders": { "done": { "content": "$1" }, "total": { "content": "$2" } }
+  },
+  "message_stopped": { "message": "Stopped." },
+  "load_earlier": { "message": "Load earlier messages" },
+  "cite_not_found": {
+    "message": "This passage could not be found on the page. Here is what it said:"
+  },
+  "cite_ambiguous": {
+    "message": "This passage appears in several places on the page. Here is what it said:"
+  },
+  "cite_content_changed": {
+    "message": "The page has changed since this answer. Here is what the passage said:"
+  },
+  "cite_other_page": { "message": "This passage is from another page. Here is what it said:" }
 }

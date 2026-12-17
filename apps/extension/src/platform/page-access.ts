@@ -31,6 +31,8 @@ export interface PageAccess {
     documentId: string | null,
     anchor: TextAnchor,
   ): Promise<HighlightOutcome>;
+  /** A site grant was revoked (permissions.onRemoved); the callback gets each removed origin. */
+  onAccessRevoked(callback: (origin: string) => void): () => void;
 }
 
 function site(url: string) {
@@ -136,6 +138,26 @@ async function highlight(
   }
 }
 
+function onAccessRevoked(callback: (origin: string) => void) {
+  const removed = (permissions: { origins?: string[] }) => {
+    for (const pattern of permissions.origins ?? []) {
+      const origin = /^(https?:\/\/[^/]+)\/\*$/.exec(pattern)?.[1];
+      if (origin) callback(origin);
+    }
+  };
+  browser.permissions.onRemoved.addListener(removed);
+  return () => browser.permissions.onRemoved.removeListener(removed);
+}
+
+export const originOf = (url: string | null) => {
+  if (!url) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+};
+
 export function createChromePageAccess(): PageAccess {
   let target: TargetTab | null = null;
 
@@ -206,5 +228,6 @@ export function createChromePageAccess(): PageAccess {
     requestAccess,
     read,
     highlight,
+    onAccessRevoked,
   };
 }

@@ -1,6 +1,6 @@
 # 侧边栏
 
-工具栏图标打开 Solid 侧边栏。右上角切换到设置页配置模型服务商。输入框只接受本地输入，暂时不能提交。
+工具栏图标打开 Solid 侧边栏：显示当前页与读取状态、章节、对话，底部可以“总结此页”或提问，回答流式显示并带可点击的引用。右上角切换到设置页配置模型服务商。
 
 ## 事实来源
 
@@ -14,6 +14,30 @@
 `action.onClicked` 直接用被点击的 `tab.id` 调 `sidePanel.open`，在此之前没有异步等待，保留用户手势。
 打开后发送带 `windowId` 的 `targetChanged`。首次打开时接收方可能还没挂载。
 面板挂载时主动[查询本窗口的活动页与权限](page-reading.md)，无需依赖首次消息。
+
+## 对话
+
+UI 只和 [createChat](../../apps/extension/src/chat/chat.ts) 打交道（类型见 [chat/types](../../apps/extension/src/chat/types.ts)）：
+`state` 是只读的 Solid store（目标页、授权、读页状态、消息、进行中的流、面板错误），方法有 `summarize`、`ask`、`read`、
+`stop`、`openCitation`。
+
+- 运行号：每次总结、提问、读取都开一个新运行并中止上一个（`AbortController` 传到读页与模型请求）；切换标签页或 URL、
+  停止、站点授权被撤销也一样。旧运行迟到的读页结果、流式增量和结束事件一律丢弃，进行中的消息标为 `stopped`。
+- 点击里的第一个 await 是 `page.requestAccess`（需要时），之后才读设置、读页。设置读不出是 `settings-unreadable`，
+  没配置服务商是 `no-provider`，两者都不读页、不发请求。
+- 快照按规范化 URL（去 hash）缓存最近 3 份；回到之前的标签页直接用缓存的快照。M0 第 12 步的消息只按 URL 存在内存里，
+  第 13 步改为落盘。
+- 流式文字经 [createFrameBuffer](../../apps/extension/src/chat/stream-text.ts) 合并，每帧最多写一次 store。
+- `onAccessRevoked` 命中当前页 origin 时中止运行（包括分组总结的每一组），授权回到 `needs-grant`。
+- `openCitation`：引用所在快照就是当前快照时按它的 `documentId` 高亮；否则按锚点在当前页尝试，找不到或文档已变返回
+  `content-changed`；别的页面返回 `other-page`；多处匹配返回 `ambiguous`。回退时面板展示摘录。章节点击走同一路径。
+- 固定流程 `@sidesloth/core`、Markdown 渲染与设置页都是动态 import，不在首屏。
+
+[ChatView](../../apps/extension/src/ui/ChatView.tsx) 的消息列表只渲染最近 50 条，每条 `content-visibility: auto`，
+“加载更早”再多显示 50 条。[markdown](../../apps/extension/src/ui/markdown.tsx) 用自写的
+[markdown-parse](../../apps/extension/src/ui/markdown-parse.ts)（标题、段落、嵌套列表、引用、代码块、表格、行内代码、
+粗体、斜体、链接）把回答变成 Solid 元素，按位置（`<Index>`）更新，不用 `innerHTML`；图片不加载、只显示替代文字；
+只有 http(s) 链接可点，带 `rel="noopener noreferrer"`；`cite:n` 只有本次回答登记过的编号才成为引用按钮。
 
 ## 设置
 
@@ -45,9 +69,10 @@ guarded-fetch 是模型网关在扩展里唯一的 fetch：目的地 origin 必�
 
 ## 验证
 
-`pnpm check` 生成 WXT 类型并检查代码。`pnpm test` 覆盖双语键和点击的同步调用，以及设置的读写、换 origin 清 key、读失败为 unreadable、guarded-fetch 的放行与拦截。
+`pnpm check` 生成 WXT 类型并检查代码。`pnpm test` 覆盖双语键和点击的同步调用，[chat.test.ts](../../apps/extension/src/chat/chat.test.ts) 用内存 `PageAccess` 与假模型覆盖每帧一次的流式写入、A→B→A 的迟到增量与快照缓存、停止、分组总结两组并发时撤销、无服务商与设置读不出、点击里先弹授权、引用回退、追问带上历史，[markdown-parse.test.ts](../../apps/extension/src/ui/markdown-parse.test.ts) 覆盖渲染用的解析，以及设置的读写、换 origin 清 key、读失败为 unreadable、guarded-fetch 的放行与拦截。
 [settings.spec.ts](../../apps/extension/e2e/settings.spec.ts) 保存后重开面板，key 不回到页面，未授权时测试连接不发出任何请求，换 origin 清 key。
-Playwright 不能应答浏览器的权限弹窗，已授权服务商的路径只在单测里覆盖。
+[chat.spec.ts](../../apps/extension/e2e/chat.spec.ts) 在真实侧栏里：没配置服务商时总结给出提示且零外发；配置了但未授权时读页成功、回答以 `no-permission` 失败、对服务商零请求、key 不出现在页面和控制台。
+Playwright 不能应答浏览器的权限弹窗，已授权服务商的流式路径只在单测里覆盖。
 `pnpm build` 后按[加载步骤](../../README.zh-CN.md#状态)安装，固定图标并点击，检查面板能输入。
 
 `pnpm size` 使用[预算](../../.size-limit.json)和[首屏文件列表](../../.size-limit.mjs)，

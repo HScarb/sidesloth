@@ -96,7 +96,7 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 | 语言 | `typescript`（strict） |
 | 侧边栏 UI | `solid-js` 1.x |
 | 样式与图标 | Tailwind CSS v4、lucide（按需引入单个图标） |
-| 流式 Markdown | `stream-markdown-parser` |
+| 流式 Markdown | 自写的小解析器 `apps/extension/src/ui/markdown-parse.ts`（`stream-markdown-parser` 懒加载块 150 kB gz，2026-12-17 弃用） |
 | 模型层 | Vercel AI SDK Core（`ai` 与按需加载的 provider 包）、`zod` v4（优先 `zod/mini`） |
 | 存储 | `idb`、WXT storage |
 | 检索 | `minisearch` |

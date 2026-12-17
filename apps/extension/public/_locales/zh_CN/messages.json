@@ -20,9 +20,6 @@
   "read_failed": { "message": "sidesloth 无法读取此页。" },
   "read_truncated": { "message": "页面太长，只读取了开头部分。" },
   "outline_title": { "message": "章节" },
-  "highlight_not_found": { "message": "在页面上找不到这段内容。" },
-  "highlight_ambiguous": { "message": "这段内容在页面上出现了多处，无法唯一定位。" },
-  "highlight_gone": { "message": "读取之后页面已经变了，请重新读取。" },
   "settings_open": { "message": "设置" },
   "settings_close": { "message": "返回" },
   "settings_title": { "message": "模型服务商" },
@@ -66,5 +63,18 @@
   "error_no_permission": { "message": "sidesloth 没有获准访问服务商，请在设置里允许。" },
   "error_unknown": { "message": "与服务商通信时出了问题。" },
   "error_no_provider": { "message": "请先在设置里配置模型服务商。" },
-  "error_settings_unreadable": { "message": "设置读取失败，请打开设置检查。" }
+  "error_settings_unreadable": { "message": "设置读取失败，请打开设置检查。" },
+  "summarize_page": { "message": "总结此页" },
+  "send": { "message": "提问" },
+  "stop": { "message": "停止" },
+  "summary_progress": {
+    "message": "正在总结第 $DONE$ 部分，共 $TOTAL$ 部分…",
+    "placeholders": { "done": { "content": "$1" }, "total": { "content": "$2" } }
+  },
+  "message_stopped": { "message": "已停止。" },
+  "load_earlier": { "message": "加载更早的消息" },
+  "cite_not_found": { "message": "在页面上找不到这段内容，原文摘录如下：" },
+  "cite_ambiguous": { "message": "这段内容在页面上出现了多处，原文摘录如下：" },
+  "cite_content_changed": { "message": "回答之后页面已经变了，这段原文摘录如下：" },
+  "cite_other_page": { "message": "这段内容来自另一个页面，原文摘录如下：" }
 }

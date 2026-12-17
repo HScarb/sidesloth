@@ -17,7 +17,7 @@ function inPanel(helper: Page, query: PanelQuery) {
     if (what === "doc-state")
       return doc.querySelector("[data-doc]")?.getAttribute("data-doc") ?? null;
     if (what === "located") {
-      return doc.querySelector("[data-located]")?.getAttribute("data-located") ?? null;
+      return doc.querySelector("[data-fallback]")?.getAttribute("data-fallback") ?? null;
     }
     doc.querySelector<HTMLButtonElement>("[data-doc=idle] button")?.click();
     return null;
@@ -137,7 +137,7 @@ test("a passage that moved, repeats or belongs to a reloaded page is reported, n
   await expect.poll(() => inPanel(panelTab, "doc-state")).toBe("ready");
   await expect.poll(() => inPanel(panelTab, "outline-count")).toBeGreaterThan(10);
   await pickSection(panelTab, "六、走过的弯路");
-  await expect.poll(() => located(panelTab)).toBe("gone");
+  await expect.poll(() => located(panelTab)).toBe("content-changed");
   expect(await highlighted(fixture)).toBeNull();
 });
 

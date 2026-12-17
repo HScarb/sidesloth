@@ -1,0 +1,187 @@
+// Lazy-loaded: renders model Markdown as Solid elements, never innerHTML.
+// Blocks and inline nodes render by position (<Index>), so as an answer
+// streams in only the changed tail updates. Only http(s) links are
+// clickable; cite: links become citation buttons only for numbers this
+// answer registered.
+import { type Component, Index, Match, Switch } from "solid-js";
+import { type Block, type Inline, type ListItem, parseMarkdown } from "./markdown-parse";
+
+type Ctx = { cite: (label: number) => void; known: (label: number) => boolean };
+
+const safeHref = (href: string) => {
+  try {
+    const { protocol } = new URL(href);
+    return protocol === "https:" || protocol === "http:" ? href : null;
+  } catch {
+    return null;
+  }
+};
+
+const plain = (nodes: readonly Inline[]): string =>
+  nodes.map((n) => ("text" in n ? n.text : plain(n.children))).join("");
+
+const Inlines: Component<{ nodes: readonly Inline[]; ctx: Ctx }> = (props) => (
+  <Index each={props.nodes}>{(node) => <InlineView node={node()} ctx={props.ctx} />}</Index>
+);
+
+const Link: Component<{ href: string; nodes: readonly Inline[]; ctx: Ctx }> = (props) => {
+  const label = () => {
+    const match = /^cite:(\d+)$/.exec(props.href);
+    return match ? Number(match[1]) : null;
+  };
+  return (
+    <Switch fallback={<span>{plain(props.nodes)}</span>}>
+      <Match when={label() !== null && props.ctx.known(label() ?? 0)}>
+        <button
+          type="button"
+          data-cite={label()}
+          class="mx-0.5 rounded bg-teal-100 px-1 align-super text-xs font-medium text-teal-900 hover:bg-teal-200 dark:bg-teal-900 dark:text-teal-100"
+          onClick={() => props.ctx.cite(label() ?? 0)}
+        >
+          {label()}
+        </button>
+      </Match>
+      <Match when={label() === null && safeHref(props.href)}>
+        {(url) => (
+          <a
+            href={url()}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-teal-800 underline dark:text-teal-300"
+          >
+            <Inlines nodes={props.nodes} ctx={props.ctx} />
+          </a>
+        )}
+      </Match>
+    </Switch>
+  );
+};
+
+const InlineView: Component<{ node: Inline; ctx: Ctx }> = (props) => (
+  <Switch>
+    <Match when={props.node.type === "text" && props.node}>{(n) => n().text}</Match>
+    <Match when={props.node.type === "code" && props.node}>
+      {(n) => <code class="rounded bg-stone-100 px-1 dark:bg-stone-800">{n().text}</code>}
+    </Match>
+    <Match when={props.node.type === "strong" && props.node}>
+      {(n) => (
+        <strong>
+          <Inlines nodes={n().children} ctx={props.ctx} />
+        </strong>
+      )}
+    </Match>
+    <Match when={props.node.type === "em" && props.node}>
+      {(n) => (
+        <em>
+          <Inlines nodes={n().children} ctx={props.ctx} />
+        </em>
+      )}
+    </Match>
+    <Match when={props.node.type === "link" && props.node}>
+      {(n) => <Link href={n().href} nodes={n().children} ctx={props.ctx} />}
+    </Match>
+  </Switch>
+);
+
+const Blocks: Component<{ blocks: readonly Block[]; ctx: Ctx }> = (props) => (
+  <Index each={props.blocks}>{(block) => <BlockView block={block()} ctx={props.ctx} />}</Index>
+);
+
+const Items: Component<{ items: readonly ListItem[]; ctx: Ctx }> = (props) => (
+  <Index each={props.items}>
+    {(item) => (
+      <li>
+        <Inlines nodes={item().inline} ctx={props.ctx} />
+        <Blocks blocks={item().children} ctx={props.ctx} />
+      </li>
+    )}
+  </Index>
+);
+
+const Row: Component<{ cells: readonly Inline[][]; ctx: Ctx; head?: boolean }> = (props) => (
+  <tr>
+    <Index each={props.cells}>
+      {(cell) => (
+        <td
+          class="border border-stone-300 px-1 align-top"
+          classList={{ "font-medium": Boolean(props.head) }}
+        >
+          <Inlines nodes={cell()} ctx={props.ctx} />
+        </td>
+      )}
+    </Index>
+  </tr>
+);
+
+const BlockView: Component<{ block: Block; ctx: Ctx }> = (props) => (
+  <Switch>
+    <Match when={props.block.type === "paragraph" && props.block}>
+      {(b) => (
+        <p class="my-2">
+          <Inlines nodes={b().inline} ctx={props.ctx} />
+        </p>
+      )}
+    </Match>
+    <Match when={props.block.type === "heading" && props.block}>
+      {(b) => (
+        <p class="mt-3 mb-1 font-semibold">
+          <Inlines nodes={b().inline} ctx={props.ctx} />
+        </p>
+      )}
+    </Match>
+    <Match when={props.block.type === "list" && props.block}>
+      {(b) => (
+        <Switch>
+          <Match when={b().ordered}>
+            <ol class="my-2 list-decimal ps-5">
+              <Items items={b().items} ctx={props.ctx} />
+            </ol>
+          </Match>
+          <Match when={!b().ordered}>
+            <ul class="my-2 list-disc ps-5">
+              <Items items={b().items} ctx={props.ctx} />
+            </ul>
+          </Match>
+        </Switch>
+      )}
+    </Match>
+    <Match when={props.block.type === "code" && props.block}>
+      {(b) => (
+        <pre class="my-2 overflow-x-auto rounded bg-stone-100 p-2 text-xs dark:bg-stone-800">
+          <code>{b().text}</code>
+        </pre>
+      )}
+    </Match>
+    <Match when={props.block.type === "quote" && props.block}>
+      {(b) => (
+        <blockquote class="my-2 border-s-2 border-stone-300 ps-3">
+          <Blocks blocks={b().children} ctx={props.ctx} />
+        </blockquote>
+      )}
+    </Match>
+    <Match when={props.block.type === "table" && props.block}>
+      {(b) => (
+        <div class="my-2 overflow-x-auto">
+          <table class="text-xs">
+            <thead>
+              <Row cells={b().header} ctx={props.ctx} head />
+            </thead>
+            <tbody>
+              <Index each={b().rows}>{(row) => <Row cells={row()} ctx={props.ctx} />}</Index>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Match>
+    <Match when={props.block.type === "rule"}>
+      <hr class="my-2" />
+    </Match>
+  </Switch>
+);
+
+/** Renders an answer; the parse runs once per text change, which is at most once a frame. */
+const Markdown: Component<{ text: string; ctx: Ctx }> = (props) => (
+  <Blocks blocks={parseMarkdown(props.text)} ctx={props.ctx} />
+);
+
+export default Markdown;
