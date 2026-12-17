@@ -7,16 +7,19 @@
 表单与聊天自动化——任何提交或发送都先经你确认。
 
 - **自带 key（BYOK）。** 无后端、无账号、无遥测，key 只留在你的浏览器里。
-- **快和省优先。** 打开面板或发起任务之前不注入、不轮询。CI 检查体积，启动与输入延迟门槛在 M0 后续阶段接入。
+- **快和省优先。** 打开面板或发起任务之前不注入、不轮询。CI 对每个改动检查体积、启动、输入延迟和长任务。
 
 ## 状态
 
-[M0](docs/plans/2026-12-16-m0-code-structure.md) 实施中。开发构建提供侧边栏和本地输入框，
-还不能向模型发送问题。使用 Node 24 和 pnpm 10.33.2，依次运行 `pnpm install --frozen-lockfile`、
+[M0](docs/plans/2026-12-16-m0-code-structure.md) 代码已完成，商店上架待办。侧边栏读当前页、列出章节并高亮；
+在设置里填自己的 OpenAI 兼容服务商（接口地址、key、模型）后，可以总结此页或提问，回答带可点击回到原文的引用，
+对话按页面保存在本机。使用 Node 24 和 pnpm 10.33.2，依次运行 `pnpm install --frozen-lockfile`、
 `pnpm check`、`pnpm test` 和 `pnpm build`。用 Chrome 或 Edge 116+ 的全新配置打开扩展管理页，
 启用开发者模式，加载已解压的 `apps/extension/.output/chrome-mv3`。详见[授权实测清单](docs/subsystems/page-reading.md#验证)。
 构建后运行 `pnpm size`。首次安装测试浏览器用 `pnpm exec playwright install --no-shell chromium`，
-然后运行 `pnpm test:e2e`。
+然后运行 `pnpm test:e2e` 和 `pnpm bench`。`pnpm zip` 生成商店 zip；`pnpm eval` 跑网页问答评测
+（设置 `SIDESLOTH_EVAL_BASE_URL`、`SIDESLOTH_EVAL_API_KEY`、`SIDESLOTH_EVAL_MODEL` 用真实模型）。
+隐私说明见 [docs/privacy.md](docs/privacy.md)。
 
 ## 参与开发
 

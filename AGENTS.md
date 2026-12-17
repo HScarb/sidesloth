@@ -4,8 +4,9 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 在用户自己已登录的浏览器里读网页、看视频字幕、整理数据、调研 API、做网页自动化。
 最高优先级的非功能要求是**速度快、内存省、绝对流畅不卡**，功能可以克制。
 
-当前处于 **M0 阶段 1**。已建立 `pnpm check`、`pnpm test`、`pnpm build`、`pnpm test:e2e` 和
-`pnpm size`。[M0 计划](docs/plans/2026-12-16-m0-code-structure.md) 中的 bench 与 eval 尚未实现。
+当前处于 **M0 收尾**：[M0 计划](docs/plans/2026-12-16-m0-code-structure.md)的 17 个提交已完成（读页与高亮、
+BYOK 模型配置、带引用的总结问答、会话恢复、性能门槛、评测）。还差的验收项：商店未公开安装（等开发者账号）、
+真实模型评测（等 key）、Chrome / Edge 真实点击的手动清单。不做 M1 及以后的内容。
 
 ## 开工前读
 
@@ -38,25 +39,25 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
   用户确认，不按站点放开；用途不明的脚本一律暂停等用户处理；密码框内容不发给模型。见
   [安全](docs/code-standards.md#安全)。
 
-## 仓库结构（M0 起）
+## 仓库结构
 
 pnpm monorepo，结构以 [v1 设计 §7](docs/plans/2026-12-16-v1-design.md#7-仓库结构建议) 为准：
 
 | 路径 | 职责 |
 | --- | --- |
 | `apps/extension` | WXT 扩展：manifest、侧边栏 UI（Solid）、service worker、content script 入口 |
-| `packages/core` | agent 循环与固定流程（总结、字幕问答、批处理） |
-| `packages/perception` | 感知层：读模式（正文提取、分块）、操作模式（可交互元素 + 短 ref）、变化上报 |
-| `packages/actions` | 动作层：DOM 合成事件、`fill_form`、`extract(schema)`、`find` |
-| `packages/batch` | 本地批处理引擎：分页、去重、校验 |
-| `packages/adapters` | 站点适配器：YouTube、B 站、GitHub 等 |
+| `packages/core` | 固定流程：总结、问答（以后加 agent 循环、字幕问答、批处理） |
+| `packages/perception` | 感知层：读模式（正文提取、分块、锚点、高亮）；以后加操作模式与变化上报 |
+| `packages/actions` | 动作层（M2 起建）：DOM 合成事件、`fill_form`、`extract(schema)`、`find` |
+| `packages/batch` | 本地批处理引擎（M3 起建）：分页、去重、校验 |
+| `packages/adapters` | 站点适配器（M1 起建）：YouTube、B 站、GitHub 等 |
 | `packages/llm` | 模型网关：provider、主模型 / 便宜模型、缓存友好的系统提示 |
-| `bench/` | 性能回放场景与评测 |
+| `bench/` | 性能门槛、内存报告、提取器对比、评测与夹具 |
 
 content script 和 service worker 用原生 TypeScript，不引入 UI 框架；页面内 UI 放在
 Shadow DOM 里。
 
-## 命令（M0 起）
+## 命令
 
 | 命令 | 内容 |
 | --- | --- |
@@ -199,4 +200,4 @@ export const ProfileForm: Component<{
 };
 ```
 
-示例里的 `msg()` 代表界面文案的 i18n 读取（`_locales` 的 en 与 zh_CN），具体实现由 M0 定。
+示例里的 `msg()` 是界面文案的 i18n 读取（[i18n.ts](apps/extension/src/ui/i18n.ts)，`_locales` 的 en 与 zh_CN）。
