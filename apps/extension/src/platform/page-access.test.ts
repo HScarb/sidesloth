@@ -54,7 +54,11 @@ test("a site request asks for the visible origin synchronously and respects deni
 
 test("late queries cannot replace a newer target or revive a closed panel", async () => {
   const adapter = createChromePageAccess();
-  for (const event of [fakeBrowser.permissions.onAdded, fakeBrowser.permissions.onRemoved]) {
+  for (const event of [
+    fakeBrowser.permissions.onAdded,
+    fakeBrowser.permissions.onRemoved,
+    fakeBrowser.runtime.onConnect,
+  ]) {
     vi.spyOn(event, "addListener").mockImplementation(() => undefined);
     vi.spyOn(event, "removeListener").mockImplementation(() => undefined);
   }
@@ -175,4 +179,31 @@ test("a navigation, a cancel, an empty page or a malformed result never yields a
     ok: false,
     reason: "no-access",
   });
+});
+
+test("a highlight goes to the document the snapshot came from, and a vanished document is gone", async () => {
+  const adapter = createChromePageAccess();
+  const anchor = { start: "Intro", end: "Body" };
+  const inject = vi
+    .spyOn(fakeBrowser.scripting, "executeScript")
+    .mockImplementation(async (options) =>
+      "func" in options && options.func
+        ? [{ frameId: 0, documentId: "doc-1", result: "shown" }]
+        : [],
+    );
+  expect(await adapter.highlight(page, "doc-1", anchor)).toBe("shown");
+  for (const [options] of inject.mock.calls) {
+    expect(options.target).toEqual({ tabId: page.tabId, documentIds: ["doc-1"] });
+  }
+  expect(inject.mock.calls[1]?.[0]).toMatchObject({ args: ["sidesloth.highlight", anchor] });
+
+  inject.mockImplementation(async (options) =>
+    "func" in options && options.func
+      ? [{ frameId: 0, documentId: "doc-1", result: "missing" }]
+      : [],
+  );
+  expect(await adapter.highlight(page, "doc-1", anchor)).toBe("gone");
+  inject.mockRejectedValue(new Error("No document with id doc-1"));
+  expect(await adapter.highlight(page, "doc-1", anchor)).toBe("gone");
+  expect(await adapter.highlight(page, null, anchor)).toBe("not-found");
 });

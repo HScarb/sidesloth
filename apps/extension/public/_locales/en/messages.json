@@ -18,5 +18,9 @@
   "read_empty": { "message": "This page has no readable text." },
   "read_navigated": { "message": "The page changed while it was being read. Read it again." },
   "read_failed": { "message": "sidesloth could not read this page." },
-  "read_truncated": { "message": "The page is long; only its beginning was read." }
+  "read_truncated": { "message": "The page is long; only its beginning was read." },
+  "outline_title": { "message": "Sections" },
+  "highlight_not_found": { "message": "This passage could not be found on the page." },
+  "highlight_ambiguous": { "message": "This passage appears in several places on the page." },
+  "highlight_gone": { "message": "The page has changed since it was read. Read it again." }
 }

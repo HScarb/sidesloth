@@ -1,18 +1,27 @@
+import type { Chunk } from "@sidesloth/perception";
 import { type Component, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import {
   type Access,
   createChromePageAccess,
+  type HighlightOutcome,
   type ReadFailure,
   type Snapshot,
   type TargetTab,
 } from "../platform/page-access";
-import { msg } from "./i18n";
+import { type MessageKey, msg } from "./i18n";
+import { PageOutline } from "./PageOutline";
 
 type DocState =
   | { status: "idle" }
   | { status: "reading" }
   | { status: "ready"; snapshot: Snapshot }
   | { status: "failed"; reason: Exclude<ReadFailure, "cancelled" | "no-access"> };
+
+const highlightText: Record<Exclude<HighlightOutcome, "shown">, MessageKey> = {
+  "not-found": "highlight_not_found",
+  ambiguous: "highlight_ambiguous",
+  gone: "highlight_gone",
+};
 
 const failureText = (reason: Extract<DocState, { status: "failed" }>["reason"]) =>
   msg(
@@ -24,6 +33,7 @@ export const App: Component = () => {
   const [target, setTarget] = createSignal<TargetTab | null>(null);
   const [access, setAccess] = createSignal<Access | "checking">("checking");
   const [doc, setDoc] = createSignal<DocState>({ status: "idle" });
+  const [located, setLocated] = createSignal<Exclude<HighlightOutcome, "shown"> | null>(null);
   const canGrant = () => Boolean(target()?.url);
   const failed = () => {
     const state = doc();
@@ -46,7 +56,18 @@ export const App: Component = () => {
     readRun++;
     reading?.abort();
     reading = null;
+    setLocated(null);
   };
+
+  async function pick(chunk: Chunk) {
+    const tab = page.current();
+    const snapshot = ready();
+    if (!tab || !snapshot) return;
+    const current = readRun;
+    setLocated(null);
+    const result = await page.highlight(tab, snapshot.documentId, chunk.anchor);
+    if (current === readRun) setLocated(result === "shown" ? null : result);
+  }
 
   async function check(tab: TargetTab | null, request = false) {
     const current = ++run;
@@ -140,6 +161,10 @@ export const App: Component = () => {
                     <p>{msg("read_done", String(snapshot().doc.chunks.length))}</p>
                     <Show when={snapshot().doc.truncated}>
                       <p>{msg("read_truncated")}</p>
+                    </Show>
+                    <PageOutline chunks={snapshot().doc.chunks} onPick={pick} />
+                    <Show when={located()}>
+                      {(outcome) => <p data-located={outcome()}>{msg(highlightText[outcome()])}</p>}
                     </Show>
                   </>
                 )}

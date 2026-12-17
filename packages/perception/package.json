@@ -8,7 +8,8 @@
     "./schema": "./src/schema.ts",
     "./read": "./src/read.ts",
     "./extract": "./src/extract.ts",
-    "./readability": "./src/extract-readability.ts"
+    "./readability": "./src/extract-readability.ts",
+    "./highlight": "./src/highlight.ts"
   },
   "scripts": {
     "test": "vitest run"

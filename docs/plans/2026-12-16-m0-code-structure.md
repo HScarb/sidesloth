@@ -164,7 +164,7 @@ flowchart LR
 | 侧边栏（`sidepanel.html`） | UI、`chat`、`core`、`llm`、所有 `platform/*` adapter；模型请求从这里直接发出 | 不在 SW 里跑模型请求：SW 约 30s 空闲会被终止，侧边栏只要开着就活着 |
 | service worker（`background.ts`） | 安装时 `setPanelBehavior({ openPanelOnActionClick: false })`；`action.onClicked` 里同步调用 `sidePanel.open({ tabId })`，再给侧边栏发一条"目标页可能变了"的消息 | 不保存任务状态、不转发数据、不保活 |
 | `reader.js`（按需注入，一次性） | `perception.readPage(document)`，结果经 `executeScript` 带回 | 不挂监听、不留全局状态、页面里不残留全文 |
-| `highlight.js`（按需注入，首次点引用时） | 幂等地注册一个消息处理（`highlight`、`clearHighlight`），重复注入不叠加监听器 | 不读 `storage`、不留正文 |
+| `highlight.js`（按需注入，首次点引用或章节时） | 幂等地在隔离环境放一个处理对象，侧边栏用指定 `documentId` 的 `executeScript` 调它；显示高亮期间向侧边栏开一个端口，面板关闭即清除高亮 | 不读 `storage`、不留正文、不挂消息监听 |
 
 **为什么不用 `openPanelOnActionClick: true`**：Chromium 的
 [extension_action_runner.cc 第 110 到 155 行](https://github.com/chromium/chromium/blob/main/chrome/browser/extensions/extension_action_runner.cc#L110-L155)
@@ -645,7 +645,7 @@ Markdown 渲染规则：模型输出里的图片不加载（渲染成文字链�
 | `llm.checkProvider` | 设置页自己拼最短请求和错误分类 | 保留（错误分类与 `stream` 共用） |
 | `core.summarize` / `core.ask` | 预算、检索、分组、引用改写散到 chat | 保留 |
 | `chat/stream-text.ts` | 只有 `createChat` 用 | 并进 `chat` 模块的内部文件，不单独导出 |
-| `platform/protocol.ts` | `highlight.js` 与 `page-access` 两边各写一份消息格式 | 保留，只有 highlight 一组消息 |
+| `platform/protocol.ts` | 后台与面板两边各写一份消息格式 | 保留，只有 `targetChanged`；高亮改走 `executeScript`（见变更记录 2026-12-17 第 7 步） |
 | `ui/virtual-list.ts` | — | 删除，改用 `content-visibility`（§1.2） |
 | `ChatStore` 内存版 | — | 删除，用 `fake-indexeddb` |
 | `PageAccess` 内存版 | `createChat` 的状态转换只能在 E2E 里测 | 保留 |
@@ -983,6 +983,7 @@ owner 已确认浏览器下限、大部分依赖和授权方案（见 §1.2）�
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
+| 2026-12-17 | 阶段 2 第 7 步（claude 决定，owner 已授权）。高亮不走 `@webext-core/messaging`：它的 `sendMessage` 只能指定 `tabId` 和 `frameId`，不能指定 `documentId`，页面重载后消息会落到新文档上。改为 `executeScript` 以 `documentIds` 定向，先注入 `highlight.js`（幂等地放一个处理对象），再用 `func` 调它；文档已不在时返回 `gone`。阶段 1 的 `ping` 消息随之删除，`protocol.ts` 只剩 `targetChanged`，`highlight.js` 不挂任何消息监听。显示高亮时 `highlight.js` 向扩展开一个端口，面板（`onTargetChange` 订阅期内）接住它，面板关闭端口断开，页面清除高亮，满足 §6.4"开关面板后页面无残留高亮"。`PageOutline` 按以标题开头的块列出章节，点击即高亮整块；找不到、多处匹配、文档已变分别提示。同 URL 重载后快照保留，点击得到 `gone` 并提示重新读取 | claude（owner 授权） |
 | 2026-12-17 | 阶段 2 第 6 步（claude 按 owner 授权的决策规则 1 到 4 决定）。`node bench/extract-compare/run.ts --runs 30 --extension`，Playwright Chromium 160.0.8195.19，Windows 11 开发机，每项 3 次预热加 30 次。质量：5 个夹具共 52 个要点，Defuddle 与 Readability 都漏 0 个，噪声都只有长中文页面包屑里的"首页"。体积（最小化读页包 gzip -9）：Defuddle 91.9 KB，Readability 14.1 KB。注入加解析加分块 P95（ms，页面主环境）：长中文 21.3 / 9.0，短新闻 15.4 / 8.4，Using Fetch 37.9 / 19.5，HTML 元素表 58.1 / 28.6，Array 67.1 / 31.9（Defuddle / Readability）。两者 30 次都没有 >50ms 长任务。按规则 1 选 Readability：`@mozilla/readability` 0.6.0 进 perception 生产依赖并补进代码规范依赖表；Defuddle 从 perception 移除，只留作 bench 开发依赖以便复现对比，`verify-dist` 的 Defuddle 已知命中随之删除。生产 `reader.js` 14.23 kB gz，按规则 2 预算 16 kB 写进 size-limit。生产包经 `chrome.scripting` 读 1 万字中文夹具 P95 8.6ms（中位 6.4ms），按规则 3 门槛定为 P95 ≤ 150ms，第 14 步的 bench 卡住；其余夹具 P95 8.6 到 32.8ms。按规则 4 读页长任务只报数（本轮 0）。未决问题 1、3 关闭。另：表格分组时表头只计入第一组的锚点文本，后续组的锚点不再含页面上不相邻的表头 | claude（owner 授权） |
 | 2026-12-17 | 阶段 2 第 5 步（claude 决定，owner 已授权）。按交接报告第 3 条把授权检查拆成一行 `func` 探针，`reader.js` 只在用户点"读取此页"时注入，标题与加载状态更新不再触发完整解析。锚点匹配一开始就忽略空白（块之间的空白在页面文本节点里不存在），失败再忽略大小写，比 §3.4 原文"先严格再放宽空白"更宽一步；锚点两端各取自单个块元素，终点跳过短于 12 字符的尾块（代码块的语言标签）。提取器在无正文时回显标题，这种结果按 `empty` 处理。`verify-dist` 增加已知命中登记（文件、命中串、来源），登记失效也报错；Defuddle 0.19.13 的 youtube embed 拼接登记为一项。注入加解析加分块的耗时与长任务放到第 6 步的对比工具里，在真实 Chromium 上一起测。5 个夹具见 `bench/fixtures/pages/README.md`：两篇自写中文页、三篇 MDN 页（CC-BY-SA 2.5）。 | claude（owner 授权） |
 | 2026-12-17 | owner 于 2026-12-17 选定方案 A（加 `tabs`，按站点申请可选主机权限），未决问题 2 关闭。删去方案 B 的构建变体与分支代码，只产出一个 `chrome-mv3` 包；权限快照、`verify-dist`、size-limit、E2E 与[页面读取](../subsystems/page-reading.md)的手动清单只保留 A。实施改由 claude（Claude Code）在同一工作区与分支继续，owner 授权 claude 决定后续待定事项 | owner |

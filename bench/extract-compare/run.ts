@@ -48,7 +48,7 @@ async function bundle(entry: string) {
   const [result] = Array.isArray(output) ? output : [output];
   if (!result || !("output" in result)) throw new Error("unexpected vite output");
   const chunk = result.output.find((item) => item.type === "chunk");
-  if (!chunk || chunk.type !== "chunk") throw new Error("no chunk");
+  if (chunk?.type !== "chunk") throw new Error("no chunk");
   return { code: chunk.code, gzip: gzipSync(chunk.code, { level: 9 }).length };
 }
 

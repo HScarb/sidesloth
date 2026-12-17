@@ -7,10 +7,9 @@ import { type Extractor, nonEmpty } from "./extract";
 export const readability: Extractor = (doc) => {
   const clone = doc.cloneNode(true) as Document;
   const result = new Readability<Node>(clone, { serializer: (node) => node }).parse();
-  const content = result?.content;
-  if (!content || content.nodeType !== 1) return null;
+  if (result?.content?.nodeType !== 1) return null;
   return {
-    body: content as Element,
+    body: result.content as Element,
     title: nonEmpty(result.title),
     byline: nonEmpty(result.byline),
     published: nonEmpty(result.publishedTime),

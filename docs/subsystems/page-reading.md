@@ -1,6 +1,7 @@
 # 页面读取
 
-侧边栏显示本窗口活动页的标题、网址和读取状态；用户点“读取此页”时，把页面正文读成一份有上限、带章节路径和锚点的快照。
+侧边栏显示本窗口活动页的标题、网址和读取状态；用户点“读取此页”时，把页面正文读成一份有上限、带章节路径和锚点的快照，
+列出章节，点击章节在原页面上高亮并滚动到那里。
 
 ## 事实来源
 
@@ -43,14 +44,22 @@
 - [locate](../../packages/perception/src/anchor.ts) 在页面文本节点里找锚点：先忽略空白（提取后块与块之间的空白
   在页面上并不存在），找不到再忽略大小写；取每个终点之前最近的起点，唯一时返回 `Range`，多处为 `ambiguous`。
 
+- [PageOutline](../../apps/extension/src/ui/PageOutline.tsx) 列出以标题开头的块。点击时
+  `PageAccess.highlight` 以 `documentIds: [快照的 documentId]` 注入 [highlight.js](../../apps/extension/entrypoints/highlight.ts)，
+  再用 `func` 调它放在隔离环境里的处理对象（键见 [highlight-handler](../../apps/extension/src/platform/highlight-handler.ts)），
+  参数在页面一侧用 `anchorSchema` 校验。[highlight](../../packages/perception/src/highlight.ts) 用 `locate` 找到范围，
+  以 CSS Custom Highlight（`sidesloth-cite`）显示，样式放在一个 adopted 的构造样式表里，不改页面 DOM；再点别处替换原高亮。
+  结果 `shown`、`not-found`、`ambiguous`；文档已不在（重载、导航）时 `gone`，面板提示重新读取。
+
 ## 状态与生命周期
 
 `current()` 在查询未完成或失败时返回 `null`。`checking` 后显示 `granted`、`needs-grant`、`denied` 或
 `unsupported`。查询和授权分别校验运行号，切页或销毁时丢弃迟到结果，`onCleanup` 撤销监听。
 读取状态 `idle`、`reading`、`ready`、`failed`。切到别的标签页或 URL 变化时中止进行中的读取并回到 `idle`；
 只有标题或加载状态变化时保留快照。迟到的读取结果按读取运行号丢弃。
-无常驻注入。`reader.js` 以 `globalName: false` 打包，结果只经返回值带回，页面隔离环境和主环境都不留全局变量。[highlight](../../apps/extension/entrypoints/highlight.ts) 仅供实测，
-用隔离环境里的标记保证每份文档只装一个监听器，只答本扩展侧栏发来的合法 `ping`，页面销毁时释放。
+无常驻注入。`reader.js` 以 `globalName: false` 打包，结果只经返回值带回，页面隔离环境和主环境都不留全局变量。
+`highlight.js` 每份文档只放一个处理对象，重复注入不叠加，不挂消息监听；显示高亮期间向扩展开一个端口，面板在
+`onTargetChange` 订阅期内接住它，面板关闭或订阅撤销时端口断开，页面随即清除高亮。
 
 ## 约束
 
@@ -85,7 +94,10 @@ Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页�
 [panel.spec.ts](../../apps/extension/e2e/panel.spec.ts) 在独立窗口打开辅助标签页，检查输入和打点。
 另用 `sidePanel.open` 测无授权状态，用 CDP `Extensions.triggerAction` 触发扩展动作并观察真实侧栏，
 验证换页、重复触发、双窗口和注入结果。[read.spec.ts](../../apps/extension/e2e/read.spec.ts) 读长中文夹具，
-断言读取期间只有夹具站点的请求、隔离环境里没有含正文的全局值、主环境全局键不变；改标题保留快照，导航后快照作废。原生图标点击与授权弹窗仍按下列清单检查。
+断言读取期间只有夹具站点的请求、隔离环境里没有含正文的全局值、主环境全局键不变；改标题保留快照，导航后快照作废。
+[highlight.spec.ts](../../apps/extension/e2e/highlight.spec.ts) 断言点击章节后主环境的 `CSS.highlights` 里恰有一段、
+内容是该章节、页面 `outerHTML` 不变、再点替换、重复注入仍是同一个处理对象；删掉的章节 `not-found`、重复的章节
+`ambiguous`、重载后 `gone`；关闭面板后高亮消失。原生图标点击与授权弹窗仍按下列清单检查。
 
 ### 手动清单（尚未执行）
 

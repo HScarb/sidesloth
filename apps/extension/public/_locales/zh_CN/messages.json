@@ -18,5 +18,9 @@
   "read_empty": { "message": "此页没有可读的正文。" },
   "read_navigated": { "message": "读取期间页面变了，请重新读取。" },
   "read_failed": { "message": "sidesloth 无法读取此页。" },
-  "read_truncated": { "message": "页面太长，只读取了开头部分。" }
+  "read_truncated": { "message": "页面太长，只读取了开头部分。" },
+  "outline_title": { "message": "章节" },
+  "highlight_not_found": { "message": "在页面上找不到这段内容。" },
+  "highlight_ambiguous": { "message": "这段内容在页面上出现了多处，无法唯一定位。" },
+  "highlight_gone": { "message": "读取之后页面已经变了，请重新读取。" }
 }

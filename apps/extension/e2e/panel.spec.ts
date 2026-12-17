@@ -116,7 +116,7 @@ test("the extension action grants only the selected page and each panel follows 
   await expect.poll(() => panels(panelTab)).toEqual({ contexts: 2, views: [one, three] });
 });
 
-test("reader leaves no globals, storage is private and duplicate highlight injection installs one listener", async ({
+test("reader leaves no globals, storage is private and highlight.js installs no message listeners", async ({
   page: fixture,
   panelTab,
   triggerAction,
@@ -166,15 +166,11 @@ test("reader leaves no globals, storage is private and duplicate highlight injec
       target,
       func: () => Reflect.get(globalThis, "listenerCount")(),
     });
-    const ping = (data: unknown) =>
-      chrome.tabs.sendMessage(target.tabId, { type: "ping", data, timestamp: Date.now(), id: 1 });
     return {
       read,
       added,
       storage: storage?.result,
       count: listeners?.result,
-      valid: await ping(null),
-      invalid: await ping("wrong"),
     };
   });
   expect(probe.read).toMatchObject({
@@ -183,7 +179,5 @@ test("reader leaves no globals, storage is private and duplicate highlight injec
   });
   expect(probe.added).toEqual([]);
   expect(probe.storage).toBe("blocked");
-  expect(probe.count).toBe(1);
-  expect(probe.valid).toEqual({ res: "pong" });
-  expect(probe.invalid).not.toEqual({ res: "pong" });
+  expect(probe.count).toBe(0);
 });

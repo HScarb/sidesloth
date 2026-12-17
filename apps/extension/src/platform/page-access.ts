@@ -1,7 +1,8 @@
-import type { PageDoc } from "@sidesloth/perception";
+import type { PageDoc, TextAnchor } from "@sidesloth/perception";
 import { readResultSchema } from "@sidesloth/perception/schema";
 import { browser } from "wxt/browser";
 import * as schema from "zod/mini";
+import { HANDLER_KEY, type HighlightHandler, type ShowResult } from "./highlight-handler";
 import { onMessage } from "./protocol";
 
 export type TargetTab = { tabId: number; url: string | null; title: string | null };
@@ -10,6 +11,7 @@ export type Access = "granted" | "needs-grant" | "denied" | "unsupported";
 export type Snapshot = { doc: PageDoc; documentId: string };
 export type ReadFailure = "empty" | "navigated" | "no-access" | "injection-failed" | "cancelled";
 export type ReadOutcome = { ok: true; snapshot: Snapshot } | { ok: false; reason: ReadFailure };
+export type HighlightOutcome = "shown" | "not-found" | "ambiguous" | "gone";
 
 export interface PageAccess {
   current(): TargetTab | null;
@@ -19,6 +21,16 @@ export interface PageAccess {
   requestAccess(tab: TargetTab): Promise<Access>;
   /** Injects reader.js; a navigation while it runs voids the result. */
   read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome>;
+  /**
+   * Injects highlight.js into the document the snapshot came from (once per
+   * document), then highlights the anchor there. "gone" when that document no
+   * longer exists. Without a documentId it targets the tab's current page.
+   */
+  highlight(
+    tab: TargetTab,
+    documentId: string | null,
+    anchor: TextAnchor,
+  ): Promise<HighlightOutcome>;
 }
 
 function site(url: string) {
@@ -98,6 +110,32 @@ async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome> {
   }
 }
 
+async function highlight(
+  tab: TargetTab,
+  documentId: string | null,
+  anchor: TextAnchor,
+): Promise<HighlightOutcome> {
+  const target = documentId
+    ? { tabId: tab.tabId, documentIds: [documentId] }
+    : { tabId: tab.tabId };
+  try {
+    await browser.scripting.executeScript({ target, files: ["/highlight.js"] });
+    const [main] = await browser.scripting.executeScript({
+      target,
+      func: (key: string, value: TextAnchor): ShowResult | "missing" => {
+        const handler = Reflect.get(globalThis, Symbol.for(key)) as HighlightHandler | undefined;
+        return handler ? handler.show(value) : "missing";
+      },
+      args: [HANDLER_KEY, anchor],
+    });
+    const result = main?.result;
+    if (result === "shown" || result === "not-found" || result === "ambiguous") return result;
+    return "gone";
+  } catch {
+    return documentId ? "gone" : "not-found";
+  }
+}
+
 export function createChromePageAccess(): PageAccess {
   let target: TargetTab | null = null;
 
@@ -133,6 +171,15 @@ export function createChromePageAccess(): PageAccess {
         return;
       if (schema.int().safeParse(data).success) activated({ windowId: data });
     });
+    // highlight.js keeps a port open while a highlight is shown; accepting it
+    // here ties the highlight to this panel, so closing the panel clears it.
+    const ports = new Set<ReturnType<typeof browser.runtime.connect>>();
+    const connected = (port: ReturnType<typeof browser.runtime.connect>) => {
+      if (port.name !== "sidesloth-highlight" || port.sender?.id !== browser.runtime.id) return;
+      ports.add(port);
+      port.onDisconnect.addListener(() => ports.delete(port));
+    };
+    browser.runtime.onConnect.addListener(connected);
     browser.tabs.onActivated.addListener(activated);
     browser.tabs.onUpdated.addListener(updated);
     browser.permissions.onAdded.addListener(refresh);
@@ -143,6 +190,8 @@ export function createChromePageAccess(): PageAccess {
       generation++;
       target = null;
       unsubscribe();
+      browser.runtime.onConnect.removeListener(connected);
+      for (const port of ports) port.disconnect();
       browser.tabs.onActivated.removeListener(activated);
       browser.tabs.onUpdated.removeListener(updated);
       browser.permissions.onAdded.removeListener(refresh);
@@ -156,5 +205,6 @@ export function createChromePageAccess(): PageAccess {
     access,
     requestAccess,
     read,
+    highlight,
   };
 }
