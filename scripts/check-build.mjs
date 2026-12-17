@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { knownHits, verifyDist } from "./verify-dist.ts";
 
 const cwd = "apps/extension/.output/chrome-mv3";
-const paths = globSync("**/*.{js,mjs,cjs,html,css,json}", { cwd });
+const paths = globSync("**/*.{js,mjs,cjs,html,css,json}", { cwd }).map((path) =>
+  path.replaceAll("\\", "/"),
+);
 const files = Object.fromEntries(
   paths.map((path) => [path, readFileSync(join(cwd, path), "utf8")]),
 );

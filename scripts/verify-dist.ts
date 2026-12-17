@@ -12,9 +12,29 @@ const permissions = [
  * one file and the exact matched text; an entry that no longer matches fails
  * the build too, so the list cannot go stale.
  */
-export type KnownHit = { file: string; match: string; source: string };
+export type KnownHit = { file: RegExp; match: string; source: string };
 
-export const knownHits: readonly KnownHit[] = [];
+export const knownHits: readonly KnownHit[] = [
+  {
+    file: /^chunks\/sidepanel-[\w-]+\.js$/,
+    match: "Function(",
+    source:
+      "zod 4.6.7 probes whether new Function works before compiling fast object parsers; every entry imports zod-jitless first, so the probe never runs, and the page CSP would block it anyway",
+  },
+  {
+    file: /^chunks\/dist-[\w-]+\.js$/,
+    match: "ai-gateway.vercel.sh",
+    source:
+      "ai 7.1.5 statically bundles @ai-sdk/gateway with this default base URL; sidesloth always passes a provider instance, and the E2E egress checks assert no request goes there",
+  },
+  {
+    file: /^chunks\/dist-[\w-]+\.js$/,
+    match:
+      "https://vercel.com/docs/ai-gateway/capabilities/video-generation#extending-timeouts-for-node.js",
+    source:
+      "a documentation link inside an @ai-sdk/gateway error message string in the ai 7.1.5 bundle",
+  },
+];
 
 const prohibited = [
   /\beval\s*\(/,
@@ -48,7 +68,7 @@ export function verifyDist(
   for (const [path, source] of Object.entries(files)) {
     for (const rule of prohibited) {
       for (const match of source.matchAll(new RegExp(rule, `${rule.flags}g`))) {
-        const known = allowed.find((hit) => hit.file === path && hit.match === match[0]);
+        const known = allowed.find((hit) => hit.file.test(path) && hit.match === match[0]);
         if (!known) throw new Error(`${path} at offset ${match.index}: ${match[0]}`);
         used.add(known);
       }

@@ -1,3 +1,4 @@
+import "../../src/platform/zod-jitless";
 import { render } from "solid-js/web";
 import { App } from "../../src/ui/App";
 import { language, msg } from "../../src/ui/i18n";

@@ -1,3 +1,4 @@
+import "../src/platform/zod-jitless";
 import { clearHighlight, highlight } from "@sidesloth/perception/highlight";
 import { anchorSchema } from "@sidesloth/perception/schema";
 import { browser } from "wxt/browser";

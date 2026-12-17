@@ -41,7 +41,7 @@ test("local imports, function timers and inert links remain valid", () => {
 });
 
 test("a known dependency hit passes only in its own file, and a stale entry fails", () => {
-  const hit = { file: "reader.js", match: ".src=`https://", source: "test" };
+  const hit = { file: /^reader\.js$/, match: ".src=`https://", source: "test" };
   const code = "o.src=`https://www.youtube.com/embed/id`";
   verifyDist(base, { "reader.js": code }, [hit]);
   expect(() => verifyDist(base, { "highlight.js": code }, [hit])).toThrow(/highlight.js/);

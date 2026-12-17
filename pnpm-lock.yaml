@@ -38,6 +38,9 @@ importers:
 
   apps/extension:
     dependencies:
+      '@sidesloth/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
       '@sidesloth/perception':
         specifier: workspace:*
         version: link:../../packages/perception

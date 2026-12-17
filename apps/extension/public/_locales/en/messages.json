@@ -22,5 +22,59 @@
   "outline_title": { "message": "Sections" },
   "highlight_not_found": { "message": "This passage could not be found on the page." },
   "highlight_ambiguous": { "message": "This passage appears in several places on the page." },
-  "highlight_gone": { "message": "The page has changed since it was read. Read it again." }
+  "highlight_gone": { "message": "The page has changed since it was read. Read it again." },
+  "settings_open": { "message": "Settings" },
+  "settings_close": { "message": "Back" },
+  "settings_title": { "message": "Model provider" },
+  "field_base_url": { "message": "API base URL" },
+  "field_api_key": { "message": "API key" },
+  "field_api_key_saved": { "message": "A key is saved. Leave this empty to keep it." },
+  "field_main_model": { "message": "Main model" },
+  "field_cheap_model": { "message": "Cheap model (optional)" },
+  "settings_save": { "message": "Save" },
+  "settings_saved": { "message": "Saved." },
+  "settings_key_cleared": {
+    "message": "The provider address changed, so the old key was removed. Enter the key for the new provider."
+  },
+  "settings_test": { "message": "Test connection" },
+  "settings_testing": { "message": "Testing…" },
+  "settings_test_ok": {
+    "message": "Connected. The provider answered as $MODEL$.",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "settings_clear_key": { "message": "Clear key" },
+  "settings_key_cleared_done": { "message": "The key was removed." },
+  "settings_key_note": {
+    "message": "The key is stored unencrypted in this browser's extension storage on this device. It is never synced and is sent only to the provider above."
+  },
+  "settings_cheap_note": {
+    "message": "Without a cheap model, long pages are summarized with the main model, which costs more."
+  },
+  "settings_ollama_note": {
+    "message": "For a local Ollama, start it with OLLAMA_ORIGINS=chrome-extension://* so it accepts requests from the extension."
+  },
+  "settings_access_needed": {
+    "message": "sidesloth may not contact this provider yet. Nothing is sent until you allow it."
+  },
+  "settings_access_grant": { "message": "Allow access to the provider" },
+  "settings_unreadable": {
+    "message": "Your saved settings could not be read. Saving replaces them."
+  },
+  "settings_invalid": { "message": "Enter an http(s) address and a main model name." },
+  "settings_save_first": { "message": "Save the settings before testing." },
+  "error_auth": { "message": "The provider rejected the key." },
+  "error_rate_limit": { "message": "The provider is rate limiting requests. Try again later." },
+  "error_timeout": { "message": "The provider timed out." },
+  "error_context_length": { "message": "The request is too long for this model." },
+  "error_bad_request": { "message": "The provider rejected the request. Check the model name." },
+  "error_server": { "message": "The provider had a server error." },
+  "error_network": { "message": "The provider could not be reached." },
+  "error_no_permission": {
+    "message": "sidesloth is not allowed to contact the provider. Allow access in settings."
+  },
+  "error_unknown": { "message": "Something went wrong talking to the provider." },
+  "error_no_provider": { "message": "Set up a model provider in settings first." },
+  "error_settings_unreadable": {
+    "message": "Your settings could not be read. Open settings to fix them."
+  }
 }

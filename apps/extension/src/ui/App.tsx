@@ -1,5 +1,15 @@
 import type { Chunk } from "@sidesloth/perception";
-import { type Component, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import {
+  type Component,
+  createSignal,
+  lazy,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Suspense,
+  Switch,
+} from "solid-js";
 import {
   type Access,
   createChromePageAccess,
@@ -17,6 +27,8 @@ type DocState =
   | { status: "ready"; snapshot: Snapshot }
   | { status: "failed"; reason: Exclude<ReadFailure, "cancelled" | "no-access"> };
 
+const SettingsView = lazy(() => import("./SettingsView"));
+
 const highlightText: Record<Exclude<HighlightOutcome, "shown">, MessageKey> = {
   "not-found": "highlight_not_found",
   ambiguous: "highlight_ambiguous",
@@ -33,6 +45,7 @@ export const App: Component = () => {
   const [target, setTarget] = createSignal<TargetTab | null>(null);
   const [access, setAccess] = createSignal<Access | "checking">("checking");
   const [doc, setDoc] = createSignal<DocState>({ status: "idle" });
+  const [view, setView] = createSignal<"page" | "settings">("page");
   const [located, setLocated] = createSignal<Exclude<HighlightOutcome, "shown"> | null>(null);
   const canGrant = () => Boolean(target()?.url);
   const failed = () => {
@@ -118,10 +131,25 @@ export const App: Component = () => {
 
   return (
     <div class="flex min-h-dvh flex-col gap-5 p-4">
-      <h1 class="text-lg font-semibold tracking-tight text-teal-800 dark:text-teal-300">
-        {msg("app_name")}
-      </h1>
-      <section class="grid gap-2 text-sm" aria-live="polite">
+      <header class="flex items-center justify-between">
+        <h1 class="text-lg font-semibold tracking-tight text-teal-800 dark:text-teal-300">
+          {msg("app_name")}
+        </h1>
+        <button
+          type="button"
+          data-toggle-settings
+          class="rounded-lg px-2 py-1 text-sm text-teal-900 hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-teal-950"
+          onClick={() => setView(view() === "page" ? "settings" : "page")}
+        >
+          {view() === "page" ? msg("settings_open") : msg("settings_close")}
+        </button>
+      </header>
+      <Show when={view() === "settings"}>
+        <Suspense>
+          <SettingsView />
+        </Suspense>
+      </Show>
+      <section class="grid gap-2 text-sm" aria-live="polite" hidden={view() !== "page"}>
         <h2 class="line-clamp-2 font-medium wrap-anywhere">
           {target()?.title || msg("current_tab")}
         </h2>

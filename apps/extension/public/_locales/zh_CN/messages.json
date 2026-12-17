@@ -22,5 +22,49 @@
   "outline_title": { "message": "章节" },
   "highlight_not_found": { "message": "在页面上找不到这段内容。" },
   "highlight_ambiguous": { "message": "这段内容在页面上出现了多处，无法唯一定位。" },
-  "highlight_gone": { "message": "读取之后页面已经变了，请重新读取。" }
+  "highlight_gone": { "message": "读取之后页面已经变了，请重新读取。" },
+  "settings_open": { "message": "设置" },
+  "settings_close": { "message": "返回" },
+  "settings_title": { "message": "模型服务商" },
+  "field_base_url": { "message": "接口地址（baseURL）" },
+  "field_api_key": { "message": "API key" },
+  "field_api_key_saved": { "message": "已保存 key，留空表示不改。" },
+  "field_main_model": { "message": "主模型" },
+  "field_cheap_model": { "message": "便宜模型（可选）" },
+  "settings_save": { "message": "保存" },
+  "settings_saved": { "message": "已保存。" },
+  "settings_key_cleared": { "message": "接口地址换了站点，旧 key 已清除，请填写新服务商的 key。" },
+  "settings_test": { "message": "测试连接" },
+  "settings_testing": { "message": "正在测试…" },
+  "settings_test_ok": {
+    "message": "连接成功，服务商以 $MODEL$ 应答。",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "settings_clear_key": { "message": "清除 key" },
+  "settings_key_cleared_done": { "message": "key 已清除。" },
+  "settings_key_note": {
+    "message": "key 以明文保存在本机这个浏览器的扩展存储里，不同步，只发给上面的服务商。"
+  },
+  "settings_cheap_note": { "message": "不填便宜模型时，长文分组总结也用主模型，费用更高。" },
+  "settings_ollama_note": {
+    "message": "使用本地 Ollama 时，用 OLLAMA_ORIGINS=chrome-extension://* 启动它，才会接受扩展的请求。"
+  },
+  "settings_access_needed": {
+    "message": "sidesloth 还没有获准访问这个服务商。允许之前不会发出任何请求。"
+  },
+  "settings_access_grant": { "message": "允许访问服务商" },
+  "settings_unreadable": { "message": "已保存的设置读取失败。保存会覆盖它们。" },
+  "settings_invalid": { "message": "请填写 http(s) 接口地址和主模型名称。" },
+  "settings_save_first": { "message": "请先保存设置再测试。" },
+  "error_auth": { "message": "服务商拒绝了这个 key。" },
+  "error_rate_limit": { "message": "服务商在限流，请稍后再试。" },
+  "error_timeout": { "message": "服务商响应超时。" },
+  "error_context_length": { "message": "请求超出了这个模型的上下文长度。" },
+  "error_bad_request": { "message": "服务商拒绝了请求，请检查模型名称。" },
+  "error_server": { "message": "服务商出现服务器错误。" },
+  "error_network": { "message": "无法连接到服务商。" },
+  "error_no_permission": { "message": "sidesloth 没有获准访问服务商，请在设置里允许。" },
+  "error_unknown": { "message": "与服务商通信时出了问题。" },
+  "error_no_provider": { "message": "请先在设置里配置模型服务商。" },
+  "error_settings_unreadable": { "message": "设置读取失败，请打开设置检查。" }
 }
