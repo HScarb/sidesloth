@@ -2,6 +2,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "wxt";
 
 export default defineConfig({
+  // The bench's fault build goes elsewhere so it can never be mistaken for the production one.
+  outDir: process.env.WXT_BENCH_FAULTS ? ".output-faults" : ".output",
   modules: ["@wxt-dev/module-solid"],
   imports: false,
   vite: () => ({ plugins: [tailwindcss()], build: { target: "chrome116" } }),

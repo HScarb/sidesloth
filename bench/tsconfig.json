@@ -7,5 +7,5 @@
     "types": ["node"],
     "tsBuildInfoFile": "../node_modules/.cache/bench.tsbuildinfo"
   },
-  "include": ["extract-compare", "fixtures/*.mjs"]
+  "include": ["extract-compare", "perf", "lib", "gates.ts", "fixtures/*.mjs"]
 }

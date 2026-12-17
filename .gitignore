@@ -4,6 +4,7 @@ node_modules/
 
 # WXT and build output
 .output/
+.output-faults/
 .wxt/
 dist/
 *.zip

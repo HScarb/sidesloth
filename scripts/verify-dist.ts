@@ -44,6 +44,7 @@ const prohibited = [
   /(?:\b(?:importScripts|import|Worker|SharedWorker)\s*\(|\b(?:import|from)\s*|\.src\s*=|@import\s*|url\()\s*["'`]?(?:https?:)?\/\//i,
   /(?:https?:)?\/\/[^\s"'`]+\.m?js\b/i,
   /\b(?:ai-)?gateway\.vercel\.(?:sh|com|ai|app)\b/i,
+  /sidesloth-bench-fault/,
 ];
 
 export function verifyDist(

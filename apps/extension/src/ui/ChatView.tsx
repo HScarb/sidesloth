@@ -1,6 +1,7 @@
 import type { Citation } from "@sidesloth/core";
 import type { Chunk } from "@sidesloth/perception";
 import { type Component, createSignal, For, lazy, Match, Show, Suspense, Switch } from "solid-js";
+import { benchStall } from "../bench-faults";
 import type { Chat } from "../chat/chat";
 import type { CitationOutcome, Message } from "../chat/types";
 import { errorMessage } from "./errors";
@@ -235,7 +236,10 @@ export const Composer: Component<{ chat: Chat }> = (props) => {
           rows={3}
           value={question()}
           class="resize-none rounded-xl border border-stone-400 p-3 font-normal outline-teal-600"
-          onInput={(e) => setQuestion(e.currentTarget.value)}
+          onInput={(e) => {
+            benchStall(70);
+            setQuestion(e.currentTarget.value);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
               e.preventDefault();

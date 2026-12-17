@@ -1,0 +1,42 @@
+# 性能 bench
+
+`pnpm bench` 在生产构建上量性能门槛，任何一项不达标就失败；再构建一个故障版本，确认 bench 能抓到人为加入的卡顿。
+门槛来自[代码规范](../code-standards.md#性能门槛)与 M0 计划 §6.3，写在 [gates](../../bench/gates.ts)，只能收紧。
+
+## 事实来源
+
+[run.ts](../../bench/perf/run.ts) 用 [launch](../../bench/lib/launch.ts) 以全新临时配置把
+`apps/extension/.output/chrome-mv3` 装进 Playwright Chromium，夹具页由路由在本机返回，其他请求一律拦下并计为失败。
+[metrics](../../bench/lib/metrics.ts) 在页面里注册长任务和 Event Timing 观察器（`durationThreshold: 16`，默认的 104ms
+会漏掉 50 到 104ms 的输入）。每项 3 次预热加 30 次，取 P95。
+
+## 运行路径
+
+| 场景 | 怎么量 | 门槛 |
+| --- | --- | --- |
+| 冷启动到可输入 | 新标签页打开 `sidepanel.html`，读 `sidesloth:input-ready` 相对导航开始的时间 | P95 ≤ 300ms |
+| 输入到绘制 | 在输入框里以 40ms 间隔打 50 个字符，按 interaction 取最大事件时长；空闲、预先写入 500 条和 1000 条消息、一条约 9000 字符的长 Markdown 回答四种 | P95 ≤ 50ms |
+| 侧边栏长任务 | 冷启动与打字期间 >50ms 的长任务 | 0 |
+| 读页 | 扩展页里 `executeScript` 注入 `reader.js` 到返回的时间；1 万字中文页和超长 Array 页 | 中文页 P95 ≤ 150ms；读页长任务只报数 |
+| 高亮 | 注入 `highlight.js` 到返回的时间，以及期间页面的长任务 | P95 ≤ 50ms，长任务 0 |
+| 外发 | 夹具站点以外的请求 | 0 |
+
+`--self-test` 用 `WXT_BENCH_FAULTS=1` 构建到 `apps/extension/.output-faults`：读页前卡 160ms、每次输入卡 70ms
+（[bench-faults](../../apps/extension/src/bench-faults.ts)）。输入到绘制、侧边栏长任务、读页三项必须失败。生产构建里
+这段代码被常量折叠删掉，`verify-dist` 确认标记串不在产物里。
+
+## 状态与生命周期
+
+结果写到 `bench/results/perf/`（不进仓库），CI 作为 artifact 上传。`--repeat N` 连跑 N 次看离散度。
+
+## 约束与局限
+
+- 面板以普通标签页打开 `sidepanel.html`，它自己就是活动页；授权路径与真实侧栏的打开时间不在这里量。
+- 回答流式进行中的输入延迟量不到：生产构建里服务商要用户授权，Playwright 不能应答授权弹窗。用一条已渲染的长 Markdown
+  回答代替。
+- 一台机器同时只跑一套 bench 或 E2E。CI 用 GitHub 托管的 Linux runner；抖动大到误报时换自托管 runner。
+
+## 验证
+
+`pnpm bench` 自身就是检查；`--self-test` 证明它会报错。读页与提取器的对比另见
+`node bench/extract-compare/run.ts`（[页面读取](page-reading.md#验证)）。

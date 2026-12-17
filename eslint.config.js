@@ -2,7 +2,15 @@ import solid from "eslint-plugin-solid";
 import typescript from "typescript-eslint";
 
 export default [
-  { ignores: ["**/.output/**", "**/.wxt/**", "bench/results/**", "**/test-results/**"] },
+  {
+    ignores: [
+      "**/.output/**",
+      "**/.output-faults/**",
+      "**/.wxt/**",
+      "bench/results/**",
+      "**/test-results/**",
+    ],
+  },
   {
     files: ["**/*.tsx"],
     languageOptions: { parser: typescript.parser },

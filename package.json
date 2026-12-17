@@ -11,7 +11,8 @@
     "test": "vitest run scripts && pnpm -r run test",
     "build": "pnpm --filter @sidesloth/extension build && node scripts/check-build.mjs",
     "test:e2e": "playwright test apps/extension/e2e --workers=1",
-    "size": "size-limit --config .size-limit.mjs"
+    "size": "size-limit --config .size-limit.mjs",
+    "bench": "node bench/perf/run.ts && node bench/perf/run.ts --self-test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

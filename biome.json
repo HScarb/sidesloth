@@ -10,6 +10,7 @@
       "**/*.{ts,tsx,js,mjs,json,html,css}",
       "!!**/.wxt",
       "!!**/.output",
+      "!!**/.output-faults",
       "!!bench/results",
       "!!bench/fixtures/pages"
     ]

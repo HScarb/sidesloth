@@ -1,0 +1,22 @@
+// Performance gates, copied from docs/code-standards.md#性能门槛 and the M0
+// plan §6.3. They may only be tightened; loosening needs the owner's consent
+// recorded in the plan.
+export const GATES = {
+  /** Side panel cold start to input ready, P95. */
+  coldStartMs: 300,
+  /** Input to next paint (Event Timing duration), P95 per interaction. */
+  inputToPaintMs: 50,
+  /** Long tasks (>50ms) in the side panel during start and typing. */
+  panelLongTasks: 0,
+  /** highlight.js injection, P95. */
+  highlightInjectMs: 50,
+  /** Long tasks on the page while highlighting (reading itself is reported only). */
+  pageLongTasksOutsideRead: 0,
+  /** Inject + parse + chunk of the 10,000-character Chinese fixture, P95 (decision rule 3). */
+  readMs: 150,
+} as const;
+
+export const RUNS = 30;
+export const WARMUP = 3;
+/** Characters typed per input-latency scenario. */
+export const TYPED = 50;
