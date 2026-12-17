@@ -1,9 +1,5 @@
-// The extractor: Defuddle's synchronous parse, with async extractors off so it
-// never calls third-party APIs (parseAsync fetches from Bilibili, YouTube,
-// fxtwitter and others). Its cleaned HTML is parsed in an inert document,
-// which runs no scripts and loads no images.
-import Defuddle from "defuddle";
-
+// What an extractor hands to block conversion: the cleaned content as an
+// element in an inert document (no scripts run, no images load) plus metadata.
 export type Extracted = {
   body: Element;
   title: string | null;
@@ -12,16 +8,7 @@ export type Extracted = {
   lang: string | null;
 };
 
-const nonEmpty = (value: string | undefined | null) => value?.trim() || null;
+/** Returns null when it finds no article; readPage then falls back to reading text. */
+export type Extractor = (doc: Document, view: typeof globalThis) => Extracted | null;
 
-export function extract(doc: Document, view: typeof globalThis): Extracted {
-  const result = new Defuddle(doc, { useAsync: false, url: doc.URL }).parse();
-  const parsed = new view.DOMParser().parseFromString(result.content ?? "", "text/html");
-  return {
-    body: parsed.body,
-    title: nonEmpty(result.title),
-    byline: nonEmpty(result.author),
-    published: nonEmpty(result.published),
-    lang: nonEmpty(result.language),
-  };
-}
+export const nonEmpty = (value: string | undefined | null) => value?.trim() || null;

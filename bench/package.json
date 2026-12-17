@@ -1,0 +1,16 @@
+{
+  "name": "@sidesloth/bench",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "extract-compare": "node extract-compare/run.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@sidesloth/perception": "workspace:*",
+    "@types/node": "^24.19.5",
+    "defuddle": "0.19.13",
+    "vite": "8.4.4"
+  }
+}

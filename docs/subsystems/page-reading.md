@@ -28,8 +28,11 @@
   超过时有 `main`、`[role=main]` 或 `article` 且这棵子树不超限，就只把它导入一份分离的文档再提取（`main-subtree`）；
   否则遍历文本节点、按最近的块级元素分段，每约 4ms 用 `scheduler.yield`（缺失时 `setTimeout`）让出
   （`text-fallback`，读不到样式，隐藏文字可能进来）。
-- 提取器是 Defuddle 的同步 `parse()`，`useAsync: false`，从不调用会请求第三方的 `parseAsync`。输出的 HTML 在
-  `DOMParser` 生成的惰性文档里解析，不执行脚本、不加载图片。
+- 提取器是 Mozilla Readability（[extract-readability](../../packages/perception/src/extract-readability.ts)），
+  在 `document.cloneNode(true)` 的克隆上运行：它会改写给它的树，而克隆没有浏览上下文，不执行脚本、不加载资源。
+  `serializer` 直接交回清理后的元素，不经 HTML 字符串。找不到文章（返回 `null`）时改走 `text-fallback`。
+  提取器经 [readPageWith](../../packages/perception/src/read.ts) 注入，生产绑定在
+  [index](../../packages/perception/src/index.ts)；对比用的 Defuddle 适配器只在 bench 里。
 - [blocks](../../packages/perception/src/blocks.ts) 把标题、段落、列表、引用、代码、表格转成 Markdown 与纯文本；
   `input`、`textarea`、`select`、`option`、`button` 等表单控件和脚本、媒体一律不读。
   [chunk](../../packages/perception/src/chunk.ts) 按约 1200 字符打包，h1 到 h3 一定另起一块，超长段落按句末切开；
@@ -53,7 +56,8 @@
 
 不保存 URL、标题或输入，不对外发送。后台每次启动尝试将 `storage.local` 限制在 `TRUSTED_CONTEXTS`。
 注入脚本不导入设置、存储和 UI；`packages/*` 不导入 `wxt`、`@webext-core/*`、`idb`、`solid-js`（Biome 守住）。
-生产包无默认主机权限。读页不发任何网络请求。快照只在侧边栏内存里。
+生产包无默认主机权限。读页不发任何网络请求。`reader.js` 预算 16 kB gz（size-limit 卡住），
+1 万字中文页的注入加解析加分块 P95 门槛 150ms（实测见[计划变更记录](../plans/2026-12-16-m0-code-structure.md#变更记录)）。快照只在侧边栏内存里。
 
 ## 失败与兼容
 
@@ -65,7 +69,9 @@
 `pnpm test` 覆盖授权范围、拒绝与迟到查询、轻量检查不注入 reader、读取的导航作废与结果校验；
 perception 的测试在 happy-dom 里读 [5 个夹具页](../../bench/fixtures/pages/README.md)，断言每块的锚点能在原页面上唯一找回、
 标题路径、表单值不进快照（整页与 `text-fallback` 两条路径）、`snapshotId` 稳定且改一个字就变、超限页面走降级、
-`maxChars` 截断、无正文为 `empty`、读取期间没有 `fetch` 或 XHR。`pnpm build` 在 `apps/extension/.output/chrome-mv3` 生成生产包。
+`maxChars` 截断、无正文为 `empty`、读取期间没有 `fetch` 或 XHR。
+`node bench/extract-compare/run.ts [--runs 30] [--extension]` 在 Playwright Chromium 里对比提取器的要点覆盖、
+噪声、体积、耗时与长任务（[cases](../../bench/extract-compare/cases.ts)），`--extension` 再经扩展测生产 `reader.js`。`pnpm build` 在 `apps/extension/.output/chrome-mv3` 生成生产包。
 [verifyDist](../../scripts/verify-dist.ts) 核对[四类权限快照](../../apps/extension/manifest.permissions.json)，
 拒绝常驻脚本、必选主机权限、公开资源和 `debugger`。它扫描打包后的脚本、页面、样式和 JSON，
 拦截动态执行、远程脚本地址与网关地址。依赖里人工核对过的命中登记在 `knownHits`（文件、命中串、来源），

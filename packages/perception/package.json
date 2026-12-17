@@ -5,13 +5,16 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema.ts"
+    "./schema": "./src/schema.ts",
+    "./read": "./src/read.ts",
+    "./extract": "./src/extract.ts",
+    "./readability": "./src/extract-readability.ts"
   },
   "scripts": {
     "test": "vitest run"
   },
   "dependencies": {
-    "defuddle": "0.19.13",
+    "@mozilla/readability": "0.6.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

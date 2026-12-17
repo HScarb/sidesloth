@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { FIXTURES, fixtureHtml, loadFixture, loadHtml } from "../test/fixtures";
 import { locate } from "./anchor";
-import { readPage } from "./read";
+import { readPage } from "./index";
 import { MAX_ELEMENTS } from "./scope";
 import type { PageDoc } from "./types";
 
@@ -95,8 +95,7 @@ test("the same page reads to the same snapshot, and one changed character change
   const again = await read(open(html).document);
   expect(again).toEqual(first);
   const changed = await read(
-    open(html.replace("Fetch is the modern replacement", "Fetch is the modern replacemenT"))
-      .document,
+    open(html.replace("Locked and disturbed streams", "Locked and disturbed streamz")).document,
   );
   expect(changed.snapshotId).not.toBe(first.snapshotId);
   const elsewhere = await read(open(html, "https://other.test/page").document);

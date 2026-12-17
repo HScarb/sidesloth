@@ -37,4 +37,4 @@
 `pnpm size` 使用[预算](../../.size-limit.json)和[首屏文件列表](../../.size-limit.mjs)，
 从侧栏 HTML 收集脚本、预加载模块和递归静态依赖，去重后累计每个文件的 gzip 大小。
 按十进制 KB 计算，size-limit 允许等于上限，因此首屏上限为 199999 字节，`highlight.js` 为 29999 字节。
-其他懒加载块和 `reader.js` 分别报数。`reader.js` 预算待定。
+`reader.js` 上限 16 kB（2026-12-17 实测 14.23 kB 加 10%）。其他懒加载块分别报数。

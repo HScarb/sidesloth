@@ -1,6 +1,6 @@
 import { toBlocks } from "./blocks";
 import { toChunks } from "./chunk";
-import { extract } from "./extract";
+import type { Extracted, Extractor } from "./extract";
 import { fnv1a64 } from "./hash";
 import { planScope } from "./scope";
 import { textBlocks } from "./text";
@@ -15,31 +15,31 @@ function isolate(doc: Document, root: Element): Document {
   return copy;
 }
 
-export async function readPage(
+export type ReadOptions = { maxChars?: number };
+
+/** Reads a page with the given extractor; index.ts binds the production one. */
+export async function readPageWith(
   doc: Document,
-  opts: { maxChars?: number } = {},
+  extract: Extractor,
+  opts: ReadOptions = {},
 ): Promise<ReadResult> {
   const plan = planScope(doc);
   if (!plan) return { ok: false, reason: "empty" };
   const view = (doc.defaultView ?? globalThis) as typeof globalThis;
-  let meta: {
-    title: string | null;
-    byline: string | null;
-    published: string | null;
-    lang: string | null;
-  } = {
-    title: null,
-    byline: null,
-    published: null,
-    lang: null,
-  };
+  let meta: Omit<Extracted, "body"> = { title: null, byline: null, published: null, lang: null };
   let blocks = [] as ReturnType<typeof toBlocks>;
-  if (plan.scope === "text-fallback") {
-    blocks = await textBlocks(plan.root);
-  } else {
-    const extracted = extract(plan.scope === "full" ? doc : isolate(doc, plan.root), view);
+  let scope = plan.scope;
+  const extracted =
+    scope === "text-fallback"
+      ? null
+      : extract(scope === "full" ? doc : isolate(doc, plan.root), view);
+  if (extracted) {
     meta = extracted;
     blocks = toBlocks(extracted.body);
+  } else {
+    // No article found, or the page is too large to hand to the extractor.
+    scope = "text-fallback";
+    blocks = await textBlocks(plan.root);
   }
   const { chunks, chars, truncated } = toChunks(blocks, opts.maxChars ?? DEFAULT_MAX_CHARS);
   // With nothing to extract, the extractor falls back to echoing the title.
@@ -57,7 +57,7 @@ export async function readPage(
       published: meta.published,
       chunks,
       chars,
-      scope: plan.scope,
+      scope,
       truncated,
     },
   };

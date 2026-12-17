@@ -64,7 +64,7 @@ v1 设计 §1 的决策全部继承，下面只列 M0 直接用到的，以及�
 | 项 | 决定 |
 | --- | --- |
 | 浏览器下限 | Chrome / Edge 116，逐项检查能力，缺少时降级，Edge 单独验证 |
-| 白名单外依赖 | owner 同意 §3.10 表里的依赖，`@mozilla/readability` 除外，等第 6 步数据再定 |
+| 白名单外依赖 | owner 同意 §3.10 表里的依赖；`@mozilla/readability` 按第 6 步对比结果于 2026-12-17 选定（claude 决定，owner 已授权），Defuddle 只留作 bench 对比的开发依赖 |
 | 当前页 URL 与按站点授权 | 方案 A：加 `tabs` 权限，切换标签页后直接拿到 URL；首次读某站点时按 origin 申请可选主机权限（owner 于 2026-12-17 选定） |
 | 打开侧边栏的方式 | 不用 `openPanelOnActionClick: true`，改为 `action.onClicked` 里调用 `sidePanel.open`（§3.2），理由见那一节 |
 | 常驻注入 | M0 没有常驻 content script；读页与高亮都按需注入 |
@@ -274,14 +274,14 @@ export const readResultSchema: ZodMiniType<ReadResult>;
   `snapshotId` 不用 `crypto.subtle`：它只在安全上下文里有，`http:` 页面上拿不到。
 - `highlight` 匹配失败时先放宽（忽略空白与大小写），仍失败返回 `"not-found"`；匹配到多处返回 `"ambiguous"`。
 
-**内部**：范围限定 → 提取器（Defuddle 或 Readability，第 6 步对比后选定）得到规整后的 HTML → 解析成块级元素
+**内部**：范围限定 → 提取器（Mozilla Readability，第 6 步对比后选定，在文档克隆上运行）得到规整后的内容 → 解析成块级元素
 → 转成 Markdown 片段并按章节打包 → 生成锚点 → 计算 `snapshotId`。不用 `defuddle/full` 的 Markdown 转换（它把
 turndown、temml、mathml-to-latex 都打进来），块级元素到 Markdown 自己写，只覆盖标题、段落、列表、引用、代码、
 表格。
 
 **提取器对比（第 6 步）**：同样 5 个夹具上比较 Defuddle 与 Mozilla Readability（Apache-2.0）的提取质量（要点
-是否都在、噪声多少）、gz 体积、解析耗时。质量相当就用小的那个，结果写进本计划的变更记录。Readability 不在白名单
-里，选它要连同依赖一起请 owner 同意（[未决问题](#未决问题) 3）。
+是否都在、噪声多少）、gz 体积、解析耗时。质量相当就用小的那个，结果写进本计划的变更记录。结果：两者 52 个要点
+都没有漏，噪声相同，Readability 14.1 KB gz、Defuddle 91.9 KB gz，选 Readability（见变更记录 2026-12-17）。
 
 **测试**：Vitest + happy-dom，输入是保存下来的真实页面（§6.5 的夹具），断言块的标题路径、无表单值、锚点能在原
 页面上找回、同一页面两次读取 `snapshotId` 相同、改一个字就不同、超阈值页面走降级分支。高亮在 E2E 里测
@@ -672,7 +672,7 @@ M0 提议的 manifest（权限的任何变化都要 owner 同意）：
 - `optional_host_permissions`：按站点授权读页；模型服务商的 origin（`guarded-fetch` 要求它已授权）。
 - `tabs`：切换标签页后直接拿到 URL 与标题，用来显示当前页、按 origin 申请授权、按 URL 存会话（owner 于 2026-12-17 选定方案 A）。
 
-白名单以外、M0 需要的依赖（[未决问题](#未决问题) 3；PR 里再附 `pnpm size` 的实测数字）：
+白名单以外、M0 需要的依赖（PR 里再附 `pnpm size` 的实测数字）：
 
 | 包 | 用途 | 进入哪个产物与体积 | 替代方案 |
 | --- | --- | --- | --- |
@@ -684,7 +684,7 @@ M0 提议的 manifest（权限的任何变化都要 owner 同意）：
 | `typescript-eslint`（parser） | eslint-plugin-solid 要解析 TSX | 不进产物（开发） | 无（ESLint 默认 parser 不认 TSX） |
 | `happy-dom` | perception 的 DOM 测试与 Node 里的评测 | 不进产物（开发） | linkedom（不实现布局相关 API）；Vitest 浏览器模式（还要 `@vitest/browser-playwright`） |
 | `fake-indexeddb` | `ChatStore` 的单测，包括升级迁移 | 不进产物（开发） | 只在 E2E 里测 idb（慢，难覆盖迁移） |
-| `@mozilla/readability`（视第 6 步结果） | 正文提取，Apache-2.0 | `reader.js`；体积待实测 | 白名单里的 Defuddle（核心包约 94KB gz） |
+| `@mozilla/readability` 0.6.0（第 6 步选定） | 正文提取，Apache-2.0，无安装脚本 | `reader.js`，整个 `reader.js` 14.23 kB gz | Defuddle（读页脚本 92 kB gz，只留作 bench 开发依赖） |
 
 ## 4. 文件清单
 
@@ -866,11 +866,11 @@ P95 取 30 次。预算分开列，拆包不等于豁免：
 | 侧边栏首屏 JS | < 200KB gz | size-limit：`sidepanel.html` 引用的首屏 chunk 合计；懒加载 chunk 单独列出 | 卡 |
 | 常驻脚本 | < 30KB gz，注入 < 50ms | M0 没有常驻脚本；门槛留给 M2 | — |
 | `highlight.js` | < 30KB gz，注入 < 50ms | size-limit；侧边栏调 `executeScript` 到返回的时间 | 卡 |
-| `reader.js` | 待定（未决问题 1） | size-limit | 只报数，等第 6 步的对比数据后由 owner 定 |
-| 单次读页合计（注入 + 解析 + 分块） | 待定（未决问题 1） | 侧边栏发起到拿到结果的时间，在 1 万字中文页和超大页夹具上 | 只报数，同上 |
+| `reader.js` | ≤ 16 kB gz（实测 14.23 kB 加 10% 向上取整） | size-limit | 卡 |
+| 单次读页合计（注入 + 解析 + 分块） | 1 万字中文夹具 P95 ≤ 150ms（第 6 步实测 8.6ms） | 扩展页调 `executeScript` 到拿到结果的时间，在 1 万字中文页和超大页夹具上 | 第 14 步起卡 |
 | 侧边栏冷启动到可输入 | P95 ≤ 300ms | 新标签页打开 `chrome-extension://<id>/sidepanel.html`，读 `sidesloth:input-ready` 相对导航开始的时间；与第 2 步真实点击打开时的手动测量对照，写明偏差 | 卡 |
 | 输入到绘制 | P95 ≤ 50ms | 在输入框打 50 个字符；Event Timing 的 `PerformanceObserver` 显式设 `durationThreshold: 16`（默认 104ms 会漏掉 50 到 104ms 的超标输入）；分空闲、长 Markdown 流进行中、500 条和 1000 条消息三种 | 卡 |
-| 扩展引起的 >50ms 长任务 | 0 | 侧边栏：长任务全部算扩展的。页面：LoAF 对 isolated world 脚本的归因不完整，所以用对照页差值（同一夹具、同一操作，加载与不加载扩展各跑一遍，比较长任务的个数与时长），并用 CDP trace 在超标时定位到扩展脚本 | 侧边栏卡；页面在读页之外的场景卡，读页本身见未决问题 1 |
+| 扩展引起的 >50ms 长任务 | 0 | 侧边栏：长任务全部算扩展的。页面：LoAF 对 isolated world 脚本的归因不完整，所以用对照页差值（同一夹具、同一操作，加载与不加载扩展各跑一遍，比较长任务的个数与时长），并用 CDP trace 在超标时定位到扩展脚本 | 侧边栏卡；页面在读页之外的场景卡；读页本身产生的长任务 M0 只报数 |
 | 内存 | 不设门槛 | 见下 | 只出报告 |
 
 **自检**：bench 先证明自己会报错。用一个只给 bench 用的故障构建（编译期开关打开，生产构建里由
@@ -933,7 +933,7 @@ PSS 与基线的差。容差在有数据之后再提，提议时写明是哪几�
 
 | 风险 | 影响 | 应对 |
 | --- | --- | --- |
-| Defuddle 核心包约 94KB gz，且 `parse()` 同步、会克隆文档 | `reader.js` 体积大；大页面上读页是一个长任务 | 解析前限定范围与降级（§3.4）；第 6 步与 Readability 对比；预算等数据出来由 owner 定 |
+| 提取器的解析是同步的，并且要克隆文档 | 大页面上读页是一个长任务 | 解析前限定范围与降级（§3.4）；第 6 步选了更小更快的 Readability；读页长任务 M0 只报数 |
 | `executeScript` 取返回值依赖 `globalName: true`，而它会把结果留在全局 | 页面里残留全文 | 第 2 步实测；不行就改为 `runtime.sendMessage` 回传 |
 | `storage.local.setAccessLevel` 可能只支持 `session` | 注入脚本理论上读得到 key | 第 2 步核实；不支持时靠 import 限制并写进隐私政策 |
 | `ai@7` 静态依赖 `@ai-sdk/gateway` | 字符串扫描证明不了不外发 | 只传 provider 实例；网络层断言（§6.2） |
@@ -976,17 +976,14 @@ PSS 与基线的差。容差在有数据之后再提，提议时写明是哪几�
 
 ## 未决问题
 
-owner 已确认浏览器下限、大部分依赖和授权方案（见 §1.2）。读页实验相关决定仍待实测。
-
-| # | 问题 | 现状与提议 | 什么时候定 |
-| --- | --- | --- | --- |
-| 1 | `reader.js` 的体积预算、单次读页（注入 + 解析 + 分块）的耗时预算，以及读页本身产生的长任务是否卡 CI | Defuddle 核心包约 94KB gz，装不进 content script 的 30KB；常驻脚本与 `highlight.js` 仍守 30KB。第 6 步拿出 Defuddle 与 Readability 在 5 个夹具上的质量、体积、耗时数据后，由 owner 定这三项 | 第 6 步之后 |
-| 3 | 是否允许使用 `@mozilla/readability` | 根据第 6 步实验结果单独确认 | 第 6 步之后 |
+owner 已确认浏览器下限、大部分依赖和授权方案（见 §1.2）。读页实验相关的未决问题 1、3 已按 owner 授权的决策规则
+于 2026-12-17 关闭（见变更记录）。目前没有未决问题。
 
 ## 变更记录
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
+| 2026-12-17 | 阶段 2 第 6 步（claude 按 owner 授权的决策规则 1 到 4 决定）。`node bench/extract-compare/run.ts --runs 30 --extension`，Playwright Chromium 160.0.8195.19，Windows 11 开发机，每项 3 次预热加 30 次。质量：5 个夹具共 52 个要点，Defuddle 与 Readability 都漏 0 个，噪声都只有长中文页面包屑里的"首页"。体积（最小化读页包 gzip -9）：Defuddle 91.9 KB，Readability 14.1 KB。注入加解析加分块 P95（ms，页面主环境）：长中文 21.3 / 9.0，短新闻 15.4 / 8.4，Using Fetch 37.9 / 19.5，HTML 元素表 58.1 / 28.6，Array 67.1 / 31.9（Defuddle / Readability）。两者 30 次都没有 >50ms 长任务。按规则 1 选 Readability：`@mozilla/readability` 0.6.0 进 perception 生产依赖并补进代码规范依赖表；Defuddle 从 perception 移除，只留作 bench 开发依赖以便复现对比，`verify-dist` 的 Defuddle 已知命中随之删除。生产 `reader.js` 14.23 kB gz，按规则 2 预算 16 kB 写进 size-limit。生产包经 `chrome.scripting` 读 1 万字中文夹具 P95 8.6ms（中位 6.4ms），按规则 3 门槛定为 P95 ≤ 150ms，第 14 步的 bench 卡住；其余夹具 P95 8.6 到 32.8ms。按规则 4 读页长任务只报数（本轮 0）。未决问题 1、3 关闭。另：表格分组时表头只计入第一组的锚点文本，后续组的锚点不再含页面上不相邻的表头 | claude（owner 授权） |
 | 2026-12-17 | 阶段 2 第 5 步（claude 决定，owner 已授权）。按交接报告第 3 条把授权检查拆成一行 `func` 探针，`reader.js` 只在用户点"读取此页"时注入，标题与加载状态更新不再触发完整解析。锚点匹配一开始就忽略空白（块之间的空白在页面文本节点里不存在），失败再忽略大小写，比 §3.4 原文"先严格再放宽空白"更宽一步；锚点两端各取自单个块元素，终点跳过短于 12 字符的尾块（代码块的语言标签）。提取器在无正文时回显标题，这种结果按 `empty` 处理。`verify-dist` 增加已知命中登记（文件、命中串、来源），登记失效也报错；Defuddle 0.19.13 的 youtube embed 拼接登记为一项。注入加解析加分块的耗时与长任务放到第 6 步的对比工具里，在真实 Chromium 上一起测。5 个夹具见 `bench/fixtures/pages/README.md`：两篇自写中文页、三篇 MDN 页（CC-BY-SA 2.5）。 | claude（owner 授权） |
 | 2026-12-17 | owner 于 2026-12-17 选定方案 A（加 `tabs`，按站点申请可选主机权限），未决问题 2 关闭。删去方案 B 的构建变体与分支代码，只产出一个 `chrome-mv3` 包；权限快照、`verify-dist`、size-limit、E2E 与[页面读取](../subsystems/page-reading.md)的手动清单只保留 A。实施改由 claude（Claude Code）在同一工作区与分支继续，owner 授权 claude 决定后续待定事项 | owner |
 | 2026-12-16 | 阶段 1 第 3、4 步。两个生产包扫描均无须例外。额外权限、`eval`、网关地址分别使构建失败，打入 `zod/locales` 后高亮脚本达到 42.49 KB gzip，体积检查失败。核对了 [Playwright 扩展文档](https://playwright.dev/docs/chrome-extensions) 与 1.66.0 的 CDP 类型。实测可用 `Extensions.triggerAction` 打开真实面板并验证授权状态，补充 §6.1 的普通标签页检查。程序触发覆盖不了真实鼠标点击和原生权限弹窗。 | 实测记录，权限方案仍待定 |

@@ -100,7 +100,7 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 | 模型层 | Vercel AI SDK Core（`ai` 与按需加载的 provider 包）、`zod` v4（优先 `zod/mini`） |
 | 存储 | `idb`、WXT storage |
 | 检索 | `minisearch` |
-| 正文提取 | `defuddle` |
+| 正文提取 | `@mozilla/readability`（M0 对比后于 2026-12-17 选定）；`defuddle` 只作 bench 对比的开发依赖 |
 | 通信 | `@webext-core/messaging`、`comlink`（Worker） |
 | 测试 | `vitest`、Playwright |
 | 代码检查 | Biome；ESLint 只为 `eslint-plugin-solid` 的响应性规则保留 |

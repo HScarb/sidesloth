@@ -156,14 +156,16 @@ function tableBlocks(table: Element, out: Block[]) {
   const [header = [], ...body] = cells;
   const head = `${line(header)}\n|${" --- |".repeat(width)}`;
   let group: Inline[][] = [];
+  let first = true;
   const flush = () => {
-    const rowsInGroup = group.length ? group : [];
-    const markdown = [head, ...rowsInGroup.map(line)].join("\n");
-    const plain = collapse(
-      [header, ...rowsInGroup].map((row) => row.map((cell) => cell.plain).join(" ")).join(" "),
-    );
+    const markdown = [head, ...group.map(line)].join("\n");
+    // Every group repeats the header in its Markdown, but on the page the
+    // header only sits next to the first group's rows.
+    const shown = first ? [header, ...group] : group;
+    const plain = collapse(shown.map((row) => row.map((cell) => cell.plain).join(" ")).join(" "));
     out.push({ kind: "text", markdown, plain });
     group = [];
+    first = false;
   };
   let size = head.length;
   for (const row of body) {

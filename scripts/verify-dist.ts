@@ -14,14 +14,7 @@ const permissions = [
  */
 export type KnownHit = { file: string; match: string; source: string };
 
-export const knownHits: readonly KnownHit[] = [
-  {
-    file: "reader.js",
-    match: ".src=`https://",
-    source:
-      "defuddle 0.19.13 rewrites lite-youtube placeholders into an embed iframe inside its detached clone, which loads nothing; the reader never reads iframes",
-  },
-];
+export const knownHits: readonly KnownHit[] = [];
 
 const prohibited = [
   /\beval\s*\(/,
