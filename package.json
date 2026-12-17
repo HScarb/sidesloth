@@ -13,7 +13,8 @@
     "test:e2e": "playwright test apps/extension/e2e --workers=1",
     "size": "size-limit --config .size-limit.mjs",
     "bench": "node bench/perf/run.ts && node bench/perf/run.ts --self-test",
-    "bench:memory": "node bench/report/memory.ts"
+    "bench:memory": "node bench/report/memory.ts",
+    "eval": "node bench/eval/run.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

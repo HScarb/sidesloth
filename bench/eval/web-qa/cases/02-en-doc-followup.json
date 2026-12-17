@@ -1,0 +1,18 @@
+{
+  "id": "en-doc-followup",
+  "fixture": "en-mdn-using-fetch",
+  "lang": "en",
+  "description": "English technical document: a question, then a follow-up that leaves out its subject.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "How do I cancel a fetch request?",
+      "points": [{ "name": "abort controller", "keywords": ["AbortController"] }]
+    },
+    {
+      "task": "ask",
+      "question": "And what happens to the promise after that?",
+      "points": [{ "name": "abort error", "keywords": ["AbortError"] }]
+    }
+  ]
+}

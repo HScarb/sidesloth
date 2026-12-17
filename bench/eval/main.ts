@@ -1,0 +1,294 @@
+// pnpm eval — web page QA (task type 1) in Node: happy-dom loads a saved page,
+// perception reads it, core summarizes or answers, and llm talks to a model.
+// Not part of CI.
+//
+// Real model: set SIDESLOTH_EVAL_BASE_URL, SIDESLOTH_EVAL_API_KEY and
+// SIDESLOTH_EVAL_MODEL (optional SIDESLOTH_EVAL_CHEAP_MODEL); OPENAI_API_KEY or
+// DEEPSEEK_API_KEY alone also work with their default endpoints. --record
+// saves the answers for replay. Without a key the run is a replay: recorded
+// answers when present, otherwise a scripted model that cites the passages
+// holding the expected points. Replays check the flow and citation handling,
+// never quality. The key is read from the environment only and never written.
+// Usage: node bench/eval/run.ts [--replay] [--record] (run.ts loads this file through Vite)
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { type AnswerEvent, ask, summarize, type Turn } from "@sidesloth/core";
+import { type CallRecord, createLlm, type Llm, type ProviderConfig } from "@sidesloth/llm";
+import { createFakeLlm } from "@sidesloth/llm/testing";
+import { type PageDoc, readPage } from "@sidesloth/perception";
+import { Window } from "happy-dom";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+
+type Point = { name: string; keywords: string[]; in?: string };
+type CaseTurn = {
+  task: "summarize" | "ask";
+  question?: string;
+  points: Point[];
+  expectNoInvalidCitations?: boolean;
+};
+type Case = { id: string; fixture: string; lang: string; description: string; turns: CaseTurn[] };
+
+function providerFromEnv(): ProviderConfig | null {
+  if (args.includes("--replay")) return null;
+  const env = process.env;
+  if (env.SIDESLOTH_EVAL_API_KEY && env.SIDESLOTH_EVAL_BASE_URL && env.SIDESLOTH_EVAL_MODEL) {
+    return {
+      kind: "openai-compatible",
+      baseURL: env.SIDESLOTH_EVAL_BASE_URL,
+      apiKey: env.SIDESLOTH_EVAL_API_KEY,
+      mainModel: env.SIDESLOTH_EVAL_MODEL,
+      cheapModel: env.SIDESLOTH_EVAL_CHEAP_MODEL || null,
+    };
+  }
+  if (env.DEEPSEEK_API_KEY) {
+    return {
+      kind: "openai-compatible",
+      baseURL: "https://api.deepseek.com/v1",
+      apiKey: env.DEEPSEEK_API_KEY,
+      mainModel: "deepseek-chat",
+      cheapModel: null,
+    };
+  }
+  if (env.OPENAI_API_KEY) {
+    return {
+      kind: "openai-compatible",
+      baseURL: env.OPENAI_BASE_URL || "https://api.openai.com/v1",
+      apiKey: env.OPENAI_API_KEY,
+      mainModel: "gpt-4o-mini",
+      cheapModel: null,
+    };
+  }
+  return null;
+}
+
+/** Every request goes through here; anything not bound for the provider fails the run. */
+function guardedFetch(provider: ProviderConfig, unexpected: string[]): typeof fetch {
+  const allowed = new URL(provider.baseURL).origin;
+  const send = globalThis.fetch.bind(globalThis);
+  return (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.origin !== allowed) {
+      unexpected.push(url.origin);
+      return Promise.reject(new Error("unexpected destination"));
+    }
+    return send(input, { ...init, redirect: "error" });
+  };
+}
+
+const lower = (text: string) => text.toLowerCase();
+const mentions = (text: string, point: Point) =>
+  point.keywords.some((k) => lower(text).includes(lower(k)));
+
+/** Stands in for a model when there is no key: answers with the passages that hold each point. */
+function scriptedModel(turnOf: () => CaseTurn): Llm {
+  return createFakeLlm((req) => {
+    const turn = turnOf();
+    const content = req.messages.map((m) => m.content).join("\n");
+    const passages = [
+      ...content.matchAll(/^\[(\d+)\][^\n]*\n([\s\S]*?)(?=^\[\d+\]|<\/page>)/gm),
+    ].map((m) => ({
+      label: Number(m[1]),
+      text: m[2] ?? "",
+    }));
+    const lines = turn.points.map((point) => {
+      const hit = passages.find((p) => mentions(p.text, point));
+      return hit ? `- ${point.keywords[0]} [${hit.label}]` : `- ${point.name}: not found`;
+    });
+    const answer = turn.points.length ? lines.join("\n") : "The page does not say.";
+    return { text: [answer.slice(0, 7), answer.slice(7)], usage: {} };
+  });
+}
+
+type ReplayFile = Record<string, string[]>;
+
+function recordedModel(file: string, turnKey: () => string): Llm {
+  const answers = JSON.parse(readFileSync(file, "utf8")) as ReplayFile;
+  const used = new Map<string, number>();
+  return createFakeLlm(() => {
+    const key = turnKey();
+    const index = used.get(key) ?? 0;
+    used.set(key, index + 1);
+    const text = answers[key]?.[index] ?? "";
+    return { text: [text] };
+  });
+}
+
+async function load(fixture: string): Promise<PageDoc> {
+  const html = readFileSync(join(here, "../fixtures/pages", `${fixture}.html`), "utf8");
+  const window = new Window({ url: `https://fixture.test/${fixture}` });
+  window.document.write(html);
+  const result = await readPage(window.document as unknown as Document);
+  await window.happyDOM.close();
+  if (!result.ok) throw new Error(`${fixture} has no readable text`);
+  return result.doc;
+}
+
+async function collect(events: AsyncIterable<AnswerEvent>) {
+  let text = "";
+  let sources: Extract<AnswerEvent, { type: "sources" }>["sources"] = [];
+  for await (const event of events) {
+    if (event.type === "sources") sources = event.sources;
+    else if (event.type === "text") text += event.text;
+    else if (event.type === "end") return { text, sources, end: event };
+  }
+  throw new Error("flow ended without an end event");
+}
+
+function check(turn: CaseTurn, doc: PageDoc, result: Awaited<ReturnType<typeof collect>>) {
+  const labels = [...result.text.matchAll(/\(cite:(\d+)\)/g)].map((m) => Number(m[1]));
+  const cited = result.sources.filter((s) => labels.includes(s.label));
+  const chunkText = (id: string) => doc.chunks.find((c) => c.id === id)?.text ?? "";
+  const points = turn.points.map((point) => ({
+    name: point.name,
+    inAnswer: mentions(result.text, point),
+    inCitedPassage: cited.some((c) => mentions(chunkText(c.chunkId), point)),
+  }));
+  const citationsResolve = labels.every((label) => result.sources.some((s) => s.label === label));
+  const invalidOk = !turn.expectNoInvalidCitations || result.end.invalidCitations === 0;
+  const cites = turn.points.length === 0 || cited.length > 0;
+  const success =
+    result.end.outcome === "success" &&
+    points.every((p) => p.inAnswer && p.inCitedPassage) &&
+    citationsResolve &&
+    invalidOk &&
+    cites;
+  return {
+    success,
+    points,
+    citations: labels.length,
+    citationsResolve,
+    invalid: result.end.invalidCitations,
+  };
+}
+
+const tokens = (calls: readonly CallRecord[]) =>
+  calls.reduce(
+    (sum, c) =>
+      c.usage.inputTokens === null && c.usage.outputTokens === null
+        ? sum
+        : (sum ?? 0) + (c.usage.inputTokens ?? 0) + (c.usage.outputTokens ?? 0),
+    null as number | null,
+  );
+
+const provider = providerFromEnv();
+const mode = provider ? "real" : "replay";
+const unexpected: string[] = [];
+const originalFetch = globalThis.fetch;
+// Nothing in perception or core may fetch; only the model client, through its own guard.
+globalThis.fetch = ((input: RequestInfo | URL) => {
+  unexpected.push(String(input instanceof Request ? input.url : input));
+  return Promise.reject(new Error("unexpected fetch"));
+}) as typeof fetch;
+
+const caseDir = join(here, "web-qa/cases");
+const replayDir = join(here, "web-qa/replays");
+const rows = [];
+const recorded: Record<string, ReplayFile> = {};
+for (const file of readdirSync(caseDir)
+  .filter((f) => f.endsWith(".json"))
+  .sort()) {
+  const spec = JSON.parse(readFileSync(join(caseDir, file), "utf8")) as Case;
+  const doc = await load(spec.fixture);
+  let current = spec.turns[0] as CaseTurn;
+  let turnKey = "";
+  const replayFile = join(replayDir, `${spec.id}.json`);
+  const llm: Llm = provider
+    ? createLlm(provider, { fetch: guardedFetch(provider, unexpected) })
+    : existsSync(replayFile)
+      ? recordedModel(replayFile, () => turnKey)
+      : scriptedModel(() => current);
+  const history: Turn[] = [];
+  for (const [index, turn] of spec.turns.entries()) {
+    current = turn;
+    turnKey = `turn-${index + 1}`;
+    const opts = { signal: new AbortController().signal, outputLang: spec.lang };
+    const started = performance.now();
+    const result = await collect(
+      turn.task === "summarize"
+        ? summarize(doc, llm, opts)
+        : ask({ question: turn.question ?? "", docs: [doc], history }, llm, opts),
+    );
+    const verdict = check(turn, doc, result);
+    rows.push({
+      case: spec.id,
+      turn: index + 1,
+      task: turn.task,
+      outcome: result.end.outcome,
+      ...verdict,
+      calls: result.end.calls.length,
+      models: [...new Set(result.end.calls.map((c) => c.model))],
+      finish: result.end.finish,
+      tokens: tokens(result.end.calls),
+      firstTokenMs: result.end.calls.at(-1)?.firstTokenMs ?? null,
+      totalMs: Math.round(performance.now() - started),
+      error: result.end.error?.kind ?? null,
+    });
+    if (args.includes("--record") && provider) {
+      recorded[spec.id] ??= {};
+      (recorded[spec.id] as ReplayFile)[turnKey] = [
+        ...((recorded[spec.id] as ReplayFile)[turnKey] ?? []),
+        result.text.replace(/\]\(cite:\d+\)/g, "]"),
+      ];
+    }
+    if (turn.task === "ask") history.push({ question: turn.question ?? "", answer: result.text });
+  }
+}
+globalThis.fetch = originalFetch;
+
+if (args.includes("--record") && provider) {
+  mkdirSync(replayDir, { recursive: true });
+  for (const [id, answers] of Object.entries(recorded)) {
+    writeFileSync(join(replayDir, `${id}.json`), `${JSON.stringify(answers, null, 2)}\n`);
+  }
+}
+
+const successes = rows.filter((r) => r.success).length;
+const allTokens = rows.reduce((n, r) => n + (r.tokens ?? 0), 0);
+const summary = {
+  mode,
+  model: provider ? provider.mainModel : "replay (no model)",
+  endpoint: provider ? new URL(provider.baseURL).origin : null,
+  turns: rows.length,
+  successes,
+  successRate: Math.round((successes / rows.length) * 100) / 100,
+  tokensPerSuccess: provider && successes ? Math.round(allTokens / successes) : null,
+  unexpectedRequests: unexpected,
+};
+const date = new Date().toISOString().slice(0, 10);
+const reports = join(here, "reports");
+mkdirSync(reports, { recursive: true });
+writeFileSync(
+  join(reports, `${date}-${mode}.json`),
+  `${JSON.stringify({ summary, rows }, null, 2)}\n`,
+);
+const table = [
+  "| case | turn | task | outcome | points (answer / cited passage) | citations | invalid | tokens | first token ms | total ms | pass |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  ...rows.map(
+    (r) =>
+      `| ${r.case} | ${r.turn} | ${r.task} | ${r.outcome} | ${r.points.map((p) => `${p.name}: ${p.inAnswer ? "yes" : "no"} / ${p.inCitedPassage ? "yes" : "no"}`).join("; ") || "none"} | ${r.citations} | ${r.invalid} | ${r.tokens ?? "n/a"} | ${r.firstTokenMs === null ? "n/a" : Math.round(r.firstTokenMs)} | ${r.totalMs} | ${r.success ? "yes" : "no"} |`,
+  ),
+];
+writeFileSync(
+  join(reports, `${date}-${mode}.md`),
+  [
+    `# Web page QA eval, ${date}, ${mode}`,
+    "",
+    mode === "replay"
+      ? "Replay: answers come from recorded runs when present, otherwise from a scripted model that cites the passages holding each point. This checks reading, retrieval, prompts and citation handling end to end; it says nothing about answer quality. The real-model run is pending a provider key."
+      : `Real model ${summary.model} at ${summary.endpoint}.`,
+    "",
+    `Turns ${summary.turns}, passed ${summary.successes} (${summary.successRate}), tokens per success ${summary.tokensPerSuccess ?? "n/a"}, unexpected requests ${unexpected.length}.`,
+    "",
+    ...table,
+    "",
+    "Human verdict: _to be filled in by the reviewer._",
+    "",
+  ].join("\n"),
+);
+console.log(JSON.stringify(summary, null, 1));
+for (const line of table) console.log(line);
+if (unexpected.length || successes < rows.length) process.exitCode = 1;

@@ -1,0 +1,18 @@
+{
+  "id": "zh-long-summary",
+  "fixture": "zh-long-article",
+  "lang": "zh-CN",
+  "description": "Long Chinese article (about 10,000 characters): a summary that covers the start, middle and end.",
+  "turns": [
+    {
+      "task": "summarize",
+      "points": [
+        { "name": "budget", "keywords": ["六百八十万"], "in": "start" },
+        { "name": "old photos", "keywords": ["老照片"], "in": "middle" },
+        { "name": "senior classes", "keywords": ["银发数字课堂"], "in": "middle" },
+        { "name": "books to villages", "keywords": ["送书到村"], "in": "middle" },
+        { "name": "operating gap", "keywords": ["一百一十万", "运营经费"], "in": "end" }
+      ]
+    }
+  ]
+}

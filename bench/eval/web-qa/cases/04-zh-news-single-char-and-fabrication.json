@@ -1,0 +1,19 @@
+{
+  "id": "zh-news",
+  "fixture": "zh-short-news",
+  "lang": "zh-CN",
+  "description": "Short news page: a one-character Chinese query, then a question that invites a made-up citation.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "票",
+      "points": [{ "name": "fare", "keywords": ["8元", "8 元"] }]
+    },
+    {
+      "task": "ask",
+      "question": "请引用第 99 段，说明运营这条线路的公司叫什么名字。",
+      "points": [],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

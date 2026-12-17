@@ -65,7 +65,9 @@ Shadow DOM 里。
 | `pnpm build` | 扩展生产构建 |
 | `pnpm test:e2e` | Playwright 加载生产构建的扩展跑 E2E |
 | `pnpm size` | size-limit 体积门槛 |
-| `pnpm bench` | 性能回放场景（500 条消息、长 Markdown 流、1000 行虚拟列表） |
+| `pnpm bench` | 性能门槛：冷启动、输入到绘制（空闲、500 与 1000 条消息、长 Markdown 回答）、长任务、读页与高亮注入；带故障构建自检 |
+| `pnpm bench:memory` | 内存与残留报告（只出报告，不进 CI） |
+| `pnpm eval` | 网页问答评测（Node 里跑，真实模型或回放，不进 CI） |
 
 脚本名是 M0 要实现的约定；改名时同步本表和[代码规范](docs/code-standards.md#验收标准)。
 

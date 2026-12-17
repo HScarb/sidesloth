@@ -8,9 +8,12 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "@sidesloth/core": "workspace:*",
+    "@sidesloth/llm": "workspace:*",
     "@sidesloth/perception": "workspace:*",
     "@types/node": "^24.19.5",
     "defuddle": "0.19.13",
+    "happy-dom": "21.0.4",
     "vite": "8.4.4"
   }
 }

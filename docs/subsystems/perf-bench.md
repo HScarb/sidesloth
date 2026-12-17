@@ -44,6 +44,23 @@
 强制 GC 之后的 JS 堆与文档数。进程级内存在关掉页面后不一定回落（渲染进程复用、分配器保留），残留以 GC 后的 JS 堆、
 文档数和页面计数为准。不卡 CI，容差提议见计划变更记录。
 
+## 评测（第 1 类任务，不进 CI）
+
+`pnpm eval`（[run.ts](../../bench/eval/run.ts) 经 Vite 的模块运行器加载 [main.ts](../../bench/eval/main.ts)）在 Node 里跑：
+happy-dom 读[夹具页](../../bench/fixtures/pages/README.md) → `readPage` → `summarize` / `ask` → 模型。5 个用例在
+[cases](../../bench/eval/web-qa/cases)：长中文页总结（首、中、尾要点）、英文技术文档与省略主语的追问、以表格为主的页面、
+短新闻的中文单字查询与诱导编造引用的问题、超长多章节页里只在前面或只在后面的答案。
+
+- 真实模型：环境变量 `SIDESLOTH_EVAL_BASE_URL`、`SIDESLOTH_EVAL_API_KEY`、`SIDESLOTH_EVAL_MODEL`（可选
+  `SIDESLOTH_EVAL_CHEAP_MODEL`），或只设 `OPENAI_API_KEY`、`DEEPSEEK_API_KEY` 用其默认地址。`--record` 把回答存进
+  `web-qa/replays/`。key 只从环境变量读，不写进报告和日志。
+- 回放：没有 key 时，有录制的回答就回放录制的，否则用一个按要点引用相应段落的脚本模型。回放只检查读页、检索、提示、
+  引用改写这条流程，不计质量。
+- 自动检查：要点关键词在回答里、被引用的段落包含要点、引用编号都在 `sources` 里、无效引用数、诱导编造时无效引用为 0。
+  每次调用记模型、结束原因、用量、首 token 与总耗时；主指标是所有尝试的总 token 除以成功数。
+- 全局 `fetch` 在评测期间被换成拒绝并记录的版本，模型客户端用只放行服务商 origin 的 fetch；任何意外目的地让评测失败。
+- 报告写到 [eval/reports](../../bench/eval/reports)（进仓库），人工结论一栏由检视者填。
+
 ## 验证
 
 `pnpm bench` 自身就是检查；`--self-test` 证明它会报错。读页与提取器的对比另见

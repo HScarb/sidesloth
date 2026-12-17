@@ -1,0 +1,13 @@
+{
+  "id": "en-table",
+  "fixture": "en-mdn-html-elements",
+  "lang": "en",
+  "description": "A page that is mostly tables: the answer sits in one table cell.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "Which element specifies the base URL for relative URLs in a document?",
+      "points": [{ "name": "base element", "keywords": ["<base>", "base"] }]
+    }
+  ]
+}
