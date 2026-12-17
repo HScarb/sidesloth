@@ -8,5 +8,15 @@
   "unsupported": { "message": "This page cannot be read." },
   "click_toolbar": { "message": "Click the sidesloth toolbar icon on a web page." },
   "grant_site": { "message": "Allow access to this site" },
-  "question_label": { "message": "Question about this page" }
+  "question_label": { "message": "Question about this page" },
+  "read_page": { "message": "Read this page" },
+  "reading": { "message": "Reading the page…" },
+  "read_done": {
+    "message": "Read $COUNT$ passages.",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "read_empty": { "message": "This page has no readable text." },
+  "read_navigated": { "message": "The page changed while it was being read. Read it again." },
+  "read_failed": { "message": "sidesloth could not read this page." },
+  "read_truncated": { "message": "The page is long; only its beginning was read." }
 }

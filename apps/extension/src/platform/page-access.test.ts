@@ -15,7 +15,7 @@ test("URL visibility alone does not grant read access", async () => {
   const read = vi.spyOn(fakeBrowser.scripting, "executeScript").mockRejectedValue(new Error());
   expect(await adapter.access(page)).toBe("needs-grant");
   expect(request).not.toHaveBeenCalled();
-  read.mockImplementation(async () => [{ frameId: 0, documentId: "current", result: page.title }]);
+  read.mockImplementation(async () => [{ frameId: 0, documentId: "current", result: true }]);
   expect(await adapter.access(page)).toBe("granted");
 });
 
@@ -48,7 +48,7 @@ test("a site request asks for the visible origin synchronously and respects deni
   expect(await result).toBe("denied");
   expect(read).not.toHaveBeenCalled();
   request.mockImplementation(async () => true);
-  read.mockImplementation(async () => [{ frameId: 0, documentId: "active", result: page.title }]);
+  read.mockImplementation(async () => [{ frameId: 0, documentId: "active", result: true }]);
   expect(await adapter.requestAccess(page)).toBe("granted");
 });
 
@@ -87,4 +87,92 @@ test("late queries cannot replace a newer target or revive a closed panel", asyn
   expect(query).toHaveBeenCalledTimes(4);
   expect(changed).toHaveBeenCalledTimes(2);
   expect(adapter.current()).toBeNull();
+});
+
+const snapshot = {
+  ok: true,
+  doc: {
+    snapshotId: "0123456789abcdef",
+    url: page.url,
+    title: page.title,
+    lang: "en",
+    byline: null,
+    published: null,
+    chunks: [
+      {
+        id: "c1",
+        headings: ["Intro"],
+        text: "## Intro\n\nBody",
+        anchor: { start: "Intro", end: "Body" },
+      },
+    ],
+    chars: 14,
+    scope: "full",
+    truncated: false,
+  },
+};
+
+test("the access check injects a one-line probe, never the reader", async () => {
+  const adapter = createChromePageAccess();
+  const inject = vi
+    .spyOn(fakeBrowser.scripting, "executeScript")
+    .mockImplementation(async () => [{ frameId: 0, documentId: "doc", result: true }]);
+  expect(await adapter.access(page)).toBe("granted");
+  const [options] = inject.mock.calls[0] ?? [];
+  expect(options).toMatchObject({ target: { tabId: page.tabId }, func: expect.any(Function) });
+  expect(options).not.toHaveProperty("files");
+  inject.mockImplementation(async () => [{ frameId: 0, documentId: "doc", result: "spoofed" }]);
+  expect(await adapter.access(page)).toBe("denied");
+});
+
+test("a read returns the validated snapshot and the document it came from", async () => {
+  const adapter = createChromePageAccess();
+  const inject = vi
+    .spyOn(fakeBrowser.scripting, "executeScript")
+    .mockImplementation(async () => [{ frameId: 0, documentId: "doc-1", result: snapshot }]);
+  const result = await adapter.read(page, new AbortController().signal);
+  expect(inject).toHaveBeenCalledWith({ target: { tabId: page.tabId }, files: ["/reader.js"] });
+  expect(result).toEqual({ ok: true, snapshot: { doc: snapshot.doc, documentId: "doc-1" } });
+});
+
+test("a navigation, a cancel, an empty page or a malformed result never yields a snapshot", async () => {
+  const adapter = createChromePageAccess();
+  const inject = vi.spyOn(fakeBrowser.scripting, "executeScript");
+  const respond = (result: unknown, before?: () => void) =>
+    inject.mockImplementationOnce(async () => {
+      before?.();
+      return [{ frameId: 0, documentId: "doc-1", result }];
+    });
+  const signal = () => new AbortController().signal;
+
+  respond(snapshot, () =>
+    fakeBrowser.tabs.onUpdated.trigger(page.tabId, { status: "loading" }, {} as never),
+  );
+  expect(await adapter.read(page, signal())).toEqual({ ok: false, reason: "navigated" });
+  respond(snapshot, () =>
+    fakeBrowser.tabs.onUpdated.trigger(page.tabId, { url: "https://x.test/" }, {} as never),
+  );
+  expect(await adapter.read(page, signal())).toEqual({ ok: false, reason: "navigated" });
+  respond(snapshot, () =>
+    fakeBrowser.tabs.onUpdated.trigger(page.tabId + 1, { status: "loading" }, {} as never),
+  );
+  expect((await adapter.read(page, signal())).ok).toBe(true);
+  respond({ ...snapshot, doc: { ...snapshot.doc, url: "https://elsewhere.test/" } });
+  expect(await adapter.read(page, signal())).toEqual({ ok: false, reason: "navigated" });
+
+  const controller = new AbortController();
+  respond(snapshot, () => controller.abort());
+  expect(await adapter.read(page, controller.signal)).toEqual({ ok: false, reason: "cancelled" });
+  respond({ ok: false, reason: "empty" });
+  expect(await adapter.read(page, signal())).toEqual({ ok: false, reason: "empty" });
+  respond({ ok: true, doc: { title: "missing fields" } });
+  expect(await adapter.read(page, signal())).toEqual({ ok: false, reason: "injection-failed" });
+
+  inject.mockRejectedValueOnce(new Error("Cannot access contents of the page"));
+  inject.mockRejectedValueOnce(new Error("Cannot access contents of the page"));
+  expect(await adapter.read(page, signal())).toEqual({ ok: false, reason: "no-access" });
+  expect(await adapter.read({ ...page, url: "chrome://settings/" }, signal())).toEqual({
+    ok: false,
+    reason: "no-access",
+  });
 });

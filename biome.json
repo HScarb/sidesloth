@@ -1,22 +1,39 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "includes": [
       "**/*.{ts,tsx,js,mjs,json,html,css}",
       "!!**/.wxt",
       "!!**/.output",
-      "!!bench/results"
+      "!!bench/results",
+      "!!bench/fixtures/pages"
     ]
   },
-  "formatter": { "enabled": true, "indentStyle": "space", "lineWidth": 100 },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
   "linter": {
     "rules": {
       "preset": "recommended",
-      "security": { "noGlobalEval": "error" },
-      "nursery": { "noImpliedEval": "error" },
-      "suspicious": { "noExplicitAny": "error" },
-      "style": { "noNonNullAssertion": "error" }
+      "security": {
+        "noGlobalEval": "error"
+      },
+      "nursery": {
+        "noImpliedEval": "error"
+      },
+      "suspicious": {
+        "noExplicitAny": "error"
+      },
+      "style": {
+        "noNonNullAssertion": "error"
+      }
     }
   },
   "overrides": [
@@ -37,6 +54,26 @@
                       "solid-js/**"
                     ],
                     "message": "Injected scripts cannot load settings, storage or UI."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["wxt", "wxt/**", "@webext-core/*", "idb", "solid-js", "solid-js/**"],
+                    "message": "Packages stay free of extension APIs, storage and UI (M0 plan section 3.3)."
                   }
                 ]
               }

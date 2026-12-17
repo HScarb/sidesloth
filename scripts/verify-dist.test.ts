@@ -39,3 +39,12 @@ test("local imports, function timers and inert links remain valid", () => {
     "panel.js": 'import("./local.js"); setTimeout(() => read(), 0)',
   });
 });
+
+test("a known dependency hit passes only in its own file, and a stale entry fails", () => {
+  const hit = { file: "reader.js", match: ".src=`https://", source: "test" };
+  const code = "o.src=`https://www.youtube.com/embed/id`";
+  verifyDist(base, { "reader.js": code }, [hit]);
+  expect(() => verifyDist(base, { "highlight.js": code }, [hit])).toThrow(/highlight.js/);
+  expect(() => verifyDist(base, { "reader.js": `${code};eval("x")` }, [hit])).toThrow(/eval/);
+  expect(() => verifyDist(base, { "reader.js": "clean" }, [hit])).toThrow(/no longer found/);
+});

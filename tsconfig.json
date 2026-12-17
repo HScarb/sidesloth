@@ -1,4 +1,14 @@
 {
   "files": [],
-  "references": [{ "path": "./apps/extension" }, { "path": "./scripts" }]
+  "references": [
+    {
+      "path": "./packages/perception"
+    },
+    {
+      "path": "./apps/extension"
+    },
+    {
+      "path": "./scripts"
+    }
+  ]
 }

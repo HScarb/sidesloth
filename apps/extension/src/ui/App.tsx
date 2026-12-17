@@ -1,21 +1,62 @@
-import { type Component, createSignal, onCleanup, onMount, Show } from "solid-js";
-import { type Access, createChromePageAccess, type TargetTab } from "../platform/page-access";
+import { type Component, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import {
+  type Access,
+  createChromePageAccess,
+  type ReadFailure,
+  type Snapshot,
+  type TargetTab,
+} from "../platform/page-access";
 import { msg } from "./i18n";
+
+type DocState =
+  | { status: "idle" }
+  | { status: "reading" }
+  | { status: "ready"; snapshot: Snapshot }
+  | { status: "failed"; reason: Exclude<ReadFailure, "cancelled" | "no-access"> };
+
+const failureText = (reason: Extract<DocState, { status: "failed" }>["reason"]) =>
+  msg(
+    reason === "empty" ? "read_empty" : reason === "navigated" ? "read_navigated" : "read_failed",
+  );
 
 export const App: Component = () => {
   const page = createChromePageAccess();
   const [target, setTarget] = createSignal<TargetTab | null>(null);
   const [access, setAccess] = createSignal<Access | "checking">("checking");
+  const [doc, setDoc] = createSignal<DocState>({ status: "idle" });
   const canGrant = () => Boolean(target()?.url);
+  const failed = () => {
+    const state = doc();
+    return state.status === "failed" ? state : null;
+  };
+  const ready = () => {
+    const state = doc();
+    return state.status === "ready" ? state.snapshot : null;
+  };
   const needsAccess = () => access() === "needs-grant" || access() === "denied";
   const statusText = () => {
     const status = access();
     return msg(status === "needs-grant" ? "needs_grant" : status);
   };
   let run = 0;
+  let readRun = 0;
+  let reading: AbortController | null = null;
+
+  const stopReading = () => {
+    readRun++;
+    reading?.abort();
+    reading = null;
+  };
 
   async function check(tab: TargetTab | null, request = false) {
     const current = ++run;
+    const previous = target();
+    // Title and load-status updates refresh the target too; only a different
+    // tab or URL makes the last snapshot stale.
+    if (tab?.tabId !== previous?.tabId || tab?.url !== previous?.url) {
+      stopReading();
+      setDoc({ status: "idle" });
+    }
     setTarget(tab);
     setAccess(tab ? "checking" : "needs-grant");
     if (!tab) return;
@@ -23,11 +64,33 @@ export const App: Component = () => {
     if (current === run && tab === page.current()) setAccess(result);
   }
 
+  async function read() {
+    const tab = page.current();
+    if (!tab) return;
+    stopReading();
+    const current = readRun;
+    const controller = new AbortController();
+    reading = controller;
+    setDoc({ status: "reading" });
+    const outcome = await page.read(tab, controller.signal);
+    if (current !== readRun) return;
+    reading = null;
+    if (outcome.ok) {
+      setDoc({ status: "ready", snapshot: outcome.snapshot });
+    } else if (outcome.reason === "no-access") {
+      setDoc({ status: "idle" });
+      setAccess("needs-grant");
+    } else if (outcome.reason !== "cancelled") {
+      setDoc({ status: "failed", reason: outcome.reason });
+    }
+  }
+
   onMount(() => {
     performance.mark("sidesloth:input-ready");
     const unsubscribe = page.onTargetChange(check);
     onCleanup(() => {
       run++;
+      stopReading();
       unsubscribe();
     });
   });
@@ -47,12 +110,42 @@ export const App: Component = () => {
           <Show when={canGrant()} fallback={<p>{msg("click_toolbar")}</p>}>
             <button
               type="button"
+              data-grant
               class="justify-self-start rounded-lg bg-teal-800 px-3 py-2 text-white hover:bg-teal-700"
               onClick={() => check(page.current(), true)}
             >
               {msg("grant_site")}
             </button>
           </Show>
+        </Show>
+        <Show when={access() === "granted"}>
+          <div class="grid gap-2" data-doc={doc().status}>
+            <Switch>
+              <Match when={doc().status === "reading"}>
+                <p>{msg("reading")}</p>
+              </Match>
+              <Match when={doc().status === "idle"}>
+                <button
+                  type="button"
+                  class="justify-self-start rounded-lg border border-teal-800 px-3 py-2 text-teal-900 hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-teal-950"
+                  onClick={read}
+                >
+                  {msg("read_page")}
+                </button>
+              </Match>
+              <Match when={failed()}>{(state) => <p>{failureText(state().reason)}</p>}</Match>
+              <Match when={ready()}>
+                {(snapshot) => (
+                  <>
+                    <p>{msg("read_done", String(snapshot().doc.chunks.length))}</p>
+                    <Show when={snapshot().doc.truncated}>
+                      <p>{msg("read_truncated")}</p>
+                    </Show>
+                  </>
+                )}
+              </Match>
+            </Switch>
+          </div>
         </Show>
       </section>
       <label class="mt-auto grid gap-2 text-sm font-medium">

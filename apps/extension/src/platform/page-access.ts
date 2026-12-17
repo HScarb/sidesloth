@@ -1,15 +1,24 @@
+import type { PageDoc } from "@sidesloth/perception";
+import { readResultSchema } from "@sidesloth/perception/schema";
 import { browser } from "wxt/browser";
 import * as schema from "zod/mini";
 import { onMessage } from "./protocol";
 
 export type TargetTab = { tabId: number; url: string | null; title: string | null };
 export type Access = "granted" | "needs-grant" | "denied" | "unsupported";
+/** documentId stays in memory only; it names the exact document the snapshot came from. */
+export type Snapshot = { doc: PageDoc; documentId: string };
+export type ReadFailure = "empty" | "navigated" | "no-access" | "injection-failed" | "cancelled";
+export type ReadOutcome = { ok: true; snapshot: Snapshot } | { ok: false; reason: ReadFailure };
 
 export interface PageAccess {
   current(): TargetTab | null;
   onTargetChange(callback: (target: TargetTab | null) => void): () => void;
+  /** Queries only: injects a one-line probe, never the reader, and never prompts. */
   access(tab: TargetTab): Promise<Access>;
   requestAccess(tab: TargetTab): Promise<Access>;
+  /** Injects reader.js; a navigation while it runs voids the result. */
+  read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome>;
 }
 
 function site(url: string) {
@@ -25,17 +34,16 @@ function site(url: string) {
   }
 }
 
+/** The light check: can a script run in the tab's top document right now? */
 async function access(tab: TargetTab): Promise<Access> {
   if (!tab.url) return "needs-grant";
   if (!site(tab.url)) return "unsupported";
   try {
     const [main] = await browser.scripting.executeScript({
       target: { tabId: tab.tabId },
-      files: ["/reader.js"],
+      func: () => true,
     });
-    return main?.documentId && schema.string().safeParse(main.result).success
-      ? "granted"
-      : "denied";
+    return main?.documentId && main.result === true ? "granted" : "denied";
   } catch {
     return "needs-grant";
   }
@@ -50,6 +58,43 @@ async function requestAccess(tab: TargetTab): Promise<Access> {
     return allowed ? access(tab) : "denied";
   } catch {
     return "denied";
+  }
+}
+
+const withoutHash = (url: string) => url.split("#", 1)[0];
+
+async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome> {
+  if (!tab.url || !site(tab.url)) return { ok: false, reason: "no-access" };
+  let navigated = false;
+  const updated = (tabId: number, change: { url?: string; status?: string }) => {
+    if (tabId === tab.tabId && (change.url !== undefined || change.status === "loading")) {
+      navigated = true;
+    }
+  };
+  browser.tabs.onUpdated.addListener(updated);
+  try {
+    const [main] = await browser.scripting.executeScript({
+      target: { tabId: tab.tabId },
+      files: ["/reader.js"],
+    });
+    if (signal.aborted) return { ok: false, reason: "cancelled" };
+    if (navigated) return { ok: false, reason: "navigated" };
+    const parsed = readResultSchema.safeParse(main?.result);
+    if (!main?.documentId || !parsed.success) return { ok: false, reason: "injection-failed" };
+    if (!parsed.data.ok) return { ok: false, reason: "empty" };
+    if (withoutHash(parsed.data.doc.url) !== withoutHash(tab.url)) {
+      return { ok: false, reason: "navigated" };
+    }
+    return { ok: true, snapshot: { doc: parsed.data.doc, documentId: main.documentId } };
+  } catch {
+    if (signal.aborted) return { ok: false, reason: "cancelled" };
+    if (navigated) return { ok: false, reason: "navigated" };
+    return {
+      ok: false,
+      reason: (await access(tab)) === "granted" ? "injection-failed" : "no-access",
+    };
+  } finally {
+    browser.tabs.onUpdated.removeListener(updated);
   }
 }
 
@@ -110,5 +155,6 @@ export function createChromePageAccess(): PageAccess {
     onTargetChange,
     access,
     requestAccess,
+    read,
   };
 }

@@ -1,0 +1,21 @@
+{
+  "name": "@sidesloth/perception",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "defuddle": "0.19.13",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "happy-dom": "^21.0.4",
+    "vitest": "5.1.2"
+  }
+}

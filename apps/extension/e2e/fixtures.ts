@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test as base, chromium, expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
 
@@ -31,6 +32,15 @@ export const test = base.extend<Fixtures>({
       await context.route("**/*", async (route) => {
         const url = new URL(route.request().url());
         if (url.protocol === "chrome-extension:") return route.continue();
+        if (url.hostname === "fixture.test") {
+          const name = url.pathname.slice(1);
+          if (/^[a-z0-9-]+$/.test(name)) {
+            return route.fulfill({
+              contentType: "text/html; charset=utf-8",
+              body: readFileSync(`${info.config.rootDir}/bench/fixtures/pages/${name}.html`),
+            });
+          }
+        }
         if (["https://one.test/", "https://two.test/", "https://three.test/"].includes(url.href)) {
           return route.fulfill({
             contentType: "text/html",

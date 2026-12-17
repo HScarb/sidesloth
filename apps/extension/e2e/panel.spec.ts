@@ -25,7 +25,7 @@ async function panels(helper: Page) {
         return {
           title: panel?.querySelector("h2")?.textContent,
           access: panel?.querySelector("[data-access]")?.getAttribute("data-access"),
-          grantButton: Boolean(panel?.querySelector("button")),
+          grantButton: Boolean(panel?.querySelector("button[data-grant]")),
         };
       })
       .sort((first, second) => (first.title ?? "").localeCompare(second.title ?? "")),
@@ -177,7 +177,10 @@ test("reader leaves no globals, storage is private and duplicate highlight injec
       invalid: await ping("wrong"),
     };
   });
-  expect(probe.read).toMatchObject({ result: "one.test", documentId: expect.any(String) });
+  expect(probe.read).toMatchObject({
+    result: { ok: true, doc: { title: "one.test" } },
+    documentId: expect.any(String),
+  });
   expect(probe.added).toEqual([]);
   expect(probe.storage).toBe("blocked");
   expect(probe.count).toBe(1);

@@ -8,5 +8,15 @@
   "unsupported": { "message": "此页不支持读取。" },
   "click_toolbar": { "message": "请在网页上点一次工具栏的 sidesloth 图标。" },
   "grant_site": { "message": "授权此站点" },
-  "question_label": { "message": "关于此页的问题" }
+  "question_label": { "message": "关于此页的问题" },
+  "read_page": { "message": "读取此页" },
+  "reading": { "message": "正在读取页面…" },
+  "read_done": {
+    "message": "已读取 $COUNT$ 段内容。",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "read_empty": { "message": "此页没有可读的正文。" },
+  "read_navigated": { "message": "读取期间页面变了，请重新读取。" },
+  "read_failed": { "message": "sidesloth 无法读取此页。" },
+  "read_truncated": { "message": "页面太长，只读取了开头部分。" }
 }

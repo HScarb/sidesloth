@@ -1,0 +1,42 @@
+// The text-fallback scope for pages too large to hand to the extractor: walk
+// text nodes directly, group them by their nearest block element, and give the
+// main thread back every few milliseconds.
+import { BLOCK_SELECTOR, type Block, collapse, SKIPPED_SELECTOR } from "./blocks";
+import { createSlicer } from "./yield";
+
+const SHOW_TEXT = 4;
+const NODES_PER_CHECK = 200;
+
+export async function textBlocks(root: Element): Promise<Block[]> {
+  const walker = root.ownerDocument.createTreeWalker(root, SHOW_TEXT);
+  const slice = createSlicer();
+  const out: Block[] = [];
+  let owner: Element | null = null;
+  let buffer = "";
+  const flush = () => {
+    if (!owner) return;
+    const plain = collapse(buffer);
+    buffer = "";
+    if (!plain) return;
+    const heading = /^h([1-6])$/.exec(owner.localName);
+    out.push(
+      heading
+        ? { kind: "heading", level: Number(heading[1]), plain }
+        : { kind: "text", markdown: plain, plain },
+    );
+  };
+  let count = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (++count % NODES_PER_CHECK === 0) await slice();
+    const parent = node.parentElement;
+    if (!parent || parent.closest(SKIPPED_SELECTOR)) continue;
+    const block = parent.closest(BLOCK_SELECTOR) ?? root;
+    if (block !== owner) {
+      flush();
+      owner = block;
+    }
+    buffer += node.nodeValue ?? "";
+  }
+  flush();
+  return out;
+}
