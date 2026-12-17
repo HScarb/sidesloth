@@ -3,7 +3,16 @@
 // streams in only the changed tail updates. Only http(s) links are
 // clickable; cite: links become citation buttons only for numbers this
 // answer registered.
-import { type Component, Index, Match, Switch } from "solid-js";
+import {
+  type Component,
+  createEffect,
+  createMemo,
+  createSignal,
+  Index,
+  Match,
+  onCleanup,
+  Switch,
+} from "solid-js";
 import { type Block, type Inline, type ListItem, parseMarkdown } from "./markdown-parse";
 
 type Ctx = { cite: (label: number) => void; known: (label: number) => boolean };
@@ -179,9 +188,28 @@ const BlockView: Component<{ block: Block; ctx: Ctx }> = (props) => (
   </Switch>
 );
 
-/** Renders an answer; the parse runs once per text change, which is at most once a frame. */
-const Markdown: Component<{ text: string; ctx: Ctx }> = (props) => (
-  <Blocks blocks={parseMarkdown(props.text)} ctx={props.ctx} />
-);
+/** Top-level blocks added per frame, so a long restored answer never blocks the panel. */
+const BLOCKS_PER_FRAME = 12;
+
+/**
+ * Renders an answer; the parse runs once per text change, which is at most
+ * once a frame. Blocks appear in slices across frames: a streaming answer is
+ * unaffected (it grows by a few blocks a frame), a long saved one fills in
+ * over a few frames instead of one long task.
+ */
+const Markdown: Component<{ text: string; ctx: Ctx }> = (props) => {
+  const blocks = createMemo(() => parseMarkdown(props.text));
+  const [shown, setShown] = createSignal(BLOCKS_PER_FRAME);
+  let frame = 0;
+  createEffect(() => {
+    if (shown() >= blocks().length || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      setShown((n) => n + BLOCKS_PER_FRAME);
+    });
+  });
+  onCleanup(() => cancelAnimationFrame(frame));
+  return <Blocks blocks={blocks().slice(0, shown())} ctx={props.ctx} />;
+};
 
 export default Markdown;
