@@ -1,15 +1,13 @@
 import { expect } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { test } from "./fixtures";
+import { test as providerTest } from "./provider";
 
 declare const chrome: typeof browser;
 
 const KEY = "sk-test-E2Eunique7c41";
 
-// Playwright cannot answer the browser's permission prompt, so these tests
-// cover saving, key handling and the not-granted path: with the provider's
-// origin not granted, no request may leave the extension. The granted path is
-// covered by unit tests of the guarded fetch and the gateway.
+// Keep the ungranted path on the production build: the browser prompt cannot be automated.
 test("settings save the provider without showing the key again, and test connection sends nothing ungranted", async ({
   context,
   panelTab,
@@ -57,3 +55,24 @@ test("settings save the provider without showing the key again, and test connect
   expect(provider).toEqual([]);
   expect(logs.join("\n")).not.toContain(KEY);
 });
+
+providerTest(
+  "a text-only connection test disables Agent but leaves Q&A available",
+  async ({ panelTab, provider }) => {
+    await expect(panelTab.locator("[data-mode=agent]")).toBeEnabled();
+    await panelTab.locator("[data-toggle-settings]").click();
+    await expect(panelTab.locator("input[name=mainModel]")).toHaveValue("main-model");
+    await panelTab.getByRole("button", { name: /test connection|测试连接/i }).click();
+    const probe = await provider.next();
+    expect(JSON.parse(probe.body)).toMatchObject({
+      tool_choice: "required",
+      tools: [{ function: { name: "ping" } }],
+    });
+    probe.replay();
+    await expect(panelTab.locator("[data-notice=settings_test_no_tools]")).toBeVisible();
+    await panelTab.reload();
+    await expect(panelTab.locator("[data-mode=agent]")).toBeDisabled();
+    await expect(panelTab.locator("[data-mode=qa]")).toBeEnabled();
+    expect(provider.calls).toHaveLength(1);
+  },
+);

@@ -1,59 +1,50 @@
 import { expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { test } from "./fixtures";
+import { clickPanel, panelValues } from "./panel";
 
 declare const chrome: typeof browser;
 
 const KEY = "sk-test-ChatE2Eunique91";
 
-type Query = "doc" | "error" | "messages" | "click-summarize" | "html";
-
-/** Reads or clicks in the real side panel from the helper tab. */
-function inPanel(helper: Page, query: Query) {
-  return helper.evaluate((what) => {
-    const [view] = chrome.extension.getViews().filter((candidate) => candidate !== window);
-    const doc = view && "document" in view ? (view.document as Document) : null;
-    if (!doc) return null;
-    if (what === "doc") return doc.querySelector("[data-doc]")?.getAttribute("data-doc") ?? null;
-    if (what === "error")
-      return doc.querySelector("[data-error]")?.getAttribute("data-error") ?? null;
-    if (what === "html") return doc.documentElement.outerHTML;
-    if (what === "messages") {
-      return [...doc.querySelectorAll("[data-message]")].map((m) => ({
-        status: m.getAttribute("data-message"),
-        text: m.textContent,
-      }));
-    }
-    doc.querySelector<HTMLButtonElement>("[data-summarize]")?.click();
-    return null;
-  }, query);
-}
-
-async function open(fixture: Page, helper: Page, triggerAction: (page: Page) => Promise<void>) {
+async function summarize(
+  fixture: Page,
+  helper: Page,
+  triggerAction: (page: Page) => Promise<void>,
+) {
   await fixture.goto("https://fixture.test/zh-short-news");
   await fixture.bringToFront();
   await triggerAction(fixture);
-  await expect.poll(() => inPanel(helper, "doc")).toBe("idle");
+  await expect.poll(() => panelValues(helper, "[data-access=granted]")).toHaveLength(1);
+  await clickPanel(helper, "[data-summarize]");
 }
 
-test("summarizing without a provider asks for one and sends nothing", async ({
+test("unknown service worker requests reach the egress guard", async ({
   context,
+  extensionId,
+  unexpected,
+}) => {
+  const worker = context.serviceWorkers().find((w) => new URL(w.url()).hostname === extensionId);
+  if (!worker) throw new Error("Missing extension worker");
+  const url = "https://provider.test/unexpected";
+  await worker.evaluate((url) => fetch(url).catch(() => null), url);
+  expect(unexpected).toEqual([url]);
+  unexpected.pop(); // Only consume the canary. The fixture still fails on any other request.
+});
+
+test("summarizing without a provider asks for one and sends nothing", async ({
   page: fixture,
   panelTab,
   triggerAction,
 }) => {
-  const outside: string[] = [];
-  context.on("request", (r) => {
-    if (!/^(chrome-extension|https:\/\/fixture\.test)/.test(r.url())) outside.push(r.url());
-  });
-  await open(fixture, panelTab, triggerAction);
-  await inPanel(panelTab, "click-summarize");
-  await expect.poll(() => inPanel(panelTab, "error")).toBe("no-provider");
-  expect(await inPanel(panelTab, "messages")).toEqual([]);
-  expect(outside).toEqual([]);
+  await summarize(fixture, panelTab, triggerAction);
+  await expect
+    .poll(() => panelValues(panelTab, "[data-error]", "data-error"))
+    .toEqual(["no-provider"]);
+  expect(await panelValues(panelTab, "[data-message]")).toEqual([]);
 });
 
-test("with the provider not granted, a summary reads the page, fails as no-permission and sends nothing", async ({
+test("with the provider not granted, a summary fails as no-permission and sends nothing", async ({
   context,
   page: fixture,
   panelTab,
@@ -81,13 +72,16 @@ test("with the provider not granted, a summary reads the page, fails as no-permi
       }),
     KEY,
   );
-  await open(fixture, panelTab, triggerAction);
-  await inPanel(panelTab, "click-summarize");
+  await summarize(fixture, panelTab, triggerAction);
   await expect
-    .poll(() => inPanel(panelTab, "messages"))
-    .toEqual([{ status: "error", text: expect.stringMatching(/allow|允许/i) }]);
-  expect(await inPanel(panelTab, "doc")).toBe("ready");
+    .poll(() => panelValues(panelTab, "[data-message=failed]"))
+    .toEqual([expect.stringMatching(/allow|允许/i)]);
   expect(provider).toEqual([]);
-  expect(await inPanel(panelTab, "html")).not.toContain(KEY);
+  const html = await panelTab.evaluate(() => {
+    const view = chrome.extension.getViews().find((candidate) => candidate !== window);
+    if (!view || !("document" in view)) throw new Error("Missing panel");
+    return (view.document as Document).documentElement.outerHTML;
+  });
+  expect(html).not.toContain(KEY);
   expect(logs.join("\n")).not.toContain(KEY);
 });

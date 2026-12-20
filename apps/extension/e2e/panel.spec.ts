@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { test } from "./fixtures";
+import { clickPanel, panelValues } from "./panel";
 
 declare const chrome: typeof browser;
 
@@ -23,9 +24,8 @@ async function panels(helper: Page) {
       .map((view) => {
         const panel = "document" in view ? (view.document as Document) : null;
         return {
-          title: panel?.querySelector("h2")?.textContent,
+          title: panel?.querySelector("[data-page-title]")?.textContent,
           access: panel?.querySelector("[data-access]")?.getAttribute("data-access"),
-          grantButton: Boolean(panel?.querySelector("button[data-grant]")),
         };
       })
       .sort((first, second) => (first.title ?? "").localeCompare(second.title ?? "")),
@@ -44,24 +44,33 @@ test("a regular panel tab only verifies input and startup, without granting page
   expect(await panels(panelTab)).toEqual({ contexts: 0, views: [] });
 });
 
-test("the panel loads its logo and follows the system color scheme", async ({ panelTab }) => {
-  const logo = panelTab.getByRole("img", { name: "sidesloth" });
+test("the panel offers history and new chat without a duplicate title bar and follows the system theme", async ({
+  panelTab,
+}) => {
+  await expect(panelTab.getByRole("textbox")).toBeVisible();
+  await expect(panelTab.locator("header").getByRole("img", { name: "sidesloth" })).toHaveCount(0);
+  await expect(panelTab.locator("[data-suggestion]")).toHaveCount(3);
+  await expect(panelTab.getByRole("button", { name: /history|历史/i })).toBeVisible();
+  await expect(
+    panelTab.getByRole("button", { name: /new (chat|conversation)|新对话/i }),
+  ).toBeVisible();
+  const mark = panelTab.getByRole("img", { name: "sidesloth" });
   for (const [colorScheme, background, file] of [
-    ["light", "rgb(242, 242, 244)", "logo.svg"],
-    ["dark", "rgb(32, 32, 35)", "logo-dark.svg"],
+    ["light", "rgb(242, 242, 244)", "mark.svg"],
+    ["dark", "rgb(32, 32, 35)", "mark-dark.svg"],
   ] as const) {
     await panelTab.emulateMedia({ colorScheme });
     await expect(panelTab.locator("body")).toHaveCSS("background-color", background);
-    await expect(logo).toBeVisible();
-    await expect(logo).toHaveJSProperty(
+    await expect(mark).toBeVisible();
+    await expect(mark).toHaveJSProperty(
       "currentSrc",
       new URL(`/brand/${file}`, panelTab.url()).href,
     );
-    await logo.evaluate((img: HTMLImageElement) => img.decode());
+    await mark.evaluate((img: HTMLImageElement) => img.decode());
   }
 });
 
-const locked = (title: string) => ({ title, access: "needs-grant", grantButton: true });
+const locked = (title: string) => ({ title, access: "needs-grant" });
 
 test("opening the side panel without an action does not grant activeTab", async ({
   page: fixture,
@@ -77,6 +86,9 @@ test("opening the side panel without an action does not grant activeTab", async 
       contexts: 1,
       views: [locked("one.test")],
     });
+  expect(await panelValues(panelTab, "[data-doc]")).toEqual([]);
+  await clickPanel(panelTab, "[data-page]");
+  await expect.poll(() => panelValues(panelTab, "[data-grant]")).toHaveLength(1);
 });
 
 test("the extension action grants only the selected page and each panel follows its own window", async ({
@@ -97,7 +109,7 @@ test("the extension action grants only the selected page and each panel follows 
   expect(injected).toBe(false);
   expect(tab.url).toBe(first.url());
   await triggerAction(first);
-  const readable = (title: string) => ({ title, access: "granted", grantButton: false });
+  const readable = (title: string) => ({ title, access: "granted" });
   const one = readable("one.test");
   const two = readable("two.test");
   const three = readable("three.test");

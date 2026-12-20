@@ -1,28 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { test } from "./fixtures";
+import { clickPanel, openPageDetails, panelValues } from "./panel";
 
 declare const chrome: typeof browser;
 
-function panel(helper: Page) {
-  return helper.evaluate(() => {
-    const [view] = chrome.extension.getViews().filter((candidate) => candidate !== window);
-    const doc = view && "document" in view ? (view.document as Document) : null;
-    return {
-      doc: doc?.querySelector("[data-doc]")?.getAttribute("data-doc") ?? null,
-      text: doc?.querySelector("[data-doc]")?.textContent ?? null,
-    };
-  });
-}
-
 async function clickRead(helper: Page) {
-  await helper.evaluate(() => {
-    const [view] = chrome.extension.getViews().filter((candidate) => candidate !== window);
-    const doc = view && "document" in view ? (view.document as Document) : null;
-    const button = doc?.querySelector<HTMLButtonElement>("[data-doc=idle] button");
-    if (!button) throw new Error("Missing read button");
-    button.click();
-  });
+  await openPageDetails(helper);
+  await clickPanel(helper, "[data-doc=idle] button");
+  await expect.poll(() => panelValues(helper, "[data-doc=ready]")).toHaveLength(1);
 }
 
 test("reading a long page makes no outside requests and leaves nothing on the page", async ({
@@ -44,10 +30,8 @@ test("reading a long page makes no outside requests and leaves nothing on the pa
   await fixture.bringToFront();
   const mainBefore = await fixture.evaluate(() => Object.keys(window));
   await triggerAction(fixture);
-  await expect.poll(() => panel(panelTab)).toMatchObject({ doc: "idle" });
   await clickRead(panelTab);
-  await expect.poll(() => panel(panelTab)).toMatchObject({ doc: "ready" });
-  expect((await panel(panelTab)).text).toMatch(/1\d|\d{2}/);
+  expect((await panelValues(panelTab, "[data-outline] button")).length).toBeGreaterThan(10);
 
   const leftovers = await panelTab.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ url: "https://fixture.test/*" });
@@ -84,22 +68,17 @@ test("a title change keeps the snapshot and a navigation drops it", async ({
   await fixture.goto("https://fixture.test/zh-short-news");
   await fixture.bringToFront();
   await triggerAction(fixture);
-  await expect.poll(() => panel(panelTab)).toMatchObject({ doc: "idle" });
   await clickRead(panelTab);
-  await expect.poll(() => panel(panelTab)).toMatchObject({ doc: "ready" });
   await fixture.evaluate(() => {
     document.title = "A new title";
   });
-  await expect
-    .poll(() =>
-      panelTab.evaluate(() => {
-        const [view] = chrome.extension.getViews().filter((candidate) => candidate !== window);
-        const doc = view && "document" in view ? (view.document as Document) : null;
-        return doc?.querySelector("h2")?.textContent;
-      }),
-    )
-    .toBe("A new title");
-  expect((await panel(panelTab)).doc).toBe("ready");
+  await expect.poll(() => panelValues(panelTab, "[data-page-title]")).toEqual(["A new title"]);
+  await openPageDetails(panelTab);
+  expect(await panelValues(panelTab, "[data-doc=ready]")).toHaveLength(1);
   await fixture.goto("https://fixture.test/en-mdn-using-fetch");
-  await expect.poll(async () => (await panel(panelTab)).doc).not.toBe("ready");
+  await expect
+    .poll(() => panelValues(panelTab, "[data-page-title]"))
+    .toEqual([await fixture.title()]);
+  await openPageDetails(panelTab);
+  await expect.poll(() => panelValues(panelTab, "[data-doc=idle]")).toHaveLength(1);
 });

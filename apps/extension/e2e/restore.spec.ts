@@ -1,100 +1,142 @@
 import { expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { test } from "./fixtures";
+import { clickPanel, panelValues } from "./panel";
 
 declare const chrome: typeof browser;
 
 const URL = "https://fixture.test/zh-short-news";
 
-/** Writes a saved conversation straight into the extension's IndexedDB, as an earlier panel would have. */
+/** Save the selection for the actual fixture window, not the helper's window. */
 function seed(helper: Page) {
   return helper.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    if (!tab?.id) throw new Error("Missing fixture tab");
+    const page = { tabId: tab.id, url, title: tab.title };
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("sidesloth", 1);
+      const request = indexedDB.open("sidesloth", 2);
       request.onupgradeneeded = () => {
-        const conversations = request.result.createObjectStore("conversations", { keyPath: "id" });
-        conversations.createIndex("updatedAt", "updatedAt");
-        const messages = request.result.createObjectStore("messages", { keyPath: "id" });
-        messages.createIndex("conversationId", "conversationId");
+        const store = request.result.createObjectStore("conversations", { keyPath: "id" });
+        store.createIndex("list", ["updatedAt", "status", "title", "host"]);
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    const tx = db.transaction(["conversations", "messages"], "readwrite");
-    tx.objectStore("conversations").put({ id: url, key: url, url, title: "old", updatedAt: 1 });
-    const base = { conversationId: url, citations: [], error: null, calls: [], updatedAt: 2 };
-    tx.objectStore("messages").put({
-      ...base,
-      id: "q",
-      role: "user",
-      kind: "question",
-      text: "票价多少？",
-      status: "done",
-      createdAt: 1,
-    });
-    tx.objectStore("messages").put({
-      ...base,
-      id: "a",
-      role: "assistant",
-      kind: "answer",
-      text: "票价为每人次 8 元 [1](cite:1)，后面还没",
-      status: "streaming",
-      createdAt: 2,
-      citations: [
-        {
-          label: 1,
-          url,
-          snapshotId: "an-older-snapshot",
-          chunkId: "c1",
-          anchor: { start: "这段文字已经不在页面上了", end: "这段文字已经不在页面上了" },
-          excerpt: "票价为每人次8元，持市民卡可享受八折优惠",
-        },
-      ],
-    });
-    await new Promise((resolve) => {
-      tx.oncomplete = resolve;
+    const id = crypto.randomUUID();
+    const tx = db.transaction("conversations", "readwrite");
+    for (const days of [0, 1, 2]) {
+      const date = new Date();
+      date.setHours(12, 0, 0, 0);
+      const updatedAt = days ? date.setDate(date.getDate() - days) : Date.now();
+      const createdAt = updatedAt - 1;
+      const title = days ? `Earlier question ${days}` : "票价多少？";
+      const status = days ? "" : "interrupted";
+      tx.objectStore("conversations").put({
+        version: 2,
+        id: days ? crypto.randomUUID() : id,
+        title,
+        host: "fixture.test",
+        status,
+        updatedAt,
+        createdAt,
+        messages: [
+          {
+            id: crypto.randomUUID(),
+            role: "user",
+            metadata: { mode: "qa", windowId: tab.windowId, createdAt },
+            parts: [
+              { type: "text", text: title },
+              { type: "data-page", data: page },
+            ],
+          },
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            metadata: {
+              mode: "qa",
+              model: "main-model",
+              calls: [],
+              runId: crypto.randomUUID(),
+              createdAt,
+              updatedAt,
+              turn: { status: status || "done" },
+            },
+            parts: [
+              { type: "text", text: "票价为每人次 8 元 [1](cite:1)" },
+              {
+                type: "data-sources",
+                data: [
+                  {
+                    ...page,
+                    documentId: crypto.randomUUID(),
+                    label: 1,
+                    snapshotId: "an-older-snapshot",
+                    chunkId: "c1",
+                    anchor: { start: "这段文字已经不在页面上了", end: "这段文字已经不在页面上了" },
+                    excerpt: "票价为每人次8元，持市民卡可享受八折优惠",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    }
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
     });
     db.close();
+    await chrome.storage.session.set({ [`panel:conversation:${tab.windowId}`]: id });
   }, URL);
 }
 
-function panel(helper: Page, click = false) {
-  return helper.evaluate((press) => {
-    const [view] = chrome.extension.getViews().filter((candidate) => candidate !== window);
-    const doc = view && "document" in view ? (view.document as Document) : null;
-    if (!doc) return null;
-    if (press) doc.querySelector<HTMLButtonElement>("[data-cite='1']")?.click();
-    const bubble = doc.querySelector("[data-role=user] p");
-    const style = bubble && doc.defaultView?.getComputedStyle(bubble);
-    return {
-      bubble: style && { background: style.backgroundColor, text: style.color },
-      messages: [...doc.querySelectorAll("[data-message]")].map((m) =>
-        m.getAttribute("data-message"),
-      ),
-      users: [...doc.querySelectorAll("[data-role=user]")].map((m) => m.textContent),
-      fallback: doc.querySelector("[data-fallback]")?.getAttribute("data-fallback") ?? null,
-      excerpt: doc.querySelector("[data-fallback]")?.textContent ?? null,
-    };
-  }, click);
-}
-
-test("a saved page conversation is restored, an answer left streaming shows as stopped, and its old citation shows the excerpt", async ({
+test("only the selected window restores the interrupted answer, its excerpt and dated history", async ({
   page: fixture,
   panelTab,
   triggerAction,
 }) => {
-  await seed(panelTab);
   await fixture.goto(URL);
+  await seed(panelTab);
   await fixture.bringToFront();
   await triggerAction(fixture);
-  await expect.poll(async () => (await panel(panelTab))?.messages).toEqual(["stopped"]);
-  const restored = await panel(panelTab);
-  expect(restored?.users).toEqual(["票价多少？"]);
-  expect(restored?.bubble).toEqual({
-    background: "rgb(130, 114, 105)",
-    text: "rgb(255, 255, 255)",
+  await expect
+    .poll(() => panelValues(panelTab, "[data-message=interrupted] [data-resume]"))
+    .toHaveLength(1);
+  expect(await panelValues(panelTab, "[data-role=user] p")).toEqual(["票价多少？"]);
+  await expect(panelTab.locator("[data-role]")).toHaveCount(0);
+  const bubble = await panelTab.evaluate(() => {
+    const view = chrome.extension.getViews().find((view) => view !== window);
+    const doc = view && "document" in view ? (view.document as Document) : null;
+    const element = doc?.querySelector("[data-role=user] p");
+    const style = element && doc?.defaultView?.getComputedStyle(element);
+    return style && { background: style.backgroundColor, text: style.color };
   });
-  await panel(panelTab, true);
-  await expect.poll(async () => (await panel(panelTab))?.fallback).toBe("content-changed");
-  expect((await panel(panelTab))?.excerpt).toContain("持市民卡可享受八折优惠");
+  expect(bubble).toEqual({ background: "rgb(130, 114, 105)", text: "rgb(255, 255, 255)" });
+  await expect.poll(() => panelValues(panelTab, "[data-cite='1']")).toHaveLength(1);
+  await clickPanel(panelTab, "[data-cite='1']");
+  await expect
+    .poll(() => panelValues(panelTab, "[data-fallback=content-changed]"))
+    .toEqual([expect.stringContaining("持市民卡可享受八折优惠")]);
+
+  await panelTab.locator("[data-history]").click();
+  const history = panelTab.getByRole("dialog");
+  await expect(history.locator("h3")).toHaveText([
+    /today|今天/i,
+    /yesterday|昨天/i,
+    /earlier|更早/i,
+  ]);
+  await expect(history.locator("[data-open-chat]")).toHaveText([
+    /票价多少/,
+    /Earlier question 1/,
+    /Earlier question 2/,
+  ]);
+  await expect(history.locator("[data-status=interrupted]")).toHaveCount(1);
+  const row = history.locator("[data-conversation]").last();
+  await row.hover();
+  await row.locator("[data-delete-chat]").click();
+  await expect(history.locator("[data-conversation]")).toHaveCount(3);
+  await row.locator("[data-confirm-delete]").click();
+  await expect(history.locator("[data-conversation]")).toHaveCount(2);
+  await expect(history.getByText("Earlier question 2")).toHaveCount(0);
 });

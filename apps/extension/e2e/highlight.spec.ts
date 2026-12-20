@@ -1,28 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { test } from "./fixtures";
+import { clickPanel, closePanel, openPageDetails, panelValues } from "./panel";
 
 declare const chrome: typeof browser;
 
-type PanelQuery = "idle-button" | "outline-count" | "doc-state" | "located" | "click-read";
-
-/** Reads or clicks in the real side panel from the helper tab (extension pages cannot eval). */
-function inPanel(helper: Page, query: PanelQuery) {
-  return helper.evaluate((what) => {
-    const [view] = chrome.extension.getViews().filter((candidate) => candidate !== window);
-    const doc = view && "document" in view ? (view.document as Document) : null;
-    if (!doc) return null;
-    if (what === "idle-button") return Boolean(doc.querySelector("[data-doc=idle] button"));
-    if (what === "outline-count") return doc.querySelectorAll("[data-outline] button").length;
-    if (what === "doc-state")
-      return doc.querySelector("[data-doc]")?.getAttribute("data-doc") ?? null;
-    if (what === "located") {
-      return doc.querySelector("[data-fallback]")?.getAttribute("data-fallback") ?? null;
-    }
-    doc.querySelector<HTMLButtonElement>("[data-doc=idle] button")?.click();
-    return null;
-  }, query);
-}
+const outlineCount = async (helper: Page) =>
+  (await panelValues(helper, "[data-outline] button")).length;
 
 async function readFixture(
   fixture: Page,
@@ -32,21 +16,14 @@ async function readFixture(
   await fixture.goto("https://fixture.test/zh-long-article");
   await fixture.bringToFront();
   await triggerAction(fixture);
-  await expect.poll(() => inPanel(helper, "idle-button")).toBe(true);
-  await inPanel(helper, "click-read");
-  await expect.poll(() => inPanel(helper, "outline-count")).toBeGreaterThan(10);
+  await openPageDetails(helper);
+  await clickPanel(helper, "[data-doc=idle] button");
+  await expect.poll(() => outlineCount(helper)).toBeGreaterThan(10);
 }
 
-function pickSection(helper: Page, title: string) {
-  return helper.evaluate((wanted) => {
-    const [view] = chrome.extension.getViews().filter((candidate) => candidate !== window);
-    const doc = view && "document" in view ? (view.document as Document) : null;
-    const button = [
-      ...(doc?.querySelectorAll<HTMLButtonElement>("[data-outline] button") ?? []),
-    ].find((candidate) => candidate.textContent === wanted);
-    if (!button) throw new Error(`Missing outline entry ${wanted}`);
-    button.click();
-  }, title);
+async function pickSection(helper: Page, title: string) {
+  await openPageDetails(helper);
+  await clickPanel(helper, "[data-outline] button", title);
 }
 
 const highlighted = (page: Page) =>
@@ -55,7 +32,8 @@ const highlighted = (page: Page) =>
     return entry ? [...entry].map((range) => (range as Range).toString()) : null;
   });
 
-const located = (helper: Page) => inPanel(helper, "located");
+const located = async (helper: Page) =>
+  (await panelValues(helper, "[data-fallback]", "data-fallback"))[0] ?? null;
 
 test("clicking a section highlights it without touching the page DOM, and again replaces it", async ({
   page: fixture,
@@ -82,12 +60,9 @@ test("clicking a section highlights it without touching the page DOM, and again 
     const [first] = await chrome.scripting.executeScript({
       target,
       func: () => {
-        Reflect.set(
-          globalThis,
-          "handlerSeen",
-          Reflect.get(globalThis, Symbol.for("sidesloth.highlight")),
-        );
-        return true;
+        const handler = Reflect.get(globalThis, Symbol.for("sidesloth.highlight"));
+        Reflect.set(globalThis, "handlerSeen", handler);
+        return Boolean(handler);
       },
     });
     await chrome.scripting.executeScript({ target, files: ["/highlight.js"] });
@@ -134,8 +109,8 @@ test("a passage that moved, repeats or belongs to a reloaded page is reported, n
   await fixture.reload();
   await triggerAction(fixture);
   // The snapshot survives a same-URL reload; the outline returns once access is re-checked.
-  await expect.poll(() => inPanel(panelTab, "doc-state")).toBe("ready");
-  await expect.poll(() => inPanel(panelTab, "outline-count")).toBeGreaterThan(10);
+  await openPageDetails(panelTab);
+  await expect.poll(() => outlineCount(panelTab)).toBeGreaterThan(10);
   await pickSection(panelTab, "六、走过的弯路");
   await expect.poll(() => located(panelTab)).toBe("content-changed");
   expect(await highlighted(fixture)).toBeNull();
@@ -149,11 +124,6 @@ test("closing the side panel clears the highlight", async ({
   await readFixture(fixture, panelTab, triggerAction);
   await pickSection(panelTab, "六、走过的弯路");
   await expect.poll(() => highlighted(fixture)).toHaveLength(1);
-  await panelTab.evaluate(() => {
-    for (const view of chrome.extension.getViews()) {
-      if (view !== window) (view as unknown as { close(): void }).close();
-    }
-  });
-  await panelTab.close();
+  await closePanel(panelTab);
   await expect.poll(() => highlighted(fixture)).toBeNull();
 });

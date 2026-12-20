@@ -5,26 +5,34 @@ import type { browser } from "wxt/browser";
 declare const chrome: typeof browser;
 
 type Fixtures = {
+  build: "chrome-mv3" | "chrome-mv3-e2e";
+  unexpected: string[];
   extensionId: string;
   panelTab: Page;
   triggerAction(page: Page): Promise<void>;
 };
 
 export const test = base.extend<Fixtures>({
+  build: "chrome-mv3",
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads fixture dependencies from the destructuring pattern.
-  context: async ({}, use, info) => {
-    const path = `${info.config.rootDir}/apps/extension/.output/chrome-mv3`;
+  unexpected: async ({}, use) => {
+    const urls: string[] = [];
+    await use(urls);
+    expect(urls).toEqual([]);
+  },
+  context: async ({ build, unexpected }, use, info) => {
+    const path = `${info.config.rootDir}/apps/extension/.output/${build}`;
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
       args: [
         `--disable-extensions-except=${path}`,
         `--load-extension=${path}`,
         "--enable-unsafe-extension-debugging",
-        "--host-resolver-rules=MAP * ~NOTFOUND",
+        "--no-proxy-server",
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
       ],
     });
     const requests: string[] = [];
-    const unexpected: string[] = [];
     const errors: string[] = [];
     try {
       context.on("request", (request) => requests.push(request.url()));
@@ -54,7 +62,6 @@ export const test = base.extend<Fixtures>({
     } finally {
       await context.close();
       await info.attach("requests", { body: requests.join("\n"), contentType: "text/plain" });
-      expect(unexpected).toEqual([]);
       expect(errors).toEqual([]);
     }
   },
