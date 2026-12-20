@@ -1,7 +1,8 @@
 import "fake-indexeddb/auto";
 import { ask, summarize } from "@sidesloth/core";
-import type { ProviderConfig, StreamRequest } from "@sidesloth/llm";
+import type { Llm, ProviderConfig, StreamRequest } from "@sidesloth/llm";
 import { createFakeLlm, type FakeTurn } from "@sidesloth/llm/testing";
+import { openDB } from "idb";
 import { createRoot } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
 import { createChatStore } from "../platform/chat-store";
@@ -50,11 +51,39 @@ afterEach(() => {
 });
 
 let dbs = 0;
+const dbName = () => `chat-test-${dbs}`;
+
+/** Every message record as the database holds it, without ChatStore.open's repairs. */
+async function saved(name: string) {
+  const db = await openDB(name);
+  try {
+    const all = await db.getAll("messages");
+    return all.map((m) => [m.role, m.text, m.status, m.error] as const).sort();
+  } finally {
+    db.close();
+  }
+}
+
+/** A model that keeps streaming after its abort signal fires, so late events reach the chat. */
+function ignoringAbort(llm: Llm) {
+  const late = { chunks: 0 };
+  const wrapped: Llm = {
+    async *stream(req) {
+      const open = new AbortController().signal;
+      for await (const event of llm.stream({ ...req, signal: open })) {
+        if (req.signal.aborted && event.type === "text") late.chunks++;
+        yield event;
+      }
+    },
+  };
+  return { wrapped, late };
+}
 
 function setup(
   script: FakeTurn[] | ((req: StreamRequest, i: number) => FakeTurn),
   settings = configured,
   store = createChatStore(`chat-test-${++dbs}`),
+  wrap: (llm: Llm) => Llm = (llm) => llm,
 ) {
   const page = createFakePageAccess();
   page.add({ tab: A, access: "granted", doc: fakeDoc(A.url), documentId: "doc-a" });
@@ -69,7 +98,7 @@ function setup(
       page: page.adapter,
       store,
       settings: () => settings,
-      llmFor: () => llm,
+      llmFor: () => wrap(llm),
       language: () => "en",
       flows: async () => ({ summarize, ask }),
       frames: paint.frames,
@@ -291,4 +320,119 @@ test("a conversation survives closing the panel: the streaming answer comes back
   const again = setup([], configured, first.store);
   await vi.waitFor(() => expect(again.chat.state.messages).toHaveLength(1));
   expect(again.chat.state.messages[0]).toMatchObject({ status: "stopped", text: "partial " });
+});
+
+test("a question and its answer are both saved whole, not only shown", async () => {
+  const { chat, paint } = setup([{ text: ["First [1]."] }]);
+  const name = dbName();
+  await flush();
+  await chat.ask("What is first?");
+  paint.paint();
+  const expected = [
+    ["assistant", "First [1](cite:1).", "done", null],
+    ["user", "What is first?", "done", null],
+  ];
+  expect(chat.state.messages.map((m) => [m.role, m.text, m.status, m.error]).sort()).toEqual(
+    expected,
+  );
+  await vi.waitFor(async () => expect(await saved(name)).toEqual(expected));
+});
+
+test("an answer that ends before its last frame paints saves the last text, citations and calls", async () => {
+  const { chat, paint, store } = setup([{ text: ["Intro [1]", " end [2]."] }]);
+  await flush();
+  await chat.summarize();
+  // No frame has painted: the end event alone must carry the tail into storage.
+  expect(paint.pending()).toBe(0);
+  await vi.waitFor(async () => {
+    const { messages } = await store.open(A.url, "A");
+    expect(messages[0]).toMatchObject({
+      status: "done",
+      text: "Intro [1](cite:1) end [2](cite:2).",
+    });
+    expect(messages[0]?.citations.map((c) => c.chunkId)).toEqual(["c1", "c2"]);
+    expect(messages[0]?.calls).toHaveLength(1);
+  });
+});
+
+test("a stream that fails midway keeps its text and saves the error", async () => {
+  const { chat } = setup([{ text: ["Partial [1]."], error: "server" }]);
+  const name = dbName();
+  await flush();
+  await chat.summarize();
+  expect(chat.state.messages[0]).toMatchObject({
+    status: "error",
+    error: "server",
+    text: "Partial [1](cite:1).",
+  });
+  await vi.waitFor(async () =>
+    expect(await saved(name)).toEqual([["assistant", "Partial [1](cite:1).", "error", "server"]]),
+  );
+});
+
+test("stop saves the answer as stopped at once, and the late stream does not overwrite it", async () => {
+  const held = gated();
+  const { chat, llm } = setup(
+    [{ text: ["first ", "second"], gate: held.gate }],
+    configured,
+    undefined,
+    (inner) => ignoringAbort(inner).wrapped,
+  );
+  const name = dbName();
+  await flush();
+  const running = chat.ask("What is it?");
+  await vi.waitFor(() => expect(llm.calls).toHaveLength(1));
+  chat.stop();
+  // The raw record, not ChatStore.open, which would turn streaming into stopped anyway.
+  await vi.waitFor(async () =>
+    expect(await saved(name)).toEqual([
+      ["assistant", "", "stopped", null],
+      ["user", "What is it?", "done", null],
+    ]),
+  );
+  held.open();
+  await running;
+  await flush();
+  expect(await saved(name)).toEqual([
+    ["assistant", "", "stopped", null],
+    ["user", "What is it?", "done", null],
+  ]);
+});
+
+test("A to B to A with a model that ignores the abort: A's late events reach the chat and are dropped", async () => {
+  const held = gated();
+  let late = { chunks: 0 };
+  const { chat, page, paint, llm } = setup(
+    [{ text: ["late ", "text"], gate: held.gate }, { text: ["B answer"] }],
+    configured,
+    undefined,
+    (inner) => {
+      const made = ignoringAbort(inner);
+      late = made.late;
+      return made.wrapped;
+    },
+  );
+  const name = dbName();
+  await flush();
+  const running = chat.summarize();
+  await vi.waitFor(() => expect(llm.calls).toHaveLength(1));
+  page.switchTo(B.tabId);
+  await flush();
+  held.open();
+  await running;
+  // The scenario is real only if the old run's text arrived after the abort.
+  expect(late.chunks).toBe(2);
+  paint.paint();
+  expect(chat.state.messages).toEqual([]);
+  await chat.summarize();
+  paint.paint();
+  expect(chat.state.messages.map((m) => m.text)).toEqual(["B answer"]);
+  page.switchTo(A.tabId);
+  await vi.waitFor(() =>
+    expect(chat.state.messages.map((m) => [m.text, m.status])).toEqual([["", "stopped"]]),
+  );
+  expect(await saved(name)).toEqual([
+    ["assistant", "", "stopped", null],
+    ["assistant", "B answer", "done", null],
+  ]);
 });
