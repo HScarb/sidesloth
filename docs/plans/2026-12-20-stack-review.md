@@ -1,6 +1,6 @@
 ---
 title: M1 前的技术栈调整
-status: in-progress
+status: done
 date: 2026-12-20
 updated: 2026-12-20
 owner: sidesloth owner
@@ -212,10 +212,42 @@ Solid 2 构建为准；在此之前做过的手动检查要重做。
 | 保存设置时，如果读取已保存的配置失败，`previous` 变成 `null`，跨 origin 清 key 的判断被跳过；表单留空时又复用旧 key，旧服务商的 key 可能被保存给新服务商 | `apps/extension/src/platform/settings.ts` 的 `saveProvider`，`SettingsView.tsx` 的 `entered` | 从源码推断，未复现 |
 | "删除全部对话"另建一个 `ChatStore` 清库，当前聊天实例的内存状态、进行中的流和延迟保存不会失效，旧消息可能被写回，下一次提问也可能带上已删除的历史 | `SettingsView.tsx` 的 `clearChats`，`chat-store.ts` 的 `put` | 从源码推断，未复现 |
 | 一问一答在同一毫秒生成时，`createdAt` 相同，按随机 `id` 排序可能把回答排在问题前面，影响 `turns()` 的配对 | `chat.ts` 的 `addMessage`，`chat-store.ts` 的 `open` | 从源码推断，未复现 |
+| 回答消息已加入、流还没开始（等 `deps.flows()` 的动态导入）时撤销站点授权，`endRun` 不知道这条消息，它在界面上一直是空的 streaming，库里也是 streaming（重开时才被修成 stopped）。Solid 1 版本同样如此，迁移时保持原样 | `chat.ts` 的 `runFlow`、`endRun` | 从源码推断，未复现 |
 
 ## 6. 实测记录
 
-（§4.3、§4.4、§4.5 完成后填写：机器、浏览器版本、提交号、命令、结果。）
+### §4.3 基线与 §4.5 Solid 2 的合并条件
+
+本地：Windows 开发机，2026-12-20。Playwright 1.66 需要的 Chromium 1259 当时没下载完，本地的 bench、内存报告与 E2E
+临时把 `executablePath` 指向已装的 Chromium 1243（153）跑，这个改动没有提交；Solid 1（05a74f2 加上 3cf869e 的计数修正）
+与 Solid 2（3cf869e）在同一个浏览器上对比。门槛的绝对值以 CI 为准。
+
+| 项 | Solid 1 | Solid 2 | 条件 |
+| --- | --- | --- | --- |
+| `pnpm size` 侧边栏首屏 | 38.43 kB gz | 54.37 kB gz | 门槛 200 kB，通过；增加 15.94 kB（+41%），是 Solid 2 运行时（`@solidjs/signals` 与 `@solidjs/web`） |
+| 冷启动 P95（`--repeat 3`） | 27.2 / 20.3 / 19.5 ms | 20.6 / 20.7 / 20.3 ms | 300 ms，通过 |
+| 输入到绘制 P95，四个门槛场景 | 每次都是 16 ms | 16 ms，个别场景个别轮次 24 ms | 50 ms，通过 |
+| 展开 500 条后打字（只报数） | 16 ms，长任务 0 | 16 ms，长任务 0 | 不差于基线 20%，通过（0%） |
+| 侧边栏长任务 | 0 | 0 | 0，通过 |
+| 读页 P95（中文 / Array 页） | 5.0–7.2 / 27.3–31.8 ms | 5.3–5.9 / 22.5–24.5 ms | 中文页 150 ms，通过 |
+| 高亮注入 P95 | 2.3–2.6 ms | 2.4–2.9 ms | 50 ms，通过 |
+| `bench:memory`（3 轮）空闲增量 | 19.4 / 27.7 / 21.6 MB | 18.7 / 30.4 / 32.5 MB | ≤ 40 MB，通过 |
+| 读页峰值增量 | 136.7 / 144.3 / 139.9 MB | 135.9 / 152.6 / 146.2 MB | ≤ 200 MB，通过 |
+| 开关 20 次后扩展进程 GC 后 JS 堆 | 1.9 → 1.4 MB | 2.2 → 1.6 MB | 增量 ≤ 1 MB，通过（下降） |
+| 文档数 / 页面节点 / 监听 / 高亮 | 4 → 2 / 557 / 0 / 0 | 4 → 2 / 557 / 0 / 0 | 不增、高亮 0，通过 |
+
+- 进程级"开关后比空闲高"两边都在 108–115 MB，按 M0 的结论只报数。`bench:memory` 的开关打开的是普通标签页，不是真实侧栏。
+- `--self-test`（Solid 2，本地）：输入 80 ms、长任务 200、读页 165.8 ms 三项都被抓到。
+- Solid 2 的 dev 构建（临时给插件传 `dev: true`，产物里有诊断代码）跑完整 E2E：13 条通过，扩展页面控制台的 warning / error 为 0。
+  先在入口里临时写一条 `console.warn` 确认收集有效（被收到 4 次），再撤回。
+- CI（GitHub Linux runner，Chromium 1259）：
+  - ddc072b：notices、check、test、build、size、E2E（13 条）通过；bench 因 §4.3 的到达计数按 `keydown` 数、中文字符不产生
+    按键事件而误判"未测得"，3cf869e 修正。
+  - 3cf869e：全部通过。冷启动 P95 41.6 ms，输入到绘制 P95 24 ms，侧边栏长任务 0，读页 8.9 ms，高亮 3.8 ms，外发 0；
+    展开场景 P95 16 ms、长任务 1（只报数，CI 上没有 Solid 1 的同场景基线）。自检三项都被抓到。
+  - 对照：迁移前的 48b7868（Solid 1）在 CI 上 bench 失败于"侧边栏长任务 1"（长 Markdown 回答场景，M0 就处在边界上）。
+- 合并方式偏离 §4：owner 2026-12-20 要求直接提交到 `main` 并推送，没有走 PR 与独立检视；合并时 E2E 与 bench 尚未在 Solid 2 上跑过，
+  上面的结果是推送之后补的。
 
 ### §4.4 TypeScript 7
 
@@ -227,7 +259,8 @@ Windows 开发机，Node 24.14.1，2026-12-20，`ci/typescript-7` 分支：
   `FallbackNote` 改成解构 props，`pnpm check` 报 `solid/no-destructure`。
 - `pnpm size`：新旧 `.size-limit.mjs` 在同一个构建产物上的输出逐行相同（首屏 38.43 kB gz）。
 - 注意：`typescript7` 的 `bin/tsc` 会占用 `node_modules/.bin/tsc`，`pnpm exec tsc` 现在也是 7；`require("typescript")` 仍是 6.0.3，
-  typescript-eslint 用的是它。CI（Linux）上的耗时待推送后记录。
+  typescript-eslint 用的是它。
+- CI（GitHub Linux runner）上 `Run pnpm check` 一步：迁移前 10 s（48b7868），迁移后 4 s（3cf869e）。
 
 ## 参考
 
@@ -252,3 +285,4 @@ Windows 开发机，Node 24.14.1，2026-12-20，`ci/typescript-7` 分支：
 | 2026-12-20 | 采纳 gpt 检视（sess_52c67d77）：更正"分页漏做"和"变更记录为空"两处事实错误；删去 Dexie 对比；Agent Runtime 只定约束；基线前先修测量盲点并补持久化终态的回归测试；ESLint 覆盖 `.ts`；第三方声明走 `--check`；统一回退口径；内存按 M0 容差判定；恢复 Biome 异步规则一步。新增 §2"重写还是就地迁移"与 §5 另行处理的现有问题 | 待 owner 确认 |
 | 2026-12-20 | 存储决定补上 idb 与 Dexie 的实测体积；`.size-limit.mjs` 改用 Vite 的 `parseAst`，TS 6 只留给 typescript-eslint | 待 owner 确认 |
 | 2026-12-20 | owner 要求按本文开始实施，§1 原标"待确认"的各项随之同意，状态改为 in-progress。分支按 §4 顺序叠放：`chore/ignore-references`（§4.1）、`docs/stack-review`（本文与 §4.2）、`bench/migration-baseline`（§4.3）、`ci/typescript-7`（§4.4）、`sidepanel/solid-2`（§4.5）、`ci/biome-promises`（§4.6） | owner |
+| 2026-12-20 | §4.1–§4.6 全部完成。owner 要求直接提交到 `main` 并推送（ddc072b），不走 PR；推送后补跑 E2E、bench、内存报告与 dev 构建诊断，修正 bench 的到达计数（3cf869e），§4.5 的合并条件全部满足，结果写进 §6。§5 加一条迁移中发现的现有问题。状态改为 done | owner（直接推送 main） |
