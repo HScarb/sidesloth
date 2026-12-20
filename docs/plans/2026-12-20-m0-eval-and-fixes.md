@@ -1,6 +1,6 @@
 ---
 title: M0 真实模型评测与技术栈调整 §5 的四个问题
-status: in-progress
+status: done
 date: 2026-12-20
 updated: 2026-12-20
 owner: sidesloth owner
@@ -148,3 +148,4 @@ M0 还差三项验收：商店未公开安装、真实模型评测、Chrome / Ed
 | --- | --- | --- |
 | 2026-12-20 | 初稿。评测模型、key 的处理、跳过手动清单、直接提交 `main` 由 owner 当日确定 | owner（§1 各项）；其余待确认 |
 | 2026-12-20 | owner 同意全文，开工（直接在 `main` 上提交）；状态改为 in-progress | owner |
+| 2026-12-20 | 全部完成，状态改为 done。提交：评测脚本 9573c4a，评测报告 8bf708e，A 9007375，B c4fad0b，C 62eb2c4，D 21cebe5。与计划的出入：§3.2 的冒烟没有用 `run.ts` 只跑一个用例（脚本没有选用例的开关，为此加参数超出范围），改为直接发一个与网关同形的流式请求看原始 SSE，核对的两件事相同；评测结果 7/8，失败原因是思考内容耗掉回答预算，写进报告与未决问题。B 中其他面板收到 `cleared` 后按计划只清内存、不重建会话记录，它们之后保存的消息要等该页再次打开时才有会话记录。本机 `pnpm test` 会把 `.gitignore` 里的 `references/` 下的测试也跑进去（根部 `vitest run scripts` 按路径子串匹配），验证时排除了它；CI 没有这个目录。结果见 [perf-bench](../subsystems/perf-bench.md#评测第-1-类任务不进-ci) 与 [sidepanel-chat](../subsystems/sidepanel-chat.md#验证) | claude（owner 授权） |

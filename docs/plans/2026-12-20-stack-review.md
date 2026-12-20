@@ -209,10 +209,10 @@ Solid 2 构建为准；在此之前做过的手动检查要重做。
 
 | 问题 | 位置 | 状态 |
 | --- | --- | --- |
-| 保存设置时，如果读取已保存的配置失败，`previous` 变成 `null`，跨 origin 清 key 的判断被跳过；表单留空时又复用旧 key，旧服务商的 key 可能被保存给新服务商 | `apps/extension/src/platform/settings.ts` 的 `saveProvider`，`SettingsView.tsx` 的 `entered` | 从源码推断，未复现 |
-| "删除全部对话"另建一个 `ChatStore` 清库，当前聊天实例的内存状态、进行中的流和延迟保存不会失效，旧消息可能被写回，下一次提问也可能带上已删除的历史 | `SettingsView.tsx` 的 `clearChats`，`chat-store.ts` 的 `put` | 从源码推断，未复现 |
-| 一问一答在同一毫秒生成时，`createdAt` 相同，按随机 `id` 排序可能把回答排在问题前面，影响 `turns()` 的配对 | `chat.ts` 的 `addMessage`，`chat-store.ts` 的 `open` | 从源码推断，未复现 |
-| 回答消息已加入、流还没开始（等 `deps.flows()` 的动态导入）时撤销站点授权，`endRun` 不知道这条消息，它在界面上一直是空的 streaming，库里也是 streaming（重开时才被修成 stopped）。Solid 1 版本同样如此，迁移时保持原样 | `chat.ts` 的 `runFlow`、`endRun` | 从源码推断，未复现 |
+| 保存设置时，如果读取已保存的配置失败，`previous` 变成 `null`，跨 origin 清 key 的判断被跳过；表单留空时又复用旧 key，旧服务商的 key 可能被保存给新服务商 | `apps/extension/src/platform/settings.ts` 的 `saveProvider`，`SettingsView.tsx` 的 `entered` | 已修复（9007375，先写测试在旧代码上复现，见 [M0 评测计划](2026-12-20-m0-eval-and-fixes.md) §4） |
+| "删除全部对话"另建一个 `ChatStore` 清库，当前聊天实例的内存状态、进行中的流和延迟保存不会失效，旧消息可能被写回，下一次提问也可能带上已删除的历史 | `SettingsView.tsx` 的 `clearChats`，`chat-store.ts` 的 `put` | 已修复（c4fad0b，先写测试在旧代码上复现，见 [M0 评测计划](2026-12-20-m0-eval-and-fixes.md) §4） |
+| 一问一答在同一毫秒生成时，`createdAt` 相同，按随机 `id` 排序可能把回答排在问题前面，影响 `turns()` 的配对 | `chat.ts` 的 `addMessage`，`chat-store.ts` 的 `open` | 已修复（62eb2c4，先写测试在旧代码上复现，见 [M0 评测计划](2026-12-20-m0-eval-and-fixes.md) §4） |
+| 回答消息已加入、流还没开始（等 `deps.flows()` 的动态导入）时撤销站点授权，`endRun` 不知道这条消息，它在界面上一直是空的 streaming，库里也是 streaming（重开时才被修成 stopped）。Solid 1 版本同样如此，迁移时保持原样 | `chat.ts` 的 `runFlow`、`endRun` | 已修复（21cebe5，先写测试在旧代码上复现，见 [M0 评测计划](2026-12-20-m0-eval-and-fixes.md) §4） |
 
 ## 6. 实测记录
 
