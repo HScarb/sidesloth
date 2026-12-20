@@ -168,10 +168,19 @@ export function createChat(deps: ChatDeps) {
         last &&
         "runId" in last.metadata &&
         last.metadata.runId === running.runId;
-      messages = live ? record.messages.with(-1, last) : record.messages.slice();
-      const visible = messages.map((m) => ({ ...m, parts: m.parts.map(visiblePart) }));
+      // Only the last turn can change. Prepending older rows must not reparse
+      // all the Markdown already on screen or rewind a live subscription.
+      const added = record.messages.length - messages.length;
+      const prepend = added > 0 && last && answer?.id === last.id;
+      messages = live ? record.messages.with(-1, last) : record.messages;
+      const visible = (m: ChatMessage) => ({ ...m, parts: m.parts.map(visiblePart) });
       setState((s) => {
-        s.messages = visible;
+        if (prepend) {
+          s.messages.unshift(...messages.slice(0, added).map(visible));
+          if (!live && answer) s.messages[s.messages.length - 1] = visible(answer);
+        } else {
+          s.messages = messages.map(visible);
+        }
         s.hasEarlier = record.total > messages.length;
         if (!live)
           s.streaming = running && answer ? { messageId: answer.id, progress: null } : null;

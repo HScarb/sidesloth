@@ -242,9 +242,11 @@ test("restoring a long chat validates only 50 messages and keeps tool results ou
   expect(chat.state.messages.at(-1)?.parts[0]).toMatchObject({ output: null });
   expect(chat.toolOutput("answer", "read")).toBe("body");
   expect(chat.tabTitle("answer", B.tabId)).toBe(B.title);
+  const visible = chat.state.messages[0];
   await chat.loadEarlier();
   flush();
   expect(chat.state.messages).toHaveLength(52);
+  expect(chat.state.messages[2]).toBe(visible);
   expect(chat.state.hasEarlier).toBe(false);
   await chat.newConversation();
   expect(chat.toolOutput("answer", "read")).toBeUndefined();
