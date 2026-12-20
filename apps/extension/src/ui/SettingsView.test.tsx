@@ -62,3 +62,28 @@ test("settings closed before they finish loading are not written afterwards", as
   expect(input?.value).toBe("");
   expect(removed).toHaveBeenCalledTimes(1);
 });
+
+test("a saved key is not reused for a new origin when re-reading the settings fails", async () => {
+  await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: stored });
+  vi.spyOn(fakeBrowser.permissions, "contains").mockResolvedValue(true as never);
+  vi.spyOn(fakeBrowser.permissions, "request").mockResolvedValue(true as never);
+  const el = document.createElement("div");
+  const dispose = render(() => <SettingsView />, el);
+  await vi.waitFor(() => expect(baseURL(el)).toBe("https://provider.test/v1"));
+  const field = el.querySelector<HTMLInputElement>("input[name='baseURL']") as HTMLInputElement;
+  field.value = "https://other.test/v1";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  // A store write is readable from the next microtask, as between two real user events.
+  await Promise.resolve();
+  vi.spyOn(fakeBrowser.storage.local, "get").mockRejectedValueOnce(new Error("read failed"));
+  el.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(el.querySelector("[data-notice]")).not.toBeNull());
+  const after = await fakeBrowser.storage.local.get(SETTINGS_KEY);
+  expect(after[SETTINGS_KEY]).toMatchObject({
+    provider: { baseURL: "https://other.test/v1", apiKey: "" },
+  });
+  expect(el.querySelector("[data-notice]")?.getAttribute("data-notice")).toBe(
+    "settings_key_cleared",
+  );
+  dispose();
+});

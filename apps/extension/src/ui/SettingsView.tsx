@@ -83,11 +83,23 @@ const SettingsView: Component = () => {
       f[field] = value;
     });
 
+  /** An empty key field keeps the saved key, but only for the origin it was saved for. */
+  const keptKey = () => {
+    const provider = saved();
+    if (!provider) return "";
+    try {
+      const same = new URL(provider.baseURL).origin === new URL(form.baseURL.trim()).origin;
+      return same ? provider.apiKey : "";
+    } catch {
+      return "";
+    }
+  };
+
   const entered = (): ProviderConfig | null => {
     const parsed = providerConfigSchema.safeParse({
       kind: "openai-compatible",
       baseURL: form.baseURL.trim(),
-      apiKey: form.apiKey.trim() || saved()?.apiKey || "",
+      apiKey: form.apiKey.trim() || keptKey(),
       mainModel: form.mainModel.trim(),
       cheapModel: form.cheapModel.trim() || null,
     });
@@ -98,13 +110,14 @@ const SettingsView: Component = () => {
     event.preventDefault();
     const provider = entered();
     if (!provider) return setNotice({ key: "settings_invalid", tone: "warn" });
+    const dropped = !form.apiKey.trim() && !!saved()?.apiKey && !provider.apiKey;
     // The permission request is the first call in the gesture; the save runs
     // alongside it so an unanswered prompt never blocks saving.
     const access = requestProviderAccess(provider.baseURL);
     const { keyCleared } = await saveProvider(provider);
     setField("apiKey", "");
     setNotice(
-      keyCleared
+      keyCleared || dropped
         ? { key: "settings_key_cleared", tone: "warn" }
         : { key: "settings_saved", tone: "ok" },
     );
