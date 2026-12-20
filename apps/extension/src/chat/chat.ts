@@ -20,6 +20,9 @@ import type { ChatDeps, ChatState, CitationOutcome, DocState, Message } from "./
 
 const SNAPSHOTS = 3;
 
+/** Panels hear on this channel that another panel deleted every chat. */
+const CHATS_CHANNEL = "sidesloth-chats";
+
 /** Streaming messages are saved at most this often; the final state is saved at once. */
 const SAVE_EVERY_MS = 1000;
 
@@ -71,6 +74,7 @@ export function createChat(deps: ChatDeps) {
   let accessRun = 0;
   let controller: AbortController | null = null;
   let stopStream: (() => void) | null = null;
+  let channel: BroadcastChannel | null = null;
 
   const remember = (snapshot: Snapshot) => {
     const key = conversationKey(snapshot.doc.url);
@@ -128,6 +132,19 @@ export function createChat(deps: ChatDeps) {
       setStreaming(null);
       persist(stopped);
     }
+  }
+
+  /** After the chats are deleted: ends the run and drops what is shown, saving nothing. */
+  function forget() {
+    live = null;
+    endRun();
+    cancelSaves();
+    targetRun++;
+    setStreaming(null);
+    setState((s) => {
+      s.messages = [];
+      s.error = null;
+    });
   }
 
   async function checkAccess(tab: TargetTab | null) {
@@ -352,6 +369,19 @@ export function createChat(deps: ChatDeps) {
     await stream(events, answer, mine);
   }
 
+  /** Deletes every conversation; this panel and the other open ones drop what they show. */
+  async function clearAll() {
+    forget();
+    const cleared = deps.store.clear();
+    // The next run waits until the page's conversation is opened again on the empty store.
+    historyLoaded = cleared.then(
+      () => (target ? loadConversation(target) : undefined),
+      () => undefined,
+    );
+    await cleared;
+    channel?.postMessage("cleared");
+  }
+
   async function openCitation(citation: Citation): Promise<CitationOutcome> {
     const tab = deps.page.current();
     const excerpt = citation.excerpt;
@@ -381,6 +411,11 @@ export function createChat(deps: ChatDeps) {
       setAccess("needs-grant");
       if (target) setDoc(noAccess(target));
     });
+    const chats = new BroadcastChannel(CHATS_CHANNEL);
+    chats.onmessage = (event) => {
+      if (event.data === "cleared") forget();
+    };
+    channel = chats;
     return () => {
       run++;
       controller?.abort();
@@ -390,6 +425,8 @@ export function createChat(deps: ChatDeps) {
       accessRun++;
       unsubscribe();
       unrevoke();
+      chats.close();
+      channel = null;
     };
   });
 
@@ -407,6 +444,7 @@ export function createChat(deps: ChatDeps) {
       await snapshotFor(tab, mine, signal);
     },
     stop: () => endRun(),
+    clearAll,
     openCitation,
   };
 }

@@ -438,3 +438,66 @@ test("A to B to A with a model that ignores the abort: A's late events reach the
     ["assistant", "B answer", "done", null],
   ]);
 });
+
+test("after every chat is deleted, nothing old is shown and the next question carries no history", async () => {
+  const { chat, llm, paint } = setup([{ text: ["First."] }, { text: ["Second."] }]);
+  const name = dbName();
+  await flush();
+  await chat.ask("What is first?");
+  paint.paint();
+  await chat.clearAll();
+  applyWrites();
+  expect(chat.state.messages).toEqual([]);
+  await chat.ask("And then?");
+  paint.paint();
+  expect(llm.calls[1]?.messages.map((m) => m.role)).toEqual(["user"]);
+  expect(chat.state.messages.map((m) => m.text)).toEqual(["And then?", "Second."]);
+  await vi.waitFor(async () =>
+    expect(await saved(name)).toEqual([
+      ["assistant", "Second.", "done", null],
+      ["user", "And then?", "done", null],
+    ]),
+  );
+});
+
+test("a stream that ignores the abort writes nothing back after every chat is deleted", async () => {
+  const held = gated();
+  let step = 0;
+  const { chat, paint } = setup(
+    [{ text: ["first ", "second"], gate: () => (step++ === 0 ? Promise.resolve() : held.gate()) }],
+    configured,
+    undefined,
+    (inner) => ignoringAbort(inner).wrapped,
+  );
+  const name = dbName();
+  await flush();
+  const running = chat.ask("What is it?");
+  await vi.waitFor(() => expect(paint.pending()).toBe(1));
+  // The painted text schedules a delayed save, which the delete must cancel.
+  paint.paint();
+  await chat.clearAll();
+  held.open();
+  await running;
+  paint.paint();
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  // The raw records, not ChatStore.open, which would turn streaming into stopped.
+  expect(await saved(name)).toEqual([]);
+  applyWrites();
+  expect(chat.state.messages).toEqual([]);
+  expect(chat.state.streaming).toBeNull();
+});
+
+test("deleting every chat in one panel clears what another panel on the same store shows", async () => {
+  const one = setup([]);
+  const other = setup([{ text: ["Other."] }], configured, one.store);
+  await flush();
+  await other.chat.ask("What is it?");
+  other.paint.paint();
+  applyWrites();
+  expect(other.chat.state.messages).toHaveLength(2);
+  await one.chat.clearAll();
+  await vi.waitFor(() => {
+    applyWrites();
+    expect(other.chat.state.messages).toEqual([]);
+  });
+});

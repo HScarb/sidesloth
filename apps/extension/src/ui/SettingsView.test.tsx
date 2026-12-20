@@ -34,7 +34,7 @@ test("opening and closing settings five times leaves no settings subscription be
   const removed = vi.spyOn(fakeBrowser.storage.onChanged, "removeListener");
   for (let i = 0; i < 5; i++) {
     const el = document.createElement("div");
-    const dispose = render(() => <SettingsView />, el);
+    const dispose = render(() => <SettingsView onClearChats={() => Promise.resolve()} />, el);
     await vi.waitFor(() => expect(baseURL(el)).toBe("https://provider.test/v1"));
     dispose();
   }
@@ -54,7 +54,7 @@ test("settings closed before they finish loading are not written afterwards", as
   vi.spyOn(fakeBrowser.permissions, "contains").mockResolvedValue(true as never);
   const removed = vi.spyOn(fakeBrowser.storage.onChanged, "removeListener");
   const el = document.createElement("div");
-  const dispose = render(() => <SettingsView />, el);
+  const dispose = render(() => <SettingsView onClearChats={() => Promise.resolve()} />, el);
   const input = el.querySelector<HTMLInputElement>("input[name='baseURL']");
   dispose();
   release({ [SETTINGS_KEY]: stored });
@@ -68,7 +68,7 @@ test("a saved key is not reused for a new origin when re-reading the settings fa
   vi.spyOn(fakeBrowser.permissions, "contains").mockResolvedValue(true as never);
   vi.spyOn(fakeBrowser.permissions, "request").mockResolvedValue(true as never);
   const el = document.createElement("div");
-  const dispose = render(() => <SettingsView />, el);
+  const dispose = render(() => <SettingsView onClearChats={() => Promise.resolve()} />, el);
   await vi.waitFor(() => expect(baseURL(el)).toBe("https://provider.test/v1"));
   const field = el.querySelector<HTMLInputElement>("input[name='baseURL']") as HTMLInputElement;
   field.value = "https://other.test/v1";

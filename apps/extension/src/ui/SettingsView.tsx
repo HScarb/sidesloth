@@ -1,6 +1,5 @@
 import { checkProvider, type ProviderConfig, providerConfigSchema } from "@sidesloth/llm";
 import { type Component, createSignal, createStore, onSettled, Show } from "solid-js";
-import { createChatStore } from "../platform/chat-store";
 import { createGuardedFetch } from "../platform/guarded-fetch";
 import {
   clearApiKey,
@@ -23,7 +22,7 @@ const button =
   "rounded-lg border border-teal-800 px-3 py-2 text-teal-900 hover:bg-teal-50 disabled:opacity-50 dark:text-teal-200 dark:hover:bg-teal-950";
 
 /** Lazy-loaded: the provider form, test connection and clear key. */
-const SettingsView: Component = () => {
+const SettingsView: Component<{ onClearChats: () => Promise<void> }> = (props) => {
   const [read, setRead] = createSignal<SettingsRead | null>(null);
   const [form, setForm] = createStore<Form>({
     baseURL: "",
@@ -146,7 +145,7 @@ const SettingsView: Component = () => {
   };
 
   const clearChats = async () => {
-    await createChatStore().clear();
+    await props.onClearChats();
     setNotice({ key: "settings_chats_cleared", tone: "ok" });
   };
 

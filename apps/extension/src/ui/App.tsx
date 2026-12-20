@@ -51,7 +51,7 @@ export const App: Component = () => {
       </header>
       <Show when={view() === "settings"}>
         <Loading>
-          <SettingsView />
+          <SettingsView onClearChats={chat.clearAll} />
         </Loading>
       </Show>
       <div class="flex flex-1 flex-col gap-5" hidden={view() !== "page"}>
