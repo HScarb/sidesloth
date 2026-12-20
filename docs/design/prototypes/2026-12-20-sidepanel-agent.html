@@ -148,7 +148,7 @@ button { font: inherit; color: inherit; }
 }
 .scene:hover { color: var(--ink); border-color: var(--input-border); }
 .scene[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
-.themes { display: inline-flex; border: 1px solid var(--divider); border-radius: 8px; padding: 2px; }
+.themes { margin: 0; min-width: 0; display: inline-flex; border: 1px solid var(--divider); border-radius: 8px; padding: 2px; }
 .themes button { border: 0; background: none; border-radius: 6px; padding: 2px 9px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .themes button[aria-pressed="true"] { background: var(--input); color: var(--ink); }
 .proto-note {
@@ -748,11 +748,11 @@ button { font: inherit; color: inherit; }
 <header class="proto">
   <div class="proto-title"><b>sidesloth 侧边栏交互原型</b>　草稿，2026-12-20</div>
   <nav class="scenes" id="scenes" aria-label="场景"></nav>
-  <div class="themes" role="group" aria-label="明暗模式">
+  <fieldset class="themes" aria-label="明暗模式">
     <button type="button" data-theme-btn="auto">跟随系统</button>
     <button type="button" data-theme-btn="light">浅色</button>
     <button type="button" data-theme-btn="dark">深色</button>
-  </div>
+  </fieldset>
   <p class="proto-note" id="note"></p>
 </header>
 
@@ -760,9 +760,9 @@ button { font: inherit; color: inherit; }
   <div class="browser" id="browser">
     <div class="tabstrip" id="tabstrip" role="tablist" aria-label="本窗口的标签页"></div>
     <div class="toolbar">
-      <span class="tb-btn" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></span>
-      <span class="tb-btn" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
-      <span class="tb-btn" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></span>
+      <span class="tb-btn" aria-hidden="true"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></span>
+      <span class="tb-btn" aria-hidden="true"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
+      <span class="tb-btn" aria-hidden="true"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></span>
       <div class="omnibox" id="omnibox"></div>
       <span class="tb-ext" id="tbext" title="sidesloth"></span>
     </div>
@@ -771,9 +771,9 @@ button { font: inherit; color: inherit; }
       <aside class="sidepanel" aria-label="sidesloth 侧边栏">
         <div class="sp-chrome" aria-hidden="true">
           <span id="spmark"></span><span>sidesloth</span>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
           <span class="grow"></span>
-          <span class="tb-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
+          <span class="tb-btn"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
         </div>
         <div class="panel" id="panel">
           <div class="msgs" id="msgs" aria-live="polite"></div>
@@ -1536,7 +1536,10 @@ function renderSheet() {
   const groups = [];
   for (const h of state.hist) {
     let g = groups.find((x) => x.name === h.group);
-    if (!g) groups.push((g = { name: h.group, rows: [] }));
+    if (!g) {
+      g = { name: h.group, rows: [] };
+      groups.push(g);
+    }
     g.rows.push(h);
   }
   const badge = (st) => st === "run" ? `<span class="badge badge--run"><span class="run-dot" aria-hidden="true"></span>进行中</span>`
@@ -1592,7 +1595,9 @@ function renderAll(bottom) {
   document.documentElement.dataset.theme = state.theme;
   $("#scenes").innerHTML = SCENES.map((s) => `<button type="button" class="scene" data-scene="${s.id}" aria-pressed="${s.id === state.scene}">${s.label}</button>`).join("");
   $("#note").textContent = SCENES.find((s) => s.id === state.scene).note;
-  document.querySelectorAll("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeBtn === state.theme)));
+  for (const button of document.querySelectorAll("[data-theme-btn]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.themeBtn === state.theme));
+  }
   renderMsgs(bottom);
   renderComposer();
   renderSheet();
