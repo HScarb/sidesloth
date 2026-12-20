@@ -1,5 +1,6 @@
 // Percentiles and the in-page observers the bench reads back.
 import type { Page } from "@playwright/test";
+import { TYPED } from "../gates.ts";
 
 export const p95 = (values: readonly number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -81,4 +82,29 @@ export const EVENT_THRESHOLD_MS = 16;
 export function interactionP95(reported: readonly number[], arrived: number, expected: number) {
   if (arrived < expected) return Number.NaN;
   return reported.length ? p95(reported) : EVENT_THRESHOLD_MS;
+}
+
+export async function typeAndMeasure(page: Page, name: string) {
+  await observe(page);
+  const box = page.locator("textarea");
+  await box.click();
+  await page.keyboard.type(
+    "这是一段用于测量输入延迟的文字abcdefghijklmnopqrstuvwxyz0123456789".slice(0, TYPED),
+    {
+      delay: 40,
+    },
+  );
+  await page.waitForTimeout(500);
+  const { tasks, keys, clicks, arrived } = await collected(page);
+  return {
+    scenario: name,
+    typed: arrived.typed,
+    keysReported: keys.length,
+    // The gate pools the focusing click with the key presses, as it always has.
+    p95Ms: round(interactionP95([...keys, ...clicks], arrived.typed, TYPED)),
+    keyP95Ms: round(interactionP95(keys, arrived.typed, TYPED)),
+    clickMs: round(interactionP95(clicks, arrived.clicks, 1)),
+    maxMs: round(Math.max(0, ...keys, ...clicks)),
+    longTasks: longTasks(tasks).length,
+  };
 }

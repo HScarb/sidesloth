@@ -13,23 +13,25 @@ export type Launched = {
   cdp: CDPSession;
   outside: string[];
   panelUrl: string;
-  triggerAction(page: Page): Promise<void>;
+  /** Epoch milliseconds just before dispatch, comparable to a panel's timeOrigin. */
+  triggerAction(page: Page): Promise<number>;
   close(): Promise<void>;
 };
 
-export async function launch(build: string): Promise<Launched> {
+export async function launch(build: string, provider?: string): Promise<Launched> {
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium",
     args: [
       `--disable-extensions-except=${build}`,
       `--load-extension=${build}`,
       "--enable-unsafe-extension-debugging",
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
     ],
   });
   const outside: string[] = [];
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
-    if (url.protocol === "chrome-extension:") return route.continue();
+    if (url.protocol === "chrome-extension:" || url.href === provider) return route.continue();
     if (url.hostname === "fixture.test" && /^\/[a-z0-9-]+$/.test(url.pathname)) {
       return route.fulfill({
         contentType: "text/html; charset=utf-8",
@@ -54,7 +56,9 @@ export async function launch(build: string): Promise<Launched> {
       const { targetInfos } = await cdp.send("Target.getTargets", { filter: [{ type: "tab" }] });
       const tab = targetInfos.find((info) => info.url === page.url());
       if (!tab) throw new Error(`missing tab ${page.url()}`);
+      const start = performance.timeOrigin + performance.now();
       await cdp.send("Extensions.triggerAction", { id: extensionId, targetId: tab.targetId });
+      return start;
     },
     async close() {
       await cdp.detach().catch(() => undefined);

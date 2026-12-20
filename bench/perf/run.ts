@@ -2,25 +2,25 @@
 //   node bench/perf/run.ts                 measure apps/extension/.output/chrome-mv3, fail on a missed gate
 //   node bench/perf/run.ts --self-test     build the fault variant and require the gates it breaks to fail
 //   node bench/perf/run.ts --repeat 3      run the production measurement several times (spread report)
-// Scenarios: cold start; input to paint while idle, with 500 and 1000 saved
-// messages and with a long Markdown answer; side panel long tasks; read and
-// highlight injection on the fixture pages. One suite per machine at a time.
-// Reported only, not a gate: typing after all 500 saved messages are shown.
+// Only streaming uses the E2E variant for loopback host access. The cold
+// worker, history and large Agent chat timings are report-only.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { GATES, RUNS, TYPED, WARMUP } from "../gates.ts";
+import { GATES, RUNS, WARMUP } from "../gates.ts";
 import { type Launched, launch, root } from "../lib/launch.ts";
 import {
   collected,
-  interactionP95,
   longTasks,
   median,
   observe,
   p95,
   round,
+  typeAndMeasure,
 } from "../lib/metrics.ts";
 import { conversation, seed } from "../lib/seed.ts";
+import { runtime } from "./runtime.ts";
+import { streaming } from "./stream.ts";
 
 type Chrome = {
   tabs: { query(q: { url: string }): Promise<{ id?: number }[]> };
@@ -65,44 +65,33 @@ async function typing(
 ) {
   const setup = await x.context.newPage();
   await setup.goto(x.panelUrl);
-  await seed(setup, x.panelUrl, conversation(messages, longAnswer));
+  const replay = conversation(longAnswer ? 2 : messages, longAnswer);
+  await seed(setup, replay);
   await setup.close();
   const page = await x.context.newPage();
   await page.goto(x.panelUrl);
-  const total = messages + (longAnswer ? 1 : 0);
+  const total = replay.length;
   const shown = (n: number) =>
     page.waitForFunction((n) => document.querySelectorAll("[data-role]").length >= n, n);
   await shown(Math.min(total, 50));
+  if (total) {
+    const last = page.locator("[data-role=user]").last();
+    if (!(await last.textContent())?.includes(`问题 ${total - 2}：`))
+      throw new Error("wrong restored chat");
+  }
   if (showAll) {
-    // "Load earlier" is the only button in the message list; it goes away once all are shown.
+    // Loading another page reads IndexedDB. Wait for the new rows before clicking again.
     const earlier = page.locator("[data-messages] > button");
-    while (await earlier.count()) await earlier.click();
-    await shown(total);
+    for (let count = 50; count < total; count += 50) {
+      await earlier.click();
+      await shown(Math.min(count + 50, total));
+    }
+    await earlier.waitFor({ state: "detached" });
   }
   await page.waitForTimeout(300);
-  await observe(page);
-  const box = page.locator("textarea");
-  await box.click();
-  await page.keyboard.type(
-    "这是一段用于测量输入延迟的文字abcdefghijklmnopqrstuvwxyz0123456789".slice(0, TYPED),
-    {
-      delay: 40,
-    },
-  );
-  await page.waitForTimeout(500);
-  const { tasks, keys, clicks, arrived } = await collected(page);
+  const result = await typeAndMeasure(page, name);
   await page.close();
-  return {
-    scenario: name,
-    typed: arrived.typed,
-    keysReported: keys.length,
-    // The gate pools the focusing click with the key presses, as it always has.
-    p95Ms: round(interactionP95([...keys, ...clicks], arrived.typed, TYPED)),
-    keyP95Ms: round(interactionP95(keys, arrived.typed, TYPED)),
-    clickMs: round(interactionP95(clicks, arrived.clicks, 1)),
-    maxMs: round(Math.max(0, ...keys, ...clicks)),
-    longTasks: longTasks(tasks).length,
-  };
+  return result;
 }
 
 async function inject(x: Launched, fixture: string, file: "/reader.js" | "/highlight.js") {
@@ -149,6 +138,7 @@ async function measure(build: string) {
   try {
     const longAnswer = readFileSync(join(root, "bench/fixtures/long-answer.md"), "utf8");
     const cold = await coldStart(x);
+    const background = args.includes("--self-test") ? undefined : await runtime(x, runs);
     const input = [
       await typing(x, "idle", 0, null),
       await typing(x, "500 messages", 500, null),
@@ -161,7 +151,7 @@ async function measure(build: string) {
       await inject(x, "en-mdn-array", "/reader.js"),
     ];
     const highlight = await inject(x, "zh-long-article", "/highlight.js");
-    return { cold, input, expanded, read, highlight, outside: x.outside.slice() };
+    return { cold, input, expanded, read, highlight, background, outside: x.outside.slice() };
   } finally {
     await x.close();
   }
@@ -252,12 +242,23 @@ if (args.includes("--self-test")) {
     console.log("self-test: every injected fault was caught");
   }
 } else {
+  const built = spawnSync("pnpm", ["build:e2e"], {
+    cwd: root,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  if (built.status !== 0) throw new Error("streaming benchmark build failed");
   const repeat = Number(args[args.indexOf("--repeat") + 1]) || 1;
   for (let i = 0; i < repeat; i++) {
-    const checks = report(
-      `production-${i + 1}`,
-      await measure(join(root, "apps/extension/.output/chrome-mv3")),
+    const production = await measure(join(root, "apps/extension/.output/chrome-mv3"));
+    const stream = await streaming(
+      readFileSync(join(root, "bench/fixtures/long-answer.md"), "utf8"),
     );
+    const checks = report(`production-${i + 1}`, {
+      ...production,
+      input: [...production.input, ...stream.input],
+      outside: [...production.outside, ...stream.outside],
+    });
     if (checks.some((c) => !c.ok)) process.exitCode = 1;
   }
 }

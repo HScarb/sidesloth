@@ -6,21 +6,36 @@
 // closes the side panel 20 times, and compares the page's DOM nodes, event
 // listeners and highlights before and after.
 // Usage: node bench/report/memory.ts [--rounds 3]
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import { type BrowserContext, chromium, type Page } from "@playwright/test";
-import { launch, root } from "../lib/launch.ts";
+import { type Launched, launch, root } from "../lib/launch.ts";
+import { round } from "../lib/metrics.ts";
+import { conversation, seed } from "../lib/seed.ts";
+import { commandDuration, issueCommand, openSaved } from "../perf/runtime.ts";
+
+const run = promisify(execFile);
 
 type Chrome = {
-  tabs: { query(q: { url: string }): Promise<{ id?: number }[]> };
+  tabs: {
+    query(q: { url: string }): Promise<{ id?: number }[]>;
+    connect(
+      tabId: number,
+      options: { name: string; documentId: string },
+    ): {
+      onMessage: { addListener(fn: (result: unknown) => void): void };
+      onDisconnect: { addListener(fn: () => void): void };
+      postMessage(value: unknown): void;
+    };
+  };
   scripting: {
     executeScript(o: {
       target: { tabId: number };
-      files?: string[];
-      func?: (...args: never[]) => unknown;
-      args?: unknown[];
-    }): Promise<{ result?: unknown }[]>;
+      files: string[];
+    }): Promise<{ result?: unknown; documentId?: string }[]>;
   };
 };
 
@@ -39,7 +54,7 @@ async function pids(context: BrowserContext): Promise<number[]> {
   return info.processInfo.map((p) => p.id);
 }
 
-function processMemory(list: readonly number[]): number {
+async function processMemory(list: readonly number[]) {
   if (process.platform === "linux") {
     let total = 0;
     for (const pid of list) {
@@ -51,7 +66,7 @@ function processMemory(list: readonly number[]): number {
     return total;
   }
   if (process.platform === "win32") {
-    const out = execFileSync(
+    const { stdout: out } = await run(
       "powershell.exe",
       [
         "-NoProfile",
@@ -62,12 +77,95 @@ function processMemory(list: readonly number[]): number {
     );
     return Number(out.trim()) || 0;
   }
-  const out = execFileSync("ps", ["-o", "rss=", "-p", list.join(",")], { encoding: "utf8" });
+  const { stdout: out } = await run("ps", ["-o", "rss=", "-p", list.join(",")], {
+    encoding: "utf8",
+  });
   return out.split("\n").reduce((n, line) => n + (Number(line.trim()) || 0) * 1024, 0);
 }
 
 async function sample(context: BrowserContext) {
   return processMemory(await pids(context));
+}
+
+// Do not block Playwright while collecting process memory. A sampled peak is
+// a lower bound, especially on Windows where process enumeration is slower.
+async function withPeak<T>(context: BrowserContext, operation: () => Promise<T>) {
+  const before = await sample(context);
+  let peak = before;
+  let done = false;
+  const sampling = async () => {
+    do {
+      peak = Math.max(peak, await sample(context));
+      await delay(10);
+    } while (!done);
+  };
+  const [value] = await Promise.all([
+    operation().finally(() => {
+      done = true;
+    }),
+    sampling(),
+  ]);
+  peak = Math.max(peak, await sample(context));
+  return { value, peakMB: toMB(peak), increaseMB: toMB(peak - before) };
+}
+
+async function chatMemory(x: Launched) {
+  const setup = await x.context.newPage();
+  await setup.goto(x.panelUrl);
+  await seed(setup, conversation(4, null, "agent"), 300);
+  const bytes = await setup.evaluate(async () => {
+    const estimate = (await navigator.storage.estimate()) as {
+      usageDetails?: { indexedDB?: number };
+    };
+    return estimate.usageDetails?.indexedDB;
+  });
+  if (!bytes) throw new Error("IndexedDB size unavailable");
+
+  // Stopping a pending approval sends no model request but exercises the
+  // actual background get/validate/put/commit path on all 1,000 messages.
+  const mixed = conversation(1000, null, "mixed");
+  const last = mixed.at(-1);
+  if (!last || !("turn" in last.metadata)) throw new Error("missing last Agent turn");
+  last.metadata.turn = { status: "waiting" };
+  last.parts.push(
+    { type: "step-start" },
+    {
+      type: "tool-read_tab",
+      toolCallId: "pending",
+      state: "approval-requested",
+      input: { tabId: 2 },
+      approval: { id: "pending" },
+    },
+    {
+      type: "data-approval",
+      data: {
+        toolCallId: "pending",
+        tabId: 2,
+        reason: "grant",
+        title: "bench",
+        url: "https://fixture.test/zh-short-news",
+      },
+    },
+  );
+  await seed(setup, mixed);
+  await setup.close();
+  const opened = await withPeak(x.context, () => openSaved(x));
+  const { panel, openMs } = opened.value;
+  await panel.locator('[data-message="waiting"]').waitFor();
+  const saved = await withPeak(x.context, async () => {
+    await issueCommand(panel, "[data-stop]");
+    const ms = await commandDuration(panel);
+    await panel.locator('[data-message="stopped"]').waitFor();
+    return ms;
+  });
+  await panel.close();
+  return {
+    indexedDB300MB: toMB(bytes),
+    mixed1000: {
+      open: { ms: round(openMs), peakMB: opened.peakMB, increaseMB: opened.increaseMB },
+      save: { ms: round(saved.value), peakMB: saved.peakMB, increaseMB: saved.increaseMB },
+    },
+  };
 }
 
 async function pageMetrics(page: Page) {
@@ -150,16 +248,20 @@ async function withExtension() {
         files: ["/reader.js"],
       });
       const read = result[0]?.result as { doc?: { chunks: { anchor: unknown }[] } } | undefined;
-      const doc = read?.doc;
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["/highlight.js"] });
-      await chrome.scripting.executeScript({
+      const anchor = read?.doc?.chunks[3]?.anchor;
+      const [injected] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: ((key: string, anchor: unknown) =>
-          (Reflect.get(globalThis, Symbol.for(key)) as { show(a: unknown): string }).show(
-            anchor,
-          )) as never,
-        args: ["sidesloth.highlight", doc?.chunks[3]?.anchor],
+        files: ["/highlight.js"],
       });
+      const documentId = injected?.documentId;
+      if (!anchor || !documentId) throw new Error("missing highlight target");
+      const port = chrome.tabs.connect(tab.id, { name: "sidesloth-highlight", documentId });
+      const reply = await new Promise<unknown>((resolve, reject) => {
+        port.onMessage.addListener(resolve);
+        port.onDisconnect.addListener(() => reject(new Error("highlight port closed")));
+        port.postMessage(anchor);
+      });
+      if (reply !== "shown") throw new Error(`highlight failed: ${reply}`);
     }, PAGE);
     peaks.push(await sample(x.context));
     const highlighted = await pageMetrics(page);
@@ -186,6 +288,7 @@ async function withExtension() {
     const leftover = await pageMetrics(page);
     const heapAfter = await extensionHeap(x.context, x.panelUrl);
     return {
+      chats: await chatMemory(x),
       heap: { beforeCycles: heapBefore, afterCycles: heapAfter },
       idle,
       peak: Math.max(...peaks),
@@ -216,6 +319,7 @@ for (let round = 1; round <= rounds; round++) {
     leftoverVsIdleMB: toMB(ext.after - ext.idle),
     page: { before: ext.before, highlighted: ext.highlighted, afterCycles: ext.leftover },
     extensionHeap: ext.heap,
+    chats: ext.chats,
     outside: ext.outside,
   };
   results.push(row);
