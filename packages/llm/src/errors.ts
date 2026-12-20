@@ -80,6 +80,14 @@ export function toLlmError(error: unknown, apiKey: string): LlmError {
       message: redact(plain?.message ?? "", apiKey),
     };
   }
+  if (plain?.name === "TimeoutError") {
+    return {
+      kind: "timeout",
+      status: null,
+      retryAfterMs: null,
+      message: redact(plain.message, apiKey),
+    };
+  }
   // A TypeError from fetch has no status: offline, DNS, a reset stream. The
   // guarded fetch has already checked host permission before sending.
   if (cause instanceof TypeError) {

@@ -1,0 +1,17 @@
+{
+  "id": "tabs-api",
+  "fixture": ["en-mdn-using-fetch", "en-mdn-array"],
+  "lang": "en",
+  "description": "Search two long reference pages, citing both.",
+  "turns": [
+    {
+      "task": "agent",
+      "question": "Read both MDN tabs. What controls cancellation in Fetch? What variable stores the chessboard in the array example? Cite both pages.",
+      "points": [
+        { "name": "cancellation", "keywords": ["AbortController"] },
+        { "name": "board example", "keywords": ["board"] }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

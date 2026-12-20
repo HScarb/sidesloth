@@ -1,0 +1,17 @@
+{
+  "id": "tabs-zh",
+  "fixture": ["zh-short-news", "zh-long-article"],
+  "lang": "zh-CN",
+  "description": "Find two monetary amounts on different Chinese pages.",
+  "turns": [
+    {
+      "task": "agent",
+      "question": "请分别查阅两个中文标签页，报道中的票价和图书馆的项目总预算各是多少？分别引用。",
+      "points": [
+        { "name": "fare", "keywords": ["8元", "8 元"] },
+        { "name": "budget", "keywords": ["六百八十万"] }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

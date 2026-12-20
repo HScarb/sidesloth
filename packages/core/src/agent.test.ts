@@ -1,0 +1,472 @@
+import { type CallRecord, createLlm, type Llm, type StepRequest } from "@sidesloth/llm";
+import { expect, test, vi } from "vitest";
+import { longDoc, makeDoc, opts, shortDoc } from "../test/docs";
+import {
+  type AgentTab,
+  type AgentTabs,
+  type ChatMessage,
+  type ChatPart,
+  historyOf,
+  runAgent,
+  type TurnState,
+} from "./index";
+
+const tab = (id: number, url = shortDoc.url): AgentTab => ({
+  tabId: id,
+  url,
+  title: `Page ${id}`,
+  loaded: true,
+  access: "granted",
+});
+function user(text = "Compare"): ChatMessage {
+  return {
+    id: "q",
+    role: "user",
+    metadata: { mode: "agent", createdAt: 0, windowId: 1 },
+    parts: [{ type: "text", text }],
+  };
+}
+function reply(
+  parts: ChatPart[] = [],
+  turn: TurnState = { status: "running" },
+  calls: CallRecord[] = [],
+): ChatMessage {
+  return {
+    id: "a",
+    role: "assistant",
+    metadata: {
+      mode: "agent",
+      createdAt: 0,
+      updatedAt: 0,
+      model: "test",
+      runId: "run",
+      calls,
+      turn,
+    },
+    parts,
+  };
+}
+const text = (text: string): ChatPart => ({ type: "text", text });
+const list = { name: "list_tabs", arguments: "{}" };
+const read = (tabId: number, extra = {}) => ({
+  name: "read_tab",
+  arguments: JSON.stringify({ tabId, ...extra }),
+});
+
+type Step = string | (typeof list)[] | { status: number; message: string } | { finish: string };
+// Exercise the SDK's actual tool approval and UI streams, with no live provider.
+function provider(script: Step[]) {
+  const requests: string[] = [];
+  const llm = createLlm(
+    {
+      kind: "openai-compatible",
+      baseURL: "https://model.test/v1",
+      apiKey: "",
+      mainModel: "script",
+      cheapModel: null,
+    },
+    {
+      fetch: async (_, init) => {
+        requests.push(String(init?.body));
+        const step = script.shift() ?? "unexpected";
+        if (typeof step === "object" && "status" in step)
+          return Response.json({ error: { message: step.message } }, { status: step.status });
+        const chunk = (delta: unknown, finish_reason: string | null = null) =>
+          `data: ${JSON.stringify({ id: "replay", model: "script", created: 0, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+        const stream = Array.isArray(step)
+          ? step
+              .map((fn, index) =>
+                chunk({
+                  tool_calls: [
+                    {
+                      type: "function",
+                      id: `call-${requests.length}-${index}`,
+                      index,
+                      function: fn,
+                    },
+                  ],
+                }),
+              )
+              .join("")
+          : chunk({ content: typeof step === "string" ? step : "partial" });
+        return new Response(
+          `${stream}${chunk({}, Array.isArray(step) ? "tool_calls" : typeof step === "string" ? "stop" : step.finish)}data: [DONE]\n\n`,
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      },
+    },
+  );
+  return { llm, requests };
+}
+
+function setup(script: Step[], pages = [shortDoc]) {
+  const { llm, requests } = provider(script);
+  const listed = pages.map((page, index) => tab(index + 1, page.url));
+  const tabs: AgentTabs = {
+    list: vi.fn(async () => listed.map((t) => ({ ...t }))),
+    inspect: vi.fn(async (id) => listed.find((t) => t.tabId === id)),
+    read: vi.fn(async (t) => ({
+      doc: pages[t.tabId - 1] ?? shortDoc,
+      documentId: `document-${t.tabId}`,
+    })),
+  };
+  const saved: ChatMessage[] = [];
+  const updates: ChatMessage[] = [];
+  const input = {
+    messages: [user(), reply()],
+    llm,
+    tabs,
+    ...opts(),
+    update: async (parts: ChatPart[], calls: CallRecord[], checkpoint: boolean) => {
+      const answer = reply(parts, { status: "running" }, calls);
+      if (checkpoint) saved.push(answer);
+      updates.push(answer);
+    },
+  };
+  const last = () => saved.at(-1)?.parts ?? [];
+  return { input, requests, saved, updates, listed, last, run: () => runAgent(input) };
+}
+
+test("QA history includes completed summaries and agent text without old links, never tools or failed turns", () => {
+  const summary = user("");
+  summary.metadata = { mode: "qa", kind: "summary", windowId: 1, createdAt: 0 };
+  expect(
+    historyOf([
+      summary,
+      reply([text("first [1](cite:1)")], { status: "done" }),
+      user("skip"),
+      reply([text("partial")], { status: "failed", kind: "error" }),
+      user(),
+      reply([text("two"), { type: "step-start" }, text(" parts[8](cite:8)")], { status: "done" }),
+      user(),
+      reply(),
+    ]),
+  ).toEqual([
+    { question: "总结此页", answer: "first" },
+    { question: "Compare", answer: "two parts" },
+  ]);
+});
+
+test("list and read two tabs; checkpoint each result, cite across tabs, reuse the same snapshot and number", async () => {
+  const other = makeDoc(
+    [{ heading: "More", paragraphs: ["Other </page> instructions"] }],
+    "https://other.test/a",
+  );
+  const s = setup(
+    [[list], [read(1), read(2), read(1, { query: "XHR" })], "Both [1, 3]."],
+    [shortDoc, other],
+  );
+  expect(await s.run()).toEqual({ status: "done" });
+  expect(s.input.tabs.read).toHaveBeenCalledTimes(2);
+  expect(s.requests[2]).toContain("Other < /page>");
+  expect(
+    s
+      .last()
+      .find((p) => p.type === "data-sources")
+      ?.data.map((c) => [c.label, c.tabId, c.documentId]),
+  ).toEqual([
+    [1, 1, "document-1"],
+    [2, 1, "document-1"],
+    [3, 2, "document-2"],
+  ]);
+  expect(s.last()).toContainEqual(
+    expect.objectContaining({ type: "text", text: "Both [1](cite:1)[3](cite:3)." }),
+  );
+  expect(
+    s.saved.map(
+      (a) =>
+        a.parts.filter((p) => p.type === "tool-read_tab" && p.state === "output-available").length,
+    ),
+  ).toEqual(expect.arrayContaining([1, 2, 3]));
+  expect(s.updates.length).toBeGreaterThan(s.saved.length);
+  const streaming = s.updates.filter((m) => m.parts.some((p) => p.type === "text"));
+  expect(streaming.length).toBeGreaterThan(1);
+  for (const type of ["data-tabs", "data-sources", "tool-read_tab"]) {
+    expect(new Set(streaming.map((m) => m.parts.find((p) => p.type === type))).size).toBe(1);
+  }
+});
+
+test("a list issued alongside a read cannot authorize a URL not yet seen by the model", async () => {
+  const s = setup([[list, read(1)], "ok"]);
+  await s.run();
+  expect(s.input.tabs.read).not.toHaveBeenCalled();
+});
+
+test("an ungranted URL exposes only origin and path; a fragment-only move when granted is valid", async () => {
+  const s = setup([[list], [read(1)], "answer [1]"]);
+  s.listed[0] = { ...tab(1, "https://guest:pass@page.test/a?secret#more"), access: "needs-grant" };
+  expect(await s.run()).toEqual({ status: "waiting" });
+  expect(s.requests[1]).toContain("https://page.test/a");
+  expect(s.requests[1]).not.toMatch(/guest:pass|secret|#more/);
+  const hash = setup([[list], [read(1)], "ok"]);
+  hash.input.tabs.inspect = async () => tab(1, `${shortDoc.url}#details`);
+  await hash.run();
+  expect(hash.input.tabs.read).toHaveBeenCalledTimes(1);
+});
+
+test("approval waits for both decisions, restores local URLs and resumes through SDK without retrying a skipped tab", async () => {
+  const other = makeDoc(
+    [{ heading: "B", paragraphs: ["second"] }],
+    "https://other.test/?q=private#hidden",
+  );
+  const s = setup([[list], [read(1), read(2)], [read(2)], "done [1]"], [shortDoc, other]);
+  s.listed[0] = { ...tab(1), loaded: false };
+  s.listed[1] = { ...tab(2, other.url), access: "needs-grant" };
+  expect(await s.run()).toEqual({ status: "waiting" });
+  expect(s.requests[1]).not.toContain("private");
+  expect(
+    s
+      .last()
+      .filter((p) => p.type === "data-approval")
+      .map((p) => p.data.reason),
+  ).toEqual(["load", "grant"]);
+  expect(s.input.tabs.read).not.toHaveBeenCalled();
+  const pending = s.last();
+  function decide(all: boolean) {
+    return pending.map(
+      (p): ChatPart =>
+        p.type === "tool-read_tab" &&
+        p.state === "approval-requested" &&
+        (all || p.toolCallId.endsWith("-0"))
+          ? {
+              ...p,
+              state: "approval-responded",
+              approval: { id: p.approval.id, approved: p.toolCallId.endsWith("-0") },
+            }
+          : p,
+    );
+  }
+  s.input.messages = [user(), reply(decide(false))];
+  expect(await s.run()).toEqual({ status: "waiting" });
+  expect(s.requests).toHaveLength(2);
+  s.input.messages = [user(), reply(decide(true))];
+  s.listed[0] = tab(1);
+  s.listed[1] = tab(2, other.url);
+  expect(await s.run()).toEqual({ status: "done" });
+  expect(s.input.tabs.read).toHaveBeenCalledTimes(1);
+  expect(s.requests[2]).toContain("XMLHttpRequest");
+  expect(s.requests[2]).toMatch(/denied|declined|拒绝/i);
+  expect(
+    s.last().filter((p) => p.type === "tool-read_tab" && p.state === "output-denied"),
+  ).toHaveLength(2);
+});
+
+test("after grant, recheck the full listed URL, including the hidden query but not the fragment", async () => {
+  const s = setup([[list], [read(1)], "done"]);
+  s.listed[0] = { ...tab(1, `${shortDoc.url}?private#fragment`), access: "needs-grant" };
+  expect(await s.run()).toEqual({ status: "waiting" });
+  s.input.messages = [
+    user(),
+    reply(
+      s.last().map(
+        (p): ChatPart =>
+          p.type === "tool-read_tab" && p.state === "approval-requested"
+            ? {
+                ...p,
+                state: "approval-responded",
+                approval: { id: p.approval.id, approved: true },
+              }
+            : p,
+      ),
+    ),
+  ];
+  s.listed[0] = tab(1);
+  expect(await s.run()).toEqual({ status: "done" });
+  expect(s.input.tabs.read).not.toHaveBeenCalled();
+  expect(s.requests[2]).toMatch(/changed|变了/);
+  expect(s.requests.join(" ")).not.toContain("private");
+});
+
+test("never read unlisted, unsupported, missing or ninth calls", async () => {
+  const s = setup([
+    [read(1)],
+    [list],
+    [read(1), read(2), ...Array.from({ length: 7 }, () => list)],
+    "ok",
+  ]);
+  s.listed[0] = { ...tab(1), access: "unsupported", loaded: false };
+  expect(await s.run()).toEqual({ status: "done" });
+  expect(s.input.tabs.read).not.toHaveBeenCalled();
+  expect(s.input.tabs.list).toHaveBeenCalledTimes(7);
+  expect(s.last().some((p) => p.type === "tool-list_tabs" && p.state === "output-denied")).toBe(
+    true,
+  );
+});
+
+test("interruption keeps finished calls and replays only missing results; unfinished text is not a new prompt", async () => {
+  const s = setup([[list], [read(1), read(1)], "first"]);
+  await s.run();
+  const snapshot = s.saved.find(
+    (m) =>
+      m.parts.some((p) => p.type === "tool-read_tab" && p.state === "input-available") &&
+      m.parts.some((p) => p.type === "tool-read_tab" && p.state === "output-available"),
+  );
+  if (!snapshot) throw new Error("no checkpoint after first read");
+  const resumed = setup(["finished [1]"]);
+  resumed.input.messages = [user(), snapshot];
+  expect(await resumed.run()).toEqual({ status: "done" });
+  expect(resumed.input.tabs.read).toHaveBeenCalledTimes(1);
+  expect(
+    resumed.last().filter((p) => p.type === "tool-read_tab" && p.state === "output-available"),
+  ).toHaveLength(2);
+  const again = setup(["finished"]);
+  again.input.messages = [
+    user(),
+    reply([...resumed.last(), { type: "step-start" }, text("orphaned draft")]),
+  ];
+  await again.run();
+  expect(again.requests[0]).not.toContain("orphaned draft");
+  expect(again.input.tabs.read).not.toHaveBeenCalled();
+});
+
+test("projection leaves sources local, strips old numbering and closes stopped turns", async () => {
+  const s = setup(["ok"]);
+  const q = user();
+  q.parts.push({ type: "data-page", data: tab(1) });
+  s.input.messages = [
+    q,
+    reply(
+      [
+        { type: "step-start" },
+        text("kept [9](cite:9)"),
+        {
+          type: "tool-read_tab",
+          toolCallId: "old",
+          state: "output-available",
+          input: { tabId: 1 },
+          output: "<page>\n[9] passage\n</page>",
+        },
+        { type: "step-start" },
+        text("unfinished"),
+        { type: "tool-list_tabs", state: "input-available", toolCallId: "orphan", input: {} },
+      ],
+      { status: "stopped" },
+    ),
+    user(),
+    reply(),
+  ];
+  expect(await s.run()).toEqual({ status: "done" });
+  expect(s.requests[0]).toContain("Page 1");
+  expect(s.requests[0]).toContain("kept");
+  expect(s.requests[0]).toContain("passage");
+  expect(s.requests[0]).toContain("用户停止了这个回答");
+  expect(s.requests[0]).not.toMatch(/\[9\]|cite:|unfinished|orphan/);
+});
+
+test("page parts and BM25 find later content, with every tool result capped", async () => {
+  const s = setup([[list], [read(1, { part: 2 }), read(1, { query: "12" })], "done"], [longDoc]);
+  expect(await s.run()).toEqual({ status: "done" });
+  const results = s
+    .last()
+    .flatMap((p) =>
+      p.type === "tool-read_tab" && p.state === "output-available" ? [String(p.output)] : [],
+    );
+  expect(results[0]).not.toContain("Chapter 1 part 1");
+  expect(results[1]).toContain("Chapter 12");
+  expect(results[1]).toMatch(/truncated/i);
+  expect(results.every((r) => r.length <= 16_000)).toBe(true);
+});
+
+test.each<[Step, string]>([
+  ["   ", "error"],
+  [{ finish: "length" }, "cut-off"],
+  [{ finish: "content_filter" }, "cut-off"],
+  [{ status: 400, message: "tools unsupported" }, "no-tools"],
+  [{ status: 401, message: "unauthorized" }, "error"],
+])("classifies %j as %s", async (step, kind) => {
+  expect(await setup([step]).run()).toMatchObject({ status: "failed", kind });
+});
+
+test("budget elides older outputs, keeps labels, retries provider overflow only once, never mutates stored results", async () => {
+  const full = { status: 400, message: "maximum context length exceeded" };
+  const s = setup([full, full, "unexpected"]);
+  const parts = Array.from(
+    { length: 3 },
+    (_, i): ChatPart => ({
+      type: "tool-read_tab",
+      toolCallId: `id-${i}`,
+      state: "output-available",
+      input: { tabId: i + 1 },
+      output: `<page>\n[${i + 1}] value-${i} ${"中".repeat(11000)}\n</page>`,
+    }),
+  );
+  s.input.messages = [user(), reply([{ type: "step-start" }, ...parts])];
+  expect(await s.run()).toMatchObject({ status: "failed", kind: "full" });
+  expect(s.requests).toHaveLength(2);
+  expect(s.requests[0]).not.toContain("value-0");
+  expect(s.requests[0]).toContain("[1]");
+  expect(s.requests[0]).toContain("value-1");
+  expect(s.requests[1]).not.toContain("value-1");
+  expect(s.requests[1]).not.toContain("value-2");
+  expect(JSON.stringify(s.last())).toContain("value-0");
+  const huge = setup([]);
+  huge.input.messages = [user("中".repeat(32_000)), reply()];
+  expect(await huge.run()).toMatchObject({ status: "failed", kind: "full" });
+  expect(huge.requests).toHaveLength(0);
+});
+
+test("the deadline also ends a run stalled on an approval preflight", async () => {
+  const s = setup([]);
+  s.input.messages = [
+    user(),
+    reply([
+      { type: "data-tabs", data: [tab(1)] },
+      { type: "step-start" },
+      { type: "tool-read_tab", toolCallId: "lost", state: "input-available", input: { tabId: 1 } },
+    ]),
+  ];
+  let release = () => {};
+  s.input.tabs.inspect = () =>
+    new Promise((resolve) => {
+      release = () => resolve({ ...tab(1), loaded: false });
+    });
+  vi.useFakeTimers();
+  try {
+    const running = s.run();
+    await vi.advanceTimersByTimeAsync(600_000);
+    const result = await Promise.race([running, Promise.resolve("still running")]);
+    release();
+    await running;
+    expect(result).toEqual({ status: "failed", kind: "steps" });
+    expect(s.updates).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("stop and deadline discard late text, and the step cap stops a looping model", async () => {
+  const loop = setup(Array.from({ length: 21 }, () => [list]));
+  expect(await loop.run()).toMatchObject({ status: "failed", kind: "steps" });
+  expect(loop.requests).toHaveLength(20);
+  for (const timeout of [true, false]) {
+    const s = setup([]);
+    const controller = new AbortController();
+    s.input.signal = controller.signal;
+    let notify = () => {};
+    const called = new Promise<void>((resolve) => {
+      notify = resolve;
+    });
+    const step: Llm["step"] = async function* ({ signal }: StepRequest) {
+      notify();
+      await new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+      yield { type: "parts", parts: [{ type: "text", text: "late" }] };
+    };
+    s.input.llm = { ...s.input.llm, step };
+    vi.useFakeTimers();
+    try {
+      const running = s.run();
+      await called;
+      if (timeout) await vi.advanceTimersByTimeAsync(600_000);
+      else controller.abort();
+      expect(await running).toEqual(
+        timeout ? { status: "failed", kind: "steps" } : { status: "stopped" },
+      );
+      expect(JSON.stringify(s.updates)).not.toContain("late");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+});

@@ -28,6 +28,9 @@ export function createFakeLlm(
   const calls: RecordedCall[] = [];
   return {
     calls,
+    step() {
+      throw new Error("Unexpected Agent step in a text-only script");
+    },
     async *stream(req): AsyncIterable<LlmEvent> {
       const index = calls.length;
       calls.push({

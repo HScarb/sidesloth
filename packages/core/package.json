@@ -12,7 +12,9 @@
   "dependencies": {
     "@sidesloth/llm": "workspace:*",
     "@sidesloth/perception": "workspace:*",
-    "minisearch": "7.2.0"
+    "ai": "7.1.5",
+    "minisearch": "7.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "vitest": "5.1.2"

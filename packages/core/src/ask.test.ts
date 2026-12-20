@@ -5,6 +5,30 @@ import { CONTEXT_TOKENS } from "./budget";
 import { ask } from "./index";
 
 describe("ask", () => {
+  test("without a page, use general knowledge and history, not an empty page or citations", async () => {
+    const llm = createFakeLlm([{ text: ["The sum is 4."] }]);
+    const result = await drain(
+      ask(
+        {
+          question: "And twice that?",
+          docs: [],
+          history: [{ question: "One plus one?", answer: "2" }],
+        },
+        llm,
+        opts(),
+      ),
+    );
+    expect(llm.calls[0]?.system).toMatch(/your own knowledge/i);
+    expect(llm.calls[0]?.system).not.toContain("<page>");
+    expect(llm.calls[0]?.messages.map((m) => m.content)).toEqual([
+      "One plus one?",
+      "2",
+      "And twice that?",
+    ]);
+    expect(result.sources).toEqual([]);
+    expect(result.text).toBe("The sum is 4.");
+  });
+
   test("a short page goes first and stays the same across follow-ups, so the prefix can be cached", async () => {
     const llm = createFakeLlm([{ text: ["One [1]."] }, { text: ["Two [2]."] }]);
     await drain(

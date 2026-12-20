@@ -1,3 +1,5 @@
+import type { ModelMessage, ToolApprovalConfiguration, ToolSet, UIMessage } from "ai";
+
 export type ProviderConfig = {
   /** Later: "anthropic" | "google" | ..., each loaded on demand. */
   kind: "openai-compatible";
@@ -44,7 +46,7 @@ export type CallRecord = {
   model: string;
   tier: Tier;
   outcome: "success" | "failed" | "cancelled";
-  finish: "stop" | "length" | "other" | null;
+  finish: "stop" | "length" | "tool-calls" | "content-filter" | "other" | null;
   usage: Usage;
   firstTokenMs: number | null;
   totalMs: number;
@@ -62,7 +64,23 @@ export type StreamRequest = {
   signal: AbortSignal;
 };
 
+export type StepRequest = {
+  system: string;
+  messages: ModelMessage[];
+  tools: ToolSet;
+  toolApproval: ToolApprovalConfiguration<ToolSet, unknown>;
+  /** Only the approval-responded tools whose results will precede the new step. */
+  initialParts?: UIMessage["parts"];
+  signal: AbortSignal;
+};
+
+export type StepEvent =
+  { type: "parts"; parts: UIMessage["parts"] } | { type: "end"; call: CallRecord };
+
 export interface Llm {
+  /** One main-model step. Each snapshot replaces the previous one, then a single end. */
+  step(req: StepRequest): AsyncIterable<StepEvent>;
+
   /**
    * Iterate once. The last event is always "end"; success, failure and
    * cancellation are told apart by call.outcome, and the iterator does not

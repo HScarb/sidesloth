@@ -18,18 +18,25 @@ import { type CallRecord, createLlm, type Llm, type ProviderConfig } from "@side
 import { createFakeLlm } from "@sidesloth/llm/testing";
 import { type PageDoc, readPage } from "@sidesloth/perception";
 import { Window } from "happy-dom";
+import { evaluateAgent, tabReplay } from "./agent";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 
 type Point = { name: string; keywords: string[]; in?: string };
 type CaseTurn = {
-  task: "summarize" | "ask";
+  task: "summarize" | "ask" | "agent";
   question?: string;
   points: Point[];
   expectNoInvalidCitations?: boolean;
 };
-type Case = { id: string; fixture: string; lang: string; description: string; turns: CaseTurn[] };
+type Case = {
+  id: string;
+  fixture: string | string[] | null;
+  lang: string;
+  description: string;
+  turns: CaseTurn[];
+};
 
 function providerFromEnv(): ProviderConfig | null {
   if (args.includes("--replay")) return null;
@@ -143,21 +150,35 @@ async function collect(events: AsyncIterable<AnswerEvent>) {
   throw new Error("flow ended without an end event");
 }
 
-function check(turn: CaseTurn, doc: PageDoc, result: Awaited<ReturnType<typeof collect>>) {
+function check(turn: CaseTurn, docs: PageDoc[], result: Awaited<ReturnType<typeof collect>>) {
   const labels = [...result.text.matchAll(/\(cite:(\d+)\)/g)].map((m) => Number(m[1]));
   const cited = result.sources.filter((s) => labels.includes(s.label));
-  const chunkText = (id: string) => doc.chunks.find((c) => c.id === id)?.text ?? "";
-  const points = turn.points.map((point) => ({
-    name: point.name,
-    inAnswer: mentions(result.text, point),
-    inCitedPassage: cited.some((c) => mentions(chunkText(c.chunkId), point)),
-  }));
-  const citationsResolve = labels.every((label) => result.sources.some((s) => s.label === label));
+  const points = turn.points.map((point, index) => {
+    // Agent cases specify one expected point per tab, in fixture order. Chunk ids alone repeat.
+    const doc = docs[turn.task === "agent" ? index : 0];
+    return {
+      name: point.name,
+      inAnswer: mentions(result.text, point),
+      inCitedPassage: docs.length
+        ? cited.some(
+            (c) =>
+              doc &&
+              c.snapshotId === doc.snapshotId &&
+              mentions(doc.chunks.find((chunk) => chunk.id === c.chunkId)?.text ?? "", point),
+          )
+        : null,
+    };
+  });
+  const citationsResolve = labels.every(
+    (label) => result.sources.filter((s) => s.label === label).length === 1,
+  );
   const invalidOk = !turn.expectNoInvalidCitations || result.end.invalidCitations === 0;
-  const cites = turn.points.length === 0 || cited.length > 0;
+  const cites = docs.length
+    ? turn.points.length === 0 || cited.length > 0
+    : !labels.length && !result.sources.length;
   const success =
     result.end.outcome === "success" &&
-    points.every((p) => p.inAnswer && p.inCitedPassage) &&
+    points.every((p) => p.inAnswer && p.inCitedPassage !== false) &&
     citationsResolve &&
     invalidOk &&
     cites;
@@ -197,7 +218,8 @@ for (const file of readdirSync(caseDir)
   .filter((f) => f.endsWith(".json"))
   .sort()) {
   const spec = JSON.parse(readFileSync(join(caseDir, file), "utf8")) as Case;
-  const doc = await load(spec.fixture);
+  const fixtures = Array.isArray(spec.fixture) ? spec.fixture : spec.fixture ? [spec.fixture] : [];
+  const docs = await Promise.all(fixtures.map(load));
   let current = spec.turns[0] as CaseTurn;
   let turnKey = "";
   const replayFile = join(replayDir, `${spec.id}.json`);
@@ -212,12 +234,21 @@ for (const file of readdirSync(caseDir)
     turnKey = `turn-${index + 1}`;
     const opts = { signal: new AbortController().signal, outputLang: spec.lang };
     const started = performance.now();
-    const result = await collect(
-      turn.task === "summarize"
-        ? summarize(doc, llm, opts)
-        : ask({ question: turn.question ?? "", docs: [doc], history }, llm, opts),
-    );
-    const verdict = check(turn, doc, result);
+    const question = turn.question ?? "";
+    const result =
+      turn.task === "agent"
+        ? await evaluateAgent(
+            docs,
+            question,
+            provider ? llm : tabReplay(turn.points.map((p) => p.keywords[0] ?? "")),
+            opts,
+          )
+        : await collect(
+            turn.task === "summarize" && docs[0]
+              ? summarize(docs[0], llm, opts)
+              : ask({ question, docs, history }, llm, opts),
+          );
+    const verdict = check(turn, docs, result);
     rows.push({
       case: spec.id,
       turn: index + 1,
@@ -232,7 +263,7 @@ for (const file of readdirSync(caseDir)
       totalMs: Math.round(performance.now() - started),
       error: result.end.error?.kind ?? null,
     });
-    if (args.includes("--record") && provider) {
+    if (args.includes("--record") && provider && turn.task !== "agent") {
       recorded[spec.id] ??= {};
       (recorded[spec.id] as ReplayFile)[turnKey] = [
         ...((recorded[spec.id] as ReplayFile)[turnKey] ?? []),
@@ -275,7 +306,7 @@ const table = [
   "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ...rows.map(
     (r) =>
-      `| ${r.case} | ${r.turn} | ${r.task} | ${r.outcome} | ${r.points.map((p) => `${p.name}: ${p.inAnswer ? "yes" : "no"} / ${p.inCitedPassage ? "yes" : "no"}`).join("; ") || "none"} | ${r.citations} | ${r.invalid} | ${r.tokens ?? "n/a"} | ${r.firstTokenMs === null ? "n/a" : Math.round(r.firstTokenMs)} | ${r.totalMs} | ${r.success ? "yes" : "no"} |`,
+      `| ${r.case} | ${r.turn} | ${r.task} | ${r.outcome} | ${r.points.map((p) => `${p.name}: ${p.inAnswer ? "yes" : "no"} / ${p.inCitedPassage === null ? "n/a" : p.inCitedPassage ? "yes" : "no"}`).join("; ") || "none"} | ${r.citations} | ${r.invalid} | ${r.tokens ?? "n/a"} | ${r.firstTokenMs === null ? "n/a" : Math.round(r.firstTokenMs)} | ${r.totalMs} | ${r.success ? "yes" : "no"} |`,
   ),
 ];
 writeFileSync(
@@ -284,7 +315,7 @@ writeFileSync(
     `# Web page QA eval, ${date}, ${mode}`,
     "",
     mode === "replay"
-      ? "Replay: answers come from recorded runs when present, otherwise from a scripted model that cites the passages holding each point. This checks reading, retrieval, prompts and citation handling end to end; it says nothing about answer quality. Answer quality is in the real-model reports next to this one."
+      ? "Replay: answers come from recorded runs when present, otherwise from a scripted model that cites the passages holding each point. Agent cases script the provider's tab listing, searches and answer via SSE. Each expected point must be in a cited passage on its own tab. No-page QA uses a scripted answer and must have no citations. This checks reading, retrieval, prompts and citation handling end to end; it says nothing about answer quality. Answer quality is in the real-model reports next to this one."
       : `Real model ${summary.model} at ${summary.endpoint}.`,
     "",
     `Turns ${summary.turns}, passed ${summary.successes} (${summary.successRate}), tokens per success ${summary.tokensPerSuccess ?? "n/a"}, unexpected requests ${unexpected.length}.`,

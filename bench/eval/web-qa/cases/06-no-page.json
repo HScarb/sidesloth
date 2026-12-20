@@ -1,0 +1,14 @@
+{
+  "id": "no-page",
+  "fixture": null,
+  "lang": "en",
+  "description": "General knowledge without attaching, reading or citing a page.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "What is the capital of France?",
+      "points": [{ "name": "capital", "keywords": ["Paris"] }],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

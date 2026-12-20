@@ -1,0 +1,43 @@
+import type { CallRecord, LlmError } from "@sidesloth/llm";
+import type { PageDoc } from "@sidesloth/perception";
+import type { UIMessage } from "ai";
+import type { Citation } from "./types";
+
+export type PageRef = { tabId: number; url: string; title: string };
+export type Source = Citation & PageRef & { documentId: string };
+export type AgentTab = PageRef & {
+  loaded: boolean;
+  access: "granted" | "needs-grant" | "unsupported";
+};
+export interface AgentTabs {
+  list(): Promise<AgentTab[]>;
+  inspect(tabId: number): Promise<AgentTab | undefined>;
+  read(tab: AgentTab): Promise<{ doc: PageDoc; documentId: string } | string>;
+}
+
+export type TurnState =
+  | { status: "running" | "waiting" | "done" | "stopped" | "interrupted" }
+  | {
+      status: "failed";
+      kind: "error" | "cut-off" | "full" | "steps" | "no-tools";
+      error?: LlmError;
+      pageError?: "changed" | "timeout" | "no-access" | "empty" | "injection-failed";
+    };
+
+export type Mode = "qa" | "agent";
+export type ChatMetadata = { mode: Mode; createdAt: number } & (
+  | { windowId: number; kind?: "summary" | "question" }
+  | { model: string; calls: CallRecord[]; updatedAt: number; runId: string; turn: TurnState }
+);
+export type ChatDataParts = {
+  page: PageRef;
+  sources: Source[];
+  // Keep full tab identities local for navigation checks across approvals.
+  tabs: AgentTab[];
+  approval: PageRef & { toolCallId: string; reason: "grant" | "load" };
+};
+export type ChatMessage = UIMessage<ChatMetadata, ChatDataParts> & {
+  role: "user" | "assistant";
+  metadata: ChatMetadata;
+};
+export type ChatPart = ChatMessage["parts"][number];

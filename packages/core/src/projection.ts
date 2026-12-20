@@ -1,0 +1,154 @@
+import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart } from "ai";
+import { estimateTokens } from "./budget";
+import type { ChatMessage, ChatPart } from "./chat";
+import type { Turn } from "./types";
+
+export const AGENT_CONTEXT_TOKENS = 32_000;
+
+function plain(text: string) {
+  return text.replace(/\[\d+\]\(cite:\d+\)/g, "").trimEnd();
+}
+
+function messageText(message: ChatMessage) {
+  if ("kind" in message.metadata && message.metadata.kind === "summary") return "总结此页";
+  return message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
+}
+
+export function historyOf(messages: readonly ChatMessage[]): Turn[] {
+  const history: Turn[] = [];
+  for (const [i, answer] of messages.entries()) {
+    const question = messages[i - 1];
+    if (
+      question?.role === "user" &&
+      answer.role === "assistant" &&
+      "turn" in answer.metadata &&
+      answer.metadata.turn.status === "done"
+    ) {
+      history.push({ question: messageText(question), answer: plain(messageText(answer)) });
+    }
+  }
+  return history;
+}
+
+export function isCall(part: ChatPart): part is ToolUIPart {
+  return part.type === "tool-list_tabs" || part.type === "tool-read_tab";
+}
+
+export function answered(part: ChatPart): boolean {
+  return (
+    isCall(part) &&
+    (part.state === "output-available" ||
+      part.state === "output-error" ||
+      part.state === "output-denied")
+  );
+}
+
+// A result checkpoint can contain siblings that have not run yet. Preserve
+// that step when resuming, but never feed a half-written text step back.
+export function completedParts(parts: ChatPart[], resume: boolean) {
+  const start = Math.max(
+    0,
+    parts.findLastIndex((p) => p.type === "step-start"),
+  );
+  const last = parts.slice(start);
+  if (last.some((p) => isCall(p) && (resume ? p.state !== "input-streaming" : !answered(p)))) {
+    return resume
+      ? parts.filter((p) => !isCall(p) || p.state !== "input-streaming")
+      : parts.slice(0, start);
+  }
+  return last.some(answered) ? parts : parts.slice(0, start);
+}
+
+/** Project only the roles, text and tools we send. Local tab identities and source anchors stay local. */
+function project(
+  messages: readonly ChatMessage[],
+  parts: ChatPart[],
+  keep: number,
+): ModelMessage[] {
+  const result: ModelMessage[] = [];
+  const outputs: { value: string }[] = [];
+  for (const [index, message] of messages.entries()) {
+    if (message.role === "user") {
+      const page = message.parts.find((p) => p.type === "data-page")?.data;
+      const prefix = page ? `发送时所在的页面：${page.title}，${page.url}\n` : "";
+      result.push({ role: "user", content: prefix + messageText(message) });
+      continue;
+    }
+    const current = index === messages.length - 1;
+    const status = "turn" in message.metadata ? message.metadata.turn.status : undefined;
+    const visible = current
+      ? parts
+      : status === "done"
+        ? message.parts
+        : completedParts(message.parts, false);
+    let content: Exclude<AssistantModelMessage["content"], string> = [];
+    let results: ToolModelMessage["content"] = [];
+    function flush() {
+      if (content.length) result.push({ role: "assistant", content });
+      if (results.length) result.push({ role: "tool", content: results });
+      content = [];
+      results = [];
+    }
+    for (const p of visible) {
+      if (p.type === "step-start") flush();
+      if (p.type === "text") {
+        const text = current ? p.text.replace(/\]\(cite:\d+\)/g, "]") : plain(p.text);
+        if (text) content.push({ type: "text", text });
+      }
+      if (!isCall(p) || !(answered(p) || (current && p.state === "approval-responded"))) continue;
+      const toolCallId = p.toolCallId;
+      const toolName = p.type.slice(5);
+      content.push({ type: "tool-call", toolCallId, toolName, input: p.input ?? {} });
+      if (p.state === "approval-responded") {
+        const approvalId = p.approval.id;
+        content.push({ type: "tool-approval-request", approvalId, toolCallId });
+        results.push({
+          type: "tool-approval-response",
+          approvalId,
+          approved: p.approval.approved,
+          reason: p.approval.approved ? undefined : "User denied this call. Do not retry.",
+        });
+      } else if (p.state === "output-denied") {
+        results.push({
+          type: "tool-result",
+          toolCallId,
+          toolName,
+          output: {
+            type: "execution-denied",
+            reason: p.approval.reason ?? "User denied this call. Do not retry.",
+          },
+        });
+      } else {
+        const raw = p.state === "output-available" ? String(p.output) : "Tool failed.";
+        const output = {
+          type: "text" as const,
+          value: current ? raw : raw.replace(/^\[\d+\] */gm, ""),
+        };
+        results.push({ type: "tool-result", toolCallId, toolName, output });
+        if (p.state === "output-available") outputs.push(output);
+      }
+    }
+    flush();
+    if (!current && status === "stopped")
+      result.push({ role: "assistant", content: "（用户停止了这个回答）" });
+  }
+  for (const output of outputs.slice(0, Math.max(0, outputs.length - keep))) {
+    output.value = `Tool result omitted. ${output.value.match(/^\[\d+\]/gm)?.join(" ") ?? ""}`;
+  }
+  return result;
+}
+
+export function contextFor(
+  messages: readonly ChatMessage[],
+  parts: ChatPart[],
+  system: string,
+  retry: boolean,
+) {
+  const fits = (context: ModelMessage[]) =>
+    estimateTokens(system) + estimateTokens(JSON.stringify(context)) <= AGENT_CONTEXT_TOKENS;
+  let context = project(messages, parts, retry ? 0 : Infinity);
+  if (fits(context)) return context;
+  if (retry) return null;
+  context = project(messages, parts, 2);
+  return fits(context) ? context : null;
+}

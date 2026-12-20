@@ -6,7 +6,7 @@ import type { CallRecord, ChatMessage, Llm } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
 import { CONTEXT_TOKENS, estimateTokens, OUTPUT_TOKENS, room } from "./budget";
 import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
-import { askSystem, renderPassages } from "./prompts";
+import { askSystem, generalSystem, renderPassages } from "./prompts";
 import { buildIndex, retrieve } from "./retrieval";
 import { answer, endFrom } from "./stream";
 import type { AnswerEvent, FlowOptions, Turn } from "./types";
@@ -42,7 +42,7 @@ function fitPassages(passages: readonly Numbered[], limit: number): Numbered[] {
 function conversation(pages: string, history: readonly Turn[], question: string): ChatMessage[] {
   const turns = [...history, { question, answer: "" }];
   return turns.flatMap((turn, i) => {
-    const user = i === 0 ? `${pages}\n\n${turn.question}` : turn.question;
+    const user = i === 0 && pages ? `${pages}\n\n${turn.question}` : turn.question;
     return i === turns.length - 1
       ? [{ role: "user" as const, content: user }]
       : [
@@ -57,7 +57,7 @@ export async function* ask(
   llm: Llm,
   opts: FlowOptions,
 ): AsyncGenerator<AnswerEvent> {
-  const system = askSystem(opts.outputLang);
+  const system = input.docs.length ? askSystem(opts.outputLang) : generalSystem(opts.outputLang);
   const history = keepHistory(input.history);
   const fixed = [system, input.question, ...history.flatMap((t) => [t.question, t.answer])];
   const limit = room(fixed);

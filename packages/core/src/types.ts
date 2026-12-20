@@ -24,7 +24,7 @@ export type AnswerEvent =
       type: "end";
       outcome: "success" | "failed" | "cancelled";
       error: LlmError | null;
-      finish: "stop" | "length" | "other" | null;
+      finish: CallRecord["finish"];
       calls: readonly CallRecord[];
       /** Citations the model made up (not in sources), left as plain text. */
       invalidCitations: number;

@@ -1,0 +1,17 @@
+{
+  "id": "tabs-html-fetch",
+  "fixture": ["en-mdn-html-elements", "en-mdn-using-fetch"],
+  "lang": "en",
+  "description": "Combine an HTML table lookup and a prose reference lookup.",
+  "turns": [
+    {
+      "task": "agent",
+      "question": "Check the elements and Fetch tabs. Which element sets the base URL, and which error does an aborted fetch produce? Cite each tab.",
+      "points": [
+        { "name": "base URL element", "keywords": ["base"] },
+        { "name": "cancellation error", "keywords": ["AbortError"] }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}
