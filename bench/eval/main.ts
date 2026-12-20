@@ -64,10 +64,16 @@ function providerFromEnv(): ProviderConfig | null {
   return null;
 }
 
-/** Every request goes through here; anything not bound for the provider fails the run. */
-function guardedFetch(provider: ProviderConfig, unexpected: string[]): typeof fetch {
+/**
+ * Every request goes through here; anything not bound for the provider fails the run.
+ * `send` is the real fetch saved before the global one is replaced by the stub below.
+ */
+function guardedFetch(
+  provider: ProviderConfig,
+  unexpected: string[],
+  send: typeof fetch,
+): typeof fetch {
   const allowed = new URL(provider.baseURL).origin;
-  const send = globalThis.fetch.bind(globalThis);
   return (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.origin !== allowed) {
@@ -196,7 +202,7 @@ for (const file of readdirSync(caseDir)
   let turnKey = "";
   const replayFile = join(replayDir, `${spec.id}.json`);
   const llm: Llm = provider
-    ? createLlm(provider, { fetch: guardedFetch(provider, unexpected) })
+    ? createLlm(provider, { fetch: guardedFetch(provider, unexpected, originalFetch) })
     : existsSync(replayFile)
       ? recordedModel(replayFile, () => turnKey)
       : scriptedModel(() => current);

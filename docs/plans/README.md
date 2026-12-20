@@ -8,6 +8,7 @@
 | [sidesloth v1 整体设计](2026-12-16-v1-design.md) | accepted | 2026-12-16 |
 | [M0 代码结构与实施计划](2026-12-16-m0-code-structure.md) | in-progress | 2026-12-16 |
 | [M1 前的技术栈调整](2026-12-20-stack-review.md) | done | 2026-12-20 |
+| [M0 真实模型评测与 §5 的四个问题](2026-12-20-m0-eval-and-fixes.md) | in-progress | 2026-12-20 |
 
 ## 什么时候写计划
 
