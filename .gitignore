@@ -25,3 +25,6 @@ bench/results/
 
 # agent worktrees and scratch
 .agents/worktrees/
+
+# read-only clones of other projects for reference (may be GPL; never commit)
+references/

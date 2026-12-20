@@ -9,6 +9,7 @@ export default [
       "**/.wxt/**",
       "bench/results/**",
       "**/test-results/**",
+      "references/**",
     ],
   },
   {
