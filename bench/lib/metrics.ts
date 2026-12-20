@@ -17,15 +17,17 @@ export type Task = { start: number; duration: number };
  * Starts collecting long tasks and Event Timing entries in the page. Event
  * Timing's default threshold (104ms) would hide 50 to 104ms inputs, so it is
  * set to 16ms explicitly. Entries under 16ms are not reported at all, so the
- * key presses and clicks that reached the page are counted separately: an
- * empty sample means "all fast" only when the input actually arrived.
+ * typed characters and clicks that reached the page are counted separately:
+ * an empty sample means "all fast" only when the input actually arrived.
+ * Characters are counted by input event, since Playwright inserts non-ASCII
+ * text without key events.
  */
 export function observe(page: Page) {
   return page.evaluate(() => {
     const tasks: { start: number; duration: number }[] = [];
     const events: { id: number; name: string; duration: number }[] = [];
-    const arrived = { keys: 0, clicks: 0 };
-    addEventListener("keydown", () => arrived.keys++, true);
+    const arrived = { typed: 0, clicks: 0 };
+    addEventListener("input", () => arrived.typed++, true);
     addEventListener("pointerdown", () => arrived.clicks++, true);
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) tasks.push({ start: e.startTime, duration: e.duration });
@@ -45,7 +47,7 @@ export function collected(page: Page) {
     const bench = Reflect.get(window, "__bench") as {
       tasks: { start: number; duration: number }[];
       events: { id: number; name: string; duration: number }[];
-      arrived: { keys: number; clicks: number };
+      arrived: { typed: number; clicks: number };
     };
     const byInteraction = new Map<number, { key: boolean; duration: number }>();
     for (const e of bench.events) {

@@ -8,8 +8,8 @@
 [run.ts](../../bench/perf/run.ts) 用 [launch](../../bench/lib/launch.ts) 以全新临时配置把
 `apps/extension/.output/chrome-mv3` 装进 Playwright Chromium，夹具页由路由在本机返回，其他请求一律拦下并计为失败。
 [metrics](../../bench/lib/metrics.ts) 在页面里注册长任务和 Event Timing 观察器（`durationThreshold: 16`，默认的 104ms
-会漏掉 50 到 104ms 的输入）。低于 16ms 的交互不会上报，所以 metrics 另外在页面里数实际到达的按键与点击：
-按键全部到达但没有上报时记为 16ms（都比阈值快），按键没有到达时记为"未测得"（NaN），该项门槛失败。
+会漏掉 50 到 104ms 的输入）。低于 16ms 的交互不会上报，所以 metrics 另外在页面里数实际到达的输入（按 `input` 事件数字符：Playwright 输入中文时不产生按键事件）与点击：
+字符全部到达但没有上报时记为 16ms（都比阈值快），没有全部到达时记为"未测得"（NaN），该项门槛失败。
 键盘与聚焦输入框的点击分开报数，门槛仍按两者合在一起的 P95。每项 3 次预热加 30 次，取 P95。
 
 ## 运行路径

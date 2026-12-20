@@ -94,11 +94,11 @@ async function typing(
   await page.close();
   return {
     scenario: name,
-    keysArrived: arrived.keys,
+    typed: arrived.typed,
     keysReported: keys.length,
     // The gate pools the focusing click with the key presses, as it always has.
-    p95Ms: round(interactionP95([...keys, ...clicks], arrived.keys, TYPED)),
-    keyP95Ms: round(interactionP95(keys, arrived.keys, TYPED)),
+    p95Ms: round(interactionP95([...keys, ...clicks], arrived.typed, TYPED)),
+    keyP95Ms: round(interactionP95(keys, arrived.typed, TYPED)),
     clickMs: round(interactionP95(clicks, arrived.clicks, 1)),
     maxMs: round(Math.max(0, ...keys, ...clicks)),
     longTasks: longTasks(tasks).length,
