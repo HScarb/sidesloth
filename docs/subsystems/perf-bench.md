@@ -62,7 +62,15 @@ happy-dom 读[夹具页](../../bench/fixtures/pages/README.md) → `readPage` �
 - 自动检查：要点关键词在回答里、被引用的段落包含要点、引用编号都在 `sources` 里、无效引用数、诱导编造时无效引用为 0。
   每次调用记模型、结束原因、用量、首 token 与总耗时；主指标是所有尝试的总 token 除以成功数。
 - 全局 `fetch` 在评测期间被换成拒绝并记录的版本，模型客户端用只放行服务商 origin 的 fetch；任何意外目的地让评测失败。
+- 模型客户端的 fetch 用替换全局 `fetch` 之前保存的原始版本（2026-12-20 前误用了替换后的版本，真实模式的请求全被拒绝）。
 - 报告写到 [eval/reports](../../bench/eval/reports)（进仓库），人工结论一栏由检视者填。
+
+真实模型结果（2026-12-20，DashScope 的 OpenAI 兼容接口，`deepseek-v4.1-flash-1214`，便宜层也用主模型，
+[报告](../../bench/eval/reports/2026-12-20-real.md)）：8 轮通过 7 轮，每次成功约 7301 token，意外请求 0；回答录进
+[replays](../../bench/eval/web-qa/replays)，回放复现同样的 7/8。唯一失败的是长中文页总结：模型以 `reasoning_content`
+输出思考，服务商把它计入 `max_tokens`，1500 token 的回答预算被思考耗掉，回答在写到后半篇之前截断（结束原因 `length`）；
+同一请求再跑一次，1500 token 全是思考、正文为 0。网关只取正文增量，看不到思考。是否为思考型模型调整网关，见
+[M0 评测计划](../plans/2026-12-20-m0-eval-and-fixes.md#未决问题)，产品代码未改。
 
 ## 验证
 

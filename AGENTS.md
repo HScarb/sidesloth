@@ -6,7 +6,7 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 
 当前处于 **M0 收尾**：[M0 计划](docs/plans/2026-12-16-m0-code-structure.md)的 17 个提交已完成（读页与高亮、
 BYOK 模型配置、带引用的总结问答、会话恢复、性能门槛、评测）。还差的验收项：商店未公开安装（等开发者账号）、
-真实模型评测（等 key）、Chrome / Edge 真实点击的手动清单。不做 M1 及以后的内容。
+Chrome / Edge 真实点击的手动清单。不做 M1 及以后的内容。
 
 ## 开工前读
 

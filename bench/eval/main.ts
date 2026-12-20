@@ -284,7 +284,7 @@ writeFileSync(
     `# Web page QA eval, ${date}, ${mode}`,
     "",
     mode === "replay"
-      ? "Replay: answers come from recorded runs when present, otherwise from a scripted model that cites the passages holding each point. This checks reading, retrieval, prompts and citation handling end to end; it says nothing about answer quality. The real-model run is pending a provider key."
+      ? "Replay: answers come from recorded runs when present, otherwise from a scripted model that cites the passages holding each point. This checks reading, retrieval, prompts and citation handling end to end; it says nothing about answer quality. Answer quality is in the real-model reports next to this one."
       : `Real model ${summary.model} at ${summary.endpoint}.`,
     "",
     `Turns ${summary.turns}, passed ${summary.successes} (${summary.successRate}), tokens per success ${summary.tokensPerSuccess ?? "n/a"}, unexpected requests ${unexpected.length}.`,

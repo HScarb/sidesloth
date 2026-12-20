@@ -1,0 +1,8 @@
+{
+  "turn-1": [
+    "Array indices are nonnegative integers, or their string form, rather than arbitrary strings — arrays are not associative arrays [1][2]. They are **zero-indexed**: the first element sits at index `0`, the second at `1`, and the last at the array's `length` minus `1` [1].\n\nA couple of related details:\n\n- Accessing via a non-integer (e.g. a name) doesn't touch the element list; it just sets a property on the array object, which traversal and mutation operations won't see [2].\n- Index values get implicitly converted to strings, so `years['02']` is not an actual index but an arbitrary string property that array iteration skips [3]."
+  ],
+  "turn-2": [
+    "The page shows a two-dimensional array created as an array of arrays — a chessboard represented as nested array literals, one inner array per row [48]:\n\n```js\nconst board = [\n  [\"R\", \"N\", \"B\", \"Q\", \"K\", \"B\", \"N\", \"R\"],\n  [\"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\"],\n  // ...\n  [\"r\", \"n\", \"b\", \"q\", \"k\", \"b\", \"n\", \"r\"],\n];\n```\n\nElements are then accessed and assigned with two index pairs, e.g. `board[4][4] = board[6][4]` to move a piece [48].\n\nThe page doesn't describe any other specific technique for building a 2D array beyond this example. (It does note elsewhere that copying an array with spread or `slice()` is shallow, so the inner arrays would still be shared references [46].)"
+  ]
+}

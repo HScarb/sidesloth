@@ -1,0 +1,220 @@
+{
+  "summary": {
+    "mode": "real",
+    "model": "deepseek-v4.1-flash-1214",
+    "endpoint": "https://dashscope.aliyuncs.com",
+    "turns": 8,
+    "successes": 7,
+    "successRate": 0.88,
+    "tokensPerSuccess": 7301,
+    "unexpectedRequests": []
+  },
+  "rows": [
+    {
+      "case": "zh-long-summary",
+      "turn": 1,
+      "task": "summarize",
+      "outcome": "success",
+      "success": false,
+      "points": [
+        {
+          "name": "budget",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "old photos",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "senior classes",
+          "inAnswer": false,
+          "inCitedPassage": true
+        },
+        {
+          "name": "books to villages",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "operating gap",
+          "inAnswer": false,
+          "inCitedPassage": false
+        }
+      ],
+      "citations": 16,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["deepseek-v4.1-flash-1214"],
+      "finish": "length",
+      "tokens": 8067,
+      "firstTokenMs": 4440.9691,
+      "totalMs": 9131,
+      "error": null
+    },
+    {
+      "case": "en-doc-followup",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "abort controller",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 4,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["deepseek-v4.1-flash-1214"],
+      "finish": "stop",
+      "tokens": 5711,
+      "firstTokenMs": 910.2716,
+      "totalMs": 1933,
+      "error": null
+    },
+    {
+      "case": "en-doc-followup",
+      "turn": 2,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "abort error",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 3,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["deepseek-v4.1-flash-1214"],
+      "finish": "stop",
+      "tokens": 5856,
+      "firstTokenMs": 1124.8873000000003,
+      "totalMs": 1731,
+      "error": null
+    },
+    {
+      "case": "en-table",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "base element",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["deepseek-v4.1-flash-1214"],
+      "finish": "stop",
+      "tokens": 6987,
+      "firstTokenMs": 658.7212,
+      "totalMs": 662,
+      "error": null
+    },
+    {
+      "case": "zh-news",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "fare",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["deepseek-v4.1-flash-1214"],
+      "finish": "stop",
+      "tokens": 466,
+      "firstTokenMs": 530.0038999999997,
+      "totalMs": 688,
+      "error": null
+    },
+    {
+      "case": "zh-news",
+      "turn": 2,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["deepseek-v4.1-flash-1214"],
+      "finish": "stop",
+      "tokens": 540,
+      "firstTokenMs": 640.7016000000003,
+      "totalMs": 990,
+      "error": null
+    },
+    {
+      "case": "en-long-first-last",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "zero-based",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 5,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["deepseek-v4.1-flash-1214"],
+      "finish": "stop",
+      "tokens": 11632,
+      "firstTokenMs": 915.6991000000016,
+      "totalMs": 1740,
+      "error": null
+    },
+    {
+      "case": "en-long-first-last",
+      "turn": 2,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "board example",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 7,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["deepseek-v4.1-flash-1214"],
+      "finish": "stop",
+      "tokens": 11845,
+      "firstTokenMs": 930.8341999999975,
+      "totalMs": 2147,
+      "error": null
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "turn-1": [
+    "To make a request cancelable, create an `AbortController` and assign its `AbortSignal` to the request's `signal` option. Calling the controller's `abort()` method cancels the request, and the `fetch()` promise rejects with an `AbortError` [16].\n\n```js\nconst controller = new AbortController();\n\nconst response = await fetch(\"https://example.org/get\", {\n  signal: controller.signal,\n});\n\n// elsewhere:\ncontroller.abort();\n```\n\nA couple of details from the page:\n\n- You can also pass the signal when constructing a `Request`, e.g. `new Request(url, { signal: controller.signal })` [17].\n- If the request is aborted after `fetch()` has been fulfilled but before the response body has been read, then attempting to read the body (e.g. `await response.text()`) will reject with an `AbortError` [16][17]."
+  ],
+  "turn-2": [
+    "The `fetch()` promise rejects with an `AbortError` exception — the page states that calling `abort()` causes \"the `fetch()` call will reject the promise with an `AbortError` exception\" [16].\n\nIf the abort happens later — after the `fetch()` promise has already been fulfilled but before the response body is read — then the body-reading step rejects instead: \"attempting to read the response body will reject with an `AbortError` exception\" [16], as shown in the example where `await response.text()` throws after `controller.abort()` [17]."
+  ]
+}
