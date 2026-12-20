@@ -27,7 +27,9 @@
         "noGlobalEval": "error"
       },
       "nursery": {
-        "noImpliedEval": "error"
+        "noImpliedEval": "error",
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
       },
       "suspicious": {
         "noExplicitAny": "error"

@@ -74,8 +74,9 @@ test("late queries cannot replace a newer target or revive a closed panel", asyn
     .mockImplementationOnce(() => pending.promise);
   const changed = vi.fn();
   const close = adapter.onTargetChange(changed);
+  // Not awaited: each switch races the queries the test resolves by hand.
   const switchTab = () =>
-    fakeBrowser.tabs.onActivated.trigger({ windowId: second.windowId, tabId: second.id ?? 0 });
+    void fakeBrowser.tabs.onActivated.trigger({ windowId: second.windowId, tabId: second.id ?? 0 });
   switchTab();
   await vi.waitFor(() => expect(adapter.current()?.url).toBe(second.url));
   late.resolve([first]);

@@ -10,6 +10,7 @@ test("a toolbar click opens the clicked tab's panel within the user gesture", as
     .mockResolvedValue(undefined);
   background.main();
   expect(protect).toHaveBeenCalledWith({ accessLevel: "TRUSTED_CONTEXTS" });
-  fakeBrowser.action.onClicked.trigger(tab);
+  // Not awaited: open() must already have been called synchronously, inside the gesture.
+  void fakeBrowser.action.onClicked.trigger(tab);
   expect(open).toHaveBeenCalledWith({ tabId: tab.id });
 });
