@@ -61,7 +61,7 @@ Shadow DOM 里。
 
 | 命令 | 内容 |
 | --- | --- |
-| `pnpm check` | Biome、ESLint（只开 eslint-plugin-solid 的规则）、`tsc --noEmit` |
+| `pnpm check` | Biome、ESLint（只开 eslint-plugin-solid 的规则）、TypeScript 7 的 `tsc -b --noEmit` |
 | `pnpm test` | 整个 workspace 的 Vitest |
 | `pnpm build` | 扩展生产构建 |
 | `pnpm test:e2e` | Playwright 加载生产构建的扩展跑 E2E |

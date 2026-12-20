@@ -93,7 +93,7 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 | 用途 | 包 |
 | --- | --- |
 | 扩展框架 | `wxt`、`@wxt-dev/module-solid` |
-| 语言 | `typescript`（strict） |
+| 语言 | `typescript`（strict）：类型检查用 TypeScript 7（根 `package.json` 的别名 `typescript7`）；TypeScript 6 只留给 `typescript-eslint` 解析 TSX，它支持 7 之后删掉 |
 | 侧边栏 UI | `solid-js` 1.x |
 | 样式与图标 | Tailwind CSS v4、lucide（按需引入单个图标） |
 | 流式 Markdown | 自写的小解析器 `apps/extension/src/ui/markdown-parse.ts`（`stream-markdown-parser` 懒加载块 150 kB gz，2026-12-17 弃用） |
@@ -146,7 +146,7 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
    说明了行为。编译错误或被跳过的测试不算。写明是哪条测试、失败时输出了什么，再恢复改动
    确认它通过。纯文档改动不需要这一项。
 2. **检查与类型（M0 起）。** `pnpm check` 干净：Biome、ESLint（eslint-plugin-solid）、
-   `tsc --noEmit`。
+   TypeScript 7 的 `tsc -b --noEmit`。
 3. **完整的测试（M0 起）。** `pnpm test` 跑整个 workspace，不只跑你觉得碰到的包：守卫测试
    可能在你没改的包里。
 4. **扩展 E2E（M0 起）。** 改动碰到扩展的任何上下文（侧边栏、SW、content script、userScripts）

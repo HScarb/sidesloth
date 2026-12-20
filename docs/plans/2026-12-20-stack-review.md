@@ -217,6 +217,18 @@ Solid 2 构建为准；在此之前做过的手动检查要重做。
 
 （§4.3、§4.4、§4.5 完成后填写：机器、浏览器版本、提交号、命令、结果。）
 
+### §4.4 TypeScript 7
+
+Windows 开发机，Node 24.14.1，2026-12-20，`ci/typescript-7` 分支：
+
+- 只跑类型检查（`tsc -b --noEmit --force`，两次）：TypeScript 6.0.3 为 3157 / 3128 ms，TypeScript 7.1.2 为 346 / 364 ms，都是 0 个错误。
+- 完整 `pnpm check`（类型检查加 `--force`，两次）：迁移前 4909 / 5007 ms，迁移后 3326 / 3105 ms。
+- 在 `packages/llm/src/types.ts` 写入 `const broken: number = "x"`，`pnpm check` 以 TS2322 失败；把 `ChatView.tsx` 的
+  `FallbackNote` 改成解构 props，`pnpm check` 报 `solid/no-destructure`。
+- `pnpm size`：新旧 `.size-limit.mjs` 在同一个构建产物上的输出逐行相同（首屏 38.43 kB gz）。
+- 注意：`typescript7` 的 `bin/tsc` 会占用 `node_modules/.bin/tsc`，`pnpm exec tsc` 现在也是 7；`require("typescript")` 仍是 6.0.3，
+  typescript-eslint 用的是它。CI（Linux）上的耗时待推送后记录。
+
 ## 参考
 
 - Read Frog：`references/read-frog/src/entrypoints/background/chat/turn.ts`（单步 `streamText`）、`runs.ts`（运行期保活）。

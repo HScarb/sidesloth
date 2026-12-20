@@ -1,6 +1,6 @@
 import { globSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
-import ts from "typescript";
+import { parseAst } from "vite";
 import budgets from "./.size-limit.json" with { type: "json" };
 
 function panelScripts(root, html) {
@@ -12,10 +12,14 @@ function panelScripts(root, html) {
     if (!path.startsWith(`${root}/`)) throw new Error(`Unexpected script path ${path}`);
     if (initial.has(path)) return;
     initial.add(path);
-    const module = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest);
-    for (const entry of module.statements) {
-      if (ts.isImportDeclaration(entry) || ts.isExportDeclaration(entry)) {
-        if (entry.moduleSpecifier) visit(path, entry.moduleSpecifier.text);
+    // Static imports and re-exports only; dynamic import() chunks are lazy.
+    for (const entry of parseAst(readFileSync(path, "utf8")).body) {
+      if (
+        entry.type === "ImportDeclaration" ||
+        entry.type === "ExportNamedDeclaration" ||
+        entry.type === "ExportAllDeclaration"
+      ) {
+        if (entry.source) visit(path, entry.source.value);
       }
     }
   }
