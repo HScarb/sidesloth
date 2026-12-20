@@ -2,7 +2,7 @@
 title: M0 代码结构与实施计划
 status: in-progress
 date: 2026-12-16
-updated: 2026-12-17
+updated: 2026-12-21
 owner: sidesloth owner
 authors: [claude]
 decided: 2026-12-16
@@ -162,12 +162,14 @@ flowchart LR
   PA -- executeScript 加 tabs.sendMessage --> HL
 ```
 
-| 上下文 | M0 放什么 | 不放什么 |
+上图和下文记录 M0 的原方案。后续运行上下文以[后台执行计划 §3.1](2026-12-21-background-agent-runtime.md#31-分工)为准：
+
+| 上下文 | M0 原分工 | 后台执行计划的分工 |
 | --- | --- | --- |
-| 侧边栏（`sidepanel.html`） | UI、`chat`、`core`、`llm`、所有 `platform/*` adapter；模型请求从这里直接发出 | 不在 SW 里跑模型请求：SW 约 30s 空闲会被终止，侧边栏只要开着就活着 |
-| service worker（`background.ts`） | 安装时 `setPanelBehavior({ openPanelOnActionClick: false })`；`action.onClicked` 里同步调用 `sidePanel.open({ tabId })`，再给侧边栏发一条"目标页可能变了"的消息 | 不保存任务状态、不转发数据、不保活 |
-| `reader.js`（按需注入，一次性） | `perception.readPage(document)`，结果经 `executeScript` 带回 | 不挂监听、不留全局状态、页面里不残留全文 |
-| `highlight.js`（按需注入，首次点引用或章节时） | 幂等地在隔离环境放一个处理对象，侧边栏用指定 `documentId` 的 `executeScript` 调它；显示高亮期间向侧边栏开一个端口，面板关闭即清除高亮 | 不读 `storage`、不留正文、不挂消息监听 |
+| 侧边栏（`sidepanel.html`） | UI、读页与高亮、模型调用、会话读写 | 保留 UI、当前页读取与高亮、点击授权、设置与测试连接；只读会话，发命令并订阅回答 |
+| service worker（`background.ts`） | 点击图标时打开面板并通知目标页变化 | 另负责总结、问答和 Agent 运行，按需读页、调用模型，唯一写入会话；只在执行时保活 |
+| `reader.js`（按需注入，一次性） | `perception.readPage(document)`，结果经 `executeScript` 带回，不挂监听、不留正文 | 不变，面板与后台共用 |
+| `highlight.js`（按需注入） | 向侧边栏开端口，面板关闭即清除高亮 | 改为接受面板按 `documentId` 发起的 `tabs.connect`，断开即清除高亮 |
 
 **为什么不用 `openPanelOnActionClick: true`**：Chromium 的
 [extension_action_runner.cc 第 110 到 155 行](https://github.com/chromium/chromium/blob/main/chrome/browser/extensions/extension_action_runner.cc#L110-L155)
@@ -986,6 +988,7 @@ owner 已确认浏览器下限、大部分依赖和授权方案（见 §1.2）�
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
+| 2026-12-21 | §3.2 上下文表对照 M0 与[后台执行计划](2026-12-21-background-agent-runtime.md)：回答执行和会话写入转到后台，面板发起高亮连接 | owner |
 | 2026-12-20 | 真实模型评测完成（[M0 评测计划](2026-12-20-m0-eval-and-fixes.md) §3）：先修了评测脚本把模型请求交给拒绝一切的桩的错误；DashScope 的 `deepseek-v4.1-flash-1214`，8 轮通过 7 轮，每次成功约 7301 token，意外请求 0，[报告](../../bench/eval/reports/2026-12-20-real.md)与录制的回答进仓库。长中文页总结失败：思考内容耗掉 1500 token 的回答预算，结束原因 `length`。商店未公开安装与手动清单仍未完成，状态保持 `in-progress` | owner（评测计划 §1） |
 | 2026-12-17 | 阶段 4 第 17 步（claude 决定，owner 已授权）。补 `THIRD_PARTY_NOTICES.md`（由 `scripts/third-party-notices.mjs` 从扩展的生产依赖树生成，CI 用 `--check` 守住）、`release.yml`（版本 tag 触发，核对 tag 与版本号后跑全部检查与 bench，生成 `sidesloth-<版本>-chrome.zip` 并挂到草稿 release）、`pnpm zip`（`wxt zip` 后对同一目录再跑一次 `verify-dist`）；隐私说明已在第 13 步按 M0 重写。本地 zip 解压后在干净配置里能加载、面板可输入。M0 的 17 个提交都已完成，但完成标准里"可在商店以未公开方式安装"按规则 7 不在本次范围，"真实模型评测"按规则 6 待 key，所以计划状态保持 `in-progress`；AGENTS 的"当前阶段"改为 M0 收尾 | claude（owner 授权） |
 | 2026-12-17 | 阶段 4 第 16 步（claude 按规则 6 决定）。环境变量里没有可用的模型配置（只有 Claude Code 自己的 `ANTHROPIC_BASE_URL`，不是 sidesloth 的服务商配置，也不是 openai-compatible），所以只跑回放，真实模型评测标为"待提供 key 后运行"。没有录制的回答可回放，回放用脚本模型：按要点在送进模型的段落里找关键词并引用其编号，因此回放能抓到读页、检索、提示与引用改写的回归（实测：让提取丢掉表格后 en-table 失败），但不说明回答质量。`pnpm eval` 经 Vite 的 `runnerImport` 加载，因为 Node 自带的 TypeScript 支持解析不了包里的无扩展名导入。回放报告 `bench/eval/reports/2026-12-17-replay.md`：8 轮全部通过、意外请求 0、token 不适用。基线（Codex 浏览器工具、agent-browser、Playwright MCP 扩展模式）未做，留给独立检视者 | claude（owner 授权） |

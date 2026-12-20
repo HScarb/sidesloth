@@ -2,7 +2,7 @@
 title: M1 前的技术栈调整
 status: done
 date: 2026-12-20
-updated: 2026-12-20
+updated: 2026-12-21
 owner: sidesloth owner
 authors: [claude]
 decided: 2026-12-20
@@ -32,10 +32,14 @@ M1 以后侧边栏代码会快速增加，框架迁移的成本随之上升，�
 | UI 框架 | M1 开工前从 Solid 1.9 迁移到 Solid 2 | owner 已定 2026-12-20 |
 | TypeScript | M1 开工前用 TypeScript 7 做类型检查。只有 ESLint 的 TSX 解析（typescript-eslint）继续用 TypeScript 6，直到 typescript-eslint 支持 7；`.size-limit.mjs` 改用 Vite 的 `parseAst`，不再依赖 TypeScript | owner 已定 2026-12-20 |
 | 迁移方式 | 就地迁移，不从头重写。Solid 相关的 8 个文件按 Solid 2 的写法重写，其余代码只做必要的改动，见 §2 | owner 同意 2026-12-20 |
-| 存储 | 继续用 idb。2026-12-20 实测（Vite 8 打包、目标 chrome116、最小化后 gzip，同样只做"建库、写一条、按索引读"）：idb 1.6 KB gz，Dexie 4.4.7 34.0 KB gz。`chat-store` 由 `App.tsx` 静态导入，会进侧边栏首屏，换成 Dexie 会让首屏 JS 接近翻倍（M0 记录的首屏为 38.43 KB gz）。现在只有 2 个表、4 个方法，Dexie 的查询与迁移便利用不上。M3 做批处理和证据系统时再按真实负载评估；届时 Dexie 只能在那些功能里懒加载，并使用单独的数据库，不能和 idb 管理同一个库的版本。数据模型：会话仍按条存消息，不改用 Read Frog 那种"整段消息数组存在会话记录里"的写法。2026-12-20 在 Playwright Chromium 153 里实测（消息结构同 `bench/lib/seed.ts`，回答长到 9128 字）：流式保存时主线程上 `put()` 的耗时，我们恒为约 0.1 ms，整条写入在 1000 / 3000 条时为 1.6 / 4.9 ms（p50），随会话长度增长；打开会话则是整条写法更快，1000 / 3000 条时为 1.5 / 3.4 ms，我们是 6.4 / 18.3 ms。200 条以内两者都在 1.5 ms 以内，差别可以忽略，所以不值得为此重写存储。保留现状的理由：写入成本不随会话长度增长，而写入发生在侧边栏主线程上；以后如果要只读最近一部分，按条存储能做到，整条存储做不到；M2 的 agent 任务检查点可以考虑"一个任务一条记录、每步整条写入"，因为步数有上限，而且需要整体一致 | owner 同意 2026-12-20 |
+| 存储 | 继续用 idb。2026-12-20 实测（Vite 8 打包、目标 chrome116、最小化后 gzip，同样只做"建库、写一条、按索引读"）：idb 1.6 KB gz，Dexie 4.4.7 34.0 KB gz。`chat-store` 由 `App.tsx` 静态导入，会进侧边栏首屏，换成 Dexie 会让首屏 JS 接近翻倍（M0 记录的首屏为 38.43 KB gz）。M3 再按真实负载评估 Dexie，若使用则懒加载并单独建库。M0 按消息写入，是为了避免在面板主线程上反复复制整个会话。按[后台执行计划 §3.2](2026-12-21-background-agent-runtime.md#32-消息与会话)，改由后台独写，每段会话一条记录，含完整 `UIMessage` 数组；流式文字期间不写，按工具结果、步骤和运行状态落盘。列表只读索引键 | owner 同意 2026-12-21 |
 | 组件库 | 现在不引入。M2 出现第一个真实的复杂交互组件（审批弹窗）时，先看原生 `<dialog>` 能否满足；不满足再评估 Kobalte 2（几个候选里唯一支持 Solid 2 的），比较体积、无障碍和维护成本 | owner 同意 2026-12-20 |
 | 图标 | 不用 `lucide-solid`（它的编译产物导入 `solid-js/web`，Solid 2 下不可用）。需要时用少量本地 SVG；引入时一并解决许可证声明，因为 `THIRD_PARTY_NOTICES.md` 只从生产依赖生成 | owner 同意 2026-12-20 |
-| Agent Runtime | 只先定约束，具体用哪个 SDK API 编排留到 M2：工具执行权在扩展手里；每个有副作用的动作单独确认；同一标签页的动作串行；循环跑在侧边栏页面里，面板关闭即停，Service Worker 不保活；结果未知的已发出动作不自动重试；恢复任务前重新核对站点、页面与授权；固定流程不进 agent 循环。注意 AI SDK 的 `stopWhen` 限制的是模型步数，不是审批边界：一个步骤里可以有多个工具调用，带 `execute` 的工具会被自动执行。`Llm` 接口等出现真正的调用方时再扩展 | owner 同意 2026-12-20 |
+| Agent Runtime | 总结、问答与 Agent 都在 Service Worker 执行，关面板不停，只在执行时保活。固定流程不进循环；Agent 由 `core` 自写循环，每步经 `Llm` 调一次 `streamText`，用 `toolApproval` 逐个判断授权与加载，不把步数限制当作审批边界。见[后台执行计划 §3.6](2026-12-21-background-agent-runtime.md#36-agent-模式) | owner 同意 2026-12-21 |
+
+M0 存储对比（2026-12-20，Playwright Chromium 153，`bench/lib/seed.ts` 的消息结构，回答长 9128 字）：
+1000 / 3000 条消息时，按消息写入的 `put()` 约 0.1 ms，整段写入为 1.6 / 4.9 ms（p50）；
+打开会话分别为 6.4 / 18.3 ms 和 1.5 / 3.4 ms。新方案的混合消息负载另测。
 
 ## 2. 重写还是就地迁移
 
@@ -286,3 +290,4 @@ Windows 开发机，Node 24.14.1，2026-12-20，`ci/typescript-7` 分支：
 | 2026-12-20 | 存储决定补上 idb 与 Dexie 的实测体积；`.size-limit.mjs` 改用 Vite 的 `parseAst`，TS 6 只留给 typescript-eslint | 待 owner 确认 |
 | 2026-12-20 | owner 要求按本文开始实施，§1 原标"待确认"的各项随之同意，状态改为 in-progress。分支按 §4 顺序叠放：`chore/ignore-references`（§4.1）、`docs/stack-review`（本文与 §4.2）、`bench/migration-baseline`（§4.3）、`ci/typescript-7`（§4.4）、`sidepanel/solid-2`（§4.5）、`ci/biome-promises`（§4.6） | owner |
 | 2026-12-20 | §4.1–§4.6 全部完成。owner 要求直接提交到 `main` 并推送（ddc072b），不走 PR；推送后补跑 E2E、bench、内存报告与 dev 构建诊断，修正 bench 的到达计数（3cf869e），§4.5 的合并条件全部满足，结果写进 §6。§5 加一条迁移中发现的现有问题。状态改为 done | owner（直接推送 main） |
+| 2026-12-21 | 按[后台执行计划](2026-12-21-background-agent-runtime.md)修订 §1：后台按会话整条写入，Agent 用 AI SDK 单步调用和自写循环，保留 M0 存储实测 | owner |

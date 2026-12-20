@@ -4,16 +4,15 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 在用户自己已登录的浏览器里读网页、看视频字幕、整理数据、调研 API、做网页自动化。
 最高优先级的非功能要求是**速度快、内存省、绝对流畅不卡**，功能可以克制。
 
-当前处于 **M0 收尾**：[M0 计划](docs/plans/2026-12-16-m0-code-structure.md)的 17 个提交已完成（读页与高亮、
-BYOK 模型配置、带引用的总结问答、会话恢复、性能门槛、评测）。还差的验收项：商店未公开安装（等开发者账号）、
-Chrome / Edge 真实点击的手动清单。不做 M1 及以后的内容。
+当前正在实施[后台执行、历史对话与 Agent 模式](docs/plans/2026-12-21-background-agent-runtime.md)：
+四个阶段分别验收，共用一个分支、一个 PR。[M0](docs/plans/2026-12-16-m0-code-structure.md)
+仍待验收商店未公开安装和 Chrome / Edge 真实点击的手动清单。
 
 ## 开工前读
 
 1. [开发工作流](docs/workflow.md)：从计划到合并的每一步，以及谁做什么。
-2. [计划](docs/plans/README.md)：当前生效的是
-   [v1 整体设计](docs/plans/2026-12-16-v1-design.md)。实现要偏离计划时，先改计划并经
-   owner 同意，再改代码。
+2. [计划](docs/plans/README.md)：读 [v1 整体设计](docs/plans/2026-12-16-v1-design.md)和
+   当前实施的计划。实现要偏离计划时，先改计划并经 owner 同意，再改代码。
 3. 要改的子系统的[设计参考](docs/subsystems/README.md)，并核对它链接的源码。准备或检视
    PR 时，按同一页的文档同步、语义变更描述和检视规则做。
 4. [代码规范](docs/code-standards.md)：写改动和检视改动都按它来。
@@ -46,7 +45,7 @@ pnpm monorepo，结构以 [v1 设计 §7](docs/plans/2026-12-16-v1-design.md#7-�
 | 路径 | 职责 |
 | --- | --- |
 | `apps/extension` | WXT 扩展：manifest、侧边栏 UI（Solid）、service worker、content script 入口 |
-| `packages/core` | 固定流程：总结、问答（以后加 agent 循环、字幕问答、批处理） |
+| `packages/core` | 总结与问答的固定流程、Agent 循环与只读工具定义；浏览器操作由扩展注入 |
 | `packages/perception` | 感知层：读模式（正文提取、分块、锚点、高亮）；以后加操作模式与变化上报 |
 | `packages/actions` | 动作层（M2 起建）：DOM 合成事件、`fill_form`、`extract(schema)`、`find` |
 | `packages/batch` | 本地批处理引擎（M3 起建）：分页、去重、校验 |

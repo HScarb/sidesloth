@@ -7,7 +7,8 @@ browser you are already signed in to: summarize and ask about pages, summarize v
 subtitles (YouTube, Bilibili), extract and tidy data, research web pages and APIs, and
 automate forms and chats — with you confirming anything that submits or sends.
 
-- **Bring your own key.** No backend, no account, no telemetry. Keys stay in your browser.
+- **Bring your own key.** No backend, no account, no telemetry. Your key is stored locally
+  and sent only to the model provider you configure.
 - **Fast and light first.** Nothing is injected or polled until you open the panel or start a
   task. CI checks size, startup, input latency and long tasks on every change.
 
@@ -16,7 +17,11 @@ automate forms and chats — with you confirming anything that submits or sends.
 M0 is code complete; store listing is pending. The side panel reads the current page, lists its
 sections and highlights them, and, with your own OpenAI-compatible provider (base URL, key and model
 in Settings), summarizes the page or answers questions with citations that jump back to the page.
-Conversations are saved locally per page. With Node 24 and pnpm 10.33.2, run
+[In progress](docs/plans/2026-12-21-background-agent-runtime.md): local conversation history across
+pages, replies that continue when the panel closes, and a read-only Agent mode for comparing tabs
+in the same window.
+
+With Node 24 and pnpm 10.33.2, run
 `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test` and `pnpm build`. In a fresh Chrome or Edge 116+ profile, enable
 developer mode on the extensions page and load the unpacked `apps/extension/.output/chrome-mv3`.
 The [test checklist](docs/subsystems/page-reading.md) is in Chinese.

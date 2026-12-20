@@ -1,0 +1,1785 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sidesloth 侧边栏交互原型：后台执行、历史对话与 Agent 模式</title>
+<style>
+/* 色板：B + L2 / 01「雾灰与原棕」，与 apps/extension/src/ui/palette.css 一致。警告和错误保留语义色。 */
+:root {
+  --fur: #827269;
+  --outline: #2a282d;
+  --wordmark: #252427;
+  --surface: #f2f2f4;
+  --ink: #252427;
+  --muted: #615e62;
+  --divider: #d5d5d7;
+  --bubble: #827269;
+  --on-bubble: #fff;
+  --action: #695449;
+  --on-action: #fff;
+  --action-hover: #57453d;
+  --action-pressed: #4f4038;
+  --action-border: #78645a;
+  --link: #634c40;
+  --underline: #78645a;
+  --citation: #e8ded6;
+  --on-citation: #634c40;
+  --citation-hover: #dbd2cb;
+  --input: #fff;
+  --input-border: #807b7b;
+  --focus: #78645a;
+  --error: #b3261e;
+  --warn: #8a5a00;
+
+  /* 原型外框：浏览器与说明栏，不属于产品配色 */
+  --stage: #e4e4e8;
+  --chrome: #dfe2e7;
+  --chrome-active: #fff;
+  --chrome-ink: #3c4043;
+  --chrome-border: #cfd3d8;
+  --page-bg: #fff;
+  --page-ink: #1f2328;
+  --page-muted: #59636e;
+  --page-mark: #efe3d6;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --outline: #c7beb7;
+  --wordmark: #e7e6e9;
+  --surface: #202023;
+  --ink: #f5f4f6;
+  --muted: #c6c3c7;
+  --divider: #454548;
+  --action: #e2cebf;
+  --on-action: #30231e;
+  --action-hover: #e8d9cd;
+  --action-pressed: #cbb9ab;
+  --action-border: #d5bdab;
+  --link: #e5ccbb;
+  --underline: #d5bdab;
+  --citation: #493d36;
+  --on-citation: #e5ccbb;
+  --citation-hover: #544942;
+  --input: #2a2a2d;
+  --input-border: #918e93;
+  --focus: #d5bdab;
+  --error: #ffb4ab;
+  --warn: #f0c36b;
+  --stage: #141416;
+  --chrome: #1b1b1e;
+  --chrome-active: #2a2a2e;
+  --chrome-ink: #d5d5d9;
+  --chrome-border: #3a3a3f;
+  --page-bg: #18181b;
+  --page-ink: #e6e6e9;
+  --page-muted: #a3a3ab;
+  --page-mark: #4a3d35;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    --outline: #c7beb7;
+    --wordmark: #e7e6e9;
+    --surface: #202023;
+    --ink: #f5f4f6;
+    --muted: #c6c3c7;
+    --divider: #454548;
+    --action: #e2cebf;
+    --on-action: #30231e;
+    --action-hover: #e8d9cd;
+    --action-pressed: #cbb9ab;
+    --action-border: #d5bdab;
+    --link: #e5ccbb;
+    --underline: #d5bdab;
+    --citation: #493d36;
+    --on-citation: #e5ccbb;
+    --citation-hover: #544942;
+    --input: #2a2a2d;
+    --input-border: #918e93;
+    --focus: #d5bdab;
+    --error: #ffb4ab;
+    --warn: #f0c36b;
+    --stage: #141416;
+    --chrome: #1b1b1e;
+    --chrome-active: #2a2a2e;
+    --chrome-ink: #d5d5d9;
+    --chrome-border: #3a3a3f;
+    --page-bg: #18181b;
+    --page-ink: #e6e6e9;
+    --page-muted: #a3a3ab;
+    --page-mark: #4a3d35;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background: var(--stage);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ic { flex: none; display: block; }
+
+/* ---------- 原型说明栏 ---------- */
+.proto {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px 8px;
+}
+.proto-title { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.proto-title b { color: var(--ink); font-weight: 600; }
+.scenes { display: flex; flex-wrap: wrap; gap: 6px; }
+.scene {
+  border: 1px solid var(--divider);
+  background: transparent;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.scene:hover { color: var(--ink); border-color: var(--input-border); }
+.scene[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.themes { display: inline-flex; border: 1px solid var(--divider); border-radius: 8px; padding: 2px; }
+.themes button { border: 0; background: none; border-radius: 6px; padding: 2px 9px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.themes button[aria-pressed="true"] { background: var(--input); color: var(--ink); }
+.proto-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 78ch;
+}
+
+/* ---------- 浏览器外框 ---------- */
+.stage { flex: 1; min-height: 0; padding: 4px 16px 16px; display: flex; }
+.browser {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--chrome-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--chrome);
+  position: relative;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 12px 32px rgb(0 0 0 / 8%);
+}
+.tabstrip { display: flex; align-items: flex-end; gap: 2px; padding: 8px 8px 0; min-width: 0; }
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 210px;
+  min-width: 0;
+  padding: 7px 10px 8px;
+  border: 0;
+  border-radius: 9px 9px 0 0;
+  background: transparent;
+  color: var(--chrome-ink);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+.tab:hover { background: color-mix(in srgb, var(--chrome-active) 50%, transparent); }
+.tab[aria-selected="true"] { background: var(--chrome-active); }
+.tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fav { width: 14px; height: 14px; border-radius: 4px; flex: none; display: grid; place-items: center; font-size: 9px; font-weight: 700; color: #fff; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--chrome-active);
+  border-bottom: 1px solid var(--chrome-border);
+  color: var(--chrome-ink);
+}
+.omnibox {
+  flex: 1;
+  min-width: 0;
+  background: var(--chrome);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; color: var(--chrome-ink); opacity: .8; }
+.tb-ext { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; background: color-mix(in srgb, var(--chrome) 70%, transparent); }
+.viewport { flex: 1; min-height: 0; display: flex; background: var(--chrome-active); }
+
+/* 网页内容 */
+.webpage {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--page-bg);
+  color: var(--page-ink);
+  padding: 36px clamp(20px, 5vw, 64px) 64px;
+  font-size: 15px;
+  line-height: 1.8;
+}
+.webpage .site { font-size: 12px; color: var(--page-muted); margin: 0 0 18px; }
+.webpage h1 { font-size: 26px; line-height: 1.3; margin: 0 0 16px; font-weight: 650; }
+.webpage h2 { font-size: 18px; margin: 28px 0 8px; font-weight: 600; }
+.webpage p { margin: 0 0 12px; max-width: 70ch; }
+.webpage .mark {
+  background: var(--page-mark);
+  box-shadow: -6px 0 0 var(--page-mark), 6px 0 0 var(--page-mark);
+  border-radius: 3px;
+  transition: background .6s;
+}
+
+/* 侧边栏外框（浏览器自带的那一行） */
+.sidepanel {
+  width: 392px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--chrome-border);
+  min-height: 0;
+}
+.sp-chrome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  background: var(--chrome-active);
+  color: var(--chrome-ink);
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--chrome-border);
+}
+.sp-chrome .grow { flex: 1; }
+.sp-chrome svg.mark { width: 16px; height: 16px; }
+
+/* ---------- 侧边栏本体（产品） ---------- */
+.panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--link);
+  cursor: pointer;
+}
+.icon-btn:hover { background: var(--citation); }
+.icon-btn[aria-expanded="true"] { background: var(--citation); }
+.icon-btn--sm { width: 26px; height: 26px; border-radius: 6px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.btn-sm { padding: 3px 9px; font-size: 12.5px; }
+.btn-primary { background: var(--action); color: var(--on-action); border-color: var(--action); }
+.btn-primary:hover { background: var(--action-hover); }
+.btn-primary:active { background: var(--action-pressed); }
+.btn-secondary { background: transparent; color: var(--link); border-color: var(--action-border); }
+.btn-secondary:hover { background: var(--citation); }
+.btn-ghost { background: transparent; color: var(--link); }
+.btn-ghost:hover { background: var(--citation); }
+.btn-danger { background: var(--error); color: var(--surface); border-color: var(--error); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.msgs {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  scroll-behavior: smooth;
+}
+
+/* 用户消息 */
+.u { align-self: flex-end; max-width: 86%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.u-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; font-size: 12px; color: var(--muted); }
+.tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag--agent { background: var(--citation); color: var(--on-citation); border-radius: 5px; padding: 0 6px 0 4px; }
+.bubble {
+  background: var(--bubble);
+  color: var(--on-bubble);
+  border-radius: 14px;
+  padding: 7px 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 回答 */
+.a { display: flex; flex-direction: column; gap: 10px; }
+.md p { margin: 0 0 8px; }
+.md p:last-child, .md ul:last-child, .md table:last-child { margin-bottom: 0; }
+.md ul { margin: 0 0 8px; padding-left: 1.25em; }
+.md li { margin: 2px 0; }
+.md strong { font-weight: 600; }
+.md table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 0 0 8px; }
+.md th, .md td { border: 1px solid var(--divider); padding: 4px 6px; text-align: left; vertical-align: top; }
+.md th { font-weight: 600; }
+.cite {
+  display: inline-block;
+  min-width: 18px;
+  margin: 0 1px;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--citation);
+  color: var(--on-citation);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  vertical-align: super;
+  cursor: pointer;
+}
+.cite:hover { background: var(--citation-hover); }
+.cite--other { background: transparent; box-shadow: inset 0 0 0 1px var(--action-border); }
+.cite--other:hover { background: var(--citation); }
+.caret { display: inline-block; width: 7px; height: 7px; margin-left: 3px; border-radius: 50%; background: var(--action); vertical-align: middle; animation: breathe 1.2s ease-in-out infinite; }
+
+/* 运行中的一行：慢慢呼吸的点 */
+.run-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--action); animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: .3; transform: scale(.75); } 50% { opacity: 1; transform: scale(1); } }
+.shimmer {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--ink) 45%, var(--muted) 90%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.6s linear infinite;
+}
+@keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.runline { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+
+/* 步骤 */
+.steps-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+.steps-line:hover .steps-label { color: var(--ink); }
+.steps-line .steps-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steps-n { flex: none; font-size: 12px; color: var(--muted); }
+.steps-line .chev { transition: transform .15s; margin-left: auto; flex: none; }
+.steps-line[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.trail {
+  list-style: none;
+  margin: 2px 0 0 3px;
+  padding: 0 0 0 16px;
+  border-left: 1.5px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.trail li { position: relative; font-size: 13px; }
+.trail li::before {
+  content: "";
+  position: absolute;
+  left: -21px;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid var(--input-border);
+}
+.trail li.is-done::before { background: var(--input-border); }
+.trail li.is-running::before { background: var(--action); border-color: var(--action); animation: breathe 2.4s ease-in-out infinite; }
+.trail li.is-blocked::before { border-color: var(--action); border-width: 2px; }
+.trail li.is-skipped::before, .trail li.is-stopped::before { border-style: dashed; }
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.step:hover { background: color-mix(in srgb, var(--citation) 55%, transparent); }
+.step .ic { margin-top: 2px; color: var(--muted); }
+.step-note { color: var(--muted); margin-left: 4px; }
+.is-skipped .step, .is-stopped .step { color: var(--muted); }
+.step-detail {
+  margin: 4px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--input);
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.step-detail ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.step-detail .row { display: flex; justify-content: space-between; gap: 8px; }
+.step-detail .row b { font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 需要你处理：授权 */
+.ask {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--action-border);
+  border-radius: 12px;
+  background: var(--input);
+}
+.ask-row { display: flex; gap: 10px; }
+.ask-row .ic { color: var(--link); margin-top: 3px; }
+.ask-title { margin: 0; font-weight: 500; }
+.ask-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.ask-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-left: 26px; }
+.ask-done { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+
+/* 结束状态 */
+.notice {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+}
+.notice > .ic { margin-top: 3px; color: var(--muted); }
+.notice p { margin: 0; }
+.notice-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px !important; }
+.notice-actions { display: flex; gap: 8px; margin-top: 10px; }
+.notice--warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--divider)); }
+.notice--warn > .ic { color: var(--warn); }
+.stopped { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; color: var(--muted); }
+
+.a-foot { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: -4px; }
+.a-foot .icon-btn { color: var(--muted); }
+
+/* 空状态 */
+.empty { margin-top: auto; display: grid; gap: 10px; padding-bottom: 4px; }
+.empty .mark { width: 44px; height: 44px; }
+.empty h2 { margin: 4px 0 0; font-size: 17px; font-weight: 600; line-height: 1.4; }
+.empty > p { margin: 0; color: var(--muted); font-size: 13px; }
+.sugs { display: grid; gap: 2px; margin-top: 4px; }
+.sug {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.sug:hover { background: var(--citation); }
+.sug .ic { color: var(--muted); }
+.sug .tag--agent { margin-left: auto; font-size: 11.5px; }
+
+/* 输入区 */
+.composer-wrap { position: relative; padding: 2px 12px 12px; }
+.c-tools { display: flex; justify-content: flex-end; gap: 2px; margin: 0 -2px 4px; }
+.c-tools .icon-btn { width: 30px; height: 30px; color: var(--muted); }
+.c-tools .icon-btn:hover, .c-tools .icon-btn[aria-expanded="true"] { color: var(--link); }
+.composer {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--input-border);
+  border-radius: 14px;
+  background: var(--input);
+}
+.composer:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.ctx { display: flex; gap: 6px; min-width: 0; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  height: 26px;
+  border: 1px solid var(--divider);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.chip-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 7px;
+  border: 0;
+  border-radius: 6px 0 0 6px;
+  background: none;
+  cursor: pointer;
+}
+.chip-main:hover { background: var(--citation); }
+.chip-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-state { flex: none; color: var(--muted); }
+.chip-state.is-warn { color: var(--link); font-weight: 500; }
+.chip-x { height: 100%; width: 24px; display: grid; place-items: center; border: 0; border-left: 1px solid var(--divider); border-radius: 0 6px 6px 0; background: none; color: var(--muted); cursor: pointer; }
+.chip-x:hover { background: var(--citation); color: var(--ink); }
+.chip--add { gap: 4px; padding: 0 8px; border-style: dashed; color: var(--muted); cursor: pointer; background: none; }
+.chip--add:hover { color: var(--ink); background: var(--citation); }
+.composer textarea {
+  width: 100%;
+  min-height: 46px;
+  max-height: 140px;
+  padding: 4px 4px 2px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.55;
+}
+.composer textarea::placeholder { color: var(--muted); opacity: .85; }
+.c-row { display: flex; align-items: center; gap: 6px; }
+.c-row .grow { flex: 1; }
+.seg { display: inline-flex; padding: 2px; border: 1px solid var(--divider); border-radius: 9px; background: var(--surface); }
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px 2px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.seg button:hover:not(:disabled) { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--input); color: var(--ink); box-shadow: 0 0 0 1px var(--divider), 0 1px 2px rgb(0 0 0 / 8%); }
+.seg button:disabled { cursor: not-allowed; opacity: .5; }
+.send {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--action);
+  color: var(--on-action);
+  cursor: pointer;
+}
+.send:hover { background: var(--action-hover); }
+.send:disabled { opacity: .4; cursor: default; }
+.c-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 6px 4px 0; font-size: 12.5px; color: var(--muted); }
+.linkish { border: 0; background: none; padding: 0; color: var(--link); text-decoration: underline; text-decoration-color: var(--underline); text-underline-offset: 2px; cursor: pointer; font-size: inherit; }
+
+/* 当前页的浮层 */
+.pop {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% - 36px);
+  display: grid;
+  gap: 8px;
+  max-height: 62vh;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  background: var(--input);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 14%);
+}
+.pop.enter { animation: rise .14s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+.pop h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.pop .url { margin: -4px 0 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop .status { margin: 0; font-size: 13px; }
+.pop .label { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; }
+.outline { display: grid; gap: 1px; }
+.outline button {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--link);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.outline button:hover { background: var(--citation); }
+.outline button[aria-current="true"] { background: var(--citation); box-shadow: inset 3px 0 0 var(--action-border); }
+
+/* 历史对话：盖住对话区 */
+.sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+.sheet.enter { animation: slide .16s ease-out; }
+@keyframes slide { from { opacity: .4; transform: translateX(16px); } }
+.sheet-head { display: flex; align-items: center; gap: 4px; padding: 8px 12px 8px 8px; border-bottom: 1px solid var(--divider); }
+.sheet-head h2 { margin: 0 auto 0 2px; font-size: 15px; font-weight: 600; }
+.hs-list { flex: 1; overflow-y: auto; padding: 4px 8px 16px; }
+.hs-group { margin: 12px 8px 4px; font-size: 12px; color: var(--muted); }
+.hs-row { position: relative; display: flex; align-items: flex-start; gap: 4px; border-radius: 8px; }
+.hs-row:hover, .hs-row:focus-within { background: color-mix(in srgb, var(--citation) 55%, transparent); }
+.hs-row[aria-current="true"] { background: var(--citation); box-shadow: inset 3px 0 0 var(--action-border); }
+.hs-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  padding: 7px 4px 7px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.hs-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.hs-del { margin: 6px 6px 0 0; opacity: 0; color: var(--muted) !important; }
+.hs-row:hover .hs-del, .hs-row:focus-within .hs-del { opacity: 1; }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 999px; font-size: 11.5px; line-height: 18px; }
+.badge--run { background: var(--surface); color: var(--link); border: 1px solid var(--divider); }
+.badge--run .run-dot { width: 6px; height: 6px; }
+.badge--wait { color: var(--link); border: 1px solid var(--action-border); }
+.badge--off { color: var(--muted); border: 1px solid var(--divider); }
+.hs-confirm { display: grid; gap: 8px; padding: 8px 10px 10px; font-size: 13px; }
+.hs-confirm p { margin: 0; }
+.hs-confirm div { display: flex; gap: 8px; }
+.hs-empty { margin: 40px 16px; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* 浏览器自己的权限对话框（模拟） */
+.perm {
+  position: absolute;
+  top: 84px;
+  right: 404px;
+  z-index: 20;
+  width: 320px;
+  padding: 16px 18px 14px;
+  border-radius: 12px;
+  background: var(--chrome-active);
+  color: var(--chrome-ink);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 15%), 0 16px 40px rgb(0 0 0 / 22%);
+  font-size: 13px;
+  line-height: 1.55;
+  animation: rise .14s ease-out;
+}
+.perm p { margin: 0; }
+.perm .perm-title { font-size: 14.5px; font-weight: 600; margin-bottom: 8px; }
+.perm ul { margin: 4px 0 14px; padding-left: 18px; }
+.perm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.perm-actions button { border-radius: 999px; padding: 6px 16px; border: 1px solid var(--chrome-border); background: none; cursor: pointer; font-size: 13px; color: inherit; }
+.perm-actions .ok { background: #0b57d0; border-color: #0b57d0; color: #fff; }
+.perm-cap { margin-top: 10px !important; font-size: 11.5px; opacity: .65; }
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 60px;
+  z-index: 10;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12.5px;
+  white-space: nowrap;
+  animation: rise .14s ease-out;
+}
+
+@media (max-width: 1000px) {
+  .webpage { display: none; }
+  .sidepanel { width: 100%; border-left: 0; }
+  .tab { width: 150px; }
+  .perm { right: 16px; }
+  .proto { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .shimmer { color: var(--muted); background: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="proto">
+  <div class="proto-title"><b>sidesloth 侧边栏交互原型</b>　草稿，2026-12-20</div>
+  <nav class="scenes" id="scenes" aria-label="场景"></nav>
+  <div class="themes" role="group" aria-label="明暗模式">
+    <button type="button" data-theme-btn="auto">跟随系统</button>
+    <button type="button" data-theme-btn="light">浅色</button>
+    <button type="button" data-theme-btn="dark">深色</button>
+  </div>
+  <p class="proto-note" id="note"></p>
+</header>
+
+<main class="stage">
+  <div class="browser" id="browser">
+    <div class="tabstrip" id="tabstrip" role="tablist" aria-label="本窗口的标签页"></div>
+    <div class="toolbar">
+      <span class="tb-btn" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></span>
+      <span class="tb-btn" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
+      <span class="tb-btn" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></span>
+      <div class="omnibox" id="omnibox"></div>
+      <span class="tb-ext" id="tbext" title="sidesloth"></span>
+    </div>
+    <div class="viewport">
+      <article class="webpage" id="webpage"></article>
+      <aside class="sidepanel" aria-label="sidesloth 侧边栏">
+        <div class="sp-chrome" aria-hidden="true">
+          <span id="spmark"></span><span>sidesloth</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          <span class="grow"></span>
+          <span class="tb-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6 6 18M6 6l12 12"/></svg></span>
+        </div>
+        <div class="panel" id="panel">
+          <div class="msgs" id="msgs" aria-live="polite"></div>
+          <div class="composer-wrap" id="composer"></div>
+          <div id="sheet"></div>
+          <div id="toast"></div>
+        </div>
+      </aside>
+    </div>
+    <div id="perm"></div>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/* ---------- 图标 ---------- */
+const ICON = {
+  newchat: '<path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8 8 16l1.2-4Z"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  page: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
+  agent: '<circle cx="6" cy="5" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="19" r="2"/><path d="M8 5h3a5 5 0 0 1 5 5M16 14a5 5 0 0 1-5 5H8"/>',
+  tabs: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M8 5v4"/>',
+  read: '<path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2Z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7Z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  steps: '<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h6"/>',
+  alert: '<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17h.01"/>',
+  pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  redo: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  play: '<path d="M7 5v14l11-7Z"/>',
+};
+const ic = (name, size = 16) =>
+  `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+
+/* ---------- 品牌：B + L2 树懒（取自 apps/extension/public/brand/mark.svg，描边随明暗模式变化） ---------- */
+const MARK = `<path d="M248 83C248 38 232 22 188 22H129C57 22 8 70 8 137C8 200 54 234 128 234H188C232 234 248 218 248 174Z" fill="#827269" style="stroke:var(--outline)" stroke-linejoin="round" stroke-linecap="round" stroke-width="8"/>
+<g transform="translate(117 134) rotate(-15) scale(1.17 1.17)">
+<path fill="#BCBBBD" d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"/>
+<g transform="scale(-1 1)"><path fill="#BCBBBD" d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"/></g>
+<path fill="#FFFDF9" d="M0 -42C-38 -63 -80 -37 -80 1C-68 -5 -62 -16 -48 -18C-30 -21 -17 1 -29 15C-36 24 -49 31 -56 42C-41 52 -22 58 0 58C22 58 41 52 56 42C49 31 36 24 29 15C17 1 30 -21 48 -18C62 -16 68 -5 80 1C80 -37 38 -63 0 -42Z"/>
+<ellipse fill="#222027" cx="-36" cy="5" rx="6.3" ry="7.1"/><ellipse fill="#222027" cx="36" cy="5" rx="6.3" ry="7.1"/>
+<g transform="translate(0 7)"><path fill="#222027" d="M-7.5 -.7C-7.5 -5.5 7.5 -5.5 7.5 -.7C7.5 2.2 2.9 5 0 5C-2.9 5 -7.5 2.2 -7.5 -.7Z"/></g>
+<g transform="translate(0 16)"><path fill="none" stroke="#222027" stroke-width="4.25" stroke-linecap="round" stroke-linejoin="round" d="M-19 2C-16 10 -6 11 0 4C6 11 16 10 19 2"/></g>
+</g>`;
+const markSVG = (cls = "mark") => `<svg class="${cls}" viewBox="0 0 256 256" role="img" aria-label="sidesloth">${MARK}</svg>`;
+
+/* ---------- 本窗口的标签页 ---------- */
+const TABS = {
+  pg: {
+    title: "PostgreSQL 16 文档：13.2 事务隔离",
+    short: "PostgreSQL 16 文档",
+    host: "postgresql.org",
+    url: "https://www.postgresql.org/docs/16/transaction-iso.html",
+    fav: ["#336791", "PG"],
+    blocks: [
+      ["h1", "13.2. 事务隔离"],
+      ["p", "SQL 标准定义了四种事务隔离级别：读未提交、读已提交、可重复读和可串行化。级别越高，并发事务之间可能出现的异常现象越少。", "pg-intro"],
+      ["p", "在 PostgreSQL 中，可以请求四种标准隔离级别中的任意一种，但内部只实现了三种：读未提交的行为和读已提交相同。", "pg-impl"],
+      ["h2", "13.2.1. 读已提交隔离级别", "pg-h-rc"],
+      ["p", "读已提交是 PostgreSQL 的默认隔离级别。在这个级别下，SELECT 只能看到查询开始之前已经提交的数据，看不到未提交的数据，也看不到查询执行期间其他事务提交的修改。", "pg-rc"],
+      ["h2", "13.2.2. 可重复读隔离级别", "pg-h-rr"],
+      ["p", "可重复读只能看到事务开始之前已经提交的数据。标准允许这个级别出现幻读，但 PostgreSQL 的实现不会出现幻读，比标准的要求更严格。", "pg-rr"],
+      ["h2", "13.2.3. 可串行化隔离级别", "pg-h-ser"],
+      ["p", "可串行化提供最严格的隔离。PostgreSQL 用可串行化快照隔离（SSI）检测事务之间的读写依赖，一旦发现可能破坏串行顺序，就让其中一个事务以序列化失败回滚，应用需要重试。", "pg-ser"],
+    ],
+  },
+  my: {
+    title: "MySQL 8.4 参考手册：17.7.2.1 事务隔离级别",
+    short: "MySQL 8.4 参考手册",
+    host: "dev.mysql.com",
+    url: "https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html",
+    fav: ["#00758f", "My"],
+    blocks: [
+      ["h1", "17.7.2.1 事务隔离级别"],
+      ["p", "InnoDB 提供 SQL:1992 标准描述的全部四种事务隔离级别。", "my-intro"],
+      ["p", "InnoDB 默认的隔离级别是 REPEATABLE READ（可重复读）。", "my-default"],
+      ["h2", "REPEATABLE READ", "my-h-rr"],
+      ["p", "同一事务内的一致性读取，读的都是第一次读取时建立的快照，因此多次执行同一个 SELECT，结果彼此一致。", "my-snap"],
+      ["p", "对于加锁读取、UPDATE 和 DELETE，InnoDB 会用间隙锁或 next-key 锁锁住扫描到的范围，阻止其他会话往间隙里插入新行，从而避免幻读。", "my-gap"],
+      ["h2", "READ COMMITTED", "my-h-rc"],
+      ["p", "每次一致性读取都会设置并读取自己的新快照，即使在同一事务内也是如此。", "my-rc"],
+    ],
+  },
+  mv: {
+    title: "一文讲透 MVCC：从快照到可见性规则",
+    short: "一文讲透 MVCC",
+    host: "juejin.cn",
+    url: "https://juejin.cn/post/7451230981234567890",
+    fav: ["#1e80ff", "掘"],
+    blocks: [
+      ["h1", "一文讲透 MVCC：从快照到可见性规则"],
+      ["p", "MVCC 的核心是让读不阻塞写、写不阻塞读：每个事务看到的是某一时刻的数据快照。", "mv-1"],
+      ["h2", "可重复读一定会有幻读吗", "mv-h-2"],
+      ["p", "很多文章说可重复读一定会出现幻读。实际上取决于实现：快照读本身看不到新插入的行，问题出在当前读上。", "mv-2"],
+    ],
+  },
+  gh: {
+    title: "acme/billing #482：账务写入改用 SERIALIZABLE",
+    short: "acme/billing #482",
+    host: "github.com",
+    url: "https://github.com/acme/billing/pull/482",
+    fav: ["#24292f", "GH"],
+    blocks: [
+      ["h1", "账务写入改用 SERIALIZABLE #482"],
+      ["p", "把 ledger_entries 的写入事务从默认隔离级别改成 SERIALIZABLE，并在序列化失败时最多重试三次。", "gh-1"],
+    ],
+  },
+};
+const ORDER = ["pg", "my", "mv", "gh"];
+const outlineOf = (id) => TABS[id].blocks.filter((b) => b[0] === "h2");
+
+/* ---------- Agent 步骤模板 ---------- */
+const STEP = {
+  list: { icon: "tabs", run: "正在查看本窗口的标签页", done: "列出了本窗口的 4 个标签页", detail: "tabs" },
+  readMy: { icon: "read", run: "正在读「MySQL 8.4 参考手册」", done: "读了「MySQL 8.4 参考手册」", note: "第 1–2 部分", site: "my", detail: "text", text: "InnoDB 默认的隔离级别是 REPEATABLE READ……对于加锁读取，InnoDB 会用间隙锁或 next-key 锁……（共 2 部分，约 1,800 字）" },
+  searchPg: { icon: "search", run: "正在「PostgreSQL 16 文档」里搜索“幻读”", done: "在「PostgreSQL 16 文档」里搜索了“幻读”", note: "找到 2 段", detail: "hits", hits: ["13.2.2 可重复读：……PostgreSQL 的实现不会出现幻读，比标准的要求更严格。", "13.2 事务隔离：……级别越高，并发事务之间可能出现的异常现象越少。"] },
+  readPg: { icon: "read", run: "正在读「PostgreSQL 16 文档」", done: "读了「PostgreSQL 16 文档」", note: "第 1–3 部分", detail: "text", text: "13.2. 事务隔离……读已提交是 PostgreSQL 的默认隔离级别……（共 3 部分，约 2,400 字）" },
+  readMv: { icon: "read", run: "正在读「一文讲透 MVCC」", done: "读了「一文讲透 MVCC」", site: "mv", detail: "text", text: "MVCC 的核心是让读不阻塞写……很多文章说可重复读一定会出现幻读……（约 900 字）" },
+};
+const step = (key, status = "done") => ({ ...STEP[key], key, status });
+
+/* ---------- 回答文字 ---------- */
+const TEXT = {
+  summary: {
+    text: "这一节讲 PostgreSQL 支持的事务隔离级别，以及每个级别下能看到哪些数据。\n\n- SQL 标准定义了四种级别，级别越高，并发事务之间的异常现象越少 [1]。\n- 默认是读已提交：每条查询只看到它开始之前已提交的数据 [2]。\n- 可重复读看到的是事务开始前的快照，PostgreSQL 在这个级别不会出现幻读 [3]。\n- 可串行化用 SSI 检测读写依赖，冲突时让事务回滚，应用要准备重试 [4]。",
+    cites: { 1: ["pg", "pg-intro"], 2: ["pg", "pg-rc"], 3: ["pg", "pg-rr"], 4: ["pg", "pg-ser"] },
+  },
+  compare: {
+    text: "两边的默认隔离级别不一样：PostgreSQL 默认是读已提交 [1]，MySQL 的 InnoDB 默认是可重复读 [3]。\n\n在可重复读下两边都不会出现幻读，但做法不同：\n- PostgreSQL 靠事务开始时的快照，比标准的要求更严 [2]；\n- InnoDB 对加锁读取和更新，用间隙锁、next-key 锁挡住插入 [4]。\n\n迁移时要注意：从 MySQL 换到 PostgreSQL，默认级别会从可重复读变成读已提交。依赖“同一事务里多次读取结果一致”的代码，要显式设置隔离级别。",
+    cites: { 1: ["pg", "pg-rc"], 2: ["pg", "pg-rr"], 3: ["my", "my-default"], 4: ["my", "my-gap"] },
+  },
+  compareSkipped: {
+    text: "我没有读 MySQL 那个标签页，所以只能说 PostgreSQL 这边：默认是读已提交 [1]；可重复读级别下不会出现幻读，比标准的要求更严 [2]。\n\n想对比 MySQL 的话，允许访问 dev.mysql.com 之后再问一次。",
+    cites: { 1: ["pg", "pg-rc"], 2: ["pg", "pg-rr"] },
+  },
+  rc: {
+    text: "在读已提交级别下，每条 SELECT 只能看到它开始之前已经提交的数据 [1]。\n\n所以同一个事务里先后两次查询，如果中间有别的事务提交了修改，第二次会看到新数据。可重复读要避免的正是这种情况 [2]。",
+    cites: { 1: ["pg", "pg-rc"], 2: ["pg", "pg-rr"] },
+  },
+  rrVsSer: {
+    text: "可重复读保证事务内读到的是同一份快照，但不检查事务之间的读写依赖 [1]。可串行化在此基础上用 SSI 检测这些依赖，发现可能破坏串行顺序时，让其中一个事务失败 [2]。\n\n所以用可串行化时，应用要能处理序列化失败并重试。",
+    cites: { 1: ["pg", "pg-rr"], 2: ["pg", "pg-ser"] },
+  },
+  table: {
+    text: "| | PostgreSQL | MySQL InnoDB |\n|---|---|---|\n| 默认级别 | 读已提交 [1] | 可重复读 [3] |\n| 可重复读下的幻读 | 不会出现 [2] | 加锁读取用间隙锁避免 [4] |\n| 可串行化 | SSI，冲突时回滚 [5] | 普通 SELECT 隐式加共享锁 |\n\n那篇 MVCC 文章说“可重复读一定会有幻读”，和两份官方文档都对不上，以文档为准。",
+    cites: { 1: ["pg", "pg-rc"], 2: ["pg", "pg-rr"], 3: ["my", "my-default"], 4: ["my", "my-gap"], 5: ["pg", "pg-ser"] },
+  },
+  pin: {
+    text: "Pin 用来保证一个值在内存里的位置不再改变。\n\n自引用的结构（比如 async 块生成的 Future）里存着指向自身字段的指针，一旦整个值被移动，这些指针就会悬空。放进 Pin 之后，安全代码拿不到能移动它的 &mut，位置就固定下来了。",
+    cites: {},
+  },
+};
+
+/* ---------- 状态 ---------- */
+let uidN = 0;
+const uid = () => "m" + ++uidN;
+const userMsg = (text, page, mode = "qa", kind) => ({ id: uid(), role: "user", text, page, mode, kind });
+const aMsg = (o) => ({ id: uid(), role: "assistant", mode: "qa", steps: [], text: "", cites: {}, status: "done", shown: null, model: "deepseek-chat", progress: null, finding: false, ask: null, granted: null, ...o });
+const answer = (key, o) => aMsg({ text: TEXT[key].text, cites: TEXT[key].cites, ...o });
+
+const CONV = {
+  c1: () => [
+    userMsg("总结此页", "pg", "qa", "summary"),
+    answer("summary"),
+    userMsg("MySQL 那个标签页里的默认隔离级别和这里有什么不同？", "pg", "agent"),
+    answer("compare", { mode: "agent", steps: [step("list"), step("readMy"), step("searchPg")] }),
+  ],
+  c2: (model = "deepseek-chat") => [
+    userMsg("这一页讲的读已提交，具体能看到哪些数据？", "pg"),
+    answer("rc", { model }),
+    userMsg("可重复读和可串行化，在这里差别在哪？", "pg"),
+    answer("rrVsSer", { model }),
+  ],
+  c3: () => [
+    userMsg("把这几个标签页里的隔离级别说法整理成一张表", "pg", "agent"),
+    aMsg({ mode: "agent", status: "interrupted", steps: [step("list"), step("readPg")] }),
+  ],
+  c4: () => [userMsg("Rust 的 Pin 到底解决什么问题？", null), answer("pin", { pageName: "std::pin 模块" })],
+};
+CONV.c4 = () => [
+  { id: uid(), role: "user", text: "Rust 的 Pin 到底解决什么问题？", page: null, pageName: "std::pin 模块", mode: "qa" },
+  answer("pin"),
+];
+
+const state = {
+  theme: "auto",
+  scene: "done",
+  conv: "c1",
+  cache: {},
+  hist: [],
+  mode: "agent",
+  attached: true,
+  active: "pg",
+  access: { pg: "read", my: "granted", mv: "granted", gh: "granted" },
+  expanded: new Set(),
+  openStep: new Set(),
+  sheet: null,
+  confirm: null,
+  hl: null,
+  draft: "",
+  unsupported: false,
+  perm: null,
+  runs: {},
+  copied: null,
+  anim: new Set(),
+};
+const msgs = () => (state.cache[state.conv] ||= []);
+const lastA = (list) => [...list].reverse().find((m) => m.role === "assistant");
+
+let timers = [];
+const later = (fn, ms) => { const t = setTimeout(() => { timers = timers.filter((x) => x !== t); fn(); }, ms); timers.push(t); return t; };
+const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+
+function convStatus(id) {
+  const list = state.cache[id];
+  if (!list) return id === "c3" ? "off" : null;
+  const a = lastA(list);
+  if (!a) return null;
+  if (a.ask) return "wait";
+  if (a.status === "streaming") return "run";
+  if (a.status === "interrupted") return "off";
+  return null;
+}
+const isRunningHere = () => {
+  const a = lastA(msgs());
+  return Boolean(a && (a.status === "streaming" || a.ask));
+};
+
+/* ---------- 场景 ---------- */
+const SCENES = [
+  { id: "empty", label: "新对话", note: "侧边栏顶部那一栏是浏览器自己画的，扩展去不掉，所以 sidesloth 不再画自己的标题栏；新对话、历史、设置在输入框上方。面板停在当前这段对话上，不跟着标签页切换。输入框上方的“当前页”会跟着标签页变，表示下一条消息会带上哪个页面；点 × 可以不带页面提问。试试切换上面的浏览器标签页。" },
+  { id: "qa", label: "问答模式", note: "问答模式只读当前页，回答最快，任何模型都能用。点回答里的编号，会在网页上高亮原文。点输入框上方的页面，可以看读取状态和章节。" },
+  { id: "running", label: "Agent 运行中", note: "Agent 的步骤折叠成一行，正在做的那一步实时显示，点开能看到每一步。可以随时停止；关掉面板它也会在后台接着做，重新打开面板会接上。" },
+  { id: "grant", label: "需要授权", note: "Agent 要读一个还没授权的网站时，会停下来等你。点“允许访问”会弹出浏览器自己的权限框，允许后自动接着做；选“跳过这个页面”则不读它，直接回答。" },
+  { id: "done", label: "Agent 完成", note: "同一段对话里，每条消息可以选不同的模式：第一问用问答总结，第二问用 Agent 去读别的标签页。步骤默认折叠。只有描边、没有底色的编号来自其他标签页，点击会切过去再高亮。" },
+  { id: "interrupted", label: "被中断后继续", note: "浏览器中断了后台的时候，已完成的步骤会保留下来。点“继续”从断点接着做，不会重复已经完成的步骤。" },
+  { id: "history", label: "历史对话", note: "历史从顶部按钮打开，盖住对话区。进行中、等你允许、被中断的对话都有标记。把鼠标移到一行上可以删除；删除进行中的对话会先停止它。" },
+  { id: "unsupported", label: "模型不支持 Agent", note: "当前模型不支持工具调用时，Agent 开关不可用，下面说明原因和去哪里换模型。问答模式照常可用。" },
+  { id: "full", label: "对话太长", note: "对话超出模型能放下的长度时，这一轮不会开始，提示你开始新对话。原来的对话留在历史里。" },
+];
+
+const BASE_HIST = [
+  { id: "c1", title: "总结：PostgreSQL 16 文档", host: "postgresql.org", time: "14:32", group: "今天" },
+  { id: "c3", title: "把这几个标签页里的隔离级别说法整理成一张表", host: "postgresql.org", time: "11:05", group: "今天" },
+  { id: "c2", title: "这一页讲的读已提交，具体能看到哪些数据？", host: "postgresql.org", time: "21:10", group: "昨天" },
+  { id: "c4", title: "Rust 的 Pin 到底解决什么问题？", host: "doc.rust-lang.org", time: "12月16日", group: "更早" },
+];
+
+function setScene(id) {
+  clearTimers();
+  Object.assign(state, {
+    scene: id,
+    cache: {},
+    hist: BASE_HIST.map((h) => ({ ...h })),
+    attached: true,
+    active: "pg",
+    access: { pg: "read", my: "granted", mv: "granted", gh: "granted" },
+    expanded: new Set(),
+    openStep: new Set(),
+    sheet: null,
+    confirm: null,
+    hl: null,
+    draft: "",
+    unsupported: false,
+    perm: null,
+  });
+  switch (id) {
+    case "empty":
+      state.conv = "n0";
+      state.cache.n0 = [];
+      state.mode = "qa";
+      break;
+    case "qa":
+      openConv("c2");
+      state.mode = "qa";
+      break;
+    case "running":
+    case "grant": {
+      if (id === "grant") state.access.my = "none";
+      state.conv = "c1";
+      state.cache.c1 = CONV.c1().slice(0, 3);
+      state.mode = "agent";
+      startAgent("c1", "compare", ["list", "readMy", "searchPg"]);
+      break;
+    }
+    case "done":
+      openConv("c1");
+      state.mode = "agent";
+      break;
+    case "interrupted":
+      openConv("c3");
+      state.mode = "agent";
+      break;
+    case "history":
+      openConv("c1");
+      state.mode = "agent";
+      state.sheet = "history";
+      state.anim.add("sheet");
+      break;
+    case "unsupported":
+      state.conv = "c2";
+      state.cache.c2 = CONV.c2("llama3.2:3b");
+      state.unsupported = true;
+      state.mode = "qa";
+      break;
+    case "full": {
+      openConv("c1");
+      state.mode = "agent";
+      const list = msgs();
+      list.push(userMsg("再把 SQLite 的说法也加进对比里", "pg", "agent"));
+      list.push(aMsg({ mode: "agent", status: "full" }));
+      break;
+    }
+  }
+  renderAll();
+  const box = $("#msgs");
+  box.style.scrollBehavior = "auto";
+  box.scrollTop = box.scrollHeight;
+  box.style.scrollBehavior = "";
+}
+
+function openConv(id) {
+  state.conv = id;
+  if (!state.cache[id]) state.cache[id] = CONV[id] ? CONV[id]() : [];
+  state.sheet = null;
+  state.confirm = null;
+}
+
+/* ---------- 运行：问答 ---------- */
+function stream(m, convId, done) {
+  m.status = "streaming";
+  m.shown = 0;
+  const tick = () => {
+    m.shown = Math.min(m.text.length, m.shown + 3);
+    if (state.conv === convId) renderMsgs();
+    if (m.shown < m.text.length) later(tick, 28);
+    else {
+      m.shown = null;
+      m.status = "done";
+      if (state.conv === convId) { renderMsgs(); renderComposer(); }
+      renderSheet();
+      done?.();
+    }
+  };
+  later(tick, 28);
+}
+
+function runSummary() {
+  const convId = state.conv;
+  const tab = state.active;
+  ensureHistRow(convId, tab === "pg" ? "总结：PostgreSQL 16 文档" : "总结：" + TABS[tab].short, tab);
+  msgs().push(userMsg("总结此页", tab, "qa", "summary"));
+  const t = tab === "pg" ? TEXT.summary : { text: `这一页主要讲：${TABS[tab].blocks[1][1]} [1]`, cites: { 1: [tab, TABS[tab].blocks[1][2]] } };
+  const m = aMsg({ status: "streaming", progress: { done: 1, total: 3 }, text: t.text, cites: t.cites, shown: 0 });
+  msgs().push(m);
+  renderAll(true);
+  const step2 = () => {
+    if (m.status !== "streaming") return;
+    if (m.progress.done < m.progress.total) {
+      m.progress.done++;
+      if (state.conv === convId) renderMsgs();
+      later(step2, 900);
+    } else {
+      m.progress = null;
+      stream(m, convId);
+    }
+  };
+  later(step2, 900);
+}
+
+function runQa(question) {
+  const convId = state.conv;
+  const tab = state.attached ? state.active : null;
+  ensureHistRow(convId, question, tab);
+  msgs().push(userMsg(question, tab, "qa"));
+  const t = tab === "pg" || !tab ? TEXT.rc : { text: `根据「${TABS[tab].short}」：${TABS[tab].blocks[1][1]} [1]`, cites: { 1: [tab, TABS[tab].blocks[1][2]] } };
+  const m = aMsg({ status: "streaming", finding: true, text: t.text, cites: t.cites, shown: 0 });
+  msgs().push(m);
+  renderAll(true);
+  later(() => { m.finding = false; stream(m, convId); }, 800);
+}
+
+/* ---------- 运行：Agent ---------- */
+function startAgent(convId, textKey, plan, existing) {
+  const m = existing || aMsg({ mode: "agent", status: "streaming", shown: 0 });
+  if (!existing) state.cache[convId].push(m);
+  m.status = "streaming";
+  m.shown = 0;
+  m.text = "";
+  const run = { convId, m, plan, i: m.steps.filter((s) => s.status === "done").length, textKey, skipped: false };
+  // 已完成的步骤保留，从下一个计划步骤接着做
+  run.plan = plan.slice(run.i);
+  run.i = 0;
+  state.runs[convId] = run;
+  later(() => nextStep(run), 500);
+  return m;
+}
+
+function nextStep(run) {
+  const { m } = run;
+  if (m.status !== "streaming") return;
+  if (run.i >= run.plan.length) {
+    const t = TEXT[run.skipped ? "compareSkipped" : run.textKey];
+    m.text = t.text;
+    m.cites = t.cites;
+    stream(m, run.convId, () => { delete state.runs[run.convId]; });
+    return;
+  }
+  const s = step(run.plan[run.i], "running");
+  m.steps.push(s);
+  refresh(run.convId);
+  later(() => finishStep(run, s), 1300);
+}
+
+function finishStep(run, s) {
+  if (run.m.status !== "streaming") return;
+  if (s.site && state.access[s.site] === "none") {
+    s.status = "blocked";
+    run.m.ask = { site: s.site };
+    refresh(run.convId);
+    return;
+  }
+  s.status = "done";
+  s.resumed = false;
+  run.i++;
+  refresh(run.convId);
+  later(() => nextStep(run), 450);
+}
+
+function allow(convId) {
+  const run = state.runs[convId];
+  if (!run) return;
+  const site = run.m.ask.site;
+  state.access[site] = "granted";
+  run.m.ask = null;
+  run.m.granted = site;
+  const s = run.m.steps.find((x) => x.status === "blocked");
+  s.status = "running";
+  s.resumed = true;
+  refresh(convId);
+  renderComposer();
+  later(() => finishStep(run, s), 1300);
+}
+
+function skip(convId) {
+  const run = state.runs[convId];
+  if (!run) return;
+  const s = run.m.steps.find((x) => x.status === "blocked");
+  s.status = "skipped";
+  run.m.ask = null;
+  run.skipped = true;
+  run.i++;
+  refresh(convId);
+  later(() => nextStep(run), 450);
+}
+
+function stop() {
+  const m = lastA(msgs());
+  if (!m) return;
+  m.steps.forEach((s) => { if (s.status === "running" || s.status === "blocked") s.status = "stopped"; });
+  if (m.shown != null) m.text = m.text.slice(0, m.shown);
+  m.shown = null;
+  m.progress = null;
+  m.finding = false;
+  m.ask = null;
+  m.status = "stopped";
+  delete state.runs[state.conv];
+  renderAll();
+}
+
+function resume(mid) {
+  const m = msgs().find((x) => x.id === mid);
+  if (!m) return;
+  if (m.mode === "agent") {
+    startAgent(state.conv, "table", ["list", "readPg", "readMy", "readMv"], m);
+  } else {
+    m.text = TEXT.rc.text;
+    m.cites = TEXT.rc.cites;
+    stream(m, state.conv);
+  }
+  renderAll();
+}
+
+function refresh(convId) {
+  if (state.conv === convId) { renderMsgs(); renderComposer(); }
+  renderSheet();
+}
+
+/* ---------- 发送 ---------- */
+function ensureHistRow(convId, title, tab) {
+  if (state.hist.some((h) => h.id === convId)) return;
+  state.hist.unshift({ id: convId, title, host: tab ? TABS[tab].host : "", time: "刚刚", group: "今天" });
+}
+
+function needsGrant() {
+  if (!state.attached || state.access[state.active] !== "none") return false;
+  state.sheet = "page";
+  state.anim.add("pop");
+  renderComposer();
+  toast("先授权这个网站，再提问");
+  return true;
+}
+
+function send() {
+  const q = state.draft.trim();
+  if (!q || isRunningHere()) return;
+  if (needsGrant()) return;
+  state.draft = "";
+  if (state.mode === "agent" && !state.unsupported) {
+    const tab = state.attached ? state.active : null;
+    ensureHistRow(state.conv, q, tab);
+    msgs().push(userMsg(q, tab, "agent"));
+    startAgent(state.conv, "compare", ["list", "readMy", "searchPg"]);
+    renderAll(true);
+  } else {
+    runQa(q);
+  }
+}
+
+/* ---------- 渲染：Markdown（原型用的极简版） ---------- */
+function inline(s, cites, mid) {
+  let h = esc(s);
+  h = h.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  h = h.replace(/\[(\d+)\]/g, (all, n) => {
+    const c = cites[n];
+    if (!c) return all;
+    const [tab] = c;
+    const other = tab !== state.active;
+    return `<button type="button" class="cite${tab !== "pg" ? " cite--other" : ""}" data-act="cite" data-mid="${mid}" data-n="${n}" title="来自「${esc(TABS[tab].short)}」" aria-label="引用 ${n}，来自${esc(TABS[tab].short)}${other ? "，点击会切换标签页" : ""}">${n}</button>`;
+  });
+  return h.replace("\u0001", '<span class="caret" aria-hidden="true"></span>');
+}
+function md(text, cites, mid, streaming) {
+  let t = text;
+  if (streaming) t = t.replace(/\[\d*$/, "") + "\u0001";
+  return t.split(/\n\n+/).map((b) => {
+    const lines = b.split("\n");
+    if (lines[0].startsWith("|")) {
+      const rows = lines.filter((l) => l.startsWith("|") && !/^\|\s*-/.test(l)).map((l) => l.split("|").slice(1, -1).map((x) => x.trim()));
+      if (!rows.length) return "";
+      const [head, ...body] = rows;
+      return `<table><thead><tr>${head.map((c) => `<th>${inline(c, cites, mid)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${inline(c, cites, mid)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    }
+    // 段落里的普通行合成一段，连续的 "- " 行合成列表
+    let out = "";
+    let para = [];
+    let items = [];
+    const flushPara = () => { if (para.length) out += `<p>${inline(para.join(""), cites, mid)}</p>`; para = []; };
+    const flushList = () => { if (items.length) out += `<ul>${items.map((x) => `<li>${inline(x, cites, mid)}</li>`).join("")}</ul>`; items = []; };
+    for (const l of lines) {
+      if (l.startsWith("- ")) { flushPara(); items.push(l.slice(2)); }
+      else if (l === "\u0001" && items.length) items[items.length - 1] += l;
+      else { flushList(); para.push(l); }
+    }
+    flushPara();
+    flushList();
+    return out;
+  }).join("");
+}
+
+/* ---------- 渲染：对话 ---------- */
+function stepText(s) {
+  const t = s.site ? TABS[s.site] : null;
+  switch (s.status) {
+    case "running": return s.resumed ? `已允许，${s.run.replace("正在", "正在接着")}` : s.run;
+    case "blocked": return `等你允许访问 ${t.host}`;
+    case "skipped": return `跳过了「${t.short}」`;
+    case "stopped": return `${s.run.replace("正在", "")}，已停止`;
+    default: return s.done;
+  }
+}
+function stepDetail(s) {
+  if (s.detail === "tabs") {
+    return `<div class="step-detail"><ul>${ORDER.map((id) => {
+      const a = state.access[id];
+      const label = a === "none" ? "未授权" : id === state.active ? "当前页" : "已授权";
+      return `<li class="row"><b>${esc(TABS[id].short)}</b><span>${label}</span></li>`;
+    }).join("")}</ul></div>`;
+  }
+  if (s.detail === "hits") return `<div class="step-detail"><ul>${s.hits.map((h) => `<li>${esc(h)}</li>`).join("")}</ul></div>`;
+  if (s.detail === "text") return `<div class="step-detail">${esc(s.text)}</div>`;
+  return "";
+}
+function stepsHTML(m) {
+  const open = state.expanded.has(m.id);
+  const cur = m.steps.findIndex((s) => s.status === "running");
+  const blocked = m.steps.findIndex((s) => s.status === "blocked");
+  let head;
+  if (cur >= 0) {
+    head = `<span class="run-dot" aria-hidden="true"></span><span class="steps-label${open ? "" : " shimmer"}">${esc(open ? "正在进行" : stepText(m.steps[cur]))}</span><span class="steps-n">第 ${cur + 1} 步</span>`;
+  } else if (blocked >= 0) {
+    head = `${ic("lock", 14)}<span class="steps-label">${esc(stepText(m.steps[blocked]))}</span><span class="steps-n">第 ${blocked + 1} 步</span>`;
+  } else {
+    const n = m.steps.length;
+    const reads = m.steps.filter((s) => s.icon === "read" && s.status === "done").length;
+    const skipped = m.steps.filter((s) => s.status === "skipped").length;
+    let label = `${n} 个步骤`;
+    if (reads) label += `，读了 ${reads} 个页面`;
+    if (skipped) label += `，跳过 ${skipped} 个`;
+    head = `${ic("steps", 14)}<span class="steps-label">${label}</span>`;
+  }
+  const trail = open
+    ? `<ol class="trail">${m.steps.map((s, i) => {
+        const key = m.id + ":" + i;
+        const can = s.detail && s.status === "done";
+        const sOpen = state.openStep.has(key);
+        return `<li class="is-${s.status}"><button type="button" class="step" ${can ? `data-act="step" data-key="${key}" aria-expanded="${sOpen}"` : "disabled"}>${ic(s.icon, 14)}<span>${esc(stepText(s))}${s.status === "done" && s.note ? `<span class="step-note">${esc(s.note)}</span>` : ""}</span></button>${sOpen ? stepDetail(s) : ""}</li>`;
+      }).join("")}</ol>`
+    : "";
+  return `<div><button type="button" class="steps-line" data-act="steps" data-mid="${m.id}" aria-expanded="${open}">${head}${ic("chev", 14).replace('class="ic"', 'class="ic chev"')}</button>${trail}</div>`;
+}
+function askHTML(m) {
+  const t = TABS[m.ask.site];
+  return `<div class="ask" role="group" aria-label="需要你允许">
+    <div class="ask-row">${ic("lock", 16)}<div><p class="ask-title">要读「${esc(t.short)}」，需要你允许 sidesloth 访问 ${esc(t.host)}。</p>
+    <p class="ask-sub">只读取这个标签页的正文，不在页面上做任何操作。允许以后，读这个网站不再询问。</p></div></div>
+    <div class="ask-actions"><button type="button" class="btn btn-primary" data-act="allow">允许访问 ${esc(t.host)}</button><button type="button" class="btn btn-ghost" data-act="skip">跳过这个页面</button></div>
+  </div>`;
+}
+function renderMsg(m) {
+  if (m.role === "user") {
+    const page = m.page ? TABS[m.page].short : m.pageName;
+    const tags = `${page ? `<span class="tag">${ic("page", 12)}<span>${esc(page)}</span></span>` : ""}${m.mode === "agent" ? `<span class="tag tag--agent">${ic("agent", 12)}Agent</span>` : ""}`;
+    return `<div class="u">${tags ? `<div class="u-tags">${tags}</div>` : ""}<div class="bubble">${esc(m.text)}</div></div>`;
+  }
+  const parts = [];
+  if (m.mode === "agent" && m.steps.length) parts.push(stepsHTML(m));
+  if (m.mode === "agent" && !m.steps.length && m.status === "streaming") parts.push(`<div class="runline"><span class="run-dot" aria-hidden="true"></span><span class="shimmer">正在想先做什么</span></div>`);
+  if (m.progress) parts.push(`<div class="runline"><span class="run-dot" aria-hidden="true"></span><span class="shimmer">正在总结第 ${m.progress.done} 部分，共 ${m.progress.total} 部分</span></div>`);
+  if (m.finding) parts.push(`<div class="runline"><span class="run-dot" aria-hidden="true"></span><span class="shimmer">正在找相关段落</span></div>`);
+  if (m.ask) parts.push(askHTML(m));
+  const streaming = m.status === "streaming" && m.shown != null && m.text;
+  if (m.text && !(m.status === "streaming" && m.shown === 0)) {
+    const shown = streaming ? m.text.slice(0, m.shown) : m.text;
+    parts.push(`<div class="md">${md(shown, m.cites, m.id, streaming)}</div>`);
+  }
+  if (m.status === "stopped") parts.push(`<p class="stopped">${ic("stop", 12)}你停止了这个回答。</p>`);
+  if (m.status === "interrupted") {
+    const n = m.steps.filter((s) => s.status === "done").length;
+    parts.push(m.mode === "agent"
+      ? `<div class="notice">${ic("pause", 16)}<div><p>这次回答被浏览器中断了。</p><p class="notice-sub">已完成的 ${n} 个步骤都保留着，可以从断点接着做。</p><div class="notice-actions"><button type="button" class="btn btn-primary" data-act="resume" data-mid="${m.id}">${ic("play", 13)}继续</button></div></div></div>`
+      : `<div class="notice">${ic("pause", 16)}<div><p>这次回答被浏览器中断了。</p><div class="notice-actions"><button type="button" class="btn btn-primary" data-act="resume" data-mid="${m.id}">${ic("redo", 13)}重新生成</button></div></div></div>`);
+  }
+  if (m.status === "full") {
+    parts.push(`<div class="notice notice--warn">${ic("alert", 16)}<div><p>这段对话太长了，模型放不下更多内容。</p><p class="notice-sub">开始一段新对话接着问。这段对话会留在历史里。</p><div class="notice-actions"><button type="button" class="btn btn-primary" data-act="newchat">${ic("newchat", 13)}新对话</button></div></div></div>`);
+  }
+  if (m.status === "done") {
+    const copied = state.copied === m.id;
+    parts.push(`<div class="a-foot"><button type="button" class="icon-btn icon-btn--sm" data-act="copy" data-mid="${m.id}" aria-label="${copied ? "已复制" : "复制回答"}" title="${copied ? "已复制" : "复制回答"}">${ic(copied ? "check" : "copy", 14)}</button><span>${esc(m.model)}</span></div>`);
+  }
+  return `<div class="a">${parts.join("")}</div>`;
+}
+function emptyHTML() {
+  const t = TABS[state.active];
+  return `<div class="empty">
+    ${markSVG()}
+    <h2>想从这一页知道什么？</h2>
+    <p>问答只读当前页，回答最快；Agent 还能去读这个窗口里的其他标签页。</p>
+    <div class="sugs">
+      <button type="button" class="sug" data-act="summarize">${ic("list")}总结「${esc(t.short)}」</button>
+      <button type="button" class="sug" data-act="sug" data-q="这一页讲的读已提交，具体能看到哪些数据？" data-mode="qa">${ic("chat")}这一页讲的读已提交，具体能看到哪些数据？</button>
+      <button type="button" class="sug" data-act="sug" data-q="和 MySQL 那个标签页里的说法对比一下" data-mode="agent">${ic("agent")}和 MySQL 那个标签页里的说法对比一下<span class="tag tag--agent">Agent</span></button>
+    </div>
+  </div>`;
+}
+function renderMsgs(forceBottom) {
+  const box = $("#msgs");
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const list = msgs();
+  box.innerHTML = list.length ? list.map(renderMsg).join("") : emptyHTML();
+  if (forceBottom || near) {
+    box.style.scrollBehavior = "auto";
+    box.scrollTop = box.scrollHeight;
+    box.style.scrollBehavior = "";
+  }
+}
+
+/* ---------- 渲染：头部、输入区、浮层 ---------- */
+// 侧边栏没有自己的标题栏：浏览器的侧边栏标题栏已经显示扩展名，去不掉；新对话、历史、设置放在输入框上方
+const renderHeader = () => renderComposer();
+const toolsHTML = () => `<div class="c-tools">
+    <button type="button" class="icon-btn" data-act="settings" aria-label="设置" title="设置">${ic("gear", 17)}</button>
+    <button type="button" class="icon-btn" data-act="history" aria-label="历史对话" title="历史对话" aria-expanded="${state.sheet === "history"}">${ic("history", 17)}</button>
+    <button type="button" class="icon-btn" data-act="newchat" aria-label="新对话" title="新对话">${ic("newchat", 17)}</button>
+  </div>`;
+function accessLabel(id) {
+  return { read: "已读取", granted: "可读取", none: "需要授权" }[state.access[id]];
+}
+function renderComposer() {
+  const wrap = $("#composer");
+  const hadFocus = document.activeElement?.id === "ta";
+  const tab = TABS[state.active];
+  const running = isRunningHere();
+  const agent = state.mode === "agent" && !state.unsupported;
+  const ph = agent
+    ? state.attached ? "要 Agent 做什么？它可以读这个窗口里的其他标签页" : "要 Agent 做什么？"
+    : state.attached ? "关于此页的问题" : "问点什么";
+  const chip = state.attached
+    ? `<div class="chip"><button type="button" class="chip-main" data-act="pagepop" aria-expanded="${state.sheet === "page"}" title="${esc(tab.title)}">${ic("page", 14)}<span class="chip-title">${esc(tab.short)}</span><span class="chip-state${state.access[state.active] === "none" ? " is-warn" : ""}">${accessLabel(state.active)}</span></button><button type="button" class="chip-x" data-act="detach" aria-label="这条消息不带上页面" title="不带上这个页面">${ic("x", 12)}</button></div>`
+    : `<button type="button" class="chip chip--add" data-act="attach">${ic("plus", 12)}带上当前页「${esc(tab.short)}」</button>`;
+  const action = running
+    ? `<button type="button" class="send" data-act="stop" aria-label="停止" title="停止">${ic("stop", 14)}</button>`
+    : `<button type="button" class="send" data-act="send" aria-label="发送" title="发送（Enter）" ${state.draft.trim() ? "" : "disabled"}>${ic("up", 16)}</button>`;
+  const summarize = !running && state.attached
+    ? `<button type="button" class="btn btn-ghost btn-sm" data-act="summarize">总结此页</button>` : "";
+  const note = state.unsupported
+    ? `<p class="c-note">当前模型 llama3.2:3b 不支持工具调用，用不了 Agent。<button type="button" class="linkish" data-act="settings">去设置换模型</button></p>` : "";
+  wrap.innerHTML = `${state.sheet === "page" ? pageSheet() : ""}${toolsHTML()}
+    <div class="composer">
+      <div class="ctx">${chip}</div>
+      <label class="visually-hidden" for="ta" hidden>${ph}</label>
+      <textarea id="ta" rows="2" placeholder="${ph}" aria-label="${ph}">${esc(state.draft)}</textarea>
+      <div class="c-row">
+        <div class="seg" role="group" aria-label="这条消息的模式">
+          <button type="button" data-act="mode" data-mode="qa" aria-pressed="${!agent}" title="只读当前页，回答最快">${ic("chat", 13)}问答</button>
+          <button type="button" data-act="mode" data-mode="agent" aria-pressed="${agent}" ${state.unsupported ? "disabled" : ""} title="${state.unsupported ? "当前模型不支持工具调用" : "可以读这个窗口里的其他标签页，会多花几步"}">${ic(state.unsupported ? "lock" : "agent", 13)}Agent</button>
+        </div>
+        <span class="grow"></span>
+        ${summarize}${action}
+      </div>
+    </div>${note}`;
+  if (hadFocus) {
+    const ta = $("#ta");
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+}
+function pageSheet() {
+  const id = state.active;
+  const t = TABS[id];
+  const a = state.access[id];
+  const status = a === "read" ? "sidesloth 可以读取此页，已读取 " + t.blocks.filter((b) => b[0] === "p").length + " 段内容。"
+    : a === "granted" ? "sidesloth 可以读取此页，提问时会自动读取。" : "没有权限读取此页。授权以后，问答和 Agent 都能读它。";
+  const outline = a === "read" && outlineOf(id).length
+    ? `<p class="label">章节</p><div class="outline">${outlineOf(id).map((b) => `<button type="button" data-act="outline" data-h="${b[2]}" aria-current="${state.hl && state.hl.h === b[2]}">${esc(b[1])}</button>`).join("")}</div>` : "";
+  const btn = a === "none" ? `<div><button type="button" class="btn btn-primary btn-sm" data-act="grantpage">授权此站点</button></div>`
+    : a === "granted" ? `<div><button type="button" class="btn btn-secondary btn-sm" data-act="readpage">读取此页</button></div>` : "";
+  const enter = state.anim.delete("pop") ? " enter" : "";
+  return `<div class="pop${enter}" role="dialog" aria-label="当前页"><h3>${esc(t.title)}</h3><p class="url">${esc(t.url)}</p><p class="status">${status}</p>${btn}${outline}</div>`;
+}
+
+function renderSheet() {
+  const box = $("#sheet");
+  if (state.sheet !== "history") { box.innerHTML = ""; return; }
+  const groups = [];
+  for (const h of state.hist) {
+    let g = groups.find((x) => x.name === h.group);
+    if (!g) groups.push((g = { name: h.group, rows: [] }));
+    g.rows.push(h);
+  }
+  const badge = (st) => st === "run" ? `<span class="badge badge--run"><span class="run-dot" aria-hidden="true"></span>进行中</span>`
+    : st === "wait" ? `<span class="badge badge--wait">${ic("lock", 11)}等你允许</span>`
+    : st === "off" ? `<span class="badge badge--off">被中断</span>` : "";
+  const rows = (g) => g.rows.map((h) => {
+    const st = convStatus(h.id);
+    const confirm = state.confirm === h.id;
+    return `<div class="hs-row" aria-current="${h.id === state.conv}">
+      <div style="flex:1;min-width:0">
+        <button type="button" class="hs-open" data-act="openconv" data-id="${h.id}"><span class="hs-title">${esc(h.title)}</span><span class="hs-meta"><span>${esc(h.host)}</span><span>${esc(h.time)}</span>${badge(st)}</span></button>
+        ${confirm ? `<div class="hs-confirm"><p>${st === "run" || st === "wait" ? "这段对话还在进行。删除会先停止它，删除后不能恢复。" : "删除这段对话？删除后不能恢复。"}</p><div><button type="button" class="btn btn-danger btn-sm" data-act="del" data-id="${h.id}">删除</button><button type="button" class="btn btn-ghost btn-sm" data-act="canceldel">取消</button></div></div>` : ""}
+      </div>
+      ${confirm ? "" : `<button type="button" class="icon-btn icon-btn--sm hs-del" data-act="askdel" data-id="${h.id}" aria-label="删除「${esc(h.title)}」" title="删除">${ic("trash", 14)}</button>`}
+    </div>`;
+  }).join("");
+  const enter = state.anim.delete("sheet") ? " enter" : "";
+  box.innerHTML = `<div class="sheet${enter}" role="dialog" aria-label="历史对话">
+    <div class="sheet-head"><button type="button" class="icon-btn" data-act="closesheet" aria-label="回到对话" title="回到对话">${ic("back", 18)}</button><h2>历史对话</h2><button type="button" class="btn btn-secondary btn-sm" data-act="newchat">${ic("newchat", 14)}新对话</button></div>
+    <div class="hs-list">${state.hist.length ? groups.map((g) => `<p class="hs-group">${g.name}</p>${rows(g)}`).join("") : `<p class="hs-empty">还没有对话。提一个问题，它就会出现在这里。</p>`}</div>
+  </div>`;
+}
+
+function renderPerm() {
+  const box = $("#perm");
+  if (!state.perm) { box.innerHTML = ""; return; }
+  const t = TABS[state.perm.site];
+  box.innerHTML = `<div class="perm" role="dialog" aria-label="浏览器权限请求">
+    <p class="perm-title">“sidesloth”请求获得额外权限</p>
+    <p>它可以：</p><ul><li>读取和更改您在 ${esc(t.host)} 上的数据</li></ul>
+    <div class="perm-actions"><button type="button" data-act="perm-no">拒绝</button><button type="button" class="ok" data-act="perm-ok">允许</button></div>
+    <p class="perm-cap">这是浏览器自己的对话框，原型里用模拟的代替。</p>
+  </div>`;
+}
+
+/* ---------- 渲染：浏览器 ---------- */
+function renderBrowser() {
+  $("#tabstrip").innerHTML = ORDER.map((id) => {
+    const t = TABS[id];
+    return `<button type="button" class="tab" role="tab" data-act="tab" data-id="${id}" aria-selected="${id === state.active}" title="${esc(t.title)}"><span class="fav" style="background:${t.fav[0]}">${t.fav[1]}</span><span>${esc(t.title)}</span></button>`;
+  }).join("");
+  const t = TABS[state.active];
+  $("#omnibox").textContent = t.url;
+  const hlId = state.hl && state.hl.tab === state.active ? state.hl.p : null;
+  $("#webpage").innerHTML = `<p class="site">${esc(t.host)}</p>` + t.blocks.map(([tag, text, id]) => {
+    const cls = id && id === hlId ? ' class="mark"' : "";
+    return `<${tag}${id ? ` id="${id}"` : ""}${cls}>${esc(text)}</${tag}>`;
+  }).join("");
+  if (hlId) $("#" + hlId)?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+function renderAll(bottom) {
+  document.documentElement.dataset.theme = state.theme;
+  $("#scenes").innerHTML = SCENES.map((s) => `<button type="button" class="scene" data-scene="${s.id}" aria-pressed="${s.id === state.scene}">${s.label}</button>`).join("");
+  $("#note").textContent = SCENES.find((s) => s.id === state.scene).note;
+  document.querySelectorAll("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeBtn === state.theme)));
+  renderMsgs(bottom);
+  renderComposer();
+  renderSheet();
+  renderPerm();
+  renderBrowser();
+}
+
+let toastTimer = 0;
+function toast(text) {
+  $("#toast").innerHTML = `<div class="toast" role="status">${esc(text)}</div>`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("#toast").innerHTML = ""; }, 2200);
+}
+
+/* ---------- 交互 ---------- */
+document.addEventListener("click", (e) => {
+  const sceneBtn = e.target.closest("[data-scene]");
+  if (sceneBtn) { setScene(sceneBtn.dataset.scene); return; }
+  const themeBtn = e.target.closest("[data-theme-btn]");
+  if (themeBtn) { state.theme = themeBtn.dataset.themeBtn; renderAll(); return; }
+
+  const el = e.target.closest("[data-act]");
+  if (!el) {
+    if (state.sheet === "page" && !e.target.closest(".pop")) { state.sheet = null; renderComposer(); }
+    return;
+  }
+  const act = el.dataset.act;
+  if (act !== "pagepop" && state.sheet === "page" && !el.closest(".pop")) state.sheet = null;
+  switch (act) {
+    case "tab":
+      state.active = el.dataset.id;
+      state.hl = null;
+      renderBrowser(); renderComposer(); renderMsgs();
+      break;
+    case "newchat":
+      state.conv = "n" + Date.now();
+      state.cache[state.conv] = [];
+      state.sheet = null;
+      state.draft = "";
+      renderAll();
+      $("#ta").focus();
+      break;
+    case "history":
+      state.sheet = state.sheet === "history" ? null : "history";
+      if (state.sheet) state.anim.add("sheet");
+      state.confirm = null;
+      renderHeader(); renderSheet();
+      break;
+    case "closesheet":
+      state.sheet = null; state.confirm = null;
+      renderHeader(); renderSheet();
+      break;
+    case "settings":
+      toast("设置页不在这个原型的范围内");
+      break;
+    case "openconv":
+      openConv(el.dataset.id);
+      renderAll(true);
+      break;
+    case "askdel":
+      state.confirm = el.dataset.id; renderSheet();
+      break;
+    case "canceldel":
+      state.confirm = null; renderSheet();
+      break;
+    case "del": {
+      const id = el.dataset.id;
+      const run = state.runs[id];
+      if (run) { run.m.status = "stopped"; delete state.runs[id]; }
+      state.hist = state.hist.filter((h) => h.id !== id);
+      delete state.cache[id];
+      state.confirm = null;
+      if (state.conv === id) { state.conv = "n" + Date.now(); state.cache[state.conv] = []; }
+      renderAll();
+      toast("已删除这段对话");
+      break;
+    }
+    case "pagepop":
+      state.sheet = state.sheet === "page" ? null : "page";
+      if (state.sheet) state.anim.add("pop");
+      renderComposer();
+      break;
+    case "detach":
+      state.attached = false; renderComposer();
+      break;
+    case "attach":
+      state.attached = true; renderComposer();
+      break;
+    case "grantpage":
+      state.access[state.active] = "granted";
+      renderComposer();
+      toast("已允许读取 " + TABS[state.active].host);
+      break;
+    case "readpage":
+      state.access[state.active] = "read";
+      renderComposer();
+      break;
+    case "outline":
+      state.hl = { tab: state.active, h: el.dataset.h, p: nextParaOf(state.active, el.dataset.h) };
+      renderBrowser(); renderComposer();
+      break;
+    case "mode":
+      if (state.unsupported && el.dataset.mode === "agent") return;
+      state.mode = el.dataset.mode; renderComposer();
+      $("#ta").focus();
+      break;
+    case "send":
+      send();
+      break;
+    case "stop":
+      stop();
+      break;
+    case "summarize":
+      if (isRunningHere() || needsGrant()) return;
+      runSummary();
+      break;
+    case "sug":
+      state.mode = el.dataset.mode;
+      state.draft = el.dataset.q;
+      send();
+      break;
+    case "steps":
+      state.expanded.has(el.dataset.mid) ? state.expanded.delete(el.dataset.mid) : state.expanded.add(el.dataset.mid);
+      renderMsgs();
+      break;
+    case "step":
+      state.openStep.has(el.dataset.key) ? state.openStep.delete(el.dataset.key) : state.openStep.add(el.dataset.key);
+      renderMsgs();
+      break;
+    case "allow":
+      state.perm = { site: lastA(msgs()).ask.site, conv: state.conv };
+      renderPerm();
+      $("#perm .ok")?.focus();
+      break;
+    case "perm-ok": {
+      const conv = state.perm.conv;
+      state.perm = null; renderPerm();
+      allow(conv);
+      break;
+    }
+    case "perm-no":
+      state.perm = null; renderPerm();
+      break;
+    case "skip":
+      skip(state.conv);
+      break;
+    case "resume":
+      resume(el.dataset.mid);
+      break;
+    case "copy":
+      state.copied = el.dataset.mid; renderMsgs();
+      setTimeout(() => { state.copied = null; renderMsgs(); }, 1400);
+      break;
+    case "cite": {
+      const m = msgs().find((x) => x.id === el.dataset.mid);
+      const [tab, p] = m.cites[el.dataset.n];
+      const switched = tab !== state.active;
+      state.active = tab;
+      state.hl = { tab, p };
+      renderBrowser(); renderComposer(); renderMsgs();
+      if (switched) toast("已切到「" + TABS[tab].short + "」并高亮原文");
+      break;
+    }
+  }
+});
+function nextParaOf(tab, hId) {
+  const b = TABS[tab].blocks;
+  const i = b.findIndex((x) => x[2] === hId);
+  return b.slice(i + 1).find((x) => x[0] === "p")?.[2];
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "ta") return;
+  state.draft = e.target.value;
+  const btn = $('[data-act="send"]');
+  if (btn) btn.disabled = !state.draft.trim();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.id === "ta" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+  if (e.key === "Escape") {
+    if (state.perm) { state.perm = null; renderPerm(); }
+    else if (state.sheet) { state.sheet = null; renderHeader(); renderSheet(); renderComposer(); }
+  }
+});
+
+$("#spmark").innerHTML = markSVG("mark");
+$("#tbext").innerHTML = markSVG("mark").replace('class="mark"', 'class="mark" width="18" height="18"');
+setScene("done");
+</script>
+</body>
+</html>
