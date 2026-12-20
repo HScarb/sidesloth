@@ -1,0 +1,240 @@
+import "fake-indexeddb/auto";
+import type { ChatMessage, TurnState } from "@sidesloth/core";
+import { afterEach, expect, test, vi } from "vitest";
+import { createChatStore } from "../platform/chat-store";
+import type { ChatEvent } from "../platform/protocol";
+import { createRuntime, type Execution } from "./runtime";
+
+const send = (id: string, question = "Hello") => ({
+  type: "send" as const,
+  id,
+  message: {
+    id: crypto.randomUUID(),
+    role: "user",
+    metadata: { mode: "qa", windowId: 4, createdAt: 10 },
+    parts: [{ type: "text", text: question }],
+  } satisfies ChatMessage,
+});
+
+function harness() {
+  const store = createChatStore(crypto.randomUUID());
+  const jobs: (Execution & { finish(turn: TurnState): void })[] = [];
+  const ping = vi.fn();
+  const options = {
+    store,
+    ping,
+    notify: vi.fn(),
+    clearSelections: vi.fn(),
+    summaryTitle: (title: string) => title,
+    provider: async () => ({
+      status: "ok" as const,
+      settings: {
+        version: 1 as const,
+        provider: {
+          kind: "openai-compatible" as const,
+          mainModel: "test",
+          cheapModel: null,
+          apiKey: "",
+          baseURL: "https://model.test/v1",
+        },
+      },
+    }),
+    execute: (job: Execution) => new Promise<TurnState>((finish) => jobs.push({ ...job, finish })),
+  };
+  const runtime = createRuntime(options);
+  return { ...runtime, store, jobs, options, ping };
+}
+
+afterEach(() => vi.useRealTimers());
+
+test("commands serialize per conversation; stale stop, late model updates and a fourth job cannot replace it", async () => {
+  const { command, store, jobs } = harness();
+  await Promise.all([command(send("a")), command(send("a", "Again"))]);
+  const old = jobs[0];
+  if (!old) throw Error("missing run");
+  expect(old.signal.aborted).toBe(true);
+  await old.update([{ type: "text", text: "late" }], [], true);
+  const chat = await store.get("a");
+  expect(chat?.messages).toHaveLength(4);
+  expect(chat?.messages[1]).toMatchObject({ parts: [], metadata: { turn: { status: "stopped" } } });
+  const last = chat?.messages.at(-1);
+  if (!last || !("runId" in last.metadata)) throw Error("missing answer");
+  const stop = { type: "stop" as const, id: "a", answerId: last.id, runId: last.metadata.runId };
+  await command({ ...stop, runId: "old" });
+  await command({ ...stop, answerId: "old" });
+  expect(jobs[1]?.signal.aborted).toBe(false);
+  await Promise.all([command(send("b")), command(send("c"))]);
+  expect(await command(send("d"))).toEqual({ ok: false, reason: "busy" });
+  expect(await store.get("d")).toBeUndefined();
+  await command(stop);
+  expect(jobs[1]?.signal.aborted).toBe(true);
+  await command({ type: "clear" });
+});
+
+test("a reconnect sees a snapshot and only new text; detaching does not cancel; only active jobs ping", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+  const { command, attach, jobs, ping, store } = harness();
+  await command(send("a"));
+  const job = jobs[0];
+  if (!job) throw Error("missing run");
+  const events: ChatEvent[] = [];
+  const detach = await attach("a", (event) => events.push(event));
+  await job.update([{ type: "text", text: "a" }], [], false);
+  await job.update([{ type: "text", text: "ab" }], [], false);
+  vi.advanceTimersByTime(50);
+  expect(events.map((event) => event.type)).toEqual(["snapshot", "patch"]);
+  detach();
+  vi.advanceTimersByTime(20_000);
+  expect(ping).toHaveBeenCalledTimes(1);
+  expect(job.signal.aborted).toBe(false);
+  await attach("a", (event) => events.push(event));
+  expect(events.at(-1)).toMatchObject({
+    type: "snapshot",
+    seq: 1,
+    answer: { parts: [{ text: "ab" }] },
+  });
+  await job.update([{ type: "text", text: "abc" }], [], false);
+  job.finish({ status: "done" });
+  await vi.waitFor(() => expect(events.at(-1)).toEqual({ type: "end" }));
+  expect(events[3]).toMatchObject({
+    type: "patch",
+    seq: 2,
+    changes: expect.arrayContaining([{ type: "text", index: 0, text: "c" }]),
+  });
+  expect((await store.get("a"))?.messages.at(-1)).toMatchObject({
+    parts: [{ text: "abc" }],
+    metadata: { turn: { status: "done" } },
+  });
+  vi.advanceTimersByTime(20_000);
+  expect(ping).toHaveBeenCalledTimes(1);
+});
+
+test.each(["delete", "clear"] as const)(
+  "%s wins over pending checkpoints and late completion",
+  async (type) => {
+    const { command, jobs, store } = harness();
+    await command(send("a"));
+    const job = jobs[0];
+    if (!job) throw Error("missing run");
+    const write = job.update([{ type: "text", text: "early" }], [], true);
+    await command({ type, id: "a" });
+    await write;
+    await job.update([{ type: "text", text: "late" }], [], true);
+    job.finish({ status: "done" });
+    await command(send("a", "New"));
+    expect((await store.get("a"))?.messages).toHaveLength(2);
+    expect(jobs[1]?.messages).toHaveLength(2);
+    await command({ type: "clear" });
+  },
+);
+
+test("a fresh worker interrupts orphaned runs before idle; resume replaces the same answer with a new run", async () => {
+  const { command, store, options } = harness();
+  await command(send("a"));
+  const previous = (await store.get("a"))?.messages.at(-1);
+  if (!previous || !("runId" in previous.metadata)) throw Error("missing answer");
+  const restarted = createRuntime(options);
+  const receive = vi.fn();
+  await restarted.attach("a", receive);
+  expect(receive).toHaveBeenCalledWith({ type: "idle" });
+  expect((await store.get("a"))?.status).toBe("interrupted");
+  await restarted.command({ type: "resume", id: "a", answerId: previous.id, windowId: 7 });
+  const next = (await store.get("a"))?.messages.at(-1);
+  expect(next?.id).toBe(previous.id);
+  expect(next?.metadata).not.toMatchObject({ runId: previous.metadata.runId });
+  await restarted.command({ type: "clear" });
+  await command({ type: "clear" });
+});
+
+test("revocation during a read stops only jobs that consumed that origin", async () => {
+  const { command, jobs, revoke } = harness();
+  await command(send("a"));
+  await command(send("b"));
+  jobs[0]?.onRead("https://first.test");
+  jobs[0]?.onRead("https://second.test");
+  revoke("https://first.test");
+  expect(jobs[0]?.signal.aborted).toBe(true);
+  expect(jobs[1]?.signal.aborted).toBe(false);
+  await command({ type: "clear" });
+});
+
+test("each approval is consumed once; the last decision starts exactly one continuation", async () => {
+  const { command, jobs, store, attach } = harness();
+  const request = send("a");
+  await command({
+    ...request,
+    message: { ...request.message, metadata: { ...request.message.metadata, mode: "agent" } },
+  });
+  const first = jobs[0];
+  if (!first) throw Error("missing run");
+  const done = Promise.withResolvers<void>();
+  await attach("a", (event) => {
+    if (event.type === "end") done.resolve();
+  });
+  await first.update(
+    [1, 2].map((tabId) => ({
+      type: "tool-read_tab",
+      input: { tabId },
+      toolCallId: `call-${tabId}`,
+      state: "approval-requested",
+      approval: { id: `allow-${tabId}` },
+    })),
+    [],
+    true,
+  );
+  first.finish({ status: "waiting" });
+  await done.promise;
+  expect(await command({ type: "running" })).toMatchObject({ running: [] });
+  const answer = (await store.get("a"))?.messages.at(-1);
+  if (!answer || !("runId" in answer.metadata)) throw Error("no pending answer");
+  const decision = {
+    type: "decide" as const,
+    id: "a",
+    answerId: answer.id,
+    approvalId: "allow-1",
+    approved: true,
+  };
+  await command(decision);
+  await command({ ...decision, approved: false });
+  expect(jobs).toHaveLength(1);
+  const skip = { ...decision, approvalId: "allow-2", approved: false };
+  await Promise.all([command(skip), command(skip)]);
+  expect(jobs).toHaveLength(2);
+  expect(jobs[1]?.messages.at(-1)).toMatchObject({
+    id: answer.id,
+    parts: [{ approval: { approved: true } }, { approval: { approved: false } }],
+  });
+  await command({ type: "stop", id: "a", answerId: answer.id, runId: answer.metadata.runId });
+  expect(jobs[1]?.signal.aborted).toBe(false);
+  await command({ type: "clear" });
+});
+
+test("a clear barrier discards a queued send, but not a later send", async () => {
+  const { command, store, options } = harness();
+  await Promise.all([
+    command(send("a")),
+    command(send("b")),
+    command({ type: "clear" }),
+    command(send("a", "After")),
+  ]);
+  expect(options.clearSelections).toHaveBeenCalledOnce();
+  expect(await store.get("b")).toBeUndefined();
+  expect((await store.get("a"))?.messages).toHaveLength(2);
+  expect((await store.get("a"))?.title).toBe("After");
+  await command({ type: "clear" });
+});
+
+test("one unreadable checkpoint cannot block recovery or deletion of other conversations", async () => {
+  const { command, store, options } = harness();
+  await command(send("a"));
+  await command(send("b"));
+  const broken = (await store.list())[0]?.id;
+  if (!broken) throw Error("missing checkpoint");
+  vi.spyOn(store, "get").mockRejectedValueOnce(new Error("invalid message"));
+  const restarted = createRuntime(options);
+  expect(await restarted.command({ type: "running" })).toEqual({ ok: true, running: [] });
+  expect((await store.get(broken))?.status).toBe("running");
+  expect((await store.get(broken === "a" ? "b" : "a"))?.status).toBe("interrupted");
+  expect(await restarted.command({ type: "delete", id: broken })).toEqual({ ok: true });
+  await command({ type: "clear" });
+});

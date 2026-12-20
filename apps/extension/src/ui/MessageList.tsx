@@ -1,0 +1,328 @@
+import type { ChatMessage, Source, TurnState } from "@sidesloth/core";
+import {
+  type Component,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Loading,
+  lazy,
+  Match,
+  onSettled,
+  type ParentComponent,
+  Show,
+  Switch,
+} from "solid-js";
+import type { Chat } from "../chat/chat";
+import { AgentSteps } from "./AgentSteps";
+import { errorMessage } from "./errors";
+import { Icon } from "./Icon";
+import { type MessageKey, msg } from "./i18n";
+
+const Markdown = lazy(() => import("./markdown"));
+
+type Actions = {
+  chat: Chat;
+  onCite: (source: Source) => void;
+  onNew: () => void;
+  onSettings: () => void;
+};
+const textOf = (message: ChatMessage) =>
+  message.parts
+    .filter((p) => p.type === "text")
+    .map((p) => p.text)
+    .join("\n\n");
+
+const UserMessage: Component<{ message: ChatMessage }> = (props) => {
+  const page = () => props.message.parts.find((part) => part.type === "data-page")?.data;
+  const agent = () => props.message.metadata.mode === "agent";
+  return (
+    <div class="ml-auto flex max-w-[86%] flex-col items-end gap-1">
+      <Show when={page() || agent()}>
+        <div class="flex max-w-full flex-wrap justify-end gap-1.5 text-xs text-muted">
+          <Show when={page()}>
+            {(ref) => (
+              <span class="inline-flex min-w-0 items-center gap-1" title={ref().url}>
+                <Icon name="page" size={12} />
+                <span class="truncate">{ref().title || ref().url}</span>
+              </span>
+            )}
+          </Show>
+          <Show when={agent()}>
+            <span class="agent-tag">
+              <Icon name="agent" size={12} />
+              {msg("mode_agent")}
+            </span>
+          </Show>
+        </div>
+      </Show>
+      <p class="rounded-[14px] bg-bubble px-3 py-[7px] whitespace-pre-wrap text-on-bubble">
+        {textOf(props.message)}
+      </p>
+    </div>
+  );
+};
+
+type Failed = Extract<TurnState, { status: "failed" }>;
+const pageErrors: Record<NonNullable<Failed["pageError"]>, MessageKey> = {
+  changed: "error_page_changed",
+  timeout: "error_tab_timeout",
+  "no-access": "needs_grant",
+  empty: "read_empty",
+  "injection-failed": "read_failed",
+};
+function failure(turn: Failed): MessageKey {
+  switch (turn.kind) {
+    case "cut-off":
+      return "answer_cut_off";
+    case "full":
+      return "answer_full";
+    case "steps":
+      return "answer_steps";
+    case "no-tools":
+      return "no_tools";
+    case "error":
+      if (turn.pageError) return pageErrors[turn.pageError];
+      return turn.error ? errorMessage[turn.error.kind] : "answer_empty";
+  }
+}
+
+const AnswerFooter: Component<{ text: string; model: string }> = (props) => {
+  const [result, setResult] = createSignal<MessageKey>("copy_answer");
+  let copied = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const copy = async () => {
+    const mine = ++copied;
+    clearTimeout(timer);
+    try {
+      await navigator.clipboard.writeText(props.text);
+      if (mine !== copied) return;
+      setResult("copied");
+    } catch {
+      if (mine !== copied) return;
+      setResult("copy_failed");
+    }
+    timer = setTimeout(() => setResult("copy_answer"), 1800);
+  };
+  onSettled(() => () => {
+    copied++;
+    clearTimeout(timer);
+  });
+  return (
+    <div class="-mt-1 flex items-center gap-1.5 text-xs text-muted">
+      <button
+        type="button"
+        class="icon-btn size-[26px]"
+        title={msg(result())}
+        aria-label={msg(result())}
+        onClick={copy}
+      >
+        <Icon name={result() === "copied" ? "check" : "copy"} size={14} />
+      </button>
+      <span>{result() === "copy_failed" ? msg("copy_failed") : props.model}</span>
+    </div>
+  );
+};
+
+const Answer: Component<
+  Actions & { message: ChatMessage; last: boolean; turn: TurnState; model: string }
+> = (props) => {
+  const text = createMemo(() => textOf(props.message));
+  const agent = () => props.message.metadata.mode === "agent";
+  const failed = () => (props.turn.status === "failed" ? props.turn : null);
+  const interrupted = () => props.turn.status === "interrupted";
+  const progress = () => props.last && props.chat.state.streaming?.progress;
+  const sources = createMemo(() => {
+    const lookup = new Map<number, Source>();
+    for (const part of props.message.parts) {
+      if (part.type === "data-sources")
+        for (const source of part.data) lookup.set(source.label, source);
+    }
+    return lookup;
+  });
+  const ctx = {
+    known: (label: number) => sources().has(label),
+    cite: (label: number) => {
+      const source = sources().get(label);
+      if (source) props.onCite(source);
+    },
+    other: (label: number) => sources().get(label)?.tabId !== props.chat.state.target?.tabId,
+    title: (label: number) => {
+      const source = sources().get(label);
+      return msg(
+        ctx.other(label) ? "cite_switch" : "cite_page",
+        String(label),
+        source?.title || source?.url || "",
+      );
+    },
+  };
+  return (
+    <div data-message={props.turn.status} class="flex flex-col gap-2.5">
+      <Show
+        when={agent()}
+        fallback={
+          <Show when={props.turn.status === "running"}>
+            <div class="flex items-center gap-2 text-[13px] text-muted">
+              <span class="run-dot" />
+              <Show when={progress()} fallback={msg("answer_running")}>
+                {(p) => <>{msg("summary_progress", String(p().done), String(p().total))}</>}
+              </Show>
+            </div>
+          </Show>
+        }
+      >
+        <AgentSteps
+          message={props.message}
+          chat={props.chat}
+          status={props.turn.status}
+          last={props.last}
+        />
+      </Show>
+      <Show when={text()}>
+        <div class="min-w-0 [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+          <Loading fallback={<p class="whitespace-pre-wrap">{text()}</p>}>
+            <Markdown text={text()} ctx={ctx} />
+          </Loading>
+        </div>
+      </Show>
+      <Switch>
+        <Match when={props.turn.status === "done"}>
+          <AnswerFooter text={text()} model={props.model} />
+        </Match>
+        <Match when={props.turn.status === "stopped"}>
+          <p class="flex items-center gap-1.5 text-[12.5px] text-muted">
+            <Icon name="stop" size={12} />
+            {msg("message_stopped")}
+          </p>
+        </Match>
+        <Match when={interrupted() || failed()}>
+          <div class="flex items-start gap-2.5 rounded-xl border border-divider p-3">
+            <span class={["mt-1 text-muted", { "text-warn": !!failed() }]}>
+              <Icon name={failed() ? "alert" : "pause"} />
+            </span>
+            <div class="grid gap-1">
+              <Show when={failed()} fallback={<p>{msg("answer_interrupted")}</p>}>
+                {(turn) => (
+                  <p data-error={turn().pageError ?? turn().error?.kind ?? turn().kind}>
+                    {msg(failure(turn()))}
+                  </p>
+                )}
+              </Show>
+              <Show when={interrupted() && agent()}>
+                <p class="text-[12.5px] text-muted">{msg("answer_continue_hint")}</p>
+              </Show>
+              <Show when={props.last}>
+                <Switch>
+                  <Match when={interrupted() || failed()?.kind === "steps"}>
+                    <button
+                      type="button"
+                      data-resume
+                      class="btn-primary mt-1.5 justify-self-start py-1.5 text-[13px]"
+                      onClick={() => props.chat.resume(props.message.id)}
+                    >
+                      {msg(agent() ? "continue_answer" : "regenerate")}
+                    </button>
+                  </Match>
+                  <Match when={failed()?.kind === "full"}>
+                    <p class="text-[12.5px] text-muted">{msg("answer_full_hint")}</p>
+                    <button
+                      type="button"
+                      class="btn-primary mt-1.5 justify-self-start py-1.5 text-[13px]"
+                      onClick={() => props.onNew()}
+                    >
+                      {msg("new_chat")}
+                    </button>
+                  </Match>
+                  <Match when={failed()?.kind === "no-tools"}>
+                    <button
+                      type="button"
+                      class="justify-self-start text-link underline"
+                      onClick={() => props.onSettings()}
+                    >
+                      {msg("change_model")}
+                    </button>
+                  </Match>
+                </Switch>
+              </Show>
+            </div>
+          </div>
+        </Match>
+      </Switch>
+    </div>
+  );
+};
+
+export const MessageList: ParentComponent<Actions> = (props) => {
+  let viewport!: HTMLDivElement;
+  let list!: HTMLDivElement;
+  let follow = true;
+  const messages = () => props.chat.state.messages;
+  const last = createMemo(() => messages().at(-1)?.id);
+  // Follow streamed text and deferred Markdown layout, but never pull a reader back down.
+  createEffect(last, () => {
+    follow = true;
+    viewport.scrollTop = viewport.scrollHeight;
+  });
+  onSettled(() => {
+    const observer = new ResizeObserver(() => {
+      if (follow) viewport.scrollTop = viewport.scrollHeight;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  });
+  return (
+    <div
+      ref={viewport}
+      class="min-h-0 flex-1 overflow-y-auto"
+      onScroll={() => {
+        follow = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 80;
+      }}
+    >
+      <div
+        ref={list}
+        data-messages
+        aria-live="polite"
+        class="flex min-h-full flex-col gap-[18px] px-4 pt-4 pb-2 wrap-anywhere"
+      >
+        <Show when={props.chat.state.hasEarlier}>
+          <button
+            type="button"
+            class="btn-secondary self-center text-xs"
+            onClick={() => props.chat.loadEarlier()}
+          >
+            {msg("load_earlier")}
+          </button>
+        </Show>
+        <For each={messages()} keyed={(message) => message.id} fallback={props.children}>
+          {(message) => {
+            const answer = () => {
+              const meta = message().metadata;
+              return "turn" in meta ? meta : null;
+            };
+            return (
+              <article
+                data-role={message().role}
+                class="shrink-0 [content-visibility:auto] [contain-intrinsic-size:auto_6rem]"
+              >
+                <Show when={answer()} fallback={<UserMessage message={message()} />}>
+                  {(meta) => (
+                    <Answer
+                      chat={props.chat}
+                      onCite={props.onCite}
+                      onNew={props.onNew}
+                      onSettings={props.onSettings}
+                      message={message()}
+                      turn={meta().turn}
+                      model={meta().model}
+                      last={message().id === last()}
+                    />
+                  )}
+                </Show>
+              </article>
+            );
+          }}
+        </For>
+      </div>
+    </div>
+  );
+};

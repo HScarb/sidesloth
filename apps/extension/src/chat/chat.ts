@@ -1,477 +1,455 @@
-// The side panel's deep module: the UI reads state and calls these methods,
-// and everything else (reading the page, the access prompt, run numbers,
-// streaming, cancellation, revocation, citations) happens here.
-//
-// Every async step belongs to a run. Starting a new summary or question,
-// stopping, switching tabs or losing access starts a new run and aborts the
-// old one; anything the old run produces later is dropped.
-//
-// Store writes become readable only after the next microtask, so this module
-// never reads back what it just wrote: the current target, the doc state and
-// the message being streamed are kept as plain values, and every save uses
-// the message in hand. That also keeps store proxies out of what is saved.
-import type { AnswerEvent, Citation, Turn } from "@sidesloth/core";
-import { createStore, onSettled } from "solid-js";
-import { conversationKey } from "../platform/chat-store";
-import { originOf, type Snapshot, type TargetTab } from "../platform/page-access";
-import type { PanelErrorKind } from "../ui/errors";
-import { createFrameBuffer } from "./stream-text";
-import type { ChatDeps, ChatState, CitationOutcome, DocState, Message } from "./types";
+// This panel selects and renders a conversation. Only the background executes
+// commands and writes messages; neither navigation nor disposal stops a run.
+import type { ChatMessage, ChatPart, Mode } from "@sidesloth/core";
+import { createEffect, createStore, onSettled } from "solid-js";
+import { browser } from "wxt/browser";
+import * as z from "zod/mini";
+import {
+  type Command,
+  changeSchema,
+  type Reply,
+  replySchema,
+  sendMessage,
+} from "../platform/protocol";
+import { loadToolSupport } from "../platform/settings";
+import { msg } from "../ui/i18n";
+import { allowPage, createPage } from "./page";
+import { subscribe } from "./stream-text";
+import type { ChatDeps, ChatState } from "./types";
 
-const SNAPSHOTS = 3;
+const PAGE_SIZE = 50;
+const MODE = "panel:mode";
+const modeSchema = z.enum(["qa", "agent"]);
+const selectionSchema = z.string().check(z.minLength(1));
 
-/** Panels hear on this channel that another panel deleted every chat. */
-const CHATS_CHANNEL = "sidesloth-chats";
+async function command(request: Command): Promise<Reply> {
+  try {
+    return replySchema.parse(await sendMessage("chat", request));
+  } catch {
+    // Never retry a send that might already have reached storage.
+    return { ok: false, reason: "failed" };
+  }
+}
 
-/** Streaming messages are saved at most this often; the final state is saved at once. */
-const SAVE_EVERY_MS = 1000;
-
-const sameTarget = (a: TargetTab | null, b: TargetTab | null) =>
-  a?.tabId === b?.tabId && a?.url === b?.url;
-
-type Save = { at: number; timer: ReturnType<typeof setTimeout> | null; latest: Message | null };
+// Keep large tool results in the validated records, outside the reactive graph.
+function visiblePart(part: ChatPart): ChatPart {
+  if (part.type === "data-tabs") return { ...part, data: [] };
+  if ("toolCallId" in part && part.state === "output-available") return { ...part, output: null };
+  return part;
+}
 
 export function createChat(deps: ChatDeps) {
-  const now = deps.now ?? Date.now;
-  const newId = deps.newId ?? (() => crypto.randomUUID());
-  // Strictly increasing, so a question and its answer made in the same millisecond keep their order.
-  let lastCreated = 0;
-  const created = () => {
-    lastCreated = Math.max(now(), lastCreated + 1);
-    return lastCreated;
-  };
   const [state, setState] = createStore<ChatState>({
     target: null,
     access: "checking",
     doc: { status: "idle" },
+    includePage: true,
+    mode: "qa",
+    toolSupport: undefined,
+    conversationId: null,
     messages: [],
+    hasEarlier: false,
+    history: [],
+    sending: false,
     streaming: null,
     error: null,
   });
-  let doc: DocState = { status: "idle" };
-  // Assigning in the draft replaces the doc state whole, so no field of the
-  // previous state (such as a snapshot) survives into the next.
-  const setDoc = (next: DocState) => {
-    doc = next;
+  const page = createPage(deps.page, setState);
+  const update = (fields: Partial<ChatState>) =>
     setState((s) => {
-      s.doc = next;
+      Object.assign(s, fields);
     });
-  };
-  const setAccess = (access: ChatState["access"]) =>
-    setState((s) => {
-      s.access = access;
-    });
-  const setError = (error: PanelErrorKind | null) =>
-    setState((s) => {
-      s.error = error;
-    });
-  const setStreaming = (streaming: ChatState["streaming"]) =>
-    setState((s) => {
-      s.streaming = streaming;
-    });
-  const saves = new Map<string, Save>();
-  let target: TargetTab | null = null;
-  /** The message being streamed, as last written. */
-  let live: Message | null = null;
-  let targetRun = 0;
-  let historyLoaded: Promise<void> = Promise.resolve();
-  const snapshots = new Map<string, Snapshot>();
-  let run = 0;
-  let accessRun = 0;
-  let controller: AbortController | null = null;
-  let stopStream: (() => void) | null = null;
-  let channel: BroadcastChannel | null = null;
+  let windowId: number | undefined;
+  let ready: Promise<void> = Promise.resolve();
+  let disposed = false;
+  let id: string | null = null;
+  let selection = new AbortController();
+  let readNumber = 0;
+  let limit = PAGE_SIZE;
+  let messages: ChatMessage[] = [];
+  let detach: (() => void) | undefined;
+  let sending = false;
+  let includePage = true;
+  let mode: Mode = "qa";
+  let support: boolean | undefined;
+  let capabilityRead = 0;
+  let modeRead = 0;
+  let historyOpen = false;
+  let historyRead = 0;
 
-  const remember = (snapshot: Snapshot) => {
-    const key = conversationKey(snapshot.doc.url);
-    snapshots.delete(key);
-    snapshots.set(key, snapshot);
-    while (snapshots.size > SNAPSHOTS) snapshots.delete(snapshots.keys().next().value ?? "");
-  };
-
-  function persist(message: Message) {
-    const entry = saves.get(message.id);
-    if (entry?.timer) clearTimeout(entry.timer);
-    saves.set(message.id, { at: now(), timer: null, latest: null });
-    void deps.store.put(structuredClone(message)).catch(() => undefined);
+  function setIncludePage(include: boolean) {
+    includePage = include;
+    update({ includePage });
   }
 
-  /** Saves a streaming message no more than once a second; the latest version wins. */
-  function persistSoon(message: Message) {
-    const entry = saves.get(message.id);
-    if (entry?.timer) {
-      entry.latest = message;
-      return;
-    }
-    const wait = entry ? Math.max(0, SAVE_EVERY_MS - (now() - entry.at)) : 0;
-    const next: Save = { at: entry?.at ?? 0, timer: null, latest: message };
-    next.timer = setTimeout(() => {
-      if (next.latest) persist(next.latest);
-    }, wait);
-    saves.set(message.id, next);
+  function showMode(preference: Mode) {
+    mode = preference;
+    update({ mode: support === false ? "qa" : mode, toolSupport: support });
   }
 
-  function cancelSaves() {
-    for (const entry of saves.values()) if (entry.timer) clearTimeout(entry.timer);
-    saves.clear();
+  async function checkSupport() {
+    const mine = ++capabilityRead;
+    const settings = deps.settings();
+    const provider = settings.status === "ok" && settings.settings.provider;
+    const value = provider ? await loadToolSupport(provider) : undefined;
+    if (disposed || mine !== capabilityRead) return;
+    support = value;
+    showMode(mode);
   }
 
-  /** Writes the changed fields into the shown message in place, keeping its identity. */
-  function showChange(id: string, change: Partial<Message>) {
-    setState((s) => {
-      const shown = s.messages.find((m) => m.id === id);
-      if (shown) Object.assign(shown, change);
-    });
-  }
-
-  /** Ends the current run: aborts its requests and marks a streaming message stopped. */
-  function endRun() {
-    run++;
-    controller?.abort();
-    controller = null;
-    stopStream?.();
-    stopStream = null;
-    if (live) {
-      const stopped: Message = { ...live, status: "stopped", updatedAt: now() };
-      live = null;
-      showChange(stopped.id, { status: stopped.status, updatedAt: stopped.updatedAt });
-      setStreaming(null);
-      persist(stopped);
-    }
-  }
-
-  /** After the chats are deleted: ends the run and drops what is shown, saving nothing. */
-  function forget() {
-    live = null;
-    endRun();
-    cancelSaves();
-    targetRun++;
-    setStreaming(null);
-    setState((s) => {
-      s.messages = [];
-      s.error = null;
-    });
-  }
-
-  async function checkAccess(tab: TargetTab | null) {
-    const mine = ++accessRun;
-    setAccess(tab ? "checking" : "needs-grant");
-    if (!tab) return;
-    const access = await deps.page.access(tab);
-    if (mine !== accessRun || !sameTarget(tab, deps.page.current())) return;
-    setAccess(access);
-    if (access === "unsupported") setDoc({ status: "failed", reason: "unsupported" });
-  }
-
-  async function loadConversation(tab: TargetTab) {
-    const mine = ++targetRun;
-    if (!tab.url) return;
-    try {
-      const { messages } = await deps.store.open(tab.url, tab.title ?? "");
-      if (mine !== targetRun) return;
-      // Keep anything added while the history was loading.
-      const stored = new Set(messages.map((m) => m.id));
-      setState((s) => {
-        s.messages = [...messages, ...s.messages.filter((m) => !stored.has(m.id))];
-      });
-      void deps.store.prune().catch(() => undefined);
-    } catch {
-      // History that cannot be read stays empty; nothing is overwritten.
-    }
-  }
-
-  function onTarget(tab: TargetTab | null) {
-    const changed = !sameTarget(tab, target);
-    if (changed) {
-      endRun();
-      cancelSaves();
-    }
-    target = tab;
-    if (!changed) {
-      setState((s) => {
-        s.target = tab;
-      });
-    } else {
-      const key = tab?.url ? conversationKey(tab.url) : null;
-      const cached = key ? snapshots.get(key) : undefined;
-      setState((s) => {
-        s.target = tab;
-        s.messages = [];
-        s.error = null;
-      });
-      setDoc(cached ? { status: "ready", snapshot: cached } : { status: "idle" });
-      if (tab) historyLoaded = loadConversation(tab);
-      else targetRun++;
-    }
-    void checkAccess(tab);
-  }
-
-  function begin() {
-    endRun();
-    controller = new AbortController();
-    setError(null);
-    return { mine: run, signal: controller.signal };
-  }
-
-  const noAccess = (tab: TargetTab): DocState => ({
-    status: "no-access",
-    how: tab.url ? "grant-button" : "click-toolbar",
+  createEffect(deps.settings, () => {
+    void checkSupport();
   });
 
-  /**
-   * The access prompt must be the first await in a click handler, so callers
-   * call this before anything else and only await its result.
-   */
-  function gate(tab: TargetTab): Promise<boolean> {
-    if (state.access === "granted") return Promise.resolve(true);
-    if (!tab.url || state.access === "unsupported") {
-      if (!tab.url) setDoc(noAccess(tab));
-      return Promise.resolve(false);
-    }
-    return deps.page.requestAccess(tab).then((access) => {
-      if (!sameTarget(tab, deps.page.current())) return false;
-      setAccess(access);
-      if (access !== "granted") setDoc(noAccess(tab));
-      return access === "granted";
+  function disconnect() {
+    detach?.();
+    detach = undefined;
+  }
+
+  function reset(next: string | null) {
+    selection.abort();
+    selection = new AbortController();
+    disconnect();
+    readNumber++;
+    id = next;
+    messages = [];
+    limit = PAGE_SIZE;
+    sending = false;
+    includePage = true;
+    update({
+      conversationId: id,
+      messages: [],
+      hasEarlier: false,
+      streaming: null,
+      error: null,
+      sending,
+      includePage,
     });
   }
 
-  async function snapshotFor(tab: TargetTab, mine: number, signal: AbortSignal) {
-    if (
-      doc.status === "ready" &&
-      conversationKey(doc.snapshot.doc.url) === conversationKey(tab.url ?? "")
-    ) {
-      return doc.snapshot;
+  async function remember() {
+    if (windowId === undefined) return;
+    const key = `panel:conversation:${windowId}`;
+    const mine = selection;
+    try {
+      if (id) await browser.storage.session.set({ [key]: id });
+      else await browser.storage.session.remove(key);
+    } catch {
+      if (!mine.signal.aborted) update({ error: "history-error" });
     }
-    setDoc({ status: "reading" });
-    const outcome = await deps.page.read(tab, signal);
-    if (mine !== run) return null;
-    if (outcome.ok) {
-      remember(outcome.snapshot);
-      setDoc({ status: "ready", snapshot: outcome.snapshot });
-      return outcome.snapshot;
-    }
-    if (outcome.reason === "no-access") {
-      setAccess("needs-grant");
-      setDoc(noAccess(tab));
-    } else if (outcome.reason === "cancelled") {
-      setDoc({ status: "idle" });
-    } else {
-      setDoc({ status: "failed", reason: outcome.reason });
-    }
-    return null;
   }
 
-  function provider():
-    | { error: PanelErrorKind }
-    | { config: NonNullable<ReturnType<typeof configOf>> } {
-    const read = deps.settings();
-    if (read.status === "unreadable") return { error: "settings-unreadable" };
-    const config = configOf(read);
-    return config ? { config } : { error: "no-provider" };
+  async function selectConversation(next: string | null) {
+    reset(next);
+    await Promise.all([remember(), reload()]);
   }
 
-  function addMessage(message: Omit<Message, "createdAt" | "updatedAt" | "conversationId">) {
-    const full: Message = {
-      ...message,
-      conversationId: conversationKey(target?.url ?? ""),
-      createdAt: created(),
-      updatedAt: now(),
-    };
-    setState((s) => {
-      s.messages.push(full);
-    });
-    persist(full);
-    return full;
+  async function reload(endedRunId?: string) {
+    if (!id) return;
+    const mine = ++readNumber;
+    try {
+      const record = await deps.store.get(id, limit);
+      if (mine !== readNumber) return;
+      if (!record) return selectConversation(null);
+      // Loading older turns must not rewind a live answer to its last checkpoint.
+      const answer = record.messages.at(-1);
+      const meta = answer?.metadata;
+      const running = meta && "turn" in meta && meta.turn.status === "running" ? meta : null;
+      // An idle worker and an unchanged running checkpoint disagree. Do not
+      // wake the worker in a loop if committing the final state failed.
+      if (running && running.runId === endedRunId) {
+        update({ streaming: null, error: "history-error" });
+        return;
+      }
+      const last = messages.at(-1);
+      const live =
+        detach &&
+        running &&
+        last &&
+        "runId" in last.metadata &&
+        last.metadata.runId === running.runId;
+      messages = live ? record.messages.with(-1, last) : record.messages.slice();
+      const visible = messages.map((m) => ({ ...m, parts: m.parts.map(visiblePart) }));
+      setState((s) => {
+        s.messages = visible;
+        s.hasEarlier = record.total > messages.length;
+        if (!live)
+          s.streaming = running && answer ? { messageId: answer.id, progress: null } : null;
+      });
+      if (live) return;
+      disconnect();
+      if (!running || !answer) return;
+      detach = subscribe(
+        id,
+        answer.id,
+        running.runId,
+        (value, progress) => {
+          messages[messages.length - 1] = value;
+          const parts = value.parts.map(visiblePart);
+          setState((s) => {
+            const shown = s.messages.at(-1);
+            if (shown) {
+              shown.parts = parts;
+              shown.metadata = value.metadata;
+            }
+            s.streaming = { messageId: value.id, progress };
+          });
+        },
+        () => {
+          disconnect();
+          void reload(running.runId);
+        },
+        deps.frames,
+      );
+    } catch {
+      if (mine === readNumber) update({ error: "history-error" });
+    }
   }
 
-  async function stream(events: AsyncIterable<AnswerEvent>, first: Message, mine: number) {
-    let message = first;
-    const update = (change: Partial<Message>) => {
-      const updatedAt = now();
-      message = { ...message, ...change, updatedAt };
-      live = message;
-      showChange(message.id, { ...change, updatedAt });
-    };
-    const buffer = createFrameBuffer((chunk) => {
-      if (mine !== run) return;
-      update({ text: message.text + chunk });
-      persistSoon(message);
-    }, deps.frames);
-    stopStream = () => buffer.stop();
-    live = message;
-    setStreaming({ messageId: message.id, progress: null });
-    for await (const event of events) {
-      if (mine !== run) continue;
-      if (event.type === "sources") update({ citations: event.sources });
-      else if (event.type === "progress")
-        setStreaming({ messageId: message.id, progress: { done: event.done, total: event.total } });
-      else if (event.type === "text") buffer.push(event.text);
-      else {
-        buffer.flush();
-        update({
-          calls: event.calls,
-          status:
-            event.outcome === "success"
-              ? "done"
-              : event.outcome === "cancelled"
-                ? "stopped"
-                : "error",
-          error: event.error?.kind ?? null,
+  async function restore() {
+    const mine = selection;
+    try {
+      windowId = (await browser.windows.getCurrent()).id;
+      if (disposed || windowId === undefined) return;
+      if (mine !== selection) return remember();
+      const key = `panel:conversation:${windowId}`;
+      const stored = (await browser.storage.session.get(key))[key];
+      if (mine.signal.aborted || stored === undefined) return;
+      id = selectionSchema.parse(stored);
+      update({ conversationId: id });
+      await reload();
+    } catch {
+      if (!mine.signal.aborted) update({ error: "history-error" });
+    }
+  }
+
+  async function send(text: string, kind: "summary" | "question", requested?: Mode) {
+    if (sending || !text.trim()) return false;
+    const mine = selection;
+    const chosen = kind === "summary" || support === false ? "qa" : (requested ?? mode);
+    const attached = kind === "summary" || includePage;
+    const tab = attached ? deps.page.current() : null;
+    sending = true;
+    update({ sending, error: null });
+    try {
+      // Agent requests access only if a tool actually needs to read the page.
+      if (attached && chosen === "qa" && !(await page.grant())) return false;
+      await ready;
+      if (mine.signal.aborted) return false;
+      const settings = deps.settings();
+      if (settings.status === "unreadable" || !settings.settings.provider) {
+        update({ error: settings.status === "unreadable" ? "settings-unreadable" : "no-provider" });
+        return false;
+      }
+      if (windowId === undefined || (attached && !tab?.url)) {
+        update({ error: "not-sent" });
+        return false;
+      }
+      const parts: ChatPart[] = [{ type: "text", text }];
+      if (tab?.url)
+        parts.push({
+          type: "data-page",
+          data: { tabId: tab.tabId, url: tab.url, title: tab.title ?? "" },
         });
-        live = null;
-        setStreaming(null);
-        stopStream = null;
-        persist(message);
+      const message: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        parts,
+        metadata: { mode: chosen, windowId, kind, createdAt: Date.now() },
+      };
+      const destination = id ?? crypto.randomUUID();
+      const reply = await command({ type: "send", id: destination, message });
+      if (mine.signal.aborted) return false;
+      if (!reply.ok) {
+        update({ error: reply.reason === "failed" ? "not-sent" : reply.reason });
+        return false;
+      }
+      if (!id) {
+        id = destination;
+        update({ conversationId: id });
+        void remember();
+      }
+      setIncludePage(true);
+      await reload();
+      return !mine.signal.aborted;
+    } finally {
+      if (!mine.signal.aborted) {
+        sending = false;
+        update({ sending });
       }
     }
   }
 
-  async function runFlow(kind: "summary" | "answer", question: string | null) {
-    const tab = deps.page.current();
-    if (!tab) return;
-    const allowed = gate(tab);
-    if (!(await allowed)) return;
-    const { mine, signal } = begin();
-    const chosen = provider();
-    if ("error" in chosen) {
-      setError(chosen.error);
+  async function act(request: Command) {
+    const mine = selection;
+    update({ error: null });
+    const reply = await command(request);
+    if (mine.signal.aborted) return;
+    if (!reply.ok) {
+      update({ error: reply.reason === "failed" ? "not-sent" : reply.reason });
       return;
     }
-    const snapshot = await snapshotFor(tab, mine, signal);
-    await historyLoaded;
-    if (!snapshot || mine !== run) return;
-    const history = turns(state.messages);
-    if (question !== null) {
-      addMessage({
-        id: newId(),
-        role: "user",
-        kind: "question",
-        text: question,
-        citations: [],
-        status: "done",
-        error: null,
-        calls: [],
-      });
-    }
-    const answer = addMessage({
-      id: newId(),
-      role: "assistant",
-      kind,
-      text: "",
-      citations: [],
-      status: "streaming",
-      error: null,
-      calls: [],
-    });
-    // Live from the start, so a run ended while the flows load still marks it stopped.
-    live = answer;
-    const flows = await deps.flows();
-    if (mine !== run) return;
-    const llm = deps.llmFor(chosen.config);
-    const opts = { signal, outputLang: deps.language() };
-    const events =
-      question === null
-        ? flows.summarize(snapshot.doc, llm, opts)
-        : flows.ask({ question, docs: [snapshot.doc], history }, llm, opts);
-    await stream(events, answer, mine);
+    await reload();
   }
 
-  /** Deletes every conversation; this panel and the other open ones drop what they show. */
-  async function clearAll() {
-    forget();
-    const cleared = deps.store.clear();
-    // The next run waits until the page's conversation is opened again on the empty store.
-    historyLoaded = cleared.then(
-      () => (target ? loadConversation(target) : undefined),
-      () => undefined,
+  function pending(answerId: string, approvalId: string) {
+    const last = messages.at(-1);
+    if (
+      last?.id !== answerId ||
+      !("turn" in last.metadata) ||
+      last.metadata.turn.status !== "waiting"
+    )
+      return;
+    const call = last.parts.find(
+      (part) =>
+        "state" in part && part.state === "approval-requested" && part.approval.id === approvalId,
     );
-    await cleared;
-    channel?.postMessage("cleared");
+    if (!call || !("toolCallId" in call)) return;
+    const part = last.parts.find(
+      (part) => part.type === "data-approval" && part.data.toolCallId === call.toolCallId,
+    );
+    return part?.type === "data-approval" ? part.data : undefined;
   }
 
-  async function openCitation(citation: Citation): Promise<CitationOutcome> {
-    const tab = deps.page.current();
-    const excerpt = citation.excerpt;
-    if (!tab?.url || conversationKey(tab.url) !== conversationKey(citation.url)) {
-      return { fallback: "other-page", excerpt };
+  async function decide(answerId: string, approvalId: string, approved: boolean) {
+    const page = pending(answerId, approvalId);
+    if (!id || !page) return;
+    const { signal } = selection;
+    if (approved) {
+      const user = messages.at(-2)?.metadata;
+      if (!user || !("windowId" in user)) return;
+      const allowed = await allowPage(page, user.windowId, signal).catch(() => false);
+      if (!allowed || signal.aborted || !pending(answerId, approvalId)) return;
     }
-    const shown = doc;
-    const current =
-      shown.status === "ready" && shown.snapshot.doc.snapshotId === citation.snapshotId;
-    const result = await deps.page.highlight(
-      tab,
-      current ? shown.snapshot.documentId : null,
-      citation.anchor,
-    );
-    if (result === "shown") return "shown";
-    if (result === "gone" || (!current && result === "not-found"))
-      return { fallback: "content-changed", excerpt };
-    return { fallback: result, excerpt };
+    await act({ type: "decide", id, answerId, approvalId, approved });
+  }
+
+  async function refreshHistory() {
+    if (!historyOpen) return;
+    const mine = ++historyRead;
+    try {
+      const history = await deps.store.list();
+      if (mine === historyRead) update({ history });
+    } catch {
+      if (mine === historyRead) update({ error: "history-error" });
+    }
+  }
+
+  function changed(value: unknown) {
+    const parsed = changeSchema.safeParse(value);
+    if (!parsed.success) return;
+    const notice = parsed.data;
+    if ("cleared" in notice || ("deleted" in notice && notice.deleted === id)) {
+      void selectConversation(null);
+    } else if ("id" in notice && notice.id === id && !detach) {
+      void reload();
+    }
+    void refreshHistory();
   }
 
   onSettled(() => {
-    const unsubscribe = deps.page.onTargetChange(onTarget);
-    const unrevoke = deps.page.onAccessRevoked((origin) => {
-      if (originOf(target?.url ?? null) !== origin) return;
-      endRun();
-      accessRun++;
-      setAccess("needs-grant");
-      if (target) setDoc(noAccess(target));
-    });
-    const chats = new BroadcastChannel(CHATS_CHANNEL);
-    chats.onmessage = (event) => {
-      if (event.data === "cleared") forget();
+    const channel = new BroadcastChannel("sidesloth-chats");
+    channel.onmessage = (event) => changed(event.data);
+    ready = restore();
+    const read = ++modeRead;
+    void browser.storage.local
+      .get(MODE)
+      .then((stored) => {
+        const parsed = modeSchema.safeParse(stored[MODE]);
+        if (!disposed && read === modeRead && parsed.success) showMode(parsed.data);
+      })
+      .catch(() => undefined);
+    const onStorage = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== "local") return;
+      if ("capabilities" in changes) void checkSupport();
+      if (MODE in changes) {
+        modeRead++;
+        const parsed = modeSchema.safeParse(changes[MODE]?.newValue);
+        if (parsed.success) showMode(parsed.data);
+      }
     };
-    channel = chats;
+    browser.storage.onChanged.addListener(onStorage);
     return () => {
-      run++;
-      controller?.abort();
-      stopStream?.();
-      cancelSaves();
-      targetRun++;
-      accessRun++;
-      unsubscribe();
-      unrevoke();
-      chats.close();
-      channel = null;
+      disposed = true;
+      selection.abort();
+      readNumber++;
+      historyRead++;
+      historyOpen = false;
+      disconnect();
+      channel.close();
+      browser.storage.onChanged.removeListener(onStorage);
     };
   });
 
   return {
     state,
-    summarize: () => runFlow("summary", null),
-    ask: (question: string) => runFlow("answer", question),
-    /** Reads the page for the outline without asking a model. */
-    async read() {
-      const tab = deps.page.current();
-      if (!tab) return;
-      const allowed = gate(tab);
-      if (!(await allowed)) return;
-      const { mine, signal } = begin();
-      await snapshotFor(tab, mine, signal);
+    ...page,
+    setIncludePage,
+    setMode(next: Mode) {
+      if (next === "agent" && support === false) return;
+      modeRead++;
+      showMode(next);
+      void browser.storage.local.set({ [MODE]: next }).catch(() => undefined);
     },
-    stop: () => endRun(),
-    clearAll,
-    openCitation,
+    ask: (question: string, mode?: Mode) => send(question, "question", mode),
+    summarize: () => send(msg("summarize_page"), "summary"),
+    newConversation: () => selectConversation(null),
+    selectConversation,
+    loadEarlier() {
+      limit += PAGE_SIZE;
+      return reload();
+    },
+    tabTitle(messageId: string, tabId: number) {
+      const message = messages.find((m) => m.id === messageId);
+      const tabs = message?.parts.find((p) => p.type === "data-tabs");
+      return tabs?.data.find((tab) => tab.tabId === tabId)?.title;
+    },
+    toolOutput(messageId: string, toolCallId: string): unknown {
+      const message = messages.find((m) => m.id === messageId);
+      const part = message?.parts.find((p) => "toolCallId" in p && p.toolCallId === toolCallId);
+      return part && "output" in part ? part.output : undefined;
+    },
+    decide,
+    async resume(answerId: string) {
+      if (id && windowId !== undefined && messages.at(-1)?.id === answerId)
+        await act({ type: "resume", id, answerId, windowId });
+    },
+    async stop() {
+      const last = messages.at(-1);
+      if (id && last && "runId" in last.metadata) {
+        await act({ type: "stop", id, answerId: last.id, runId: last.metadata.runId });
+      }
+    },
+    async openHistory() {
+      update({ error: null });
+      const mine = ++historyRead;
+      // Wake a restarted worker so its interruption sweep commits before the index read.
+      const reply = await command({ type: "running" });
+      if (mine !== historyRead) return;
+      if (!reply.ok) return update({ error: "history-error" });
+      historyOpen = true;
+      await refreshHistory();
+    },
+    closeHistory() {
+      historyOpen = false;
+      historyRead++;
+      if (!disposed) update({ history: [] });
+    },
+    async deleteConversation(deleted: string) {
+      const result = await command({ type: "delete", id: deleted });
+      if (disposed) return;
+      if (!result.ok) return update({ error: "history-error" });
+      if (id === deleted) await selectConversation(null);
+      await refreshHistory();
+    },
+    async clearAll() {
+      const mine = selection;
+      const result = await command({ type: "clear" });
+      if (!result.ok) throw new Error("Clear failed");
+      if (!mine.signal.aborted) await selectConversation(null);
+      await refreshHistory();
+    },
   };
 }
 
 export type Chat = ReturnType<typeof createChat>;
-
-function configOf(read: ReturnType<ChatDeps["settings"]>) {
-  return read.status === "ok" ? read.settings.provider : null;
-}
-
-/** Finished question and answer pairs, oldest first, for follow-up context. */
-function turns(messages: readonly Message[]): Turn[] {
-  const out: Turn[] = [];
-  for (let i = 0; i + 1 < messages.length; i++) {
-    const question = messages[i];
-    const answer = messages[i + 1];
-    if (question?.kind === "question" && answer?.kind === "answer" && answer.status === "done") {
-      out.push({ question: question.text, answer: answer.text });
-    }
-  }
-  return out;
-}

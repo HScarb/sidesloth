@@ -1,15 +1,16 @@
 import type { PageDoc, TextAnchor } from "@sidesloth/perception";
 import { readResultSchema } from "@sidesloth/perception/schema";
-import { browser } from "wxt/browser";
+import { type Browser, browser } from "wxt/browser";
 import * as schema from "zod/mini";
-import { HANDLER_KEY, type HighlightHandler, type ShowResult } from "./highlight-handler";
+import { HIGHLIGHT_PORT, PAGE_TIMEOUT_MS } from "./highlight-handler";
 import { onMessage } from "./protocol";
 
 export type TargetTab = { tabId: number; url: string | null; title: string | null };
 export type Access = "granted" | "needs-grant" | "denied" | "unsupported";
-/** documentId stays in memory only; it names the exact document the snapshot came from. */
+/** The documentId pins a citation to the exact document the snapshot came from. */
 export type Snapshot = { doc: PageDoc; documentId: string };
-export type ReadFailure = "empty" | "navigated" | "no-access" | "injection-failed" | "cancelled";
+export type ReadFailure =
+  "empty" | "navigated" | "no-access" | "injection-failed" | "cancelled" | "timeout";
 export type ReadOutcome = { ok: true; snapshot: Snapshot } | { ok: false; reason: ReadFailure };
 export type HighlightOutcome = "shown" | "not-found" | "ambiguous" | "gone";
 
@@ -22,9 +23,9 @@ export interface PageAccess {
   /** Injects reader.js; a navigation while it runs voids the result. */
   read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome>;
   /**
-   * Injects highlight.js into the document the snapshot came from (once per
-   * document), then highlights the anchor there. "gone" when that document no
-   * longer exists. Without a documentId it targets the tab's current page.
+   * Activates the source tab in this window and highlights the exact document.
+   * A missing or changed source returns "gone". Without a documentId the
+   * current document in that tab is used.
    */
   highlight(
     tab: TargetTab,
@@ -35,7 +36,28 @@ export interface PageAccess {
   onAccessRevoked(callback: (origin: string) => void): () => void;
 }
 
-function site(url: string) {
+const timedOut = Symbol("page timeout");
+
+// Chrome can't cancel executeScript. Stop waiting, and guard any subsequent
+// injection or connection with the same deadline as the first call.
+async function withDeadline<T>(task: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal) {
+  parent?.throwIfAborted();
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timeout = setTimeout(() => controller.abort(timedOut), PAGE_TIMEOUT_MS);
+  parent?.addEventListener("abort", abort);
+  try {
+    const stopped = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener("abort", () => reject(controller.signal.reason));
+    });
+    return await Promise.race([stopped, task(controller.signal)]);
+  } finally {
+    clearTimeout(timeout);
+    parent?.removeEventListener("abort", abort);
+  }
+}
+
+export function site(url: string) {
   try {
     const { protocol, hostname, pathname, origin } = new URL(url);
     if (protocol !== "https:" && protocol !== "http:") return null;
@@ -49,18 +71,19 @@ function site(url: string) {
 }
 
 /** The light check: can a script run in the tab's top document right now? */
-async function access(tab: TargetTab): Promise<Access> {
-  if (!tab.url) return "needs-grant";
-  if (!site(tab.url)) return "unsupported";
+async function probe(tabId: number): Promise<Access> {
   try {
-    const [main] = await browser.scripting.executeScript({
-      target: { tabId: tab.tabId },
-      func: () => true,
-    });
+    const [main] = await browser.scripting.executeScript({ target: { tabId }, func: () => true });
     return main?.documentId && main.result === true ? "granted" : "denied";
   } catch {
     return "needs-grant";
   }
+}
+
+export async function access(tab: TargetTab, signal?: AbortSignal): Promise<Access> {
+  if (!tab.url) return "needs-grant";
+  if (!site(tab.url)) return "unsupported";
+  return withDeadline(() => probe(tab.tabId), signal).catch(() => "denied" as const);
 }
 
 async function requestAccess(tab: TargetTab): Promise<Access> {
@@ -75,9 +98,10 @@ async function requestAccess(tab: TargetTab): Promise<Access> {
   }
 }
 
-const withoutHash = (url: string) => url.split("#", 1)[0];
+export const withoutHash = (url: string) => url.split("#", 1)[0];
 
-async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome> {
+export async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome> {
+  if (signal.aborted) return { ok: false, reason: "cancelled" };
   if (!tab.url || !site(tab.url)) return { ok: false, reason: "no-access" };
   let navigated = false;
   const updated = (tabId: number, change: { url?: string; status?: string }) => {
@@ -87,12 +111,24 @@ async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome> {
   };
   browser.tabs.onUpdated.addListener(updated);
   try {
-    const [main] = await browser.scripting.executeScript({
-      target: { tabId: tab.tabId },
-      files: ["/reader.js"],
-    });
+    const result = await withDeadline(async (deadline) => {
+      try {
+        return await browser.scripting.executeScript({
+          target: { tabId: tab.tabId },
+          files: ["/reader.js"],
+        });
+      } catch {
+        deadline.throwIfAborted();
+        if (navigated) return "navigated" as const;
+        return (await probe(tab.tabId)) === "granted"
+          ? ("injection-failed" as const)
+          : ("no-access" as const);
+      }
+    }, signal);
     if (signal.aborted) return { ok: false, reason: "cancelled" };
     if (navigated) return { ok: false, reason: "navigated" };
+    if (typeof result === "string") return { ok: false, reason: result };
+    const [main] = result;
     const parsed = readResultSchema.safeParse(main?.result);
     if (!main?.documentId || !parsed.success) return { ok: false, reason: "injection-failed" };
     if (!parsed.data.ok) return { ok: false, reason: "empty" };
@@ -100,40 +136,82 @@ async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome> {
       return { ok: false, reason: "navigated" };
     }
     return { ok: true, snapshot: { doc: parsed.data.doc, documentId: main.documentId } };
-  } catch {
+  } catch (error) {
     if (signal.aborted) return { ok: false, reason: "cancelled" };
     if (navigated) return { ok: false, reason: "navigated" };
-    return {
-      ok: false,
-      reason: (await access(tab)) === "granted" ? "injection-failed" : "no-access",
-    };
+    return { ok: false, reason: error === timedOut ? "timeout" : "injection-failed" };
   } finally {
     browser.tabs.onUpdated.removeListener(updated);
   }
 }
 
+export function matchesPage(
+  tab: Browser.tabs.Tab | undefined,
+  windowId: number,
+  expected: TargetTab,
+) {
+  return (
+    tab?.id === expected.tabId &&
+    tab.windowId === windowId &&
+    !tab.discarded &&
+    tab.status !== "unloaded" &&
+    !!tab.url &&
+    !!expected.url &&
+    withoutHash(tab.url) === withoutHash(expected.url)
+  );
+}
+
+async function connectHighlight(tab: TargetTab, documentId: string | null, signal: AbortSignal) {
+  if (!tab.url || !site(tab.url)) return;
+  const [active] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (!active) return;
+  const { tabId } = tab;
+  const source = active.id === tabId ? active : await browser.tabs.get(tabId);
+  if (!matchesPage(source, active.windowId, tab)) return;
+  if (active.id !== tabId) {
+    signal.throwIfAborted();
+    const activated = await browser.tabs.update(tabId, { active: true });
+    if (!matchesPage(activated, active.windowId, tab)) return;
+  }
+  signal.throwIfAborted();
+  const target = documentId ? { tabId, documentIds: [documentId] } : { tabId };
+  const [main] = await browser.scripting.executeScript({ target, files: ["/highlight.js"] });
+  signal.throwIfAborted();
+  if (!main?.documentId || (documentId && documentId !== main.documentId)) return;
+  return browser.tabs.connect(tabId, { name: HIGHLIGHT_PORT, documentId: main.documentId });
+}
+
+const highlightResult = schema.enum(["shown", "not-found", "ambiguous"]);
+
 async function highlight(
   tab: TargetTab,
   documentId: string | null,
   anchor: TextAnchor,
+  lifetime: AbortController,
 ): Promise<HighlightOutcome> {
-  const target = documentId
-    ? { tabId: tab.tabId, documentIds: [documentId] }
-    : { tabId: tab.tabId };
   try {
-    await browser.scripting.executeScript({ target, files: ["/highlight.js"] });
-    const [main] = await browser.scripting.executeScript({
-      target,
-      func: (key: string, value: TextAnchor): ShowResult | "missing" => {
-        const handler = Reflect.get(globalThis, Symbol.for(key)) as HighlightHandler | undefined;
-        return handler ? handler.show(value) : "missing";
-      },
-      args: [HANDLER_KEY, anchor],
-    });
-    const result = main?.result;
-    if (result === "shown" || result === "not-found" || result === "ambiguous") return result;
-    return "gone";
+    const outcome = await withDeadline(async (signal): Promise<HighlightOutcome> => {
+      const port = await connectHighlight(tab, documentId, signal);
+      if (!port) return "gone";
+      return new Promise<HighlightOutcome>((resolve) => {
+        const disconnect = () => port.disconnect();
+        lifetime.signal.addEventListener("abort", disconnect, { once: true });
+        port.onDisconnect.addListener(() => {
+          lifetime.signal.removeEventListener("abort", disconnect);
+          resolve("gone");
+        });
+        const receive = (message: unknown) => {
+          port.onMessage.removeListener(receive);
+          resolve(highlightResult.safeParse(message).data ?? "gone");
+        };
+        port.onMessage.addListener(receive);
+        port.postMessage(anchor);
+      });
+    }, lifetime.signal);
+    if (outcome !== "shown") lifetime.abort();
+    return outcome;
   } catch {
+    lifetime.abort();
     return documentId ? "gone" : "not-found";
   }
 }
@@ -160,6 +238,7 @@ export const originOf = (url: string | null) => {
 
 export function createChromePageAccess(): PageAccess {
   let target: TargetTab | null = null;
+  let showing: { origin: string | null; controller: AbortController } | undefined;
 
   function onTargetChange(callback: (target: TargetTab | null) => void) {
     let windowId: number | undefined;
@@ -193,15 +272,6 @@ export function createChromePageAccess(): PageAccess {
         return;
       if (schema.int().safeParse(data).success) activated({ windowId: data });
     });
-    // highlight.js keeps a port open while a highlight is shown; accepting it
-    // here ties the highlight to this panel, so closing the panel clears it.
-    const ports = new Set<ReturnType<typeof browser.runtime.connect>>();
-    const connected = (port: ReturnType<typeof browser.runtime.connect>) => {
-      if (port.name !== "sidesloth-highlight" || port.sender?.id !== browser.runtime.id) return;
-      ports.add(port);
-      port.onDisconnect.addListener(() => ports.delete(port));
-    };
-    browser.runtime.onConnect.addListener(connected);
     browser.tabs.onActivated.addListener(activated);
     browser.tabs.onUpdated.addListener(updated);
     browser.permissions.onAdded.addListener(refresh);
@@ -212,8 +282,7 @@ export function createChromePageAccess(): PageAccess {
       generation++;
       target = null;
       unsubscribe();
-      browser.runtime.onConnect.removeListener(connected);
-      for (const port of ports) port.disconnect();
+      showing?.controller.abort();
       browser.tabs.onActivated.removeListener(activated);
       browser.tabs.onUpdated.removeListener(updated);
       browser.permissions.onAdded.removeListener(refresh);
@@ -227,7 +296,16 @@ export function createChromePageAccess(): PageAccess {
     access,
     requestAccess,
     read,
-    highlight,
-    onAccessRevoked,
+    highlight(tab, documentId, anchor) {
+      showing?.controller.abort();
+      showing = { origin: originOf(tab.url), controller: new AbortController() };
+      return highlight(tab, documentId, anchor, showing.controller);
+    },
+    onAccessRevoked(callback) {
+      return onAccessRevoked((origin) => {
+        if (showing?.origin === origin) showing.controller.abort();
+        callback(origin);
+      });
+    },
   };
 }

@@ -8,6 +8,7 @@ import {
   requestProviderAccess,
   type SettingsRead,
   saveProvider,
+  saveToolSupport,
   watchSettings,
 } from "../platform/settings";
 import { errorMessage } from "./errors";
@@ -36,6 +37,7 @@ const SettingsView: Component<{ onClearChats: () => Promise<void> }> = (props) =
   };
   let run = 0;
   let closed = false;
+  let probe: AbortController | undefined;
 
   const refreshGrant = async (provider: ProviderConfig | null) => {
     if (!provider) return setGranted(null);
@@ -63,12 +65,16 @@ const SettingsView: Component<{ onClearChats: () => Promise<void> }> = (props) =
 
   onSettled(() => {
     const stop = watchSettings((next) => {
+      probe?.abort();
+      probe = undefined;
+      setTesting(false);
       setRead(next);
       void refreshGrant(next.status === "ok" ? next.settings.provider : null);
     });
     void load();
     return () => {
       closed = true;
+      probe?.abort();
       run++;
       stop();
     };
@@ -127,23 +133,39 @@ const SettingsView: Component<{ onClearChats: () => Promise<void> }> = (props) =
   };
 
   const test = async () => {
-    const current = read();
     const provider = saved();
-    if (!current || !provider) return setNotice({ key: "settings_save_first", tone: "warn" });
+    if (!provider) return setNotice({ key: "settings_save_first", tone: "warn" });
+    if (probe) return;
+    probe = new AbortController();
+    const { signal } = probe;
     setTesting(true);
     setNotice(null);
-    const result = await checkProvider(provider, { fetch: createGuardedFetch(() => current) });
+    const result = await checkProvider(provider, {
+      fetch: createGuardedFetch(loadSettings),
+      signal,
+    });
+    if (signal.aborted) return;
+    const stored = result.ok && (await saveToolSupport(provider, result.toolCalls));
+    if (signal.aborted) return;
+    probe = undefined;
     setTesting(false);
+    if (!result.ok) return setNotice({ key: errorMessage[result.error.kind], tone: "warn" });
+    if (!stored) return setNotice({ key: "error_settings_unreadable", tone: "warn" });
     setNotice(
-      result.ok
+      result.toolCalls
         ? { key: "settings_test_ok", arg: result.model, tone: "ok" }
-        : { key: errorMessage[result.error.kind], tone: "warn" },
+        : { key: "settings_test_no_tools", tone: "warn" },
     );
   };
 
   const clearChats = async () => {
-    await props.onClearChats();
-    setNotice({ key: "settings_chats_cleared", tone: "ok" });
+    setNotice(null);
+    try {
+      await props.onClearChats();
+      if (!closed) setNotice({ key: "settings_chats_cleared", tone: "ok" });
+    } catch {
+      if (!closed) setNotice({ key: "error_history", tone: "warn" });
+    }
   };
 
   const clear = async () => {

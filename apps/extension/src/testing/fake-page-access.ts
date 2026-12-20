@@ -54,7 +54,9 @@ export function createFakePageAccess() {
     current: () => current,
     onTargetChange(callback) {
       targetListeners.add(callback);
-      queueMicrotask(() => callback(current));
+      queueMicrotask(() => {
+        if (targetListeners.has(callback)) callback(current);
+      });
       return () => targetListeners.delete(callback);
     },
     async access(tab) {
@@ -79,6 +81,13 @@ export function createFakePageAccess() {
     },
     async highlight(tab, documentId, anchor) {
       calls.highlight.push({ tab, documentId, anchor });
+      const source = pages.get(tab.tabId);
+      if (!source || source.tab.url !== tab.url) return "gone";
+      if (current?.tabId !== tab.tabId) {
+        current = source.tab;
+        for (const listener of targetListeners) listener(current);
+      }
+      if (documentId && source.documentId !== documentId) return "gone";
       return highlightResult(documentId);
     },
     onAccessRevoked(callback) {

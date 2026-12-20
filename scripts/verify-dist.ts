@@ -14,7 +14,7 @@ const permissions = [
  */
 export type KnownHit = { file: RegExp; match: string; source: string };
 
-export const knownHits: readonly KnownHit[] = [
+const dependencies: readonly KnownHit[] = [
   {
     file: /^chunks\/sidepanel-[\w-]+\.js$/,
     match: "Function(",
@@ -34,6 +34,11 @@ export const knownHits: readonly KnownHit[] = [
     source:
       "a documentation link inside an @ai-sdk/gateway error message string in the ai 7.1.5 bundle",
   },
+];
+
+export const knownHits = [
+  ...dependencies,
+  ...dependencies.map((hit) => ({ ...hit, file: /^background\.js$/ })),
 ];
 
 const prohibited = [
@@ -67,6 +72,9 @@ export function verifyDist(
   }
   const used = new Set<KnownHit>();
   for (const [path, source] of Object.entries(files)) {
+    if (path === "background.js" && /\bimport\s*\(/.test(source)) {
+      throw new Error("background.js cannot use dynamic import");
+    }
     for (const rule of prohibited) {
       for (const match of source.matchAll(new RegExp(rule, `${rule.flags}g`))) {
         const known = allowed.find((hit) => hit.file.test(path) && hit.match === match[0]);

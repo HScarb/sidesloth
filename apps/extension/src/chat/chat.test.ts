@@ -1,16 +1,15 @@
 import "fake-indexeddb/auto";
-import { ask, summarize } from "@sidesloth/core";
-import type { Llm, ProviderConfig, StreamRequest } from "@sidesloth/llm";
-import { createFakeLlm, type FakeTurn } from "@sidesloth/llm/testing";
-import { openDB } from "idb";
-import { flush as applyWrites, createRoot } from "solid-js";
-import { afterEach, expect, test, vi } from "vitest";
-import { createChatStore } from "../platform/chat-store";
-import type { SettingsRead } from "../platform/settings";
+import type { ChatMessage, ChatPart, Source, TurnState } from "@sidesloth/core";
+import type { ProviderConfig } from "@sidesloth/llm";
+import { createRoot, flush } from "solid-js";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { type Conversation, createChatStore } from "../platform/chat-store";
+import * as protocol from "../platform/protocol";
+import { type SettingsRead, saveToolSupport } from "../platform/settings";
 import { createFakePageAccess, fakeDoc } from "../testing/fake-page-access";
-import { type Chat, createChat } from "./chat";
+import { createChat } from "./chat";
 import type { Frames } from "./stream-text";
-import type { ChatDeps } from "./types";
 
 const provider: ProviderConfig = {
   kind: "openai-compatible",
@@ -20,11 +19,36 @@ const provider: ProviderConfig = {
   cheapModel: null,
 };
 const configured: SettingsRead = { status: "ok", settings: { version: 1, provider } };
-
 const A = { tabId: 1, url: "https://a.test/page", title: "A" };
 const B = { tabId: 2, url: "https://b.test/page", title: "B" };
+const selectionKey = () => `panel:conversation:${windowId}`;
+const user: ChatMessage = {
+  id: "question",
+  role: "user",
+  metadata: { windowId: 1, mode: "qa", createdAt: 1 },
+  parts: [{ type: "text", text: "First?" }],
+};
+function answer(turn: TurnState = { status: "done" }, text = "First."): ChatMessage {
+  return {
+    id: "answer",
+    role: "assistant",
+    parts: [{ type: "text", text }],
+    metadata: { mode: "qa", createdAt: 1, updatedAt: 1, runId: "run", turn, model: "m", calls: [] },
+  };
+}
+function conversation(id: string, status: Conversation["status"] = ""): Conversation {
+  return {
+    id,
+    status,
+    title: `Title: ${id}`,
+    host: "",
+    version: 2,
+    createdAt: 1,
+    updatedAt: 1,
+    messages: [user, answer({ status: status || "done" }, status ? "" : "First.")],
+  };
+}
 
-/** Frames that only paint when the test says so. */
 function manualFrames() {
   const queue = new Map<number, () => void>();
   let next = 1;
@@ -41,191 +65,387 @@ function manualFrames() {
       const callbacks = [...queue.values()];
       queue.clear();
       for (const callback of callbacks) callback();
+      flush();
     },
     pending: () => queue.size,
   };
 }
 
+// Keep delivering after disconnect so a test can simulate queued events from an old port.
+function fakePort() {
+  let listener: (event: unknown) => void = () => undefined;
+  let drop: () => void = () => undefined;
+  return {
+    onMessage: {
+      addListener(fn: typeof listener) {
+        listener = fn;
+      },
+    },
+    onDisconnect: {
+      addListener(fn: typeof drop) {
+        drop = fn;
+      },
+    },
+    disconnect: vi.fn(),
+    postMessage: vi.fn(),
+    emit: (event: protocol.ChatEvent) => listener(event),
+    snapshot(text: string, seq = 1) {
+      listener({
+        type: "snapshot",
+        seq,
+        answer: answer({ status: "running" }, text),
+        progress: null,
+      });
+    },
+    patch(seq: number, text: string, runId = "run") {
+      listener({ type: "patch", seq, runId, changes: [{ type: "text", index: 0, text }] });
+    },
+    drop: () => drop(),
+  };
+}
+
+const ports: ReturnType<typeof fakePort>[] = [];
 const disposers: (() => void)[] = [];
-afterEach(() => {
-  for (const dispose of disposers.splice(0)) dispose();
+const handle = vi.fn<(command: protocol.Command) => Promise<protocol.Reply>>();
+let windowId: number;
+let store: ReturnType<typeof createChatStore>;
+let channel: BroadcastChannel;
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+beforeEach(async () => {
+  windowId = (await fakeBrowser.windows.create({ focused: true }))?.id ?? 0;
+  store = createChatStore(crypto.randomUUID());
+  channel = new BroadcastChannel("sidesloth-chats");
+  vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key) => key);
+  vi.spyOn(fakeBrowser.runtime, "connect").mockImplementation(() => {
+    const port = fakePort();
+    ports.push(port);
+    return port as unknown as ReturnType<typeof fakeBrowser.runtime.connect>;
+  });
+  handle.mockReset().mockImplementation(async (cmd) => {
+    if (cmd.type === "send")
+      await store.put({ ...conversation(cmd.id), messages: [cmd.message, answer()] });
+    if (cmd.type === "delete") await store.delete(cmd.id);
+    if (cmd.type === "clear") await store.clear();
+    return { ok: true };
+  });
+  vi.spyOn(protocol, "sendMessage").mockImplementation(async (_key, cmd) => {
+    if (typeof cmd === "number") throw new Error("unexpected target notice");
+    return handle(cmd);
+  });
 });
 
-let dbs = 0;
-const dbName = () => `chat-test-${dbs}`;
+afterEach(() => {
+  for (const dispose of disposers.splice(0)) dispose();
+  channel.close();
+  ports.length = 0;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  fakeBrowser.reset();
+});
 
-/** Every message record as the database holds it, without ChatStore.open's repairs. */
-async function saved(name: string) {
-  const db = await openDB(name);
-  try {
-    const all = await db.getAll("messages");
-    return all.map((m) => [m.role, m.text, m.status, m.error] as const).sort();
-  } finally {
-    db.close();
-  }
-}
-
-/** A model that keeps streaming after its abort signal fires, so late events reach the chat. */
-function ignoringAbort(llm: Llm) {
-  const late = { chunks: 0 };
-  const wrapped: Llm = {
-    async *stream(req) {
-      const open = new AbortController().signal;
-      for await (const event of llm.stream({ ...req, signal: open })) {
-        if (req.signal.aborted && event.type === "text") late.chunks++;
-        yield event;
-      }
-    },
-  };
-  return { wrapped, late };
-}
-
-function setup(
-  script: FakeTurn[] | ((req: StreamRequest, i: number) => FakeTurn),
-  settings = configured,
-  store = createChatStore(`chat-test-${++dbs}`),
-  wrap: (llm: Llm) => Llm = (llm) => llm,
-  overrides: Partial<Pick<ChatDeps, "now" | "newId" | "flows">> = {},
-) {
+async function setup(settings: SettingsRead = configured) {
   const page = createFakePageAccess();
   page.add({ tab: A, access: "granted", doc: fakeDoc(A.url), documentId: "doc-a" });
-  page.add({ tab: B, access: "granted", doc: fakeDoc(B.url, ["Other page"]), documentId: "doc-b" });
+  page.add({ tab: B, access: "granted", doc: fakeDoc(B.url), documentId: "doc-b" });
   page.switchTo(A.tabId);
-  const llm = createFakeLlm(script);
   const paint = manualFrames();
-  let chat!: Chat;
-  createRoot((dispose) => {
+  const chat = createRoot((dispose) => {
     disposers.push(dispose);
-    chat = createChat({
+    return createChat({
       page: page.adapter,
       store,
       settings: () => settings,
-      llmFor: () => wrap(llm),
-      language: () => "en",
-      flows: async () => ({ summarize, ask }),
       frames: paint.frames,
-      ...overrides,
     });
   });
-  return { page, llm, paint, chat, store };
+  await tick();
+  return { page, paint, chat };
 }
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+async function streaming() {
+  await store.put(conversation("a", "running"));
+  const panel = await setup();
+  await panel.chat.selectConversation("a");
+  const port = ports[0];
+  if (!port) throw new Error("not subscribed");
+  return { ...panel, port };
+}
 
-function gated() {
-  let open: () => void = () => undefined;
-  const gate = new Promise<void>((resolve) => {
-    open = resolve;
+test("changing the active tab leaves the current conversation on screen", async () => {
+  const { chat, page } = await setup();
+  await chat.ask("First?");
+  flush();
+  expect(chat.state.messages).toHaveLength(2);
+  page.switchTo(B.tabId);
+  await tick();
+  expect(chat.state.target).toEqual(B);
+  expect(chat.state.messages).toHaveLength(2);
+  expect(handle).toHaveBeenCalledWith({
+    type: "send",
+    id: chat.state.conversationId,
+    message: expect.objectContaining({
+      metadata: expect.objectContaining({ windowId, kind: "question", mode: "qa" }),
+      parts: [
+        { type: "text", text: "First?" },
+        { type: "data-page", data: A },
+      ],
+    }),
   });
-  return { gate: () => gate, open: () => open() };
-}
+  expect(page.calls.read).toHaveLength(0);
+});
 
-test("a summary reads the page once, streams at most once per frame and ends done with citations", async () => {
-  let release: () => void = () => undefined;
-  let step = 0;
-  const { chat, page, paint } = setup([
-    {
-      text: ["Intro [1]", " and", " body [2]."],
-      gate: () =>
-        step++ === 0
-          ? Promise.resolve()
-          : new Promise<void>((resolve) => {
-              release = resolve;
-            }),
-    },
+test("a window restores its own selection without waking the worker; a new window starts blank", async () => {
+  await store.put(conversation("a"));
+  const { chat } = await setup();
+  await chat.selectConversation("a");
+  expect(await fakeBrowser.storage.session.get(selectionKey())).toEqual({ [selectionKey()]: "a" });
+  const reopened = await setup();
+  await vi.waitFor(() => expect(reopened.chat.state.messages).toHaveLength(2));
+  await fakeBrowser.windows.create({ focused: true });
+  const other = await setup();
+  expect(other.chat.state.conversationId).toBeNull();
+  expect(other.chat.state.messages).toEqual([]);
+  expect(ports).toHaveLength(0);
+  expect(handle).not.toHaveBeenCalled();
+  await chat.newConversation();
+  expect(await fakeBrowser.storage.session.get(selectionKey())).toEqual({});
+  expect(await store.list()).toHaveLength(1);
+});
+
+test("restoring a long chat validates only 50 messages and keeps tool results out of the store", async () => {
+  const record = conversation("a");
+  const tool: ChatPart = {
+    type: "tool-read_tab",
+    toolCallId: "read",
+    input: { tabId: 1 },
+    state: "output-available",
+    output: "body",
+  };
+  const tabs: ChatPart = {
+    type: "data-tabs",
+    data: [{ ...B, loaded: true, access: "needs-grant" }],
+  };
+  record.messages = [
+    ...Array.from({ length: 50 }, (_, i) => ({ ...user, id: String(i) })),
+    user,
+    { ...answer(), parts: [tool, tabs] },
+  ];
+  await store.put(record);
+  const { chat } = await setup();
+  const get = vi.spyOn(store, "get");
+  await chat.selectConversation("a");
+  flush();
+  expect(get).toHaveBeenCalledWith("a", 50);
+  expect(chat.state.hasEarlier).toBe(true);
+  expect(chat.state.messages).toHaveLength(50);
+  expect(chat.state.messages.at(-1)?.parts[0]).toMatchObject({ output: null });
+  expect(chat.toolOutput("answer", "read")).toBe("body");
+  expect(chat.tabTitle("answer", B.tabId)).toBe(B.title);
+  await chat.loadEarlier();
+  flush();
+  expect(chat.state.messages).toHaveLength(52);
+  expect(chat.state.hasEarlier).toBe(false);
+  await chat.newConversation();
+  expect(chat.toolOutput("answer", "read")).toBeUndefined();
+});
+
+test("a failed history read is visible as an error, not an empty conversation or partially parsed messages", async () => {
+  const { chat } = await setup();
+  await store.put(conversation("a"));
+  await chat.openHistory();
+  vi.spyOn(store, "list").mockRejectedValueOnce(new Error());
+  await chat.openHistory();
+  flush();
+  expect(chat.state.error).toBe("history-error");
+  expect(chat.state.history).toHaveLength(1);
+  vi.spyOn(store, "get").mockRejectedValueOnce(new Error());
+  await chat.selectConversation("a");
+  flush();
+  expect(chat.state.error).toBe("history-error");
+  expect(chat.state.messages).toEqual([]);
+});
+
+test("a snapshot and all newer patches paint once per frame without duplicate text or wrong-run events", async () => {
+  const { chat, page, port, paint } = await streaming();
+  expect(port.postMessage).toHaveBeenCalledWith({ type: "attach", id: "a" });
+  port.snapshot("First", 4);
+  port.patch(4, "First");
+  port.patch(5, "wrong", "old");
+  port.patch(5, " part");
+  port.patch(5, " duplicate");
+  port.emit({
+    type: "patch",
+    runId: "run",
+    seq: 6,
+    changes: [
+      { type: "part", index: 1, part: { type: "text", text: " second" } },
+      { type: "progress", progress: { done: 1, total: 2 } },
+    ],
+  });
+  expect(paint.pending()).toBe(1);
+  expect(chat.state.messages.at(-1)?.parts).toEqual([{ type: "text", text: "" }]);
+  paint.paint();
+  expect(chat.state.messages.at(-1)?.parts).toEqual([
+    { type: "text", text: "First part" },
+    { type: "text", text: " second" },
   ]);
-  await flush();
-  const running = chat.summarize();
-  await vi.waitFor(() => expect(paint.pending()).toBe(1));
-  expect(chat.state.messages[0]?.text).toBe("");
-  paint.paint();
-  applyWrites();
-  expect(chat.state.messages[0]?.text).toBe("Intro [1](cite:1)");
-  release();
-  await vi.waitFor(() => expect(step).toBe(3));
-  release();
-  await running;
-  paint.paint();
-  applyWrites();
-  const [message] = chat.state.messages;
-  expect(message).toMatchObject({
-    role: "assistant",
-    kind: "summary",
-    status: "done",
-    text: "Intro [1](cite:1) and body [2](cite:2).",
+  expect(chat.state.streaming?.progress).toEqual({ done: 1, total: 2 });
+  page.switchTo(B.tabId);
+  port.emit({
+    type: "patch",
+    runId: "run",
+    seq: 7,
+    changes: [
+      { type: "truncate", length: 1 },
+      { type: "metadata", metadata: answer({ status: "running" }).metadata },
+    ],
   });
-  expect(message?.citations.map((c) => c.chunkId)).toEqual(["c1", "c2"]);
-  expect(message?.calls).toHaveLength(1);
-  expect(page.calls.read).toHaveLength(1);
-  expect(chat.state.doc.status).toBe("ready");
+  paint.paint();
+  expect(chat.state.messages.at(-1)?.parts).toHaveLength(1);
+  expect(port.disconnect).not.toHaveBeenCalled();
+});
+
+test("an unexpected disconnect reattaches, but closing a panel cancels its pending frames and retries", async () => {
+  const { chat, port, paint } = await streaming();
+  vi.useFakeTimers();
+  port.snapshot("old");
+  port.drop();
+  expect(paint.pending()).toBe(0);
+  await vi.advanceTimersByTimeAsync(200);
+  const second = ports[1];
+  expect(second?.postMessage).toHaveBeenCalledWith({ type: "attach", id: "a" });
+  second?.snapshot("restored", 5);
+  port.patch(6, "late");
+  paint.paint();
+  expect(chat.state.messages.at(-1)?.parts[0]).toMatchObject({ text: "restored" });
+  second?.drop();
+  disposers.pop()?.();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(ports).toHaveLength(2);
+  expect(handle).not.toHaveBeenCalled();
+});
+
+test.each(["idle", "end"] as const)(
+  "%s reloads the committed answer even before the last frame",
+  async (type) => {
+    const { chat, port, paint } = await streaming();
+    port.snapshot("partial");
+    await store.put(conversation("a", type === "idle" ? "interrupted" : ""));
+    port.emit({ type });
+    expect(paint.pending()).toBe(0);
+    await vi.waitFor(() => expect(chat.state.streaming).toBeNull());
+    expect(chat.state.messages.at(-1)?.metadata).toMatchObject({
+      turn: { status: type === "idle" ? "interrupted" : "done" },
+    });
+    expect(ports).toHaveLength(1);
+  },
+);
+
+test("A to B to A drops late snapshots, frames and end events even when the run ID is unchanged", async () => {
+  const { chat, port, paint } = await streaming();
+  await store.put(conversation("b"));
+  port.snapshot("old");
+  await chat.selectConversation("b");
+  expect(port.disconnect).toHaveBeenCalledOnce();
+  expect(paint.pending()).toBe(0);
+  await chat.selectConversation("a");
+  ports[1]?.snapshot("new");
+  port.snapshot("old", 10);
+  port.patch(11, "late");
+  port.emit({ type: "end" });
+  paint.paint();
+  expect(chat.state.messages.at(-1)?.parts[0]).toMatchObject({ text: "new" });
+  expect(handle).not.toHaveBeenCalled();
+});
+
+test("stop sends the exact answer and run and reloads the saved state; a late patch cannot overwrite it", async () => {
+  const { chat, port, paint } = await streaming();
+  port.snapshot("old");
+  handle.mockImplementationOnce(async () => {
+    await store.put({
+      ...conversation("a"),
+      messages: [user, answer({ status: "stopped" }, "kept")],
+    });
+    return { ok: true };
+  });
+  await chat.stop();
+  expect(handle).toHaveBeenCalledWith({ type: "stop", id: "a", answerId: "answer", runId: "run" });
+  port.patch(2, "late");
+  paint.paint();
+  expect(chat.state.messages.at(-1)?.parts[0]).toMatchObject({ text: "kept" });
   expect(chat.state.streaming).toBeNull();
 });
 
-test("A to B to A: B never sees A's late text, and A reuses its cached snapshot", async () => {
-  const held = gated();
-  const { chat, page, llm, paint } = setup([
-    { text: ["late ", "text"], gate: held.gate },
-    { text: ["B answer"] },
-  ]);
-  await flush();
-  const running = chat.summarize();
-  await vi.waitFor(() => expect(llm.calls).toHaveLength(1));
-  page.switchTo(B.tabId);
-  await flush();
-  expect(llm.calls[0]?.signal.aborted).toBe(true);
-  held.open();
-  await running;
+test("history wakes the worker before reading the index, refreshes on other windows' writes and removes deleted rows", async () => {
+  const { chat } = await setup();
+  await store.put(conversation("a"));
+  await chat.selectConversation("a");
+  const list = vi.spyOn(store, "list");
+  await chat.openHistory();
+  expect(handle).toHaveBeenCalledWith({ type: "running" });
+  expect(handle).toHaveBeenCalledBefore(list);
+  await store.put(conversation("a", "running"));
+  channel.postMessage({ id: "a", status: "running", updatedAt: 2 });
+  await vi.waitFor(() => {
+    expect(chat.state.history[0]?.status).toBe("running");
+    expect(chat.state.streaming?.messageId).toBe("answer");
+  });
+  await chat.deleteConversation("a");
+  flush();
+  expect(chat.state.history).toEqual([]);
+  expect(chat.state.conversationId).toBeNull();
+  expect(ports[0]?.disconnect).toHaveBeenCalledOnce();
+  chat.closeHistory();
+});
+
+test("clearing all chats detaches, drops late events and starts the next question with a new ID", async () => {
+  const { chat, port, paint } = await streaming();
+  port.snapshot("old");
+  await chat.clearAll();
+  port.patch(2, "late");
   paint.paint();
-  expect(chat.state.target?.url).toBe(B.url);
   expect(chat.state.messages).toEqual([]);
+  expect(await store.list()).toEqual([]);
+  expect(await chat.ask("Again?")).toBe(true);
+  flush();
+  expect(chat.state.conversationId).not.toBe("a");
+  expect(chat.state.messages).toHaveLength(2);
+  channel.postMessage({ cleared: true });
+  await vi.waitFor(() => expect(chat.state.messages).toEqual([]));
+});
 
+test("no page means no probe or prompt at send; a remembered Agent preference never changes summary mode", async () => {
+  await fakeBrowser.storage.local.set({ "panel:mode": "agent" });
+  const { chat, page } = await setup();
+  expect(chat.state.mode).toBe("agent");
+  chat.setIncludePage(false);
+  await chat.ask("Explain");
+  expect(handle.mock.calls[0]?.[0]).toMatchObject({
+    message: { parts: [{ type: "text", text: "Explain" }], metadata: { mode: "agent" } },
+  });
   await chat.summarize();
-  paint.paint();
-  expect(chat.state.messages.map((m) => m.text)).toEqual(["B answer"]);
-
-  page.switchTo(A.tabId);
-  await flush();
-  expect(chat.state.doc.status).toBe("ready");
-  await vi.waitFor(() =>
-    expect(chat.state.messages.map((m) => [m.text, m.status])).toEqual([["", "stopped"]]),
-  );
-  expect(page.calls.read.map((r) => r.tab.url)).toEqual([A.url, B.url]);
+  expect(handle.mock.calls[1]?.[0]).toMatchObject({
+    message: {
+      metadata: { mode: "qa", kind: "summary" },
+      parts: [{ type: "text" }, { type: "data-page", data: A }],
+    },
+  });
+  expect(page.calls.read).toHaveLength(0);
+  expect(page.calls.requestAccess).toHaveLength(0);
+  chat.setMode("qa");
+  expect(await fakeBrowser.storage.local.get("panel:mode")).toEqual({ "panel:mode": "qa" });
 });
 
-test("stop marks the answer stopped and nothing more is written", async () => {
-  const held = gated();
-  const { chat, llm, paint } = setup([{ text: ["first ", "second"], gate: held.gate }]);
-  await flush();
-  const running = chat.ask("What is it?");
-  await vi.waitFor(() => expect(llm.calls).toHaveLength(1));
-  chat.stop();
-  held.open();
-  await running;
-  paint.paint();
-  expect(chat.state.messages.map((m) => [m.role, m.text, m.status])).toEqual([
-    ["user", "What is it?", "done"],
-    ["assistant", "", "stopped"],
-  ]);
-  expect(llm.calls[0]?.signal.aborted).toBe(true);
-});
-
-test("revoking the site mid-summary aborts both running groups and asks for access again", async () => {
-  const held = gated();
-  const long = Array.from({ length: 40 }, (_, i) => `Part ${i}. ${"Long text here. ".repeat(250)}`);
-  const { chat, page, llm, paint } = setup(() => ({ text: ["x"], gate: held.gate }));
-  page.add({ tab: A, access: "granted", doc: fakeDoc(A.url, long), documentId: "doc-a" });
-  await flush();
-  const running = chat.summarize();
-  await vi.waitFor(() => expect(llm.calls).toHaveLength(2));
-  page.revoke("https://a.test");
-  expect(llm.calls.every((call) => call.signal.aborted)).toBe(true);
-  held.open();
-  await running;
-  paint.paint();
-  expect(chat.state.messages[0]?.status).toBe("stopped");
-  expect(chat.state.access).toBe("needs-grant");
-  expect(chat.state.doc).toEqual({ status: "no-access", how: "grant-button" });
-  expect(llm.calls.filter((call) => call.tier === "main")).toHaveLength(0);
+test("a capability update without a settings change disables Agent for this model", async () => {
+  const { chat } = await setup();
+  chat.setMode("agent");
+  await saveToolSupport(provider, false);
+  await vi.waitFor(() => expect(chat.state.toolSupport).toBe(false));
+  await chat.ask("question", "agent");
+  expect(handle.mock.calls[0]?.[0]).toMatchObject({ message: { metadata: { mode: "qa" } } });
+  await saveToolSupport(provider, true);
+  await vi.waitFor(() => expect(chat.state.mode).toBe("agent"));
 });
 
 test("without a provider or with unreadable settings nothing is sent, and the two are told apart", async () => {
@@ -233,320 +453,201 @@ test("without a provider or with unreadable settings nothing is sent, and the tw
     [{ status: "ok", settings: { version: 1, provider: null } }, "no-provider"],
     [{ status: "unreadable" }, "settings-unreadable"],
   ] as const) {
-    const { chat, llm, page } = setup([{ text: ["never"] }], settings);
-    await flush();
-    await chat.summarize();
+    const { chat, page } = await setup(settings);
+    expect(await chat.summarize()).toBe(false);
+    flush();
     expect(chat.state.error).toBe(error);
-    expect(llm.calls).toHaveLength(0);
     expect(page.calls.read).toHaveLength(0);
   }
+  expect(handle).not.toHaveBeenCalled();
 });
 
-test("on a page without access the prompt is the first thing the click does, and a refusal stops there", async () => {
-  const { chat, page, llm } = setup([{ text: ["ok"] }]);
-  page.add({ tab: A, access: "needs-grant", doc: fakeDoc(A.url), documentId: "doc-a" });
-  page.switchTo(A.tabId);
-  await flush();
-  page.answerRequests("denied");
-  const running = chat.summarize();
-  expect(page.calls.requestAccess).toHaveLength(1);
-  await running;
-  expect(chat.state.doc).toEqual({ status: "no-access", how: "grant-button" });
-  expect(page.calls.read).toHaveLength(0);
-  expect(llm.calls).toHaveLength(0);
+test("a double click, busy reply or lost receipt leaves the draft intact without creating a selection", async () => {
+  const { chat } = await setup();
+  handle.mockResolvedValueOnce({ ok: false, reason: "busy" });
+  const first = chat.ask("Keep this");
+  expect(await chat.ask("Keep this")).toBe(false);
+  expect(await first).toBe(false);
+  flush();
+  expect(chat.state.error).toBe("busy");
+  handle.mockRejectedValueOnce(new Error());
+  expect(await chat.ask("Keep this")).toBe(false);
+  flush();
+  expect(chat.state.error).toBe("not-sent");
+  expect(chat.state.conversationId).toBeNull();
+  expect(handle).toHaveBeenCalledTimes(2);
 });
 
-test("a citation highlights in its own document, and falls back to the excerpt when it cannot", async () => {
-  const { chat, page, paint } = setup([{ text: ["See [1]."] }]);
-  await flush();
-  await chat.summarize();
-  paint.paint();
-  const [citation] = chat.state.messages[0]?.citations ?? [];
-  if (!citation) throw new Error("missing citation");
-  expect(await chat.openCitation(citation)).toBe("shown");
-  expect(page.calls.highlight.at(-1)?.documentId).toBe("doc-a");
-
-  page.onHighlight(() => "ambiguous");
-  expect(await chat.openCitation(citation)).toEqual({
-    fallback: "ambiguous",
-    excerpt: citation.excerpt,
-  });
-  page.onHighlight(() => "gone");
-  expect(await chat.openCitation(citation)).toEqual({
-    fallback: "content-changed",
-    excerpt: citation.excerpt,
-  });
-  page.onHighlight((documentId) => (documentId ? "shown" : "not-found"));
-  expect(await chat.openCitation({ ...citation, snapshotId: "older" })).toEqual({
-    fallback: "content-changed",
-    excerpt: citation.excerpt,
-  });
-  expect(page.calls.highlight.at(-1)?.documentId).toBeNull();
-  page.switchTo(B.tabId);
-  await flush();
-  expect(await chat.openCitation(citation)).toEqual({
-    fallback: "other-page",
-    excerpt: citation.excerpt,
-  });
-});
-
-test("a follow-up carries the finished question and answer", async () => {
-  const { chat, llm, paint } = setup([{ text: ["First [1]."] }, { text: ["Second."] }]);
-  await flush();
-  await chat.ask("What is first?");
-  paint.paint();
-  await chat.ask("And then?");
-  paint.paint();
-  const messages = llm.calls[1]?.messages ?? [];
-  expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
-  expect(messages[1]?.content).toBe("First [1](cite:1).");
-  expect(messages[2]?.content).toBe("And then?");
-});
-
-test("a conversation survives closing the panel: the streaming answer comes back stopped with its text", async () => {
-  let calls = 0;
-  const never = new Promise<void>(() => undefined);
-  const first = setup([
-    { text: ["partial ", "more"], gate: () => (calls++ === 0 ? Promise.resolve() : never) },
-  ]);
-  await flush();
-  void first.chat.summarize();
-  await vi.waitFor(() => expect(first.paint.pending()).toBe(1));
-  first.paint.paint();
-  // The streaming text is saved within a second, before the panel closes.
-  await vi.waitFor(
-    async () => {
-      const { messages } = await first.store.open(A.url, "A");
-      expect(messages[0]?.text).toBe("partial ");
-    },
-    { timeout: 2000 },
-  );
-  for (const dispose of disposers.splice(0)) dispose();
-  const again = setup([], configured, first.store);
-  await vi.waitFor(() => expect(again.chat.state.messages).toHaveLength(1));
-  expect(again.chat.state.messages[0]).toMatchObject({ status: "stopped", text: "partial " });
-});
-
-test("a question and its answer are both saved whole, not only shown", async () => {
-  const { chat, paint } = setup([{ text: ["First [1]."] }]);
-  const name = dbName();
-  await flush();
-  await chat.ask("What is first?");
-  paint.paint();
-  const expected = [
-    ["assistant", "First [1](cite:1).", "done", null],
-    ["user", "What is first?", "done", null],
-  ];
-  expect(chat.state.messages.map((m) => [m.role, m.text, m.status, m.error]).sort()).toEqual(
-    expected,
-  );
-  await vi.waitFor(async () => expect(await saved(name)).toEqual(expected));
-});
-
-test("an answer that ends before its last frame paints saves the last text, citations and calls", async () => {
-  const { chat, paint, store } = setup([{ text: ["Intro [1]", " end [2]."] }]);
-  await flush();
-  await chat.summarize();
-  // No frame has painted: the end event alone must carry the tail into storage.
-  expect(paint.pending()).toBe(0);
-  await vi.waitFor(async () => {
-    const { messages } = await store.open(A.url, "A");
-    expect(messages[0]).toMatchObject({
-      status: "done",
-      text: "Intro [1](cite:1) end [2](cite:2).",
-    });
-    expect(messages[0]?.citations.map((c) => c.chunkId)).toEqual(["c1", "c2"]);
-    expect(messages[0]?.calls).toHaveLength(1);
-  });
-});
-
-test("a stream that fails midway keeps its text and saves the error", async () => {
-  const { chat } = setup([{ text: ["Partial [1]."], error: "server" }]);
-  const name = dbName();
-  await flush();
-  await chat.summarize();
-  expect(chat.state.messages[0]).toMatchObject({
-    status: "error",
-    error: "server",
-    text: "Partial [1](cite:1).",
-  });
-  await vi.waitFor(async () =>
-    expect(await saved(name)).toEqual([["assistant", "Partial [1](cite:1).", "error", "server"]]),
-  );
-});
-
-test("stop saves the answer as stopped at once, and the late stream does not overwrite it", async () => {
-  const held = gated();
-  const { chat, llm } = setup(
-    [{ text: ["first ", "second"], gate: held.gate }],
-    configured,
-    undefined,
-    (inner) => ignoringAbort(inner).wrapped,
-  );
-  const name = dbName();
-  await flush();
-  const running = chat.ask("What is it?");
-  await vi.waitFor(() => expect(llm.calls).toHaveLength(1));
-  chat.stop();
-  // The raw record, not ChatStore.open, which would turn streaming into stopped anyway.
-  await vi.waitFor(async () =>
-    expect(await saved(name)).toEqual([
-      ["assistant", "", "stopped", null],
-      ["user", "What is it?", "done", null],
-    ]),
-  );
-  held.open();
-  await running;
-  await flush();
-  expect(await saved(name)).toEqual([
-    ["assistant", "", "stopped", null],
-    ["user", "What is it?", "done", null],
-  ]);
-});
-
-test("A to B to A with a model that ignores the abort: A's late events reach the chat and are dropped", async () => {
-  const held = gated();
-  let late = { chunks: 0 };
-  const { chat, page, paint, llm } = setup(
-    [{ text: ["late ", "text"], gate: held.gate }, { text: ["B answer"] }],
-    configured,
-    undefined,
-    (inner) => {
-      const made = ignoringAbort(inner);
-      late = made.late;
-      return made.wrapped;
-    },
-  );
-  const name = dbName();
-  await flush();
-  const running = chat.summarize();
-  await vi.waitFor(() => expect(llm.calls).toHaveLength(1));
-  page.switchTo(B.tabId);
-  await flush();
-  held.open();
-  await running;
-  // The scenario is real only if the old run's text arrived after the abort.
-  expect(late.chunks).toBe(2);
-  paint.paint();
-  expect(chat.state.messages).toEqual([]);
-  await chat.summarize();
-  paint.paint();
-  expect(chat.state.messages.map((m) => m.text)).toEqual(["B answer"]);
-  page.switchTo(A.tabId);
-  await vi.waitFor(() =>
-    expect(chat.state.messages.map((m) => [m.text, m.status])).toEqual([["", "stopped"]]),
-  );
-  expect(await saved(name)).toEqual([
-    ["assistant", "", "stopped", null],
-    ["assistant", "B answer", "done", null],
-  ]);
-});
-
-test("after every chat is deleted, nothing old is shown and the next question carries no history", async () => {
-  const { chat, llm, paint } = setup([{ text: ["First."] }, { text: ["Second."] }]);
-  const name = dbName();
-  await flush();
-  await chat.ask("What is first?");
-  paint.paint();
-  await chat.clearAll();
-  applyWrites();
-  expect(chat.state.messages).toEqual([]);
-  await chat.ask("And then?");
-  paint.paint();
-  expect(llm.calls[1]?.messages.map((m) => m.role)).toEqual(["user"]);
-  expect(chat.state.messages.map((m) => m.text)).toEqual(["And then?", "Second."]);
-  await vi.waitFor(async () =>
-    expect(await saved(name)).toEqual([
-      ["assistant", "Second.", "done", null],
-      ["user", "And then?", "done", null],
-    ]),
-  );
-});
-
-test("a stream that ignores the abort writes nothing back after every chat is deleted", async () => {
-  const held = gated();
-  let step = 0;
-  const { chat, paint } = setup(
-    [{ text: ["first ", "second"], gate: () => (step++ === 0 ? Promise.resolve() : held.gate()) }],
-    configured,
-    undefined,
-    (inner) => ignoringAbort(inner).wrapped,
-  );
-  const name = dbName();
-  await flush();
-  const running = chat.ask("What is it?");
-  await vi.waitFor(() => expect(paint.pending()).toBe(1));
-  // The painted text schedules a delayed save, which the delete must cancel.
-  paint.paint();
-  await chat.clearAll();
-  held.open();
-  await running;
-  paint.paint();
-  await new Promise((resolve) => setTimeout(resolve, 1100));
-  // The raw records, not ChatStore.open, which would turn streaming into stopped.
-  expect(await saved(name)).toEqual([]);
-  applyWrites();
-  expect(chat.state.messages).toEqual([]);
-  expect(chat.state.streaming).toBeNull();
-});
-
-test("deleting every chat in one panel clears what another panel on the same store shows", async () => {
-  const one = setup([]);
-  const other = setup([{ text: ["Other."] }], configured, one.store);
-  await flush();
-  await other.chat.ask("What is it?");
-  other.paint.paint();
-  applyWrites();
-  expect(other.chat.state.messages).toHaveLength(2);
-  await one.chat.clearAll();
-  await vi.waitFor(() => {
-    applyWrites();
-    expect(other.chat.state.messages).toEqual([]);
-  });
-});
-
-test("a question and answer made in the same millisecond reopen in order and pair up for a follow-up", async () => {
-  // A frozen clock, and ids that count down so each answer's id sorts before its question's.
-  let next = 999;
-  const overrides = { now: () => 1000, newId: () => `id-${next--}` };
-  const first = setup([{ text: ["First."] }], configured, undefined, undefined, overrides);
-  await flush();
-  await first.chat.ask("What is first?");
-  first.paint.paint();
-  await vi.waitFor(async () => expect(await saved(dbName())).toHaveLength(2));
-  for (const dispose of disposers.splice(0)) dispose();
-  const again = setup([{ text: ["Second."] }], configured, first.store, undefined, overrides);
-  await vi.waitFor(() => expect(again.chat.state.messages).toHaveLength(2));
-  expect(again.chat.state.messages.map((m) => m.kind)).toEqual(["question", "answer"]);
-  await again.chat.ask("And then?");
-  again.paint.paint();
-  expect(again.llm.calls[0]?.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
-  expect(again.llm.calls[0]?.messages[1]?.content).toBe("First.");
-});
-
-test("access revoked while the flows are still loading leaves the empty answer stopped, shown and saved", async () => {
-  const loading = gated();
-  const { chat, page } = setup([{ text: ["never"] }], configured, undefined, undefined, {
-    flows: async () => {
-      await loading.gate();
-      return { summarize, ask };
-    },
-  });
-  const name = dbName();
-  await flush();
-  const running = chat.summarize();
-  await vi.waitFor(() => {
-    applyWrites();
-    expect(chat.state.messages).toHaveLength(1);
-  });
+test("a page access request stays in the click, and revocation cancels a pending outline read", async () => {
+  const { chat, page } = await setup();
   page.revoke("https://a.test");
-  loading.open();
-  await running;
-  applyWrites();
-  expect(chat.state.messages.map((m) => [m.text, m.status])).toEqual([["", "stopped"]]);
-  expect(chat.state.streaming).toBeNull();
-  // The raw record, not ChatStore.open, which would turn streaming into stopped anyway.
-  await vi.waitFor(async () =>
-    expect(await saved(name)).toEqual([["assistant", "", "stopped", null]]),
+  page.answerRequests("denied");
+  const sending = chat.summarize();
+  expect(page.calls.requestAccess).toHaveLength(1);
+  expect(await sending).toBe(false);
+  expect(handle).not.toHaveBeenCalled();
+  page.answerRequests("granted");
+  await chat.grant();
+  const held = Promise.withResolvers<void>();
+  page.holdReads(held.promise);
+  const read = chat.read();
+  await tick();
+  page.revoke("https://a.test");
+  held.resolve();
+  await read;
+  flush();
+  expect(page.calls.read[0]?.signal.aborted).toBe(true);
+  expect(chat.state.doc).toEqual({ status: "no-access", how: "grant-button" });
+});
+
+test("a source activates its own tab and exact document, falling back to an excerpt if the document is gone", async () => {
+  const { chat, page } = await setup();
+  const citation: Source = {
+    ...B,
+    label: 1,
+    chunkId: "c1",
+    documentId: "doc-b",
+    snapshotId: "s",
+    anchor: { start: "a", end: "b" },
+    excerpt: "Intro",
+  };
+  expect(await chat.openCitation(citation)).toBe("shown");
+  expect(page.adapter.current()).toEqual(B);
+  expect(page.calls.highlight[0]?.documentId).toBe("doc-b");
+  expect(await chat.openCitation({ ...citation, documentId: "gone" })).toEqual({
+    fallback: "content-changed",
+    excerpt: "Intro",
+  });
+  page.onHighlight(() => "ambiguous");
+  expect(await chat.openCitation(citation)).toEqual({ fallback: "ambiguous", excerpt: "Intro" });
+});
+
+async function waiting(reason: "grant" | "load", tabId = B.tabId) {
+  const request = answer({ status: "waiting" });
+  request.parts = [
+    {
+      type: "tool-read_tab",
+      toolCallId: "tool",
+      state: "approval-requested",
+      approval: { id: "approval" },
+      input: { tabId },
+    },
+    { type: "data-approval", data: { ...B, tabId, reason, toolCallId: "tool" } },
+  ];
+  const question: ChatMessage = { ...user, metadata: { windowId, mode: "agent", createdAt: 1 } };
+  await store.put({ ...conversation("a", "waiting"), messages: [question, request] });
+  const { chat } = await setup();
+  await chat.selectConversation("a");
+  return chat;
+}
+
+test("only a user grant approves a waiting tool; skip never requests permission", async () => {
+  const chat = await waiting("grant");
+  const prompt = vi
+    .spyOn(fakeBrowser.permissions, "request")
+    .mockImplementationOnce(async () => false)
+    .mockImplementationOnce(async () => true);
+  const permission = chat.decide("answer", "approval", true);
+  expect(prompt).toHaveBeenCalledWith({ origins: ["https://b.test/*"] });
+  await permission;
+  expect(handle).not.toHaveBeenCalled();
+  await chat.decide("answer", "approval", true);
+  expect(handle).toHaveBeenCalledWith({
+    type: "decide",
+    id: "a",
+    answerId: "answer",
+    approvalId: "approval",
+    approved: true,
+  });
+  await chat.decide("answer", "approval", false);
+  expect(prompt).toHaveBeenCalledTimes(2);
+  expect(handle.mock.calls.at(-1)?.[0]).toMatchObject({ approved: false });
+});
+
+test("a discarded tab waits for its own completion; a live tab is never reloaded", async () => {
+  const tab = await fakeBrowser.tabs.create({ url: B.url });
+  const tabId = tab.id ?? 0;
+  const chat = await waiting("load", tabId);
+  vi.spyOn(fakeBrowser.tabs, "get").mockImplementationOnce(async () => ({
+    ...tab,
+    discarded: true,
+  }));
+  const reload = vi.spyOn(fakeBrowser.tabs, "reload").mockImplementation(async () => undefined);
+  const approval = chat.decide("answer", "approval", true);
+  await tick();
+  expect(reload).toHaveBeenCalledWith(tabId);
+  await fakeBrowser.tabs.onUpdated.trigger(tabId + 1, { status: "complete" }, tab);
+  expect(handle).not.toHaveBeenCalled();
+  await fakeBrowser.tabs.onUpdated.trigger(tabId, { status: "complete" }, tab);
+  await approval;
+  expect(handle.mock.calls[0]?.[0]).toMatchObject({ approved: true });
+  await chat.decide("answer", "approval", true);
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+test("the load deadline releases listeners and switching away cancels approval before reload", async () => {
+  const tab = await fakeBrowser.tabs.create({ url: B.url });
+  const chat = await waiting("load", tab.id);
+  vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async () => ({ ...tab, discarded: true }));
+  const reload = vi.spyOn(fakeBrowser.tabs, "reload").mockImplementation(async () => undefined);
+  const removed = vi.spyOn(fakeBrowser.tabs.onUpdated, "removeListener");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const approval = chat.decide("answer", "approval", true);
+  await vi.advanceTimersByTimeAsync(14_999);
+  expect(handle).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  await approval;
+  expect(handle).toHaveBeenCalledOnce();
+  expect(removed).toHaveBeenCalledOnce();
+  const late = chat.decide("answer", "approval", true);
+  await chat.newConversation();
+  await late;
+  expect(reload).toHaveBeenCalledOnce();
+  expect(handle).toHaveBeenCalledOnce();
+});
+
+test("a delayed receipt never reopens the previous conversation after a selection change", async () => {
+  const { chat } = await setup();
+  const held = Promise.withResolvers<protocol.Reply>();
+  handle.mockReturnValueOnce(held.promise);
+  const first = chat.ask("First?");
+  await tick();
+  expect(handle).toHaveBeenCalledOnce();
+  await chat.newConversation();
+  held.resolve({ ok: true });
+  expect(await first).toBe(false);
+  flush();
+  expect(chat.state.conversationId).toBeNull();
+  expect(chat.state.sending).toBe(false);
+  expect(await fakeBrowser.storage.session.get(selectionKey())).toEqual({});
+});
+
+test("a grant arriving after stop cannot continue the cancelled answer", async () => {
+  const chat = await waiting("grant");
+  const grant = Promise.withResolvers<boolean>();
+  vi.spyOn(fakeBrowser.permissions, "request").mockImplementation(() => grant.promise);
+  const approval = chat.decide("answer", "approval", true);
+  await store.put({ ...conversation("a"), messages: [user, answer({ status: "stopped" })] });
+  await chat.stop();
+  grant.resolve(true);
+  await approval;
+  expect(handle.mock.calls.map(([cmd]) => cmd.type)).toEqual(["stop"]);
+});
+
+test("an idle port and an unchanged stale checkpoint never form an attach loop", async () => {
+  const { chat, port } = await streaming();
+  port.emit({ type: "idle" });
+  await vi.waitFor(() =>
+    expect(ports.length > 1 || chat.state.error === "history-error").toBe(true),
   );
+  expect(ports).toHaveLength(1);
+  expect(chat.state.error).toBe("history-error");
+});
+
+test("resume uses this window, not the one that sent the original question", async () => {
+  const { chat } = await setup();
+  await store.put(conversation("a", "interrupted"));
+  await chat.selectConversation("a");
+  await chat.resume("answer");
+  expect(handle).toHaveBeenCalledWith({ type: "resume", id: "a", answerId: "answer", windowId });
 });

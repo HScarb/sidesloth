@@ -6,12 +6,12 @@ import { browser } from "wxt/browser";
 import { providerOrigins, type SettingsRead } from "./settings";
 
 export function createGuardedFetch(
-  settings: () => SettingsRead,
+  settings: () => SettingsRead | Promise<SettingsRead>,
   send: typeof fetch = globalThis.fetch.bind(globalThis),
 ): typeof fetch {
   return async (input, init) => {
     const target = new URL(input instanceof Request ? input.url : String(input));
-    const read = settings();
+    const read = await settings();
     const provider = read.status === "ok" ? read.settings.provider : null;
     if (!provider) throw new FetchBlockedError("no provider is configured");
     const allowed = new URL(provider.baseURL).origin;

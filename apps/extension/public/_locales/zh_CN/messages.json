@@ -1,6 +1,6 @@
 {
   "app_name": { "message": "sidesloth" },
-  "current_tab": { "message": "当前标签页" },
+  "current_tab": { "message": "当前页" },
   "checking": { "message": "正在检查读取权限…" },
   "granted": { "message": "sidesloth 可以读取此页。" },
   "needs_grant": { "message": "没有权限读取此页。" },
@@ -65,18 +65,147 @@
   "error_no_provider": { "message": "请先在设置里配置模型服务商。" },
   "error_settings_unreadable": { "message": "设置读取失败，请打开设置检查。" },
   "summarize_page": { "message": "总结此页" },
-  "send": { "message": "提问" },
+  "send": { "message": "发送" },
   "stop": { "message": "停止" },
   "summary_progress": {
     "message": "正在总结第 $DONE$ 部分，共 $TOTAL$ 部分…",
     "placeholders": { "done": { "content": "$1" }, "total": { "content": "$2" } }
   },
-  "message_stopped": { "message": "已停止。" },
+  "message_stopped": { "message": "你停止了这个回答。" },
   "load_earlier": { "message": "加载更早的消息" },
   "cite_not_found": { "message": "在页面上找不到这段内容，原文摘录如下：" },
   "cite_ambiguous": { "message": "这段内容在页面上出现了多处，原文摘录如下：" },
   "cite_content_changed": { "message": "回答之后页面已经变了，这段原文摘录如下：" },
   "cite_other_page": { "message": "这段内容来自另一个页面，原文摘录如下：" },
   "settings_clear_chats": { "message": "删除所有已保存的对话" },
-  "settings_chats_cleared": { "message": "已删除所有保存的对话。" }
+  "settings_chats_cleared": { "message": "已删除所有保存的对话。" },
+  "settings_test_no_tools": { "message": "连接成功，但此模型不支持工具调用。" },
+  "chat_summary_title": {
+    "message": "总结：$TITLE$",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "error_not_sent": { "message": "消息没有发出去，请重试。" },
+  "error_busy": { "message": "已有 3 个回答在进行，请等待其中一个完成或先停止它。" },
+  "error_history": { "message": "无法访问对话记录，请重新打开历史对话。" },
+  "error_page_changed": { "message": "原来的页面已经关闭或变了。" },
+  "error_tab_timeout": { "message": "这个标签页没有响应。" },
+  "empty_title": { "message": "想从这一页知道什么？" },
+  "empty_hint": { "message": "问答只读当前页，回答最快；Agent 还能去读这个窗口里的其他标签页。" },
+  "suggest_question": { "message": "这一页的要点是什么？" },
+  "suggest_agent": { "message": "和其他标签页里的内容对比一下" },
+  "page_ready": { "message": "已读取" },
+  "page_available": { "message": "可读取" },
+  "page_permission": { "message": "需要授权" },
+  "page_checking": { "message": "检查中…" },
+  "page_unavailable": { "message": "不可读取" },
+  "page_detach": { "message": "这条消息不带上页面" },
+  "page_attach": {
+    "message": "带上当前页「$TITLE$」",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "question_general": { "message": "问点什么" },
+  "agent_label": { "message": "要 Agent 做什么？它可以读这个窗口里的其他标签页" },
+  "agent_general": { "message": "要 Agent 做什么？" },
+  "mode_label": { "message": "这条消息的模式" },
+  "mode_qa": { "message": "问答" },
+  "mode_agent": { "message": "Agent" },
+  "mode_qa_hint": { "message": "只读当前页，回答最快" },
+  "mode_agent_hint": {
+    "message": "可以读这个窗口里的其他标签页。标签页的标题和网址可能会发给模型服务商。"
+  },
+  "no_tools": { "message": "当前模型不支持工具调用，用不了 Agent。" },
+  "change_model": { "message": "去设置换模型" },
+  "history_title": { "message": "历史对话" },
+  "new_chat": { "message": "新对话" },
+  "history_back": { "message": "回到对话" },
+  "history_empty": { "message": "还没有对话。提一个问题，它就会出现在这里。" },
+  "history_today": { "message": "今天" },
+  "history_yesterday": { "message": "昨天" },
+  "history_earlier": { "message": "更早" },
+  "history_running": { "message": "进行中" },
+  "history_waiting": { "message": "等你允许" },
+  "history_interrupted": { "message": "被中断" },
+  "history_delete_active": { "message": "这段对话还在进行。删除会先停止它，删除后不能恢复。" },
+  "history_delete": { "message": "删除这段对话？删除后不能恢复。" },
+  "history_delete_title": {
+    "message": "删除「$TITLE$」",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "history_newer": { "message": "较新的对话" },
+  "history_more": { "message": "更早的对话" },
+  "delete_chat": { "message": "删除" },
+  "cancel": { "message": "取消" },
+  "copy_answer": { "message": "复制回答" },
+  "copied": { "message": "已复制" },
+  "copy_failed": { "message": "无法复制，请选中文字后手动复制。" },
+  "answer_running": { "message": "正在回答…" },
+  "answer_interrupted": { "message": "这次回答被浏览器中断了。" },
+  "answer_continue_hint": { "message": "已完成的步骤都保留着，可以从断点接着做。" },
+  "continue_answer": { "message": "继续" },
+  "regenerate": { "message": "重新生成" },
+  "answer_full": { "message": "这段对话太长了，模型放不下更多内容。" },
+  "answer_full_hint": { "message": "开始一段新对话接着问。这段对话会留在历史里。" },
+  "answer_steps": { "message": "Agent 已到步数或时长上限，可以从这里继续。" },
+  "answer_cut_off": { "message": "回答已达到输出上限，或被服务商过滤。" },
+  "answer_empty": { "message": "模型没有返回文字，请再问一次。" },
+  "cite_page": {
+    "message": "引用 $NUMBER$，来自「$TITLE$」",
+    "placeholders": { "number": { "content": "$1" }, "title": { "content": "$2" } }
+  },
+  "cite_switch": {
+    "message": "引用 $NUMBER$，来自「$TITLE$」，点击会切换标签页",
+    "placeholders": { "number": { "content": "$1" }, "title": { "content": "$2" } }
+  },
+  "agent_start": { "message": "正在想先做什么" },
+  "step_number": { "message": "第 $NUMBER$ 步", "placeholders": { "number": { "content": "$1" } } },
+  "steps_summary": {
+    "message": "$COUNT$ 个步骤，读了 $PAGES$ 个页面",
+    "placeholders": { "count": { "content": "$1" }, "pages": { "content": "$2" } }
+  },
+  "step_list": { "message": "正在查看本窗口的标签页" },
+  "step_list_done": { "message": "列出了本窗口的标签页" },
+  "step_read": { "message": "正在读「$TITLE$」", "placeholders": { "title": { "content": "$1" } } },
+  "step_read_done": {
+    "message": "读了「$TITLE$」",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "step_search": {
+    "message": "正在「$TITLE$」里搜索“$QUERY$”",
+    "placeholders": { "title": { "content": "$1" }, "query": { "content": "$2" } }
+  },
+  "step_search_done": {
+    "message": "在「$TITLE$」里搜索了“$QUERY$”",
+    "placeholders": { "title": { "content": "$1" }, "query": { "content": "$2" } }
+  },
+  "step_part": { "message": "第 $NUMBER$ 部分", "placeholders": { "number": { "content": "$1" } } },
+  "step_skipped": {
+    "message": "跳过了「$TITLE$」",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "step_failed": { "message": "这一步未能完成。" },
+  "step_stopped": { "message": "这一步未完成" },
+  "step_waiting": {
+    "message": "等你允许访问 $SITE$",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "step_loading": {
+    "message": "等你加载「$TITLE$」",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "step_tab": { "message": "标签页 $ID$", "placeholders": { "id": { "content": "$1" } } },
+  "step_no_result": { "message": "没有读到内容。" },
+  "allow_title": {
+    "message": "要读「$TITLE$」，需要你允许 sidesloth 访问 $SITE$。",
+    "placeholders": { "title": { "content": "$1" }, "site": { "content": "$2" } }
+  },
+  "allow_hint": {
+    "message": "只读取这个标签页的正文，不在页面上做任何操作。允许以后，读这个网站不再询问。"
+  },
+  "allow_site": { "message": "允许访问 $SITE$", "placeholders": { "site": { "content": "$1" } } },
+  "load_title": {
+    "message": "需要先加载「$TITLE$」，Agent 才能读取它。",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "load_tab": { "message": "加载这个标签页" },
+  "skip_tab": { "message": "跳过这个页面" }
 }

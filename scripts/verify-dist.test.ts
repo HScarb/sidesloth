@@ -48,3 +48,7 @@ test("a known dependency hit passes only in its own file, and a stale entry fail
   expect(() => verifyDist(base, { "reader.js": `${code};eval("x")` }, [hit])).toThrow(/eval/);
   expect(() => verifyDist(base, { "reader.js": "clean" }, [hit])).toThrow(/no longer found/);
 });
+
+test("the classic background worker never imports code on demand", () => {
+  expect(() => verifyDist(base, { "background.js": 'import("./local.js")' })).toThrow(/background/);
+});

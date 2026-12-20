@@ -1,0 +1,348 @@
+import type { ChatMessage, ChatMetadata, ChatPart, TurnState } from "@sidesloth/core";
+import type { CallRecord, ProviderConfig } from "@sidesloth/llm";
+import type { ChatStore, Conversation } from "../platform/chat-store";
+import type { ChangeNotice, ChatEvent, Command, Progress, Reply } from "../platform/protocol";
+import type { SettingsRead } from "../platform/settings";
+import { subscription } from "./subscription";
+
+export type Execution = {
+  messages: ChatMessage[];
+  provider: ProviderConfig;
+  signal: AbortSignal;
+  onRead(origin: string): void;
+  progress(value: Progress): void;
+  update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
+};
+
+type Options = {
+  store: ChatStore;
+  provider(): Promise<SettingsRead>;
+  execute(job: Execution): Promise<TurnState>;
+  notify(change: ChangeNotice): void;
+  clearSelections(): Promise<void>;
+  ping(): void;
+  summaryTitle(title: string): string;
+};
+
+type Answer = ChatMessage & { metadata: Extract<ChatMetadata, { turn: TurnState }> };
+type Run = {
+  chat: Conversation;
+  answer: Answer;
+  abort: AbortController;
+  origins: Set<string>;
+  stream: ReturnType<typeof subscription>;
+};
+
+const stopped: TurnState = { status: "stopped" };
+const failed: TurnState = { status: "failed", kind: "error" };
+const ok = (turn?: TurnState): Reply => ({ ok: true, turn });
+const failure: Reply = { ok: false, reason: "failed" };
+
+function lastAnswer(chat?: Conversation): Answer | undefined {
+  const last = chat?.messages.at(-1);
+  if (last?.role === "assistant" && "turn" in last.metadata)
+    return { ...last, metadata: last.metadata };
+}
+
+function decide(answer: Answer, approved: boolean, approvalId?: string): Answer {
+  const parts = answer.parts.map((part): ChatPart => {
+    if (!("state" in part) || part.state !== "approval-requested") return part;
+    if (approvalId && part.approval.id !== approvalId) return part;
+    return { ...part, state: "approval-responded", approval: { ...part.approval, approved } };
+  });
+  return { ...answer, parts };
+}
+
+function replace(chat: Conversation, answer: Answer): Conversation {
+  const {
+    updatedAt,
+    turn: { status },
+  } = answer.metadata;
+  return {
+    ...chat,
+    updatedAt,
+    status: status === "running" || status === "waiting" || status === "interrupted" ? status : "",
+    messages: [...chat.messages.slice(0, -1), answer],
+  };
+}
+
+function transition(answer: Answer, turn: TurnState): Answer {
+  return { ...answer, metadata: { ...answer.metadata, turn, updatedAt: Date.now() } };
+}
+
+export function createRuntime(options: Options) {
+  const { store, notify } = options;
+  const runs = new Map<string, Run>();
+  const queues = new Map<string, Promise<unknown>>();
+  let barrier: Promise<void> | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined;
+
+  async function save(chat: Conversation) {
+    await store.put(chat);
+    const { id, status, updatedAt } = chat;
+    notify({ id, status, updatedAt });
+  }
+
+  async function recover() {
+    for (const row of await store.list()) {
+      if (row.status !== "running") continue;
+      // Preserve an unreadable record for explicit deletion; do not block other chats.
+      const chat = await store.get(row.id).catch(() => undefined);
+      const last = lastAnswer(chat);
+      if (chat && last) await save(replace(chat, transition(last, { status: "interrupted" })));
+    }
+  }
+
+  // Commands and checkpoints share the same per-chat queue. Clear creates a
+  // barrier across all queues; model execution itself never holds a queue.
+  function serial<T>(id: string, task: () => Promise<T>) {
+    barrier ??= recover();
+    const previous = queues.get(id) ?? barrier;
+    const result = previous.then(task);
+    const tail = result.then(cleanup, cleanup);
+    function cleanup() {
+      if (queues.get(id) === tail) queues.delete(id);
+    }
+    queues.set(id, tail);
+    return result;
+  }
+
+  function close(run: Run) {
+    runs.delete(run.chat.id);
+    run.abort.abort();
+    run.stream.close();
+    if (!runs.size) {
+      clearInterval(timer);
+      timer = undefined;
+    }
+  }
+
+  async function finish(run: Run, turn: TurnState) {
+    if (runs.get(run.chat.id) !== run) return;
+    const final = transition(
+      turn.status === "stopped" ? decide(run.answer, false) : run.answer,
+      turn,
+    );
+    run.stream.finish(final);
+    try {
+      await save(replace(run.chat, final));
+    } finally {
+      close(run);
+    }
+  }
+
+  async function start(
+    chat: Conversation,
+    answer: Answer,
+    provider: ProviderConfig,
+  ): Promise<Reply> {
+    if (runs.size >= 3) return { ok: false, reason: "busy" };
+    const { id } = chat;
+    const run: Run = {
+      chat,
+      answer,
+      stream: subscription(answer, answer.metadata.runId),
+      origins: new Set([new URL(provider.baseURL).origin]),
+      abort: new AbortController(),
+    };
+    for (const part of answer.parts) {
+      if (part.type === "data-sources")
+        for (const source of part.data) run.origins.add(new URL(source.url).origin);
+    }
+    runs.set(id, run);
+    timer ??= setInterval(options.ping, 20_000);
+    try {
+      await save(chat);
+    } catch (error) {
+      close(run);
+      throw error;
+    }
+    const { signal } = run.abort;
+    const job: Execution = {
+      provider,
+      messages: chat.messages,
+      signal,
+      onRead: (origin) => run.origins.add(origin),
+      progress(value) {
+        if (!signal.aborted) run.stream.update(run.answer, value);
+      },
+      async update(parts, calls, checkpoint) {
+        if (signal.aborted) return;
+        const metadata = run.answer.metadata;
+        run.answer = {
+          ...answer,
+          parts,
+          metadata:
+            checkpoint || calls.length !== metadata.calls.length
+              ? { ...metadata, calls, updatedAt: Date.now() }
+              : metadata,
+        };
+        run.stream.update(run.answer);
+        if (checkpoint) {
+          const record = replace(chat, run.answer);
+          await serial(id, async () => {
+            if (!signal.aborted) await save(record);
+          });
+        }
+      },
+    };
+    void options
+      .execute(job)
+      .catch(() => failed)
+      .then((turn) => serial(id, () => finish(run, signal.aborted ? stopped : turn)))
+      .catch(() => undefined);
+    return ok(answer.metadata.turn);
+  }
+
+  async function handle(cmd: Extract<Command, { id: string }>): Promise<Reply> {
+    const { id } = cmd;
+    const active = runs.get(id);
+    if (cmd.type === "delete") {
+      if (active) close(active);
+      await store.delete(id);
+      notify({ deleted: id });
+      return ok();
+    }
+    if (active) {
+      const { answer } = active;
+      const stop =
+        cmd.type === "stop" && cmd.answerId === answer.id && cmd.runId === answer.metadata.runId;
+      if (!stop && cmd.type !== "send") return ok(answer.metadata.turn);
+      active.abort.abort();
+      await finish(active, stopped);
+      if (stop) return ok(stopped);
+    }
+    let chat = await store.get(id);
+    const last = lastAnswer(chat);
+    let parts: ChatPart[] = [];
+    let calls: CallRecord[] = [];
+    const now = Date.now();
+    if (cmd.type === "send") {
+      const user = cmd.message;
+      if (user.role !== "user" || !("windowId" in user.metadata)) return failure;
+      const page = user.parts.find((part) => part.type === "data-page")?.data;
+      const text = user.parts.find((part) => part.type === "text")?.text;
+      if (!text || (user.metadata.kind === "summary" && (!page || user.metadata.mode !== "qa")))
+        return failure;
+      if (chat && last?.metadata.turn.status === "waiting")
+        chat = replace(chat, transition(decide(last, false), stopped));
+      chat ??= {
+        id,
+        version: 2,
+        createdAt: now,
+        updatedAt: now,
+        status: "",
+        messages: [],
+        title: (user.metadata.kind === "summary"
+          ? options.summaryTitle(page?.title ?? "")
+          : text
+        ).slice(0, 200),
+        host: page ? new URL(page.url).host : "",
+      };
+      chat.messages.push(user);
+    } else {
+      const turn = last?.metadata.turn;
+      if (!chat || !last || !turn || cmd.answerId !== last.id) return ok(turn);
+      if (cmd.type === "stop") {
+        if (turn.status !== "waiting" || cmd.runId !== last.metadata.runId) return ok(turn);
+        await save(replace(chat, transition(decide(last, false), stopped)));
+        return ok(stopped);
+      }
+      if (cmd.type === "decide") {
+        if (
+          turn.status !== "waiting" ||
+          !last.parts.some(
+            (p) =>
+              "state" in p && p.state === "approval-requested" && p.approval.id === cmd.approvalId,
+          )
+        )
+          return ok(turn);
+        const next = decide(last, cmd.approved, cmd.approvalId);
+        if (next.parts.some((p) => "state" in p && p.state === "approval-requested")) {
+          await save(replace(chat, transition(next, turn)));
+          return ok(turn);
+        }
+        parts = next.parts;
+      } else {
+        if (turn.status !== "interrupted" && !(turn.status === "failed" && turn.kind === "steps"))
+          return ok(turn);
+        if (last.metadata.mode === "agent") parts = last.parts;
+      }
+      calls = last.metadata.calls;
+      chat.messages.pop();
+    }
+    const user = chat.messages.at(-1);
+    if (!user || !("windowId" in user.metadata)) return failure;
+    if (cmd.type === "resume") {
+      chat.messages[chat.messages.length - 1] = {
+        ...user,
+        metadata: { ...user.metadata, windowId: cmd.windowId },
+      };
+    }
+    const settings = await options.provider();
+    if (settings.status !== "ok") return { ok: false, reason: "settings-unreadable" };
+    const provider = settings.settings.provider;
+    if (!provider) return { ok: false, reason: "no-provider" };
+    const answer: Answer = {
+      id: cmd.type === "send" ? crypto.randomUUID() : cmd.answerId,
+      role: "assistant",
+      parts,
+      metadata: {
+        mode: user.metadata.mode,
+        model: provider.mainModel,
+        calls,
+        runId: crypto.randomUUID(),
+        createdAt: cmd.type === "send" ? now : (last?.metadata.createdAt ?? now),
+        updatedAt: now,
+        turn: { status: "running" },
+      },
+    };
+    return start(
+      { ...chat, status: "running", updatedAt: now, messages: [...chat.messages, answer] },
+      answer,
+      provider,
+    );
+  }
+
+  async function command(cmd: Command): Promise<Reply> {
+    try {
+      barrier ??= recover();
+      if (cmd.type === "running") {
+        await barrier;
+        return { ok: true, running: [...runs.keys()] };
+      }
+      if (cmd.type !== "clear") return await serial(cmd.id, () => handle(cmd));
+      const clearing = Promise.all([barrier, ...queues.values()]).then(async () => {
+        for (const run of runs.values()) close(run);
+        await store.clear();
+        await options.clearSelections();
+        notify({ cleared: true });
+      });
+      queues.clear();
+      barrier = clearing.catch(() => undefined);
+      await clearing;
+      return ok();
+    } catch {
+      return failure;
+    }
+  }
+
+  return {
+    command,
+    async attach(id: string, post: (event: ChatEvent) => void) {
+      barrier ??= recover();
+      await barrier;
+      const run = runs.get(id);
+      if (run) return run.stream.attach(post);
+      post({ type: "idle" });
+      return () => {};
+    },
+    revoke(origin: string) {
+      for (const [id, run] of runs) {
+        if (!run.origins.has(origin)) continue;
+        run.abort.abort();
+        void serial(id, () => finish(run, stopped)).catch(() => undefined);
+      }
+    },
+  };
+}

@@ -1,33 +1,41 @@
-import type { Citation } from "@sidesloth/core";
+import type { Citation, Mode, Source } from "@sidesloth/core";
 import type { Chunk } from "@sidesloth/perception";
-import { type Component, createSignal, For, Loading, lazy, Match, Show, Switch } from "solid-js";
+import {
+  type Component,
+  createSignal,
+  Loading,
+  lazy,
+  Match,
+  onSettled,
+  Show,
+  Switch,
+} from "solid-js";
 import { benchStall } from "../bench-faults";
 import type { Chat } from "../chat/chat";
-import type { CitationOutcome, Message } from "../chat/types";
+import type { CitationOutcome } from "../chat/types";
 import { errorMessage } from "./errors";
+import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
+import { MessageList } from "./MessageList";
 import { PageOutline } from "./PageOutline";
 
-const Markdown = lazy(() => import("./markdown"));
-
-const VISIBLE = 50;
-
+const HistoryView = lazy(() => import("./HistoryView"));
 const docText: Record<string, MessageKey> = {
   empty: "read_empty",
   navigated: "read_navigated",
   "injection-failed": "read_failed",
+  timeout: "error_tab_timeout",
   unsupported: "unsupported",
 };
-
-const fallbackText: Record<Exclude<CitationOutcome, "shown">["fallback"], MessageKey> = {
+type Fallback = Exclude<CitationOutcome, "shown">;
+const fallbackText: Record<Fallback["fallback"], MessageKey> = {
   "not-found": "cite_not_found",
   ambiguous: "cite_ambiguous",
   "content-changed": "cite_content_changed",
   "other-page": "cite_other_page",
 };
 
-/** The page header: what is open, whether sidesloth may read it, and its sections. */
-export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => void }> = (props) => {
+const PageDetails: Component<{ chat: Chat; onCite: (citation: Citation) => void }> = (props) => {
   const state = () => props.chat.state;
   const ready = () => {
     const doc = state().doc;
@@ -37,31 +45,37 @@ export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => vo
     const doc = state().doc;
     return doc.status === "failed" ? doc.reason : null;
   };
-  const pick = async (chunk: Chunk) => {
+  const pick = (chunk: Chunk) => {
     const snapshot = ready();
-    if (!snapshot) return;
-    const outcome = await props.chat.openCitation({
-      label: 0,
-      url: snapshot.doc.url,
-      snapshotId: snapshot.doc.snapshotId,
-      chunkId: chunk.id,
-      anchor: chunk.anchor,
-      excerpt: chunk.text.slice(0, 200),
-    });
-    props.onFallback(outcome === "shown" ? null : outcome);
+    if (snapshot)
+      props.onCite({
+        label: 0,
+        url: snapshot.doc.url,
+        snapshotId: snapshot.doc.snapshotId,
+        chunkId: chunk.id,
+        anchor: chunk.anchor,
+        excerpt: chunk.text.slice(0, 200),
+      });
   };
   const statusText = () => {
     const access = state().access;
     return msg(access === "needs-grant" ? "needs_grant" : access);
   };
   return (
-    <section class="grid gap-2 text-sm" aria-live="polite">
-      <h2 class="line-clamp-2 font-medium wrap-anywhere">
+    <section
+      role="dialog"
+      data-page-details
+      aria-label={msg("current_tab")}
+      class="page-pop absolute inset-x-3 bottom-[calc(100%-36px)] z-10 grid max-h-[62dvh] grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-divider bg-input p-3 text-[13px] shadow-lg"
+    >
+      <h3 class="text-sm font-semibold wrap-anywhere">
         {state().target?.title || msg("current_tab")}
-      </h2>
-      <Show when={state().target?.url}>{(url) => <p class="truncate text-muted">{url()}</p>}</Show>
-      <p data-access={state().access}>{statusText()}</p>
-      <div class="grid gap-2" data-doc={state().doc.status}>
+      </h3>
+      <p class="-mt-1 truncate text-xs text-muted" title={state().target?.url ?? ""}>
+        {state().target?.url}
+      </p>
+      <div class="grid grid-cols-1 gap-2" data-doc={state().doc.status} aria-live="polite">
+        <p>{statusText()}</p>
         <Switch>
           <Match
             when={
@@ -74,8 +88,8 @@ export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => vo
               <button
                 type="button"
                 data-grant
-                class="justify-self-start btn-primary"
-                onClick={() => props.chat.read()}
+                class="btn-primary justify-self-start py-1"
+                onClick={() => props.chat.grant()}
               >
                 {msg("grant_site")}
               </button>
@@ -83,9 +97,6 @@ export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => vo
           </Match>
           <Match when={state().doc.status === "reading"}>
             <p>{msg("reading")}</p>
-          </Match>
-          <Match when={failed()}>
-            {(reason) => <p>{msg(docText[reason()] ?? "read_failed")}</p>}
           </Match>
           <Match when={ready()}>
             {(snapshot) => (
@@ -98,10 +109,13 @@ export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => vo
               </>
             )}
           </Match>
-          <Match when={state().access === "granted" && state().doc.status === "idle"}>
+          <Match when={state().access === "granted"}>
+            <Show when={failed()}>
+              {(reason) => <p>{msg(docText[reason()] ?? "read_failed")}</p>}
+            </Show>
             <button
               type="button"
-              class="btn-secondary justify-self-start"
+              class="btn-secondary justify-self-start py-1"
               onClick={() => props.chat.read()}
             >
               {msg("read_page")}
@@ -113,166 +127,409 @@ export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => vo
   );
 };
 
-export type Fallback = Exclude<CitationOutcome, "shown"> | null;
-
-const AssistantMessage: Component<{
-  message: Message;
-  chat: Chat;
-  onFallback: (f: Fallback) => void;
-}> = (props) => {
-  const known = (label: number) => props.message.citations.some((c) => c.label === label);
-  const cite = async (label: number) => {
-    const citation = props.message.citations.find((c: Citation) => c.label === label);
-    if (!citation) return;
-    const outcome = await props.chat.openCitation(citation);
-    props.onFallback(outcome === "shown" ? null : outcome);
+export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (props) => {
+  const state = () => props.chat.state;
+  let input!: HTMLTextAreaElement;
+  let historyButton!: HTMLButtonElement;
+  const [history, setHistory] = createSignal(false);
+  const [page, setPage] = createSignal(false);
+  const [draft, setDraft] = createSignal("");
+  const [fallback, setFallback] = createSignal<{ id: string | null; note: Fallback } | null>(null);
+  let revision = 0;
+  let citation = 0;
+  const edit = (text: string) => {
+    revision++;
+    setDraft(text);
   };
+  const select = (id?: string) => {
+    setHistory(false);
+    setPage(false);
+    setFallback(null);
+    citation++;
+    edit("");
+    if (id) void props.chat.selectConversation(id);
+    else void props.chat.newConversation();
+    onSettled(() => {
+      input.focus();
+    });
+  };
+  const closeHistory = () => {
+    setHistory(false);
+    onSettled(() => {
+      historyButton.focus();
+    });
+  };
+  const cite = async (source: Citation | Source) => {
+    const mine = ++citation;
+    const id = state().conversationId;
+    const outcome = await props.chat.openCitation(source);
+    if (mine === citation && state().conversationId === id) {
+      setFallback(outcome === "shown" ? null : { id, note: outcome });
+    }
+  };
+  const needsGrant = () => state().access === "needs-grant" || state().access === "denied";
+  const title = () => state().target?.title || state().target?.url || msg("current_tab");
+  const pageLabel = () => {
+    if (needsGrant()) return msg("page_permission");
+    if (state().access === "checking") return msg("page_checking");
+    if (state().access === "unsupported") return msg("page_unavailable");
+    return msg(state().doc.status === "ready" ? "page_ready" : "page_available");
+  };
+  const unsupported = () => state().toolSupport === false;
+  const mode = () => (unsupported() ? "qa" : state().mode);
+  const placeholder = () =>
+    mode() === "agent"
+      ? msg(state().includePage ? "agent_label" : "agent_general")
+      : msg(state().includePage ? "question_label" : "question_general");
+  const status = () => {
+    const last = state().messages.at(-1)?.metadata;
+    return last && "turn" in last ? last.turn.status : null;
+  };
+  const running = () => status() === "running";
+  const stop = () => running() || (status() === "waiting" && !draft().trim());
+  const canSend = (selection: Mode) => {
+    if (running() || state().sending) return false;
+    if (
+      state().includePage &&
+      ((needsGrant() && selection === "qa") ||
+        state().access === "unsupported" ||
+        !state().target?.url)
+    ) {
+      setPage(true);
+      return false;
+    }
+    setPage(false);
+    return true;
+  };
+  const summarize = () => {
+    if (state().includePage && canSend("qa")) void props.chat.summarize();
+  };
+  const send = async (text: string, selection: Mode) => {
+    if (!text || !canSend(selection)) return;
+    const mine = revision;
+    // A late receipt must not clear text typed since the click, even if identical.
+    if ((await props.chat.ask(text, selection)) && mine === revision) edit("");
+  };
+  const suggest = (selection: Mode) => {
+    const text = msg(selection === "agent" ? "suggest_agent" : "suggest_question");
+    props.chat.setMode(selection);
+    edit(text);
+    void send(text, selection);
+  };
+  onSettled(() => {
+    const outside = (event: PointerEvent) => {
+      if (
+        page() &&
+        event.target instanceof Element &&
+        !event.target.closest("[data-page],[data-page-details]")
+      )
+        setPage(false);
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (history()) closeHistory();
+      else if (page()) {
+        setPage(false);
+        input.focus();
+      } else setFallback(null);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", onEscape);
+    return () => {
+      revision++;
+      citation++;
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", onEscape);
+    };
+  });
   return (
-    <div data-message={props.message.status} class="text-sm leading-relaxed wrap-anywhere">
-      <Loading fallback={<p class="whitespace-pre-wrap">{props.message.text}</p>}>
-        <Markdown text={props.message.text} ctx={{ cite, known }} />
-      </Loading>
-      <Show when={props.message.status === "stopped"}>
-        <p class="text-xs text-muted">{msg("message_stopped")}</p>
-      </Show>
-      <Show when={props.message.error}>
-        {(kind) => (
-          <p class="text-xs text-red-700 dark:text-red-400">{msg(errorMessage[kind()])}</p>
-        )}
-      </Show>
-    </div>
-  );
-};
-
-/** The conversation. Off-screen messages skip layout via content-visibility; older ones load on demand. */
-export const MessageList: Component<{ chat: Chat; onFallback: (f: Fallback) => void }> = (
-  props,
-) => {
-  const [limit, setLimit] = createSignal(VISIBLE);
-  const messages = () => props.chat.state.messages;
-  const shown = () => messages().slice(-limit());
-  return (
-    <div class="grid gap-3" data-messages>
-      <Show when={messages().length > shown().length}>
-        <button
-          type="button"
-          class="btn-secondary justify-self-center text-xs"
-          onClick={() => setLimit(limit() + VISIBLE)}
+    <div class="relative h-dvh overflow-hidden text-sm leading-[1.65]">
+      <div class="flex h-full min-h-0 flex-col" inert={history()}>
+        <MessageList
+          chat={props.chat}
+          onCite={cite}
+          onNew={() => select()}
+          onSettings={props.onSettings}
         >
-          {msg("load_earlier")}
-        </button>
-      </Show>
-      <For each={shown()}>
-        {(message) => (
-          <article
-            class="[content-visibility:auto] [contain-intrinsic-size:auto_6rem]"
-            data-role={message.role}
-          >
-            <Show
-              when={message.role === "assistant"}
-              fallback={
-                <p class="justify-self-end rounded-xl bg-bubble px-3 py-2 text-sm whitespace-pre-wrap text-on-bubble">
-                  {message.text}
-                </p>
-              }
-            >
-              <AssistantMessage message={message} chat={props.chat} onFallback={props.onFallback} />
-            </Show>
-          </article>
-        )}
-      </For>
-    </div>
-  );
-};
-
-export const FallbackNote: Component<{ fallback: Fallback }> = (props) => (
-  <Show when={props.fallback}>
-    {(note) => (
-      <aside
-        class="grid gap-1 rounded-lg border border-amber-400 p-2 text-xs"
-        data-fallback={note().fallback}
-      >
-        <p class="font-medium">{msg(fallbackText[note().fallback])}</p>
-        <p class="text-muted">{note().excerpt}</p>
-      </aside>
-    )}
-  </Show>
-);
-
-/** The question box with summarize, send and stop. */
-export const Composer: Component<{ chat: Chat }> = (props) => {
-  const [question, setQuestion] = createSignal("");
-  const streaming = () => props.chat.state.streaming;
-  const send = () => {
-    const text = question().trim();
-    if (!text || streaming()) return;
-    setQuestion("");
-    void props.chat.ask(text);
-  };
-  return (
-    <div class="grid gap-2 text-sm">
-      <Show when={props.chat.state.error}>
-        {(kind) => (
-          <p role="alert" data-error={kind()} class="text-red-700 dark:text-red-400">
-            {msg(errorMessage[kind()])}
-          </p>
-        )}
-      </Show>
-      <Show when={streaming()?.progress}>
-        {(progress) => (
-          <p class="text-muted">
-            {msg("summary_progress", String(progress().done), String(progress().total))}
-          </p>
-        )}
-      </Show>
-      <label class="grid gap-2 font-medium">
-        {msg("question_label")}
-        <textarea
-          rows={3}
-          value={question()}
-          class="resize-none rounded-xl p-3"
-          onInput={(e) => {
-            benchStall(70);
-            setQuestion(e.currentTarget.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }}
-        />
-      </label>
-      <div class="flex flex-wrap gap-2">
-        <Show
-          when={streaming()}
-          fallback={
-            <>
+          <div class="mt-auto grid gap-2.5 pb-1">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="/brand/mark-dark.svg" />
+              <img src="/brand/mark.svg" width="44" height="44" alt={msg("app_name")} />
+            </picture>
+            <h2 class="mt-1 text-[17px] leading-snug font-semibold">{msg("empty_title")}</h2>
+            <p class="text-[13px] text-muted">{msg("empty_hint")}</p>
+            <div class="mt-1 grid gap-0.5">
               <button
                 type="button"
-                data-summarize
-                class="btn-secondary"
-                onClick={() => props.chat.summarize()}
+                data-suggestion="summary"
+                class="suggestion"
+                disabled={!state().includePage || state().sending}
+                onClick={summarize}
               >
+                <Icon name="list" />
                 {msg("summarize_page")}
               </button>
               <button
                 type="button"
-                data-send
-                class="btn-primary"
-                disabled={!question().trim()}
-                onClick={send}
+                data-suggestion="qa"
+                class="suggestion"
+                disabled={!state().includePage || state().sending}
+                onClick={() => suggest("qa")}
               >
-                {msg("send")}
+                <Icon name="qa" />
+                {msg("suggest_question")}
               </button>
-            </>
-          }
-        >
-          <button type="button" data-stop class="btn-secondary" onClick={() => props.chat.stop()}>
-            {msg("stop")}
-          </button>
+              <button
+                type="button"
+                data-suggestion="agent"
+                class="suggestion"
+                disabled={unsupported() || state().sending}
+                onClick={() => suggest("agent")}
+              >
+                <Icon name="agent" />
+                {msg("suggest_agent")}
+                <span class="agent-tag ml-auto">{msg("mode_agent")}</span>
+              </button>
+            </div>
+          </div>
+        </MessageList>
+        <Show when={fallback()?.id === state().conversationId && fallback()?.note}>
+          {(note) => (
+            <aside
+              data-fallback={note().fallback}
+              class="mx-3 grid max-h-[25dvh] gap-1 overflow-auto rounded-lg border border-warn p-2 text-xs wrap-anywhere"
+            >
+              <div class="flex items-center justify-between">
+                <p>{msg(fallbackText[note().fallback])}</p>
+                <button
+                  type="button"
+                  class="icon-btn size-6"
+                  aria-label={msg("settings_close")}
+                  onClick={() => setFallback(null)}
+                >
+                  <Icon name="close" />
+                </button>
+              </div>
+              <p class="text-muted">{note().excerpt}</p>
+            </aside>
+          )}
         </Show>
+        <Show when={state().error}>
+          {(kind) => (
+            <p role="alert" data-error={kind()} class="px-4 text-[13px] text-error">
+              {msg(errorMessage[kind()])}
+            </p>
+          )}
+        </Show>
+        <div class="relative shrink-0 px-3 pt-0.5 pb-3">
+          <div class="-mx-0.5 mb-1 flex justify-end gap-0.5 text-muted">
+            <button
+              type="button"
+              data-toggle-settings
+              class="icon-btn"
+              title={msg("settings_open")}
+              aria-label={msg("settings_open")}
+              onClick={() => {
+                setPage(false);
+                props.onSettings();
+              }}
+            >
+              <Icon name="settings" size={17} />
+            </button>
+            <button
+              type="button"
+              data-history
+              ref={historyButton}
+              class="icon-btn"
+              title={msg("history_title")}
+              aria-label={msg("history_title")}
+              aria-expanded={history() ? "true" : "false"}
+              onClick={() => {
+                setPage(false);
+                setHistory(true);
+              }}
+            >
+              <Icon name="history" size={17} />
+            </button>
+            <button
+              type="button"
+              data-new-chat
+              class="icon-btn"
+              title={msg("new_chat")}
+              aria-label={msg("new_chat")}
+              onClick={() => select()}
+            >
+              <Icon name="new" size={17} />
+            </button>
+          </div>
+          <div class="grid grid-cols-1 gap-1 rounded-[14px] border border-input-border bg-input p-2 focus-within:border-focus focus-within:ring-1 focus-within:ring-focus">
+            <Show
+              when={state().includePage}
+              fallback={
+                <button
+                  type="button"
+                  data-attach
+                  class="page-chip gap-1 border-dashed px-2 text-muted hover:bg-citation"
+                  onClick={() => props.chat.setIncludePage(true)}
+                >
+                  <Icon name="plus" size={12} />
+                  <span class="truncate">{msg("page_attach", title())}</span>
+                </button>
+              }
+            >
+              <div class="page-chip bg-surface">
+                <button
+                  type="button"
+                  data-page
+                  class="flex h-full min-w-0 items-center gap-1.5 rounded-l-md pr-1 pl-2 hover:bg-citation"
+                  aria-expanded={page() ? "true" : "false"}
+                  title={title()}
+                  onClick={() => setPage(!page())}
+                >
+                  <Icon name="page" size={14} />
+                  <span data-page-title class="truncate">
+                    {title()}
+                  </span>
+                  <span
+                    data-access={state().access}
+                    class={["shrink-0 text-muted", { "font-medium text-link": needsGrant() }]}
+                  >
+                    {pageLabel()}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-detach
+                  class="grid h-full w-6 shrink-0 place-items-center rounded-r-md border-l border-divider text-muted hover:bg-citation"
+                  title={msg("page_detach")}
+                  aria-label={msg("page_detach")}
+                  onClick={() => {
+                    setPage(false);
+                    props.chat.setIncludePage(false);
+                  }}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
+              <Show when={page()}>
+                <PageDetails chat={props.chat} onCite={cite} />
+              </Show>
+            </Show>
+            <textarea
+              ref={input}
+              rows={2}
+              value={draft()}
+              class="w-full resize-none border-0 bg-transparent px-1 pt-1 pb-0.5 leading-[1.55] outline-none placeholder:text-muted/85"
+              placeholder={placeholder()}
+              aria-label={placeholder()}
+              onInput={(event) => {
+                benchStall(70);
+                edit(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.isComposing &&
+                  event.keyCode !== 229
+                ) {
+                  event.preventDefault();
+                  void send(event.currentTarget.value.trim(), mode());
+                }
+              }}
+            />
+            <div class="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+              <fieldset
+                aria-label={msg("mode_label")}
+                class="mode-switch mr-auto inline-flex rounded-[9px] border border-divider bg-surface p-0.5"
+              >
+                <button
+                  type="button"
+                  data-mode="qa"
+                  title={msg("mode_qa_hint")}
+                  aria-pressed={mode() === "qa" ? "true" : "false"}
+                  onClick={() => {
+                    props.chat.setMode("qa");
+                    input.focus();
+                  }}
+                >
+                  <Icon name="qa" size={13} />
+                  {msg("mode_qa")}
+                </button>
+                <button
+                  type="button"
+                  data-mode="agent"
+                  title={msg(unsupported() ? "no_tools" : "mode_agent_hint")}
+                  aria-pressed={mode() === "agent" ? "true" : "false"}
+                  disabled={unsupported()}
+                  onClick={() => {
+                    props.chat.setMode("agent");
+                    input.focus();
+                  }}
+                >
+                  <Icon name={unsupported() ? "lock" : "agent"} size={13} />
+                  {msg("mode_agent")}
+                </button>
+              </fieldset>
+              <Show
+                when={!stop()}
+                fallback={
+                  <button
+                    type="button"
+                    data-stop
+                    class="btn-primary send-btn"
+                    title={msg("stop")}
+                    aria-label={msg("stop")}
+                    onClick={() => props.chat.stop()}
+                  >
+                    <Icon name="stop" />
+                  </button>
+                }
+              >
+                <Show when={state().includePage}>
+                  <button
+                    type="button"
+                    data-summarize
+                    class="btn-ghost"
+                    disabled={state().sending}
+                    onClick={summarize}
+                  >
+                    {msg("summarize_page")}
+                  </button>
+                </Show>
+                <button
+                  type="button"
+                  data-send
+                  class="btn-primary send-btn"
+                  title={msg("send")}
+                  aria-label={msg("send")}
+                  disabled={!draft().trim() || state().sending}
+                  onClick={() => send(draft().trim(), mode())}
+                >
+                  <Icon name="send" />
+                </button>
+              </Show>
+            </div>
+          </div>
+          <Show when={unsupported()}>
+            <p class="mx-1 mt-1.5 text-[12.5px] text-muted">
+              {msg("no_tools")}{" "}
+              <button
+                type="button"
+                class="text-link underline underline-offset-2"
+                onClick={() => props.onSettings()}
+              >
+                {msg("change_model")}
+              </button>
+            </p>
+          </Show>
+        </div>
       </div>
+      <Show when={history()}>
+        <Loading>
+          <HistoryView chat={props.chat} onSelect={select} onClose={closeHistory} />
+        </Loading>
+      </Show>
     </div>
   );
 };

@@ -1,7 +1,67 @@
+import type { ChatMetadata, ChatPart } from "@sidesloth/core";
 import { defineExtensionMessaging } from "@webext-core/messaging";
+import * as z from "zod/mini";
+import { messageSchema, metadataSchema, partSchema, turnSchema } from "./chat-schema";
+
+const id = z.string().check(z.minLength(1));
+const answer = { id, answerId: id };
+export const commandSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("send"), id, message: messageSchema }),
+  z.object({ type: z.literal("stop"), ...answer, runId: id }),
+  z.object({ type: z.literal("decide"), ...answer, approvalId: id, approved: z.boolean() }),
+  z.object({ type: z.literal("resume"), ...answer, windowId: z.int() }),
+  z.object({ type: z.literal("delete"), id }),
+  z.object({ type: z.literal("clear") }),
+  z.object({ type: z.literal("running") }),
+]);
+export const replySchema = z.union([
+  z.object({ ok: z.literal(true), turn: z.optional(turnSchema), running: z.optional(z.array(id)) }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.enum(["busy", "failed", "no-provider", "settings-unreadable"]),
+  }),
+]);
+export type Command = z.infer<typeof commandSchema>;
+export type Reply = z.infer<typeof replySchema>;
 
 interface Protocol {
   targetChanged(windowId: number): void;
+  chat(command: Command): Reply;
 }
-
 export const { sendMessage, onMessage } = defineExtensionMessaging<Protocol>();
+
+const progress = z.object({ done: z.int(), total: z.int() });
+const index = z.int().check(z.nonnegative());
+export type Change =
+  | { type: "text"; index: number; text: string }
+  | { type: "part"; index: number; part: ChatPart }
+  | { type: "metadata"; metadata: ChatMetadata }
+  | { type: "progress"; progress: Progress }
+  | { type: "truncate"; length: number };
+const patch: z.ZodMiniType<Change> = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("text"), index, text: z.string() }),
+  z.object({ type: z.literal("part"), index, part: partSchema }),
+  z.object({ type: z.literal("metadata"), metadata: metadataSchema }),
+  z.object({ type: z.literal("progress"), progress }),
+  z.object({ type: z.literal("truncate"), length: index }),
+]);
+export const attachSchema = z.object({ type: z.literal("attach"), id });
+export const eventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("snapshot"),
+    answer: messageSchema,
+    seq: index,
+    progress: z.nullable(progress),
+  }),
+  z.object({ type: z.literal("patch"), runId: id, seq: index, changes: z.array(patch) }),
+  z.object({ type: z.literal("idle") }),
+  z.object({ type: z.literal("end") }),
+]);
+export const changeSchema = z.union([
+  z.object({ id, status: z.string(), updatedAt: z.number() }),
+  z.object({ deleted: id }),
+  z.object({ cleared: z.literal(true) }),
+]);
+export type Progress = z.infer<typeof progress>;
+export type ChatEvent = z.infer<typeof eventSchema>;
+export type ChangeNotice = z.infer<typeof changeSchema>;

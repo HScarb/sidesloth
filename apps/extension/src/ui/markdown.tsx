@@ -14,7 +14,12 @@ import {
 } from "solid-js";
 import { type Block, type Inline, type ListItem, parseMarkdown } from "./markdown-parse";
 
-type Ctx = { cite: (label: number) => void; known: (label: number) => boolean };
+type Ctx = {
+  cite: (label: number) => void;
+  known: (label: number) => boolean;
+  other?: (label: number) => boolean;
+  title?: (label: number) => string;
+};
 
 const safeHref = (href: string) => {
   try {
@@ -45,7 +50,14 @@ const Link: Component<{ href: string; nodes: readonly Inline[]; ctx: Ctx }> = (p
         <button
           type="button"
           data-cite={label()}
-          class="mx-0.5 rounded bg-citation px-1 align-super text-xs font-medium text-on-citation hover:bg-citation-hover"
+          title={props.ctx.title?.(label() ?? 0)}
+          aria-label={props.ctx.title?.(label() ?? 0)}
+          class={[
+            "mx-px min-w-[18px] rounded-[5px] px-1 align-super text-[11px] leading-[1.4] font-semibold text-on-citation hover:bg-citation-hover",
+            props.ctx.other?.(label() ?? 0)
+              ? "inset-ring-1 inset-ring-action-border"
+              : "bg-citation",
+          ]}
           onClick={() => props.ctx.cite(label() ?? 0)}
         >
           {label()}
@@ -69,7 +81,7 @@ const Link: Component<{ href: string; nodes: readonly Inline[]; ctx: Ctx }> = (p
 
 const InlineView: Component<{ node: Inline; ctx: Ctx }> = (props) => (
   <Switch>
-    <Match when={props.node.type === "text" && props.node}>{(n) => n().text}</Match>
+    <Match when={props.node.type === "text" && props.node}>{(n) => <>{n().text}</>}</Match>
     <Match when={props.node.type === "code" && props.node}>
       {(n) => <code class="rounded bg-input px-1">{n().text}</code>}
     </Match>

@@ -1,6 +1,6 @@
 {
   "app_name": { "message": "sidesloth" },
-  "current_tab": { "message": "Current tab" },
+  "current_tab": { "message": "Current page" },
   "checking": { "message": "Checking page access…" },
   "granted": { "message": "sidesloth can read this page." },
   "needs_grant": { "message": "sidesloth needs permission to read this page." },
@@ -75,13 +75,13 @@
     "message": "Your settings could not be read. Open settings to fix them."
   },
   "summarize_page": { "message": "Summarize this page" },
-  "send": { "message": "Ask" },
+  "send": { "message": "Send" },
   "stop": { "message": "Stop" },
   "summary_progress": {
     "message": "Summarizing part $DONE$ of $TOTAL$…",
     "placeholders": { "done": { "content": "$1" }, "total": { "content": "$2" } }
   },
-  "message_stopped": { "message": "Stopped." },
+  "message_stopped": { "message": "You stopped this answer." },
   "load_earlier": { "message": "Load earlier messages" },
   "cite_not_found": {
     "message": "This passage could not be found on the page. Here is what it said:"
@@ -94,5 +94,149 @@
   },
   "cite_other_page": { "message": "This passage is from another page. Here is what it said:" },
   "settings_clear_chats": { "message": "Delete all saved conversations" },
-  "settings_chats_cleared": { "message": "All saved conversations were deleted." }
+  "settings_chats_cleared": { "message": "All saved conversations were deleted." },
+  "settings_test_no_tools": { "message": "Connected, but this model does not support tool calls." },
+  "chat_summary_title": {
+    "message": "Summary: $TITLE$",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "error_not_sent": { "message": "Your message wasn’t sent. Please try again." },
+  "error_busy": {
+    "message": "Three answers are already in progress. Wait for one to finish or stop it."
+  },
+  "error_history": { "message": "Couldn’t access your conversations. Try opening history again." },
+  "error_page_changed": { "message": "The original page was closed or changed." },
+  "error_tab_timeout": { "message": "This tab didn’t respond." },
+  "empty_title": { "message": "What would you like to know about this page?" },
+  "empty_hint": {
+    "message": "Q&A reads just this page for a quick answer. Agent can also read other tabs in this window."
+  },
+  "suggest_question": { "message": "What are the key points on this page?" },
+  "suggest_agent": { "message": "Compare this with the content in my other tabs" },
+  "page_ready": { "message": "Read" },
+  "page_available": { "message": "Can read" },
+  "page_permission": { "message": "Access needed" },
+  "page_checking": { "message": "Checking…" },
+  "page_unavailable": { "message": "Unavailable" },
+  "page_detach": { "message": "Leave this page out of the message" },
+  "page_attach": {
+    "message": "Include the current page: $TITLE$",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "question_general": { "message": "Ask a question" },
+  "agent_label": { "message": "What should Agent do? It can read other tabs in this window." },
+  "agent_general": { "message": "What should Agent do?" },
+  "mode_label": { "message": "Mode for this message" },
+  "mode_qa": { "message": "Q&A" },
+  "mode_agent": { "message": "Agent" },
+  "mode_qa_hint": { "message": "Only reads the current page for a quick answer" },
+  "mode_agent_hint": {
+    "message": "Can read other tabs in this window. Their titles and URLs may be sent to your model provider."
+  },
+  "no_tools": { "message": "This model doesn’t support tool calls, so Agent is unavailable." },
+  "change_model": { "message": "Change model in settings" },
+  "history_title": { "message": "Chat history" },
+  "new_chat": { "message": "New chat" },
+  "history_back": { "message": "Back to chat" },
+  "history_empty": { "message": "No chats yet. Ask a question to start one." },
+  "history_today": { "message": "Today" },
+  "history_yesterday": { "message": "Yesterday" },
+  "history_earlier": { "message": "Earlier" },
+  "history_running": { "message": "In progress" },
+  "history_waiting": { "message": "Needs approval" },
+  "history_interrupted": { "message": "Interrupted" },
+  "history_delete_active": {
+    "message": "This chat is still in progress. Deleting it will stop it first. This can’t be undone."
+  },
+  "history_delete": { "message": "Delete this chat? This can’t be undone." },
+  "history_delete_title": {
+    "message": "Delete “$TITLE$”",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "history_newer": { "message": "Newer chats" },
+  "history_more": { "message": "Older chats" },
+  "delete_chat": { "message": "Delete" },
+  "cancel": { "message": "Cancel" },
+  "copy_answer": { "message": "Copy answer" },
+  "copied": { "message": "Copied" },
+  "copy_failed": { "message": "Couldn’t copy. Select the text and copy it manually." },
+  "answer_running": { "message": "Writing the answer…" },
+  "answer_interrupted": { "message": "The browser interrupted this answer." },
+  "answer_continue_hint": {
+    "message": "Completed steps are saved. You can pick up where Agent left off."
+  },
+  "continue_answer": { "message": "Continue" },
+  "regenerate": { "message": "Regenerate" },
+  "answer_full": { "message": "This conversation is too long for the model." },
+  "answer_full_hint": {
+    "message": "Start a new chat to keep asking. This one stays in your history."
+  },
+  "answer_steps": {
+    "message": "Agent reached its time or step limit. You can continue from here."
+  },
+  "answer_cut_off": { "message": "The provider cut off the answer or filtered it." },
+  "answer_empty": { "message": "The model didn’t return any text. Try asking again." },
+  "cite_page": {
+    "message": "Citation $NUMBER$ from “$TITLE$”",
+    "placeholders": { "number": { "content": "$1" }, "title": { "content": "$2" } }
+  },
+  "cite_switch": {
+    "message": "Citation $NUMBER$ from “$TITLE$”. Switch to that tab.",
+    "placeholders": { "number": { "content": "$1" }, "title": { "content": "$2" } }
+  },
+  "agent_start": { "message": "Planning the first step…" },
+  "step_number": { "message": "Step $NUMBER$", "placeholders": { "number": { "content": "$1" } } },
+  "steps_summary": {
+    "message": "Steps: $COUNT$ · Pages read: $PAGES$",
+    "placeholders": { "count": { "content": "$1" }, "pages": { "content": "$2" } }
+  },
+  "step_list": { "message": "Listing tabs in this window" },
+  "step_list_done": { "message": "Listed the tabs in this window" },
+  "step_read": { "message": "Reading “$TITLE$”", "placeholders": { "title": { "content": "$1" } } },
+  "step_read_done": {
+    "message": "Read “$TITLE$”",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "step_search": {
+    "message": "Searching “$TITLE$” for “$QUERY$”",
+    "placeholders": { "title": { "content": "$1" }, "query": { "content": "$2" } }
+  },
+  "step_search_done": {
+    "message": "Searched “$TITLE$” for “$QUERY$”",
+    "placeholders": { "title": { "content": "$1" }, "query": { "content": "$2" } }
+  },
+  "step_part": { "message": "Part $NUMBER$", "placeholders": { "number": { "content": "$1" } } },
+  "step_skipped": {
+    "message": "Skipped “$TITLE$”",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "step_failed": { "message": "Couldn’t complete this step." },
+  "step_stopped": { "message": "Step unfinished" },
+  "step_waiting": {
+    "message": "Waiting for access to $SITE$",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "step_loading": {
+    "message": "Waiting for you to load “$TITLE$”",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "step_tab": { "message": "Tab $ID$", "placeholders": { "id": { "content": "$1" } } },
+  "step_no_result": { "message": "No results." },
+  "allow_title": {
+    "message": "To read “$TITLE$”, sidesloth needs access to $SITE$.",
+    "placeholders": { "title": { "content": "$1" }, "site": { "content": "$2" } }
+  },
+  "allow_hint": {
+    "message": "Only the text is read. Nothing on the page is changed. Once allowed, you won’t be asked again for this site."
+  },
+  "allow_site": {
+    "message": "Allow access to $SITE$",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "load_title": {
+    "message": "Load “$TITLE$” so Agent can read it.",
+    "placeholders": { "title": { "content": "$1" } }
+  },
+  "load_tab": { "message": "Load this tab" },
+  "skip_tab": { "message": "Skip this page" }
 }

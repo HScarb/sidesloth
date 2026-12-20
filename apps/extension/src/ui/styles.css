@@ -22,8 +22,94 @@
 }
 
 @layer components {
+  button:enabled {
+    cursor: pointer;
+  }
+
+  .icon-btn {
+    @apply grid size-[30px] shrink-0 place-items-center rounded-lg hover:bg-citation hover:text-link;
+  }
+
+  .suggestion {
+    @apply -ml-2 flex items-center gap-2.5 rounded-lg px-2 py-[7px] text-start enabled:hover:bg-citation disabled:opacity-50;
+  }
+
+  .suggestion > svg {
+    @apply text-muted;
+  }
+
+  .agent-tag {
+    @apply inline-flex items-center gap-1 rounded-[5px] bg-citation px-1.5 text-xs leading-5 text-on-citation;
+  }
+
+  .page-chip {
+    @apply inline-flex h-[26px] max-w-full min-w-0 items-center justify-self-start rounded-[7px] border border-divider text-xs;
+  }
+
+  .mode-switch button {
+    @apply inline-flex items-center gap-1 rounded-[7px] px-2 py-0.5 text-muted enabled:hover:text-ink disabled:opacity-50 aria-pressed:bg-input aria-pressed:text-ink aria-pressed:shadow-xs aria-pressed:ring-1 aria-pressed:ring-divider;
+  }
+
+  .btn-ghost {
+    @apply rounded-lg px-2 py-1 text-link enabled:hover:bg-citation disabled:opacity-50;
+  }
+
+  @media (width < 370px) {
+    .mode-switch svg {
+      display: none;
+    }
+    .mode-switch button,
+    .mode-switch ~ .btn-ghost {
+      @apply px-1;
+    }
+  }
+
   .btn-primary {
     @apply rounded-lg bg-action px-3 py-2 text-on-action enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:opacity-50;
+  }
+
+  .send-btn {
+    @apply grid size-8 shrink-0 place-items-center rounded-full p-0;
+  }
+
+  .run-dot {
+    @apply inline-block size-2 shrink-0 rounded-full bg-action;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .run-dot {
+      animation: breathe 2.4s ease-in-out infinite;
+    }
+    .history-sheet {
+      animation: slide 160ms ease-out;
+    }
+    .page-pop {
+      animation: rise 140ms ease-out;
+    }
+  }
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.3;
+      transform: scale(0.75);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes slide {
+    from {
+      opacity: 0.4;
+      transform: translateX(16px);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
   }
 
   .btn-secondary {

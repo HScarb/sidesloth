@@ -5,6 +5,7 @@ import { createChromePageAccess } from "./page-access";
 const page = { tabId: 8, title: "Local fixture", url: "https://news.example.test/path?secret=1" };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   fakeBrowser.reset();
 });
@@ -54,11 +55,7 @@ test("a site request asks for the visible origin synchronously and respects deni
 
 test("late queries cannot replace a newer target or revive a closed panel", async () => {
   const adapter = createChromePageAccess();
-  for (const event of [
-    fakeBrowser.permissions.onAdded,
-    fakeBrowser.permissions.onRemoved,
-    fakeBrowser.runtime.onConnect,
-  ]) {
+  for (const event of [fakeBrowser.permissions.onAdded, fakeBrowser.permissions.onRemoved]) {
     vi.spyOn(event, "addListener").mockImplementation(() => undefined);
     vi.spyOn(event, "removeListener").mockImplementation(() => undefined);
   }
@@ -182,29 +179,145 @@ test("a navigation, a cancel, an empty page or a malformed result never yields a
   });
 });
 
-test("a highlight goes to the document the snapshot came from, and a vanished document is gone", async () => {
-  const adapter = createChromePageAccess();
-  const anchor = { start: "Intro", end: "Body" };
+test("a stalled reader stops waiting at 15 seconds and drops the navigation listener", async () => {
+  vi.useFakeTimers();
+  const pending = Promise.withResolvers<never>();
   const inject = vi
     .spyOn(fakeBrowser.scripting, "executeScript")
-    .mockImplementation(async (options) =>
-      "func" in options && options.func
-        ? [{ frameId: 0, documentId: "doc-1", result: "shown" }]
-        : [],
-    );
-  expect(await adapter.highlight(page, "doc-1", anchor)).toBe("shown");
-  for (const [options] of inject.mock.calls) {
-    expect(options.target).toEqual({ tabId: page.tabId, documentIds: ["doc-1"] });
-  }
-  expect(inject.mock.calls[1]?.[0]).toMatchObject({ args: ["sidesloth.highlight", anchor] });
+    .mockImplementation(() => pending.promise);
+  const result = vi.fn();
+  void createChromePageAccess().read(page, new AbortController().signal).then(result);
+  await vi.advanceTimersByTimeAsync(14_999);
+  expect(result).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(result).toHaveBeenCalledWith({ ok: false, reason: "timeout" });
+  expect(fakeBrowser.tabs.onUpdated.hasListeners()).toBe(false);
+  pending.reject(new Error("late failure"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(inject).toHaveBeenCalledTimes(1);
+});
 
-  inject.mockImplementation(async (options) =>
-    "func" in options && options.func
-      ? [{ frameId: 0, documentId: "doc-1", result: "missing" }]
-      : [],
-  );
-  expect(await adapter.highlight(page, "doc-1", anchor)).toBe("gone");
+test("abort releases an outstanding read immediately and prevents new injections", async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const inject = vi
+    .spyOn(fakeBrowser.scripting, "executeScript")
+    .mockImplementation(() => new Promise(() => {}));
+  const adapter = createChromePageAccess();
+  const result = vi.fn();
+  void adapter.read(page, controller.signal).then(result);
+  controller.abort();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(result).toHaveBeenCalledWith({ ok: false, reason: "cancelled" });
+  expect(fakeBrowser.tabs.onUpdated.hasListeners()).toBe(false);
+  expect(await adapter.read(page, controller.signal)).toEqual({ ok: false, reason: "cancelled" });
+  expect(inject).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+const anchor = { start: "Intro", end: "Body" };
+
+async function highlighting() {
+  const active = await fakeBrowser.tabs.create({ url: "https://elsewhere.test/" });
+  const source = { ...active, id: page.tabId, active: false, url: `${page.url}#chapter` };
+  vi.spyOn(fakeBrowser.tabs, "query").mockImplementation(async () => [active]);
+  const get = vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async () => source);
+  const update = vi
+    .spyOn(fakeBrowser.tabs, "update")
+    .mockImplementation(async () => ({ ...source, active: true }));
+  const inject = vi
+    .spyOn(fakeBrowser.scripting, "executeScript")
+    .mockImplementation(async () => [{ frameId: 0, documentId: "doc-1", result: undefined }]);
+  let receive: (message: unknown) => void = () => {};
+  const port = {
+    disconnect: vi.fn(),
+    postMessage: vi.fn(() => receive("shown")),
+    onMessage: {
+      addListener: (fn: typeof receive) => {
+        receive = fn;
+      },
+      removeListener: vi.fn(),
+    },
+    onDisconnect: { addListener: vi.fn() },
+  };
+  const connect = vi
+    .spyOn(fakeBrowser.tabs, "connect")
+    .mockReturnValue(port as unknown as ReturnType<typeof fakeBrowser.tabs.connect>);
+  return {
+    adapter: createChromePageAccess(),
+    get,
+    update,
+    source,
+    inject,
+    connect,
+    port,
+    receive: (value: unknown) => receive(value),
+  };
+}
+
+test("a citation activates the source in this window and opens a port to the exact document", async () => {
+  const { adapter, update, inject, connect, port } = await highlighting();
+  expect(await adapter.highlight(page, "doc-1", anchor)).toBe("shown");
+  expect(update).toHaveBeenCalledWith(page.tabId, { active: true });
+  expect(update).toHaveBeenCalledBefore(inject);
+  expect(inject).toHaveBeenCalledExactlyOnceWith({
+    target: { tabId: page.tabId, documentIds: ["doc-1"] },
+    files: ["/highlight.js"],
+  });
+  expect(connect).toHaveBeenCalledWith(page.tabId, {
+    documentId: "doc-1",
+    name: "sidesloth-highlight",
+  });
+  expect(port.postMessage).toHaveBeenCalledWith(anchor);
+  expect(port.disconnect).not.toHaveBeenCalled();
   inject.mockRejectedValue(new Error("No document with id doc-1"));
   expect(await adapter.highlight(page, "doc-1", anchor)).toBe("gone");
+  expect(port.disconnect).toHaveBeenCalledOnce();
   expect(await adapter.highlight(page, null, anchor)).toBe("not-found");
+});
+
+test("a moved, closed, unloaded or navigated citation never activates or injects into the wrong page", async () => {
+  const { adapter, get, source, update, inject } = await highlighting();
+  for (const change of [
+    { windowId: source.windowId + 1 },
+    { discarded: true },
+    { url: "https://other.test/" },
+  ]) {
+    get.mockImplementationOnce(async () => ({ ...source, ...change }));
+    expect(await adapter.highlight(page, "doc-1", anchor)).toBe("gone");
+  }
+  get.mockRejectedValueOnce(new Error("closed"));
+  expect(await adapter.highlight(page, "doc-1", anchor)).toBe("gone");
+  expect(update).not.toHaveBeenCalled();
+  expect(inject).not.toHaveBeenCalled();
+});
+
+test("a current-page highlight is cleared when its own permission is revoked", async () => {
+  const { adapter, source, update, port } = await highlighting();
+  vi.spyOn(fakeBrowser.tabs, "query").mockImplementation(async () => [{ ...source, active: true }]);
+  const removed = vi
+    .spyOn(fakeBrowser.permissions.onRemoved, "addListener")
+    .mockImplementation(() => {});
+  vi.spyOn(fakeBrowser.permissions.onRemoved, "removeListener").mockImplementation(() => {});
+  const unsubscribe = adapter.onAccessRevoked(vi.fn());
+  const revoke = removed.mock.calls[0]?.[0];
+  expect(await adapter.highlight(page, "doc-1", anchor)).toBe("shown");
+  expect(update).not.toHaveBeenCalled();
+  revoke?.({ origins: ["https://other.test/*"] });
+  expect(port.disconnect).not.toHaveBeenCalled();
+  revoke?.({ origins: ["https://news.example.test/*"] });
+  expect(port.disconnect).toHaveBeenCalledOnce();
+  unsubscribe();
+});
+
+test("a highlight port is released on a bad reply or timeout", async () => {
+  const { adapter, port, receive } = await highlighting();
+  vi.useFakeTimers();
+  port.postMessage.mockImplementationOnce(() => receive({ status: "shown" }));
+  expect(await adapter.highlight(page, "doc-1", anchor)).toBe("gone");
+  port.postMessage.mockImplementationOnce(() => {});
+  const stalled = adapter.highlight(page, "doc-1", anchor);
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(await stalled).toBe("gone");
+  expect(port.disconnect).toHaveBeenCalledTimes(2);
 });

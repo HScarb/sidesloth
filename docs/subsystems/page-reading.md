@@ -1,29 +1,33 @@
 # 页面读取
 
-侧边栏显示本窗口活动页的标题、网址和读取状态；用户点“读取此页”时，把页面正文读成一份有上限、带章节路径和锚点的快照，
-列出章节，点击章节在原页面上高亮并滚动到那里。
+侧边栏跟踪本窗口的活动页，按需读出章节；后台为问答和 Agent 独立读取页面。两端共用同一套有上限、带章节路径与锚点的快照提取。
+点击章节或引用时，面板可切到本窗口的来源标签页，在原文档中高亮并滚动到对应段落。
 
 ## 事实来源
 
 浏览器决定能看到的标签页字段和能否注入。[WXT 配置](../../apps/extension/wxt.config.ts) 只产生一份生产包
 `chrome-mv3`，声明 `tabs`（owner 于 2026-12-17 选定方案 A），所以切页后能直接看到网址和标题。
-站点访问权由 [createChromePageAccess](../../apps/extension/src/platform/page-access.ts) 按 origin 申请的可选主机权限，
-或点击工具栏图标得到的 `activeTab` 提供。
+站点访问权来自用户按 origin 授予的可选主机权限，或点击工具栏图标得到的 `activeTab`。面板使用
+[createChromePageAccess](../../apps/extension/src/platform/page-access.ts)；后台通过 [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts)
+把浏览器的标签页状态提供给只读工具。`tabId` 标识标签页，注入结果中的 `documentId` 标识当时的具体文档，重载同一网址也会改变。
 
 ## 运行路径
 
-- [App](../../apps/extension/src/ui/App.tsx) 订阅 `onTargetChange` 后立即查询 `currentWindow` 的活动页。
+- 面板的 [createPage](../../apps/extension/src/chat/page.ts) 订阅 `onTargetChange` 后立即查询 `currentWindow` 的活动页。
   切页、页面导航、权限增减和[后台](../../apps/extension/entrypoints/background.ts)发来的同窗口图标消息都会触发重查。
 - `access` 不弹窗。过滤非 HTTP(S) 页和扩展商店，注入一行 `func` 探针（返回 `true`）并看到 `documentId` 才算可读。
   这是轻量检查：标题和加载状态的更新都会重查授权，但不会注入 `reader.js`。
   `tabs` 只能让 URL 可见。工具栏授予的 `activeTab` 可以注入，即使 `permissions.contains` 查询主机权限返回 `false`。
 - 不可读时显示“授权此站点”。`requestAccess` 在点击中直接调用 `permissions.request`，只请求当前 `origin` 加 `/*`，
   同意后再验证读取。浏览器没有给出网址时（极少见）不显示按钮，改为引导点工具栏图标临时授权。
-
-- `read` 只在用户点“读取此页”时注入 [reader](../../apps/extension/entrypoints/reader.ts)，结果经
-  `executeScript` 带回，在侧边栏用 [readResultSchema](../../packages/perception/src/schema.ts) 校验，连同
-  `documentId` 组成快照。读取期间该标签页导航（`status: loading` 或 URL 变化）、结果里的 URL 与目标不同（忽略 hash），
-  都作废为 `navigated`；注入失败时重做轻量检查，区分 `no-access` 与 `injection-failed`。
+- 后台的 [execute](../../apps/extension/src/runtime/execute.ts) 在问答带页面时核对发送时的窗口、标签页与网址，再读取页面；没带页面就不读。
+  [Agent 工具](../../packages/core/src/agent-tools.ts) 的 `list_tabs` 只列发消息窗口的标签页。`list` 与 `inspect` 先排除非 HTTP(S) 页和扩展商店，
+  再查 `permissions.contains`，没有主机授权的已加载页面才试 `activeTab` 探针。`discarded` 或 `status: unloaded` 不探测。
+  Agent 在执行 `read_tab` 前重查该标签页及其网址（忽略 hash，保留查询参数），与列出时不同就不读；读取前后还会核对窗口和网址。
+  需要用户处理时由面板的 `allowPage` 在点击中申请授权，或为仍未加载的标签页调用 `tabs.reload`，等到 `complete` 或 15 秒再继续。
+- 面板的“读取此页”和后台读页都通过 `read` 注入 [reader](../../apps/extension/entrypoints/reader.ts)，结果经
+  `executeScript` 带回，在调用端用 [readResultSchema](../../packages/perception/src/schema.ts) 校验，连同 `documentId` 组成快照。
+  读取期间该标签页导航、结果里的 URL 与目标不同（忽略 hash），都作废为 `navigated`；注入失败时重做轻量检查，区分 `no-access` 与 `injection-failed`。
 - [readPage](../../packages/perception/src/read.ts) 先用元素数和 `body.textContent` 长度限定范围
   （[scope](../../packages/perception/src/scope.ts)，1.5 万元素或 30 万字符）：页面不大时整页交给提取器（`full`）；
   超过时有 `main`、`[role=main]` 或 `article` 且这棵子树不超限，就只把它导入一份分离的文档再提取（`main-subtree`）；
@@ -44,38 +48,48 @@
 - [locate](../../packages/perception/src/anchor.ts) 在页面文本节点里找锚点：先忽略空白（提取后块与块之间的空白
   在页面上并不存在），找不到再忽略大小写；取每个终点之前最近的起点，唯一时返回 `Range`，多处为 `ambiguous`。
 
-- [PageOutline](../../apps/extension/src/ui/PageOutline.tsx) 列出以标题开头的块。点击时
-  （经 `createChat.openCitation`）`PageAccess.highlight` 以 `documentIds: [快照的 documentId]` 注入 [highlight.js](../../apps/extension/entrypoints/highlight.ts)，
-  再用 `func` 调它放在隔离环境里的处理对象（键见 [highlight-handler](../../apps/extension/src/platform/highlight-handler.ts)），
-  参数在页面一侧用 `anchorSchema` 校验。[highlight](../../packages/perception/src/highlight.ts) 用 `locate` 找到范围，
-  以 CSS Custom Highlight（`sidesloth-cite`）显示，样式放在一个 adopted 的构造样式表里，不改页面 DOM；再点别处替换原高亮。
-  结果 `shown`、`not-found`、`ambiguous`；文档已不在（重载、导航）时 `gone`，面板提示重新读取。
+- 点击 [PageOutline](../../apps/extension/src/ui/PageOutline.tsx) 的章节或回答里的引用，`openCitation` 把来源交给 `PageAccess.highlight`。
+  它核对窗口、标签页和网址，如果来源在本窗口的另一个已加载标签页，就先激活它。以 `documentIds: [快照的 documentId]`
+  注入 [highlight.js](../../apps/extension/entrypoints/highlight.ts)，再由面板以 `tabs.connect` 连接同一 `documentId`，发送锚点。
+  [脚本端](../../apps/extension/src/platform/highlight-handler.ts) 只接本扩展名为 `sidesloth-highlight` 的端口，用 `anchorSchema` 校验锚点。
+  [highlight](../../packages/perception/src/highlight.ts) 用 `locate` 找到范围，以 CSS Custom Highlight（`sidesloth-cite`）显示，
+  样式放在一个 adopted 的构造样式表里，不改页面 DOM。结果为 `shown`、`not-found`、`ambiguous`；窗口或文档已变、连接失败时返回 `gone`。
+  无法定位时面板显示摘录，不在同网址的其他文档上猜测。
 
 ## 状态与生命周期
 
 `current()` 在查询未完成或失败时返回 `null`。`checking` 后显示 `granted`、`needs-grant`、`denied` 或
-`unsupported`。查询和授权分别校验运行号，切页或销毁时丢弃迟到结果，`onCleanup` 撤销监听。
-读取状态 `idle`、`reading`、`ready`、`failed`。切到别的标签页或 URL 变化时中止进行中的读取并回到 `idle`；
-只有标题或加载状态变化时保留快照。迟到的读取结果按读取运行号丢弃。
-无常驻注入。`reader.js` 以 `globalName: false` 打包，结果只经返回值带回，页面隔离环境和主环境都不留全局变量。
-`highlight.js` 每份文档只放一个处理对象，重复注入不叠加，不挂消息监听；显示高亮期间向扩展开一个端口，面板在
-`onTargetChange` 订阅期内接住它，面板关闭或订阅撤销时端口断开，页面随即清除高亮。
+`unsupported`。查询和授权分别校验运行号，切页或销毁时丢弃迟到结果，`onSettled` 返回的清理函数撤销监听。
+面板读取状态为 `idle`、`reading`、`ready`、`no-access`、`failed`。切换标签页或 URL 变化只中止面板读页并回到 `idle`；
+只有标题或加载状态变化时保留快照。后台读取不随面板关闭或切页而中止。后台没有常驻的 `tabs.*` 监听；只在读页期间监听导航。
+读取前登记访问的 origin，撤销站点授权时，后台停止本次回答中读过该站点的运行。
+
+`reader.js` 以 `globalName: false` 打包，结果只经返回值带回，页面隔离环境和主环境都不留全局变量。
+`highlight.js` 在每份文档的隔离环境里只放一个处理函数。接到连接即撤销 `onConnect` 监听，没人连接时 15 秒后也撤销。
+面板不监听 `runtime.onConnect`。成功高亮后保持端口到下次点击、站点授权撤销、订阅撤销或面板关闭；
+断线时脚本清除该端口的高亮，旧端口不清除新高亮。
 
 ## 约束
 
-不保存 URL、标题或输入，不对外发送。后台每次启动尝试将 `storage.local` 限制在 `TRUSTED_CONTEXTS`。
+展示当前页和章节不发网络请求。后台只在运行内缓存快照，Agent 在同一运行中按标签页和网址复用快照。会话保存页面信息、
+引用与工具结果；Agent 列标签页时发给模型的未授权网址去掉查询参数与 hash，详见[隐私说明](../privacy.md)。
+后台每次启动尝试将 `storage.local` 限制在 `TRUSTED_CONTEXTS`。
 注入脚本不导入设置、存储和 UI；`packages/*` 不导入 `wxt`、`@webext-core/*`、`idb`、`solid-js`（Biome 守住）。
 生产包无默认主机权限。读页不发任何网络请求。`reader.js` 预算 16 kB gz（size-limit 卡住），
-1 万字中文页的注入加解析加分块 P95 门槛 150ms（实测见[计划变更记录](../plans/2026-12-16-m0-code-structure.md#变更记录)）。快照只在侧边栏内存里。
+1 万字中文页的注入加解析加分块 P95 门槛 150ms（实测见[计划变更记录](../plans/2026-12-16-m0-code-structure.md#变更记录)）。
 
 ## 失败与兼容
 
 `setAccessLevel` 缺失或拒绝时不阻断打开，注入脚本仍受导入限制。隐藏 URL 时无法识别受限页，
 只提示点图标。注入失败不能据此宣称可读。尚未检测所有浏览器内置查看器。
+探针、读页、高亮分别最多等待 15 秒，读页失败后的权限复查与首次注入共用时限。读页超时返回 `timeout`，取消返回 `cancelled`；
+两者都立即移除临时监听，不采纳 Chrome 迟到的结果。已加载但未响应不属于“需要加载”，不会自动刷新。
 
 ## 验证
 
-`pnpm test` 覆盖授权范围、拒绝与迟到查询、轻量检查不注入 reader、读取的导航作废与结果校验；
+`pnpm --filter @sidesloth/extension test src/platform/page-access.test.ts src/platform/agent-tabs.test.ts src/platform/highlight-handler.test.ts`
+覆盖授权范围、拒绝与迟到查询、主机授权与 `activeTab` 探针、跨窗口与导航作废、快照校验、超时取消、跨页激活和高亮端口的校验与清理。
+`pnpm test` 还会运行感知层测试；
 perception 的测试在 happy-dom 里读 [5 个夹具页](../../bench/fixtures/pages/README.md)，断言每块的锚点能在原页面上唯一找回、
 标题路径、表单值不进快照（整页与 `text-fallback` 两条路径）、`snapshotId` 稳定且改一个字就变、超限页面走降级、
 `maxChars` 截断、无正文为 `empty`、读取期间没有 `fetch` 或 XHR。
@@ -84,13 +98,14 @@ perception 的测试在 happy-dom 里读 [5 个夹具页](../../bench/fixtures/p
 [verifyDist](../../scripts/verify-dist.ts) 核对[四类权限快照](../../apps/extension/manifest.permissions.json)，
 拒绝常驻脚本、必选主机权限、公开资源和 `debugger`。它扫描打包后的脚本、页面、样式和 JSON，
 拦截动态执行、远程脚本地址与网关地址。依赖里人工核对过的命中登记在 `knownHits`（文件、命中串、来源），
-登记了却不再出现也算失败。当前登记三项：zod 的 `new Function` 探测（每个用到 zod 的入口先导入
+登记了却不再出现也算失败。登记内容包括面板与后台中 zod 的 `new Function` 探测（每个用到 zod 的入口先导入
 [zod-jitless](../../apps/extension/src/platform/zod-jitless.ts) 关掉它），以及 `ai` 打包进来的 `@ai-sdk/gateway`
 默认地址和一条文档链接。字符串扫描无法证明运行时请求的去向。
 Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页打开 `sidepanel.html` 会改变活动页，
 仅适合检查界面。`runtime.getContexts` 中的 `SIDE_PANEL` 用来确认真实上下文。
 
-首次运行 `pnpm exec playwright install --no-shell chromium`。构建后运行 `pnpm test:e2e`。
+首次运行 `pnpm exec playwright install --no-shell chromium`。先 `pnpm build`，再 `pnpm test:e2e`。用例默认加载生产包 `chrome-mv3`；
+只有使用 [provider](../../apps/extension/e2e/provider.ts) 的用例加载单独构建的 `chrome-mv3-e2e`，其本地假服务商与夹具站点的主机权限不进入生产包。
 [fixtures](../../apps/extension/e2e/fixtures.ts) 为每个测试新建临时配置，通过路由在本机返回测试页面，
 拦截未知请求，记录请求列表并关闭上下文。调试开关只传给测试 Chromium，扩展没有 `debugger` 权限。
 [panel.spec.ts](../../apps/extension/e2e/panel.spec.ts) 在独立窗口打开辅助标签页，检查输入和打点。
@@ -103,18 +118,26 @@ Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页�
 
 ### 手动清单（尚未执行）
 
-用 Chrome 和 Edge 分别测试 `chrome-mv3`。每轮用全新的浏览器配置，只加载这一个包并固定图标。
-记录版本、系统、实际提示与偏差。有条件时另测 116。
+在 Chrome 116、当前版 Chrome 和当前版 Edge 上分别测试生产包 `chrome-mv3`，不用预授权的测试包。
+每轮用全新的浏览器配置，只加载这一个包并固定图标。记录版本、系统、实际提示与偏差；无法测试的版本单独注明。
 
 1. 打开两个不同站点的普通网页，记为甲、乙。回到甲，从浏览器侧栏菜单选择 sidesloth。
-   若菜单没有入口则注明。预期不可读，显示网址与“授权此站点”按钮。
+   若菜单没有入口则注明。预期不可读，点开“当前页”后显示网址与“授权此站点”按钮。
 2. 关闭面板，在甲真实点击工具栏图标。预期打开面板并显示甲可读。再点两次，面板保持打开，
    不应切成不可读。在扩展管理页打开 SW 控制台，执行
    `await chrome.runtime.getContexts({contextTypes:["SIDE_PANEL"]})`，预期有一个面板。
-3. 保持面板打开，切至乙。应显示乙的网址和站点按钮。先拒绝请求，预期仍不可读，
+3. 保持面板打开，切至乙。点开“当前页”应显示乙的网址和站点按钮。先拒绝请求，预期仍不可读，
    再允许，预期可读，另一个同站点标签页也可读，其他站点不受影响。撤销站点权限，预期恢复无权限。
 4. 第二个窗口打开第三个站点，点击其工具栏图标。重复查询 `getContexts`，预期有两个面板。
    在第一个窗口切页、重载、点图标，第二个窗口标题和权限不变。关闭两个面板后预期面板数为零。
 5. 记录首次点击时的打开体验和面板控制台 `performance.getEntriesByName("sidesloth:input-ready")[0]?.startTime`。
    该值从面板导航开始计时，不含点击至导航之间的时间。另记站点授权弹窗用语和扩展管理页的权限说明。
    加载已解压扩展不一定出现商店安装警告，不据此推断商店提示。
+6. 关闭 SW 开发者工具，避免它让后台一直运行。使用支持工具的模型和不含私密信息的测试页，从甲发 Agent 消息请求对比甲乙。
+   乙未授权时应暂停，历史中显示等待。点“允许访问”并在系统授权框中同意，确认无需重发，展开步骤能看到乙的正文。
+   点乙的引用应切换到乙并高亮；关闭面板后高亮消失。把乙移到其他窗口，旧引用应只显示摘录。
+   移回乙并撤销站点授权，从甲开新对话重复测试，点“跳过”应继续回答，不读乙的正文。
+7. 在同一窗口预先授权一个长网页，让它在后台停留超过 5 分钟且未被丢弃。从前台标签页请 Agent 读取该长网页，
+   核对步骤中的正文与原文，记录是否超时。已加载的页面不应出现“加载这个标签页”。
+8. 用 `chrome://discards` 或 `edge://discards` 丢弃已授权的测试标签页，不切回它。从前台再次请 Agent 读取该页，
+   等待时点“加载这个标签页”。记录加载是否抢走焦点、完成后是否自动继续，以及能否读到重载后的正文。

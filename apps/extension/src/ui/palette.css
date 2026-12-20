@@ -27,6 +27,8 @@
   --color-input: #fff;
   --color-input-border: #807b7b;
   --color-focus: #78645a;
+  --color-error: #b3261e;
+  --color-warn: #8a5a00;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -51,5 +53,7 @@
     --color-input: #2a2a2d;
     --color-input-border: #918e93;
     --color-focus: #d5bdab;
+    --color-error: #ffb4ab;
+    --color-warn: #f0c36b;
   }
 }

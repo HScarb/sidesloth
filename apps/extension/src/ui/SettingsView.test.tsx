@@ -44,6 +44,87 @@ test("opening and closing settings five times leaves no settings subscription be
   );
 });
 
+test("clearing conversations only reports success after the worker confirms it", async () => {
+  const clear = vi.fn(async () => {}).mockRejectedValueOnce(new Error("Clear failed"));
+  const el = document.createElement("div");
+  const dispose = render(() => <SettingsView onClearChats={clear} />, el);
+  try {
+    const button = Array.from(el.querySelectorAll("button")).find(
+      (b) => b.textContent === "settings_clear_chats",
+    );
+    const notice = () => el.querySelector("[data-notice]")?.getAttribute("data-notice");
+    button?.click();
+    await vi.waitFor(() => expect(notice()).toBe("error_history"));
+    button?.click();
+    await vi.waitFor(() => expect(notice()).toBe("settings_chats_cleared"));
+  } finally {
+    dispose();
+  }
+});
+
+test("testing a saved model records support separately and reports a text-only model", async () => {
+  await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: stored });
+  vi.spyOn(fakeBrowser.permissions, "contains").mockResolvedValue(true as never);
+  const send = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      new Response(
+        'data: {"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+    );
+  const el = document.createElement("div");
+  const dispose = render(() => <SettingsView onClearChats={() => Promise.resolve()} />, el);
+  try {
+    await vi.waitFor(() => expect(baseURL(el)).toBe(stored.provider.baseURL));
+    el.querySelector<HTMLButtonElement>("form button[type='button']")?.click();
+    await vi.waitFor(() =>
+      expect(el.querySelector("[data-notice]")?.getAttribute("data-notice")).toBe(
+        "settings_test_no_tools",
+      ),
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await fakeBrowser.storage.local.get("capabilities")).toEqual({
+      capabilities: expect.objectContaining({
+        "https://provider.test/m": { toolCalls: false, testedAt: expect.any(Number) },
+      }),
+    });
+  } finally {
+    dispose();
+  }
+});
+
+test("a saved model change aborts the old test and ignores a late response", async () => {
+  await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: stored });
+  vi.spyOn(fakeBrowser.permissions, "contains").mockResolvedValue(true as never);
+  let respond: (response: Response) => void = () => undefined;
+  const delayed = new Promise<Response>((resolve) => {
+    respond = resolve;
+  });
+  const send = vi.spyOn(globalThis, "fetch").mockReturnValue(delayed);
+  const el = document.createElement("div");
+  const dispose = render(() => <SettingsView onClearChats={() => Promise.resolve()} />, el);
+  try {
+    await vi.waitFor(() => expect(baseURL(el)).toBe(stored.provider.baseURL));
+    el.querySelector<HTMLButtonElement>("form button[type='button']")?.click();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await fakeBrowser.storage.local.set({
+      [SETTINGS_KEY]: { ...stored, provider: { ...stored.provider, mainModel: "new" } },
+    });
+    respond(
+      new Response(
+        'data: {"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(send.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(el.querySelector("[data-notice]")).toBeNull();
+    expect(await fakeBrowser.storage.local.get("capabilities")).toEqual({});
+  } finally {
+    dispose();
+  }
+});
+
 test("settings closed before they finish loading are not written afterwards", async () => {
   let release: (value: Record<string, unknown>) => void = () => undefined;
   vi.spyOn(fakeBrowser.storage.local, "get").mockReturnValue(

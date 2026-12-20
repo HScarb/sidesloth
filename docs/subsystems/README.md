@@ -9,6 +9,7 @@
 | 子系统 | 参考 |
 | --- | --- |
 | 侧边栏外壳 | [侧边栏](sidepanel-chat.md) |
+| 后台执行、会话存储与只读工具 | [后台对话与 Agent](agent-runtime.md) |
 | 活动页、读页与高亮 | [页面读取](page-reading.md) |
 | 模型网关 | [模型网关](model-gateway.md) |
 | 固定流程（总结、问答） | [固定流程](fixed-flows.md) |

@@ -33,6 +33,43 @@ export async function loadSettings(): Promise<SettingsRead> {
 
 const originOf = (url: string) => new URL(url).origin;
 
+const capabilitiesSchema = z.record(
+  z.string(),
+  z.object({ toolCalls: z.boolean(), testedAt: z.number() }),
+);
+const capabilityKey = (provider: ProviderConfig) =>
+  `${originOf(provider.baseURL)}/${provider.mainModel}`;
+
+async function loadCapabilities() {
+  try {
+    const { capabilities } = await browser.storage.local.get("capabilities");
+    return capabilitiesSchema.parse(capabilities === undefined ? {} : capabilities);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Unknown is not a negative test: an untested model can still try Agent mode. */
+export async function loadToolSupport(provider: ProviderConfig): Promise<boolean | undefined> {
+  return (await loadCapabilities())?.[capabilityKey(provider)]?.toolCalls;
+}
+
+export async function saveToolSupport(
+  provider: ProviderConfig,
+  toolCalls: boolean,
+): Promise<boolean> {
+  const current = await loadCapabilities();
+  if (!current) return false;
+  try {
+    await browser.storage.local.set({
+      capabilities: { ...current, [capabilityKey(provider)]: { toolCalls, testedAt: Date.now() } },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Saves what the user entered. If the provider's origin changed but the key
  * field still holds the old key, the key is dropped so it is never sent to

@@ -39,6 +39,9 @@ test("streamed Markdown updates in place, and only registered citations are butt
   flush();
   const first = el.querySelector("p");
   expect(first?.textContent).toBe("Hello");
+  setText("Hello there");
+  flush();
+  expect(first?.textContent).toBe("Hello there");
   setText("Hello **world** [1](cite:1) [2](cite:2)");
   flush();
   expect(el.querySelector("p")).toBe(first);

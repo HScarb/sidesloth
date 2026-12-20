@@ -1,0 +1,59 @@
+# 后台对话与 Agent
+
+总结、问答和只读 Agent 在 MV3 Service Worker 执行。切换标签页、离开当前对话或关掉面板只会停止显示，
+不会取消任务。面板窗口选择、界面与浏览器授权见[侧边栏](sidepanel-chat.md)。
+
+## 事实来源
+
+- [chat.ts](../../packages/core/src/chat.ts) 的 `ChatMessage` 是带本地 metadata 和 data parts 的 AI SDK UIMessage。
+  [chat-schema](../../apps/extension/src/platform/chat-schema.ts) 只接受实际使用的消息、工具与状态，面板不加载 AI SDK 来校验。
+- [createChatStore](../../apps/extension/src/platform/chat-store.ts) 用 IndexedDB `sidesloth` v2。`conversations` 每个 UUID 一条，
+  数组顺序就是对话顺序。首问（或总结标题）与所带页面确定标题和网站。只有后台写，空对话不建记录。
+  `list` 复合索引按更新时间、状态、标题、网站排列；历史、淘汰和启动检查只遍历键，最多保留最近 300 段。
+- [createRuntime](../../apps/extension/src/runtime/runtime.ts) 的运行表只保存还在执行的任务；分组进度和未提交的流式文字不持久化。
+  每次开始或继续换 `runId`。一个会话至多一个运行，全局最多三个。等待审批不占名额。
+
+## 运行路径
+
+[后台入口](../../apps/extension/entrypoints/background.ts) 只接受本扩展 `sidepanel.html` 的[命令与订阅](../../apps/extension/src/platform/protocol.ts)。
+同一会话的命令和检查点排在同一条 Promise 链，模型请求本身不占队列。`send` 先停旧运行，保存用户消息与空回答才回执。
+`stop` 核对回答和运行号；`decide` 核对回答和仍在等待的审批号；`resume` 只能继续中断或步数、时长耗尽的末条回答。
+过期操作不改变对话。`delete` 先终止运行，`clear` 等待各会话已排队的写入，再终止全部运行、清库和各窗口的选择。
+每次写入完成后通过 `sidesloth-chats` 广播变更，不在广播里传正文。
+
+- [execute](../../apps/extension/src/runtime/execute.ts) 将[固定流程](fixed-flows.md)的来源、进度、文字与结束事件转成回答。
+  问答重新生成前按原标签页和网址（忽略片段）复核，关闭、移动或导航后不读替代页面。
+- [runAgent](../../packages/core/src/agent.ts) 每步通过[网关](model-gateway.md)发出一次模型请求，工具串行执行。
+  [agentTools](../../packages/core/src/agent-tools.ts) 只注册 `list_tabs`、`read_tab`，浏览器操作由
+  [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 注入。只列本窗口；未授权网址去掉查询与片段，
+  完整列表留本地复核。读页前重查窗口、网址、权限和加载状态，未列出的标签页不可读。一次运行内复用快照；
+  可按部分或 BM25 读取，单次输出最多 16,000 个字符。回答内按快照和块复用编号，点击引用见[页面读取](page-reading.md)。
+- [投影](../../packages/core/src/projection.ts) 不把本地锚点和审批说明发给模型，历史答案去除旧编号。
+  超过 32,000 估算 tokens 时只保留最近两个完整工具结果；服务商报上下文超长时再省略这两个结果重试一次。
+  压缩不改本机原文。读过的正文与列出的标签页信息随对话留在本机，详见[隐私说明](../privacy.md)。
+
+## 状态与生命周期
+
+`running` 在工具有结果、步骤结束和最终结束时保存。`approval-requested` 使运行进入 `waiting`；
+每个同意或跳过都独立生效，全部处理完才继续。面板在用户点击里申请访问或加载休眠页，后台不弹框。
+等待中发新消息或停止，未决调用记为拒绝。完成为 `done`，停止或撤权为 `stopped`，失败为 `failed`。
+
+[订阅](../../apps/extension/src/runtime/subscription.ts) 先发带序号的快照，后发同一运行的增量（每 50 ms 合并，结束时立即冲刷），
+最终写入完成再发 `end`。断开不取消；重连若收到 `idle` 则以库中状态为准。仅运行表非空时每 20 秒调用一次扩展 API 保活。
+
+## 约束
+
+每步最多 8 次工具调用，每次 Agent 运行最多 20 步或 10 分钟。注入和读取上限 15 秒，模型响应头上限 25 秒。
+撤销站点访问后中止已使用该来源的运行。工具结果视为不可信数据，不能执行其中指令；没有打开新网址、搜索或写页面的工具。
+
+## 失败与兼容
+
+升级直接删除未发布的 v1 数据表，不迁移按网址保存的对话。后台重启后，首次命令或订阅先将遗留的 `running` 标为 `interrupted`。
+问答原位重跑；Agent 继续时按当前窗口复核，保留已完成工具结果，丢弃未完成的文本步骤。上下文过长、用尽步数、
+输出截断、不支持工具、没有输出分别处理，不把未完成的文本记成成功。
+
+## 验证
+
+`pnpm test` 覆盖[后台队列和订阅](../../apps/extension/src/runtime/runtime.test.ts)、[库升级与校验](../../apps/extension/src/platform/chat-store.test.ts)、
+[Agent 投影与审批](../../packages/core/src/agent.test.ts)。`pnpm build` 后运行 `pnpm test:e2e`，
+[运行时场景](../../apps/extension/e2e/runtime.spec.ts) 用独立的本地假服务商构建。`pnpm eval --replay` 包含跨标签页和无页面的问题。

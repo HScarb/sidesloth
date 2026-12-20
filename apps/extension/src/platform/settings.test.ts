@@ -5,9 +5,11 @@ import { createGuardedFetch } from "./guarded-fetch";
 import {
   clearApiKey,
   loadSettings,
+  loadToolSupport,
   SETTINGS_KEY,
   type SettingsRead,
   saveProvider,
+  saveToolSupport,
   watchSettings,
 } from "./settings";
 
@@ -64,6 +66,42 @@ test("clearing the key keeps everything else, and does nothing when unreadable",
   expect((await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]).toBe("garbage");
 });
 
+test("tool support is scoped by origin and main model, never by key or path", async () => {
+  await saveProvider(provider);
+  expect(await loadToolSupport(provider)).toBeUndefined();
+  await saveToolSupport(provider, false);
+  expect(
+    await loadToolSupport({ ...provider, baseURL: "https://one.provider.test/new", apiKey: "" }),
+  ).toBe(false);
+  expect(
+    await loadToolSupport({ ...provider, baseURL: "https://other.provider.test/v1" }),
+  ).toBeUndefined();
+  const other = { ...provider, mainModel: "different" };
+  expect(await loadToolSupport(other)).toBeUndefined();
+  await saveToolSupport(other, true);
+  expect(await loadToolSupport(other)).toBe(true);
+  expect(await loadToolSupport(provider)).toBe(false);
+  const { capabilities } = await fakeBrowser.storage.local.get("capabilities");
+  expect(Object.values(capabilities as Record<string, unknown>)).toEqual(
+    expect.arrayContaining([
+      { toolCalls: true, testedAt: expect.any(Number) },
+      { toolCalls: false, testedAt: expect.any(Number) },
+    ]),
+  );
+  expect(JSON.stringify(capabilities)).not.toContain(provider.apiKey);
+  expect(await loadSettings()).toMatchObject({ settings: { provider } });
+});
+
+test("unreadable capabilities stay unknown and are never overwritten", async () => {
+  await fakeBrowser.storage.local.set({ capabilities: "invalid" });
+  expect(await loadToolSupport(provider)).toBeUndefined();
+  expect(await saveToolSupport(provider, false)).toBe(false);
+  expect(await fakeBrowser.storage.local.get("capabilities")).toEqual({ capabilities: "invalid" });
+  vi.spyOn(fakeBrowser.storage.local, "get").mockRejectedValue(new Error("read failed"));
+  expect(await loadToolSupport(provider)).toBeUndefined();
+  expect(await saveToolSupport(provider, true)).toBe(false);
+});
+
 test("watchers hear saves until they unsubscribe", async () => {
   const heard: SettingsRead[] = [];
   const stop = watchSettings((read) => heard.push(read));
@@ -88,6 +126,18 @@ test("the guarded fetch sends only to the granted provider origin, without follo
     method: "POST",
     redirect: "error",
   });
+});
+
+test("the worker rechecks the saved origin before each attempt", async () => {
+  const send = vi.fn(async () => new Response("ok"));
+  vi.spyOn(fakeBrowser.permissions, "contains").mockResolvedValue(true as never);
+  const guarded = createGuardedFetch(loadSettings, send as typeof fetch);
+  const url = "https://one.provider.test/v1/chat/completions";
+  await saveProvider(provider);
+  await guarded(url);
+  await saveProvider({ ...provider, baseURL: "https://two.provider.test/v1" });
+  await expect(guarded(url)).rejects.toBeInstanceOf(FetchBlockedError);
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 test("the guarded fetch refuses before sending: no provider, other origin, not granted, unknown grant", async () => {

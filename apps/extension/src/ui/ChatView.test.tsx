@@ -1,0 +1,440 @@
+import type { ChatMessage, Mode, TurnState } from "@sidesloth/core";
+import { render } from "@solidjs/web";
+import { createStore, flush } from "solid-js";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { type Chat, createChat } from "../chat/chat";
+import type { ChatState } from "../chat/types";
+import { App } from "./App";
+
+vi.mock("../chat/chat", () => ({ createChat: vi.fn() }));
+vi.mock("../platform/chat-store", () => ({ createChatStore: () => ({}) }));
+vi.mock("../platform/page-access", () => ({ createChromePageAccess: () => ({}) }));
+
+const page = { tabId: 3, title: "Transaction isolation", url: "https://postgresql.org/docs/" };
+function answer(
+  turn: TurnState,
+  mode: Mode = "agent",
+  parts: ChatMessage["parts"] = [],
+): ChatMessage {
+  return {
+    id: "reply",
+    role: "assistant",
+    parts,
+    metadata: {
+      mode,
+      turn,
+      model: "test-model",
+      calls: [],
+      runId: "run",
+      createdAt: 1,
+      updatedAt: 1,
+    },
+  };
+}
+
+let dispose: () => void;
+beforeEach(() => {
+  vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("en-US");
+  vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key, args) =>
+    [key, args].join(" ").trim(),
+  );
+});
+afterEach(() => {
+  dispose();
+  vi.restoreAllMocks();
+  fakeBrowser.reset();
+});
+
+function panel(initial: Partial<ChatState> = {}) {
+  const [state, set] = createStore<ChatState>({
+    target: page,
+    access: "granted",
+    doc: { status: "idle" },
+    messages: [],
+    streaming: null,
+    error: null,
+    conversationId: null,
+    hasEarlier: false,
+    mode: "qa",
+    toolSupport: undefined,
+    includePage: true,
+    sending: false,
+    history: [],
+    ...initial,
+  });
+  const chat = {
+    state,
+    ask: vi.fn(async (_text: string, _mode?: Mode) => true),
+    summarize: vi.fn(),
+    read: vi.fn(),
+    grant: vi.fn(),
+    stop: vi.fn(),
+    clearAll: vi.fn(),
+    openCitation: vi.fn(),
+    setMode: vi.fn((mode: Mode) =>
+      set((s) => {
+        s.mode = mode;
+      }),
+    ),
+    setIncludePage: vi.fn((include: boolean) =>
+      set((s) => {
+        s.includePage = include;
+      }),
+    ),
+    newConversation: vi.fn(),
+    selectConversation: vi.fn(),
+    loadEarlier: vi.fn(),
+    openHistory: vi.fn(),
+    closeHistory: vi.fn(),
+    deleteConversation: vi.fn(),
+    decide: vi.fn(),
+    resume: vi.fn(),
+    toolOutput: vi.fn(),
+    tabTitle: vi.fn(),
+  };
+  vi.mocked(createChat).mockReturnValue(chat as Chat);
+  const el = document.body.appendChild(document.createElement("div"));
+  const unmount = render(() => <App />, el);
+  dispose = () => {
+    unmount();
+    el.remove();
+  };
+  flush();
+  const click = (selector: string) => {
+    const button = el.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull();
+    button?.click();
+    flush();
+  };
+  const input = el.querySelector("textarea") as HTMLTextAreaElement;
+  const type = (text: string) => {
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+  };
+  return { el, set, chat, click, input, type };
+}
+
+test("empty chat offers three local suggestions and a detachable current page, with no title bar", () => {
+  const { el, click, chat, set } = panel();
+  expect(el.querySelector("h1")).toBeNull();
+  expect(el.querySelectorAll("[data-suggestion]")).toHaveLength(3);
+  expect(chat.read).not.toHaveBeenCalled();
+  expect(chat.ask).not.toHaveBeenCalled();
+  expect(el.querySelector("[data-doc]")).toBeNull();
+  click("[data-page]");
+  expect(el.textContent).toContain(page.url);
+  click("[data-doc=idle] button");
+  expect(chat.read).toHaveBeenCalledOnce();
+  set((s) => {
+    s.access = "needs-grant";
+  });
+  flush();
+  click("[data-grant]");
+  expect(chat.grant).toHaveBeenCalledOnce();
+  click("[data-detach]");
+  expect(chat.setIncludePage).toHaveBeenCalledWith(false);
+  expect(el.querySelector("[data-summarize]")).toBeNull();
+  click("[data-attach]");
+  expect(chat.setIncludePage).toHaveBeenCalledWith(true);
+});
+
+test("composing and Shift+Enter keep the draft; only a receipt clears the submitted text", async () => {
+  const { chat, input, type, click } = panel({ includePage: false });
+  type("What is MVCC?");
+  const enter = (options: KeyboardEventInit) =>
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...options }));
+  enter({ isComposing: true });
+  enter({ shiftKey: true });
+  expect(chat.ask).not.toHaveBeenCalled();
+  chat.ask.mockResolvedValueOnce(false);
+  enter({});
+  await Promise.resolve();
+  flush();
+  expect(input.value).toBe("What is MVCC?");
+  click("[data-mode=agent]");
+  click("[data-send]");
+  expect(chat.ask).toHaveBeenLastCalledWith("What is MVCC?", "agent");
+  await vi.waitFor(() => expect(input.value).toBe(""));
+});
+
+test("a receipt never clears a newer draft, including the same words after switching chats", async () => {
+  const { click, type, input, chat } = panel();
+  let accept = () => {};
+  chat.ask.mockReturnValueOnce(
+    new Promise((resolve) => {
+      accept = () => resolve(true);
+    }),
+  );
+  type("What is MVCC?");
+  click("[data-send]");
+  click("[data-new-chat]");
+  expect(input.value).toBe("");
+  type("What is MVCC?");
+  accept();
+  await Promise.resolve();
+  flush();
+  expect(input.value).toBe("What is MVCC?");
+});
+
+test("a summary uses its own action even in Agent mode and shows live group progress", () => {
+  const { click, chat, set, el } = panel({ mode: "agent" });
+  click("[data-summarize]");
+  expect(chat.summarize).toHaveBeenCalledOnce();
+  expect(chat.ask).not.toHaveBeenCalled();
+  set((s) => {
+    s.messages = [answer({ status: "running" }, "qa")];
+    s.streaming = { messageId: "reply", progress: { done: 1, total: 3 } };
+  });
+  flush();
+  expect(el.textContent).toContain("summary_progress 1,3");
+  set((s) => {
+    s.streaming = { messageId: "reply", progress: { done: 2, total: 3 } };
+  });
+  flush();
+  expect(el.textContent).toContain("summary_progress 2,3");
+});
+
+test("the sent page is fixed while the current page and citation destination react to tab changes", async () => {
+  const source = {
+    ...page,
+    label: 1,
+    snapshotId: "snapshot",
+    chunkId: "c1",
+    documentId: "doc",
+    excerpt: "isolation",
+    anchor: { start: "isolation", end: "isolation" },
+  };
+  const { el, click, set, chat } = panel({
+    conversationId: "one",
+    hasEarlier: true,
+    messages: [
+      {
+        id: "question",
+        role: "user",
+        metadata: { createdAt: 1, mode: "agent", windowId: 1 },
+        parts: [
+          { type: "text", text: "Compare" },
+          { type: "data-page", data: page },
+        ],
+      },
+      answer({ status: "done" }, "agent", [
+        { type: "data-sources", data: [source] },
+        { type: "text", text: "See [1](cite:1)" },
+      ]),
+    ],
+  });
+  await vi.waitFor(() =>
+    expect(el.querySelector("[data-cite]")?.getAttribute("title")).toContain("cite_page"),
+  );
+  click("[data-messages] > button");
+  expect(chat.loadEarlier).toHaveBeenCalledOnce();
+  set((s) => {
+    s.target = { tabId: 2, title: "MySQL", url: "https://dev.mysql.com/" };
+  });
+  flush();
+  expect(el.querySelector("[data-page-title]")?.textContent).toBe("MySQL");
+  expect(el.querySelector("[data-role=user]")?.textContent).toContain(page.title);
+  expect(el.querySelector("[data-role=user]")?.textContent).toContain("mode_agent");
+  expect(el.querySelector("[data-cite]")?.getAttribute("title")).toContain("cite_switch");
+  chat.openCitation.mockResolvedValue({ fallback: "content-changed", excerpt: source.excerpt });
+  click("[data-cite]");
+  expect(chat.openCitation).toHaveBeenCalledWith(source);
+  click("[data-new-chat]");
+  await Promise.resolve();
+  flush();
+  expect(el.querySelector("[data-fallback]")).toBeNull();
+});
+
+test.each([
+  ["cut-off", "answer_cut_off"],
+  ["steps", "answer_steps"],
+  ["full", "answer_full"],
+  ["no-tools", "no_tools"],
+  ["error", "answer_empty"],
+] as const)("failure %s explains the applicable next action", (kind, key) => {
+  const { el, chat, click } = panel({ messages: [answer({ status: "failed", kind })] });
+  expect(el.querySelector("[data-message=failed]")?.textContent).toContain(key);
+  expect(!!el.querySelector("[data-resume]")).toBe(kind === "steps");
+  if (kind === "full") {
+    click("[data-message=failed] button");
+    expect(chat.newConversation).toHaveBeenCalledOnce();
+  }
+});
+
+test("unsupported tools disable Agent and the Agent suggestion, not Q&A or settings", () => {
+  const { el, click, chat } = panel({ mode: "agent", toolSupport: false });
+  expect(el.querySelector("[data-mode=agent]:disabled")).not.toBeNull();
+  expect(el.querySelector("[data-suggestion=agent]:disabled")).not.toBeNull();
+  expect(el.querySelector("[data-mode=qa]")?.getAttribute("aria-pressed")).toBe("true");
+  expect(el.textContent).toContain("change_model");
+  click("[data-suggestion=qa]");
+  expect(chat.ask).toHaveBeenCalledWith("suggest_question", "qa");
+});
+
+test("history groups by local date and deletion of an active conversation warns before stopping it", async () => {
+  const now = new Date();
+  const history = (["running", "waiting", "interrupted"] as const).map((status, i) => ({
+    id: `id-${i}`,
+    host: "postgresql.org",
+    status,
+    title: `Isolation ${i}`,
+    updatedAt: new Date(now.getFullYear(), now.getMonth(), now.getDate() - i).getTime(),
+  }));
+  const { el, click, chat } = panel({ history });
+  click("[data-history]");
+  await vi.waitFor(() => expect(el.querySelectorAll("[data-conversation]")).toHaveLength(3));
+  for (const name of ["today", "yesterday", "earlier", "running", "waiting", "interrupted"]) {
+    expect(el.textContent).toContain(`history_${name}`);
+  }
+  click("[data-conversation=id-0] [data-delete-chat]");
+  expect(chat.deleteConversation).not.toHaveBeenCalled();
+  expect(el.textContent).toContain("history_delete_active");
+  click("[data-confirm-delete]");
+  expect(chat.deleteConversation).toHaveBeenCalledWith("id-0");
+  click("[data-conversation=id-2] [data-open-chat]");
+  expect(chat.selectConversation).toHaveBeenCalledWith("id-2");
+  expect(chat.closeHistory).toHaveBeenCalledOnce();
+});
+
+test("300 chats are navigable in bounded pages, even after the last page is deleted", async () => {
+  const history = Array.from({ length: 300 }, (_, i) => ({
+    id: `id-${i}`,
+    title: `Question ${i}`,
+    host: "",
+    status: "" as const,
+    updatedAt: 300 - i,
+  }));
+  const { click, el, set } = panel({ history });
+  click("[data-history]");
+  const rows = () => el.querySelectorAll("[data-conversation]");
+  await vi.waitFor(() => expect(rows()).toHaveLength(50));
+  for (let i = 1; i <= 5; i++) {
+    click("[data-history-older]");
+    expect(rows()).toHaveLength(50);
+    expect(rows()[0]?.getAttribute("data-conversation")).toBe(`id-${i * 50}`);
+  }
+  set((s) => {
+    s.history = history.slice(0, 250);
+  });
+  flush();
+  expect(rows()[0]?.getAttribute("data-conversation")).toBe("id-200");
+  click("[data-history-newer]");
+  expect(rows()[0]?.getAttribute("data-conversation")).toBe("id-150");
+});
+
+test("two pending reads can each be allowed or skipped without expanding the steps", () => {
+  const reply = answer({ status: "waiting" }, "agent", []);
+  for (const reason of ["grant", "load"] as const) {
+    reply.parts.push(
+      { type: "data-approval", data: { ...page, reason, toolCallId: reason } },
+      {
+        type: "tool-read_tab",
+        toolCallId: reason,
+        state: "approval-requested",
+        input: { tabId: 3 },
+        approval: { id: `approval-${reason}` },
+      },
+    );
+  }
+  const { el, chat, click, set } = panel({ messages: [reply] });
+  expect(el.querySelectorAll("[data-allow]")).toHaveLength(2);
+  expect(el.querySelector("[data-step]")).toBeNull();
+  expect(el.textContent).toContain("postgresql.org");
+  expect(el.textContent).toContain("load_tab");
+  click("[data-allow=grant]");
+  expect(chat.decide).toHaveBeenCalledWith("reply", "approval-grant", true);
+  set((s) => {
+    s.messages = [
+      answer({ status: "waiting" }, "agent", [
+        {
+          type: "tool-read_tab",
+          toolCallId: "grant",
+          state: "approval-responded",
+          input: { tabId: 3 },
+          approval: { id: "approval-grant", approved: true },
+        },
+        ...reply.parts.slice(2),
+      ]),
+    ];
+  });
+  flush();
+  expect(el.querySelectorAll("[data-allow]")).toHaveLength(1);
+  expect(el.querySelector("[data-steps]")?.textContent).toContain("step_number 2");
+  click("[data-skip=load]");
+  expect(chat.decide).toHaveBeenCalledWith("reply", "approval-load", false);
+  click("[data-stop]");
+  expect(chat.stop).toHaveBeenCalledOnce();
+});
+
+test("tool output is fetched only for the expanded step and is inert text", () => {
+  const reply = answer({ status: "done" }, "agent", [
+    {
+      type: "tool-read_tab",
+      toolCallId: "read",
+      state: "output-available",
+      input: { tabId: 3 },
+      output: "",
+    },
+  ]);
+  const { el, click, chat } = panel({ messages: [reply] });
+  chat.toolOutput.mockReturnValue("<img src=example>");
+  click("[data-steps]");
+  expect(chat.toolOutput).not.toHaveBeenCalled();
+  click("[data-step]");
+  expect(chat.toolOutput).toHaveBeenCalledWith("reply", "read");
+  expect(el.querySelector("[data-step-detail]")?.textContent).toContain("<img src=example>");
+  expect(el.querySelector("[data-step-detail] img")).toBeNull();
+  click("[data-steps]");
+  expect(el.querySelector("[data-step-detail]")).toBeNull();
+});
+
+test("a long tool result paints in slices, exposes every character and cancels work on collapse", () => {
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    const reply = answer({ status: "done" }, "agent", [
+      {
+        type: "tool-read_tab",
+        toolCallId: "read",
+        state: "output-available",
+        input: { tabId: 3 },
+        output: "",
+      },
+    ]);
+    const { el, click, chat } = panel({ messages: [reply] });
+    const output = "只看到查询开始时已经提交的数据。\n".repeat(1000).slice(0, 16000);
+    const visible = () => el.querySelector("[data-step-detail]")?.textContent || "";
+    chat.toolOutput.mockReturnValue(output);
+    click("[data-steps]");
+    click("[data-step]");
+    expect(visible().length).toBeGreaterThan(0);
+    expect(visible().length).toBeLessThan(output.length);
+    for (let i = 0; i < 30 && visible().length < output.length; i++) {
+      vi.advanceTimersToNextFrame();
+      flush();
+    }
+    expect(visible()).toBe(output);
+    click("[data-step]");
+    click("[data-step]");
+    expect(vi.getTimerCount()).toBe(1);
+    click("[data-steps]");
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each(["agent", "qa"] as const)(
+  "only the last interrupted %s answer can be resumed",
+  (mode) => {
+    const last = answer({ status: "interrupted" }, mode);
+    const { el, click, chat } = panel({ messages: [{ ...last, id: "old" }, last] });
+    expect(el.querySelectorAll("[data-resume]")).toHaveLength(1);
+    expect(el.querySelector("[data-resume]")?.textContent).toContain(
+      mode === "agent" ? "continue_answer" : "regenerate",
+    );
+    click("[data-resume]");
+    expect(chat.resume).toHaveBeenCalledWith(last.id);
+  },
+);
