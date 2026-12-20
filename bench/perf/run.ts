@@ -5,12 +5,21 @@
 // Scenarios: cold start; input to paint while idle, with 500 and 1000 saved
 // messages and with a long Markdown answer; side panel long tasks; read and
 // highlight injection on the fixture pages. One suite per machine at a time.
+// Reported only, not a gate: typing after all 500 saved messages are shown.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GATES, RUNS, TYPED, WARMUP } from "../gates.ts";
 import { type Launched, launch, root } from "../lib/launch.ts";
-import { collected, longTasks, median, observe, p95, round } from "../lib/metrics.ts";
+import {
+  collected,
+  interactionP95,
+  longTasks,
+  median,
+  observe,
+  p95,
+  round,
+} from "../lib/metrics.ts";
 import { conversation, seed } from "../lib/seed.ts";
 
 type Chrome = {
@@ -47,15 +56,29 @@ async function coldStart(x: Launched) {
   return { p95Ms: round(p95(times)), medianMs: round(median(times)), longTasks: tasks };
 }
 
-async function typing(x: Launched, name: string, messages: number, longAnswer: string | null) {
+async function typing(
+  x: Launched,
+  name: string,
+  messages: number,
+  longAnswer: string | null,
+  showAll = false,
+) {
   const setup = await x.context.newPage();
   await setup.goto(x.panelUrl);
   await seed(setup, x.panelUrl, conversation(messages, longAnswer));
   await setup.close();
   const page = await x.context.newPage();
   await page.goto(x.panelUrl);
-  const expected = Math.min(messages + (longAnswer ? 1 : 0), 50);
-  await page.waitForFunction((n) => document.querySelectorAll("[data-role]").length >= n, expected);
+  const total = messages + (longAnswer ? 1 : 0);
+  const shown = (n: number) =>
+    page.waitForFunction((n) => document.querySelectorAll("[data-role]").length >= n, n);
+  await shown(Math.min(total, 50));
+  if (showAll) {
+    // "Load earlier" is the only button in the message list; it goes away once all are shown.
+    const earlier = page.locator("[data-messages] > button");
+    while (await earlier.count()) await earlier.click();
+    await shown(total);
+  }
   await page.waitForTimeout(300);
   await observe(page);
   const box = page.locator("textarea");
@@ -67,13 +90,17 @@ async function typing(x: Launched, name: string, messages: number, longAnswer: s
     },
   );
   await page.waitForTimeout(500);
-  const { tasks, interactions } = await collected(page);
+  const { tasks, keys, clicks, arrived } = await collected(page);
   await page.close();
   return {
     scenario: name,
-    interactions: interactions.length,
-    p95Ms: round(p95(interactions.length ? interactions : [0])),
-    maxMs: round(Math.max(0, ...interactions)),
+    keysArrived: arrived.keys,
+    keysReported: keys.length,
+    // The gate pools the focusing click with the key presses, as it always has.
+    p95Ms: round(interactionP95([...keys, ...clicks], arrived.keys, TYPED)),
+    keyP95Ms: round(interactionP95(keys, arrived.keys, TYPED)),
+    clickMs: round(interactionP95(clicks, arrived.clicks, 1)),
+    maxMs: round(Math.max(0, ...keys, ...clicks)),
     longTasks: longTasks(tasks).length,
   };
 }
@@ -128,12 +155,13 @@ async function measure(build: string) {
       await typing(x, "1000 messages", 1000, null),
       await typing(x, "long Markdown answer", 0, longAnswer),
     ];
+    const expanded = await typing(x, "500 messages, all shown", 500, null, true);
     const read = [
       await inject(x, "zh-long-article", "/reader.js"),
       await inject(x, "en-mdn-array", "/reader.js"),
     ];
     const highlight = await inject(x, "zh-long-article", "/highlight.js");
-    return { cold, input, read, highlight, outside: x.outside.slice() };
+    return { cold, input, expanded, read, highlight, outside: x.outside.slice() };
   } finally {
     await x.close();
   }
