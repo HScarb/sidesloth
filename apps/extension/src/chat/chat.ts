@@ -364,6 +364,8 @@ export function createChat(deps: ChatDeps) {
       error: null,
       calls: [],
     });
+    // Live from the start, so a run ended while the flows load still marks it stopped.
+    live = answer;
     const flows = await deps.flows();
     if (mine !== run) return;
     const llm = deps.llmFor(chosen.config);

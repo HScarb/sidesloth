@@ -523,3 +523,30 @@ test("a question and answer made in the same millisecond reopen in order and pai
   expect(again.llm.calls[0]?.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
   expect(again.llm.calls[0]?.messages[1]?.content).toBe("First.");
 });
+
+test("access revoked while the flows are still loading leaves the empty answer stopped, shown and saved", async () => {
+  const loading = gated();
+  const { chat, page } = setup([{ text: ["never"] }], configured, undefined, undefined, {
+    flows: async () => {
+      await loading.gate();
+      return { summarize, ask };
+    },
+  });
+  const name = dbName();
+  await flush();
+  const running = chat.summarize();
+  await vi.waitFor(() => {
+    applyWrites();
+    expect(chat.state.messages).toHaveLength(1);
+  });
+  page.revoke("https://a.test");
+  loading.open();
+  await running;
+  applyWrites();
+  expect(chat.state.messages.map((m) => [m.text, m.status])).toEqual([["", "stopped"]]);
+  expect(chat.state.streaming).toBeNull();
+  // The raw record, not ChatStore.open, which would turn streaming into stopped anyway.
+  await vi.waitFor(async () =>
+    expect(await saved(name)).toEqual([["assistant", "", "stopped", null]]),
+  );
+});

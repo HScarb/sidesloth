@@ -22,7 +22,8 @@ UI 只和 [createChat](../../apps/extension/src/chat/chat.ts) 打交道（类型
 `stop`、`openCitation`。
 
 - 运行号：每次总结、提问、读取都开一个新运行并中止上一个（`AbortController` 传到读页与模型请求）；切换标签页或 URL、
-  停止、站点授权被撤销也一样。旧运行迟到的读页结果、流式增量和结束事件一律丢弃，进行中的消息标为 `stopped`。
+  停止、站点授权被撤销也一样。旧运行迟到的读页结果、流式增量和结束事件一律丢弃，进行中的消息标为 `stopped`；回答一加入就算
+  进行中，所以流开始前（等 `flows()` 动态导入时）结束运行，空回答同样标为 `stopped` 并落盘。
 - 点击里的第一个 await 是 `page.requestAccess`（需要时），之后才读设置、读页。设置读不出是 `settings-unreadable`，
   没配置服务商是 `no-provider`，两者都不读页、不发请求。
 - 快照按规范化 URL 缓存最近 3 份；回到之前的标签页直接用缓存的快照。
@@ -76,7 +77,7 @@ guarded-fetch 是模型网关在扩展里唯一的 fetch：目的地 origin 必�
 ## 验证
 
 `pnpm check` 生成 WXT 类型并检查代码。`pnpm test` 覆盖双语键和点击的同步调用，[chat-store.test.ts](../../apps/extension/src/platform/chat-store.test.ts) 用 fake-indexeddb 覆盖会话键、整条替换、
-同一毫秒的问答重开时问题在前、重开时 streaming 改 stopped、校验失败跳过、LRU 淘汰、清空；[chat.test.ts](../../apps/extension/src/chat/chat.test.ts) 用内存 `PageAccess` 与假模型覆盖关闭面板后会话恢复、每帧一次的流式写入、A→B→A 的迟到增量与快照缓存、停止、分组总结两组并发时撤销、无服务商与设置读不出、点击里先弹授权、引用回退、追问带上历史，以及落进数据库的终态（一问一答都保存、结束早于最后一帧时尾段与引用随 done 保存、中途出错保存错误、停止立即保存为 stopped 且迟到的流不覆盖、忽略中止信号的模型在 A→B→A 中的迟到事件被丢弃、删除全部会话后迟到的流与延迟保存不写回；断言读原始记录），删除全部会话后下一问不带历史，共用一个库的另一个面板也清空，固定时钟且回答 id 排在前面时重开顺序与追问配对正确，[markdown.test.tsx](../../apps/extension/src/ui/markdown.test.tsx) 覆盖流式更新就地进行、只有登记过的引用是按钮、长回答分帧且关闭后取消剩余帧，[SettingsView.test.tsx](../../apps/extension/src/ui/SettingsView.test.tsx) 覆盖反复开关不留订阅、加载完成前关闭不再写入、换 origin 且保存时再读设置失败也不把旧 key 存给新 origin，[solid-build.test.ts](../../apps/extension/src/solid-build.test.ts) 确认测试跑在 Solid 的浏览器构建上（服务端构建里 `onSettled` 不执行、不响应），[markdown-parse.test.ts](../../apps/extension/src/ui/markdown-parse.test.ts) 覆盖渲染用的解析，以及设置的读写、换 origin 清 key、读失败为 unreadable、guarded-fetch 的放行与拦截。
+同一毫秒的问答重开时问题在前、重开时 streaming 改 stopped、校验失败跳过、LRU 淘汰、清空；[chat.test.ts](../../apps/extension/src/chat/chat.test.ts) 用内存 `PageAccess` 与假模型覆盖关闭面板后会话恢复、每帧一次的流式写入、A→B→A 的迟到增量与快照缓存、停止、分组总结两组并发时撤销、无服务商与设置读不出、点击里先弹授权、引用回退、追问带上历史，以及落进数据库的终态（一问一答都保存、结束早于最后一帧时尾段与引用随 done 保存、中途出错保存错误、停止立即保存为 stopped 且迟到的流不覆盖、忽略中止信号的模型在 A→B→A 中的迟到事件被丢弃、删除全部会话后迟到的流与延迟保存不写回；断言读原始记录），删除全部会话后下一问不带历史，共用一个库的另一个面板也清空，固定时钟且回答 id 排在前面时重开顺序与追问配对正确，`flows()` 加载中撤销授权时空回答在界面与原始记录里都是 stopped，[markdown.test.tsx](../../apps/extension/src/ui/markdown.test.tsx) 覆盖流式更新就地进行、只有登记过的引用是按钮、长回答分帧且关闭后取消剩余帧，[SettingsView.test.tsx](../../apps/extension/src/ui/SettingsView.test.tsx) 覆盖反复开关不留订阅、加载完成前关闭不再写入、换 origin 且保存时再读设置失败也不把旧 key 存给新 origin，[solid-build.test.ts](../../apps/extension/src/solid-build.test.ts) 确认测试跑在 Solid 的浏览器构建上（服务端构建里 `onSettled` 不执行、不响应），[markdown-parse.test.ts](../../apps/extension/src/ui/markdown-parse.test.ts) 覆盖渲染用的解析，以及设置的读写、换 origin 清 key、读失败为 unreadable、guarded-fetch 的放行与拦截。
 [settings.spec.ts](../../apps/extension/e2e/settings.spec.ts) 保存后重开面板，key 不回到页面，未授权时测试连接不发出任何请求，换 origin 清 key。
 [chat.spec.ts](../../apps/extension/e2e/chat.spec.ts) 在真实侧栏里：没配置服务商时总结给出提示且零外发；配置了但未授权时读页成功、回答以 `no-permission` 失败、对服务商零请求、key 不出现在页面和控制台。
 [restore.spec.ts](../../apps/extension/e2e/restore.spec.ts) 预先写入一段会话，打开页面后恢复，留在 streaming 的回答显示为已停止，旧快照的引用展示摘录。
