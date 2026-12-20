@@ -8,6 +8,10 @@
 [入口](../../apps/extension/entrypoints/sidepanel/index.html) 生成 `sidepanel.html` 和 manifest 的 `side_panel`。
 [msg](../../apps/extension/src/ui/i18n.ts) 按浏览器语言读取 en 或 zh_CN，键来自英文词典。
 
+[品牌资源](../../apps/extension/public/brand/)使用 B + L2 树懒：`logo` 是带字标的横版，`mark` 是独立图形，
+`-dark` 用于深色背景。WXT 从 [icon](../../apps/extension/public/icon/) 的 16、32、48、128 px PNG 生成 manifest 的 `icons`。
+侧栏标题和[配色 01「雾灰与原棕」](../../apps/extension/src/ui/palette.css)跟随系统明暗模式，用户气泡在两种模式下都是灰棕底白字。
+
 ## 运行路径
 
 [background](../../apps/extension/entrypoints/background.ts) 安装时关闭图标自动切换面板的行为。

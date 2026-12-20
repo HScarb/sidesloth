@@ -26,9 +26,6 @@ const fallbackText: Record<Exclude<CitationOutcome, "shown">["fallback"], Messag
   "other-page": "cite_other_page",
 };
 
-const secondary =
-  "rounded-lg border border-teal-800 px-3 py-2 text-teal-900 hover:bg-teal-50 disabled:opacity-50 dark:text-teal-200 dark:hover:bg-teal-950";
-
 /** The page header: what is open, whether sidesloth may read it, and its sections. */
 export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => void }> = (props) => {
   const state = () => props.chat.state;
@@ -62,9 +59,7 @@ export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => vo
       <h2 class="line-clamp-2 font-medium wrap-anywhere">
         {state().target?.title || msg("current_tab")}
       </h2>
-      <Show when={state().target?.url}>
-        {(url) => <p class="truncate text-stone-500">{url()}</p>}
-      </Show>
+      <Show when={state().target?.url}>{(url) => <p class="truncate text-muted">{url()}</p>}</Show>
       <p data-access={state().access}>{statusText()}</p>
       <div class="grid gap-2" data-doc={state().doc.status}>
         <Switch>
@@ -79,7 +74,7 @@ export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => vo
               <button
                 type="button"
                 data-grant
-                class="justify-self-start rounded-lg bg-teal-800 px-3 py-2 text-white hover:bg-teal-700"
+                class="justify-self-start btn-primary"
                 onClick={() => props.chat.read()}
               >
                 {msg("grant_site")}
@@ -106,7 +101,7 @@ export const PageStatus: Component<{ chat: Chat; onFallback: (f: Fallback) => vo
           <Match when={state().access === "granted" && state().doc.status === "idle"}>
             <button
               type="button"
-              class={`${secondary} justify-self-start`}
+              class="btn-secondary justify-self-start"
               onClick={() => props.chat.read()}
             >
               {msg("read_page")}
@@ -138,7 +133,7 @@ const AssistantMessage: Component<{
         <Markdown text={props.message.text} ctx={{ cite, known }} />
       </Loading>
       <Show when={props.message.status === "stopped"}>
-        <p class="text-xs text-stone-500">{msg("message_stopped")}</p>
+        <p class="text-xs text-muted">{msg("message_stopped")}</p>
       </Show>
       <Show when={props.message.error}>
         {(kind) => (
@@ -161,7 +156,7 @@ export const MessageList: Component<{ chat: Chat; onFallback: (f: Fallback) => v
       <Show when={messages().length > shown().length}>
         <button
           type="button"
-          class={`${secondary} justify-self-center text-xs`}
+          class="btn-secondary justify-self-center text-xs"
           onClick={() => setLimit(limit() + VISIBLE)}
         >
           {msg("load_earlier")}
@@ -176,7 +171,7 @@ export const MessageList: Component<{ chat: Chat; onFallback: (f: Fallback) => v
             <Show
               when={message.role === "assistant"}
               fallback={
-                <p class="justify-self-end rounded-xl bg-stone-100 px-3 py-2 text-sm whitespace-pre-wrap dark:bg-stone-800">
+                <p class="justify-self-end rounded-xl bg-bubble px-3 py-2 text-sm whitespace-pre-wrap text-on-bubble">
                   {message.text}
                 </p>
               }
@@ -198,7 +193,7 @@ export const FallbackNote: Component<{ fallback: Fallback }> = (props) => (
         data-fallback={note().fallback}
       >
         <p class="font-medium">{msg(fallbackText[note().fallback])}</p>
-        <p class="text-stone-600 dark:text-stone-400">{note().excerpt}</p>
+        <p class="text-muted">{note().excerpt}</p>
       </aside>
     )}
   </Show>
@@ -225,7 +220,7 @@ export const Composer: Component<{ chat: Chat }> = (props) => {
       </Show>
       <Show when={streaming()?.progress}>
         {(progress) => (
-          <p class="text-stone-500">
+          <p class="text-muted">
             {msg("summary_progress", String(progress().done), String(progress().total))}
           </p>
         )}
@@ -235,7 +230,7 @@ export const Composer: Component<{ chat: Chat }> = (props) => {
         <textarea
           rows={3}
           value={question()}
-          class="resize-none rounded-xl border border-stone-400 p-3 font-normal outline-teal-600"
+          class="resize-none rounded-xl p-3"
           onInput={(e) => {
             benchStall(70);
             setQuestion(e.currentTarget.value);
@@ -256,7 +251,7 @@ export const Composer: Component<{ chat: Chat }> = (props) => {
               <button
                 type="button"
                 data-summarize
-                class={secondary}
+                class="btn-secondary"
                 onClick={() => props.chat.summarize()}
               >
                 {msg("summarize_page")}
@@ -264,7 +259,7 @@ export const Composer: Component<{ chat: Chat }> = (props) => {
               <button
                 type="button"
                 data-send
-                class="rounded-lg bg-teal-800 px-3 py-2 text-white hover:bg-teal-700 disabled:opacity-50"
+                class="btn-primary"
                 disabled={!question().trim()}
                 onClick={send}
               >
@@ -273,7 +268,7 @@ export const Composer: Component<{ chat: Chat }> = (props) => {
             </>
           }
         >
-          <button type="button" data-stop class={secondary} onClick={() => props.chat.stop()}>
+          <button type="button" data-stop class="btn-secondary" onClick={() => props.chat.stop()}>
             {msg("stop")}
           </button>
         </Show>

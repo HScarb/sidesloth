@@ -1,0 +1,55 @@
+/* sidesloth · B + L2 / 01 雾灰与原棕。组件按用途选色，背景与 on-* 前景成对使用。 */
+@theme static {
+  --color-fur: #827269;
+  --color-mask: #bcbbbd;
+  --color-face: #fffdf9;
+  --color-outline: #2a282d;
+  --color-features: #222027;
+  --color-wordmark: #252427;
+
+  --color-surface: #f2f2f4;
+  --color-ink: #252427;
+  --color-muted: #615e62;
+  --color-divider: #d5d5d7;
+  --color-bubble: var(--color-fur);
+  --color-on-bubble: #fff;
+
+  --color-action: #695449;
+  --color-on-action: #fff;
+  --color-action-hover: #57453d;
+  --color-action-pressed: #4f4038;
+  --color-action-border: #78645a;
+  --color-link: #634c40;
+  --color-underline: #78645a;
+  --color-citation: #e8ded6;
+  --color-on-citation: #634c40;
+  --color-citation-hover: #dbd2cb;
+  --color-input: #fff;
+  --color-input-border: #807b7b;
+  --color-focus: #78645a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-outline: #c7beb7;
+    --color-wordmark: #e7e6e9;
+    --color-surface: #202023;
+    --color-ink: #f5f4f6;
+    --color-muted: #c6c3c7;
+    --color-divider: #454548;
+
+    --color-action: #e2cebf;
+    --color-on-action: #30231e;
+    --color-action-hover: #e8d9cd;
+    --color-action-pressed: #cbb9ab;
+    --color-action-border: #d5bdab;
+    --color-link: #e5ccbb;
+    --color-underline: #d5bdab;
+    --color-citation: #493d36;
+    --color-on-citation: #e5ccbb;
+    --color-citation-hover: #544942;
+    --color-input: #2a2a2d;
+    --color-input-border: #918e93;
+    --color-focus: #d5bdab;
+  }
+}

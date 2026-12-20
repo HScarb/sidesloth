@@ -1,6 +1,32 @@
 @import "tailwindcss";
+@import "./palette.css";
 
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-surface text-ink;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-focus;
+  }
+
+  input,
+  textarea {
+    @apply border border-input-border bg-input font-normal caret-focus;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply rounded-lg bg-action px-3 py-2 text-on-action enabled:hover:bg-action-hover enabled:active:bg-action-pressed disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply rounded-lg border border-action-border px-3 py-2 text-link enabled:hover:bg-citation disabled:opacity-50;
+  }
 }

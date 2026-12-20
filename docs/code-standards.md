@@ -216,6 +216,10 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 ## UI
 
 - Solid 的写法见 [AGENTS.md 的 Solid 写法](../AGENTS.md#solid-写法)。
+- 侧边栏统一使用[雾灰与原棕](../apps/extension/src/ui/palette.css)。按用途选 Tailwind 类，如
+  `bg-bubble text-on-bubble`、`bg-citation text-on-citation`；按钮复用 [styles.css](../apps/extension/src/ui/styles.css)
+  的 `btn-primary` 和 `btn-secondary`。新增用途在色板里同时核对明暗模式，不在组件里另写色值。
+  警告和错误保留语义色。
 - 用户看到的每个字符串都走 i18n，`_locales` 的 en 与 zh_CN 同时更新；界面语言跟随浏览器。
 - 会超过一屏的列表虚拟化；流式文字每帧最多刷新一次；代码高亮懒加载。
 - 页面内的 UI 放在 Shadow DOM 里，不引入 UI 框架，不污染页面样式与全局变量。

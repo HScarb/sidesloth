@@ -41,6 +41,10 @@
   },
   "overrides": [
     {
+      "includes": ["apps/extension/src/ui/**/*.css"],
+      "css": { "parser": { "tailwindDirectives": true } }
+    },
+    {
       "includes": ["apps/extension/entrypoints/{reader,highlight}.ts"],
       "linter": {
         "rules": {

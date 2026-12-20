@@ -36,14 +36,17 @@ export const App: Component = () => {
 
   return (
     <div class="flex min-h-dvh flex-col gap-5 p-4">
-      <header class="flex items-center justify-between">
-        <h1 class="text-lg font-semibold tracking-tight text-teal-800 dark:text-teal-300">
-          {msg("app_name")}
+      <header class="flex items-center justify-between border-b border-divider pb-3">
+        <h1>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="/brand/logo-dark.svg" />
+            <img src="/brand/logo.svg" width="140" height="32" alt={msg("app_name")} />
+          </picture>
         </h1>
         <button
           type="button"
           data-toggle-settings
-          class="rounded-lg px-2 py-1 text-sm text-teal-900 hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-teal-950"
+          class="rounded-lg px-2 py-1 text-sm text-link hover:bg-citation"
           onClick={() => setView(view() === "page" ? "settings" : "page")}
         >
           {view() === "page" ? msg("settings_open") : msg("settings_close")}

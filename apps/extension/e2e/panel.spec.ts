@@ -44,6 +44,23 @@ test("a regular panel tab only verifies input and startup, without granting page
   expect(await panels(panelTab)).toEqual({ contexts: 0, views: [] });
 });
 
+test("the panel loads its logo and follows the system color scheme", async ({ panelTab }) => {
+  const logo = panelTab.getByRole("img", { name: "sidesloth" });
+  for (const [colorScheme, background, file] of [
+    ["light", "rgb(242, 242, 244)", "logo.svg"],
+    ["dark", "rgb(32, 32, 35)", "logo-dark.svg"],
+  ] as const) {
+    await panelTab.emulateMedia({ colorScheme });
+    await expect(panelTab.locator("body")).toHaveCSS("background-color", background);
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveJSProperty(
+      "currentSrc",
+      new URL(`/brand/${file}`, panelTab.url()).href,
+    );
+    await logo.evaluate((img: HTMLImageElement) => img.decode());
+  }
+});
+
 const locked = (title: string) => ({ title, access: "needs-grant", grantButton: true });
 
 test("opening the side panel without an action does not grant activeTab", async ({

@@ -31,7 +31,7 @@ export const PageOutline: Component<{
               >
                 <button
                   type="button"
-                  class="w-full truncate rounded px-2 py-1 text-start hover:bg-stone-100 dark:hover:bg-stone-800"
+                  class="w-full truncate rounded px-2 py-1 text-start text-link hover:bg-citation hover:text-on-citation focus-visible:bg-citation focus-visible:text-on-citation"
                   onClick={() => props.onPick(entry.chunk)}
                 >
                   {entry.title}
