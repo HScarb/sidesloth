@@ -45,7 +45,7 @@ const Link: Component<{ href: string; nodes: readonly Inline[]; ctx: Ctx }> = (p
         <button
           type="button"
           data-cite={label()}
-          class="mx-0.5 rounded bg-teal-100 px-1 align-super text-xs font-medium text-teal-900 hover:bg-teal-200 dark:bg-teal-900 dark:text-teal-100"
+          class="mx-0.5 rounded bg-citation px-1 align-super text-xs font-medium text-on-citation hover:bg-citation-hover"
           onClick={() => props.ctx.cite(label() ?? 0)}
         >
           {label()}
@@ -57,7 +57,7 @@ const Link: Component<{ href: string; nodes: readonly Inline[]; ctx: Ctx }> = (p
             href={url()}
             target="_blank"
             rel="noopener noreferrer"
-            class="text-teal-800 underline dark:text-teal-300"
+            class="text-link underline decoration-underline underline-offset-2 hover:decoration-2"
           >
             <Inlines nodes={props.nodes} ctx={props.ctx} />
           </a>
@@ -71,7 +71,7 @@ const InlineView: Component<{ node: Inline; ctx: Ctx }> = (props) => (
   <Switch>
     <Match when={props.node.type === "text" && props.node}>{(n) => n().text}</Match>
     <Match when={props.node.type === "code" && props.node}>
-      {(n) => <code class="rounded bg-stone-100 px-1 dark:bg-stone-800">{n().text}</code>}
+      {(n) => <code class="rounded bg-input px-1">{n().text}</code>}
     </Match>
     <Match when={props.node.type === "strong" && props.node}>
       {(n) => (
@@ -115,7 +115,7 @@ const Row: Component<{ cells: readonly Inline[][]; ctx: Ctx; head?: boolean }> =
     <For each={props.cells} keyed={false}>
       {(cell) => (
         <td
-          class={["border border-stone-300 px-1 align-top", { "font-medium": Boolean(props.head) }]}
+          class={["border border-divider px-1 align-top", { "font-medium": Boolean(props.head) }]}
         >
           <Inlines nodes={cell()} ctx={props.ctx} />
         </td>
@@ -158,14 +158,14 @@ const BlockView: Component<{ block: Block; ctx: Ctx }> = (props) => (
     </Match>
     <Match when={props.block.type === "code" && props.block}>
       {(b) => (
-        <pre class="my-2 overflow-x-auto rounded bg-stone-100 p-2 text-xs dark:bg-stone-800">
+        <pre class="my-2 overflow-x-auto rounded bg-input p-2 text-xs">
           <code>{b().text}</code>
         </pre>
       )}
     </Match>
     <Match when={props.block.type === "quote" && props.block}>
       {(b) => (
-        <blockquote class="my-2 border-s-2 border-stone-300 ps-3">
+        <blockquote class="my-2 border-s-2 border-divider ps-3">
           <Blocks blocks={b().children} ctx={props.ctx} />
         </blockquote>
       )}
@@ -187,7 +187,7 @@ const BlockView: Component<{ block: Block; ctx: Ctx }> = (props) => (
       )}
     </Match>
     <Match when={props.block.type === "rule"}>
-      <hr class="my-2" />
+      <hr class="my-2 border-divider" />
     </Match>
   </Switch>
 );

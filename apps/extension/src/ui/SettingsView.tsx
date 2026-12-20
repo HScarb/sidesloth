@@ -16,10 +16,7 @@ import { type MessageKey, msg } from "./i18n";
 type Form = { baseURL: string; apiKey: string; mainModel: string; cheapModel: string };
 type Notice = { key: MessageKey; arg?: string; tone: "ok" | "warn" };
 
-const input =
-  "rounded-lg border border-stone-400 px-3 py-2 font-normal outline-teal-600 dark:bg-stone-900";
-const button =
-  "rounded-lg border border-teal-800 px-3 py-2 text-teal-900 hover:bg-teal-50 disabled:opacity-50 dark:text-teal-200 dark:hover:bg-teal-950";
+const input = "rounded-lg px-3 py-2";
 
 /** Lazy-loaded: the provider form, test connection and clear key. */
 const SettingsView: Component<{ onClearChats: () => Promise<void> }> = (props) => {
@@ -206,16 +203,18 @@ const SettingsView: Component<{ onClearChats: () => Promise<void> }> = (props) =
           />
         </label>
         <div class="flex flex-wrap gap-2">
-          <button
-            type="submit"
-            class="rounded-lg bg-teal-800 px-3 py-2 text-white hover:bg-teal-700"
-          >
+          <button type="submit" class="btn-primary">
             {msg("settings_save")}
           </button>
-          <button type="button" class={button} disabled={!saved() || testing()} onClick={test}>
+          <button
+            type="button"
+            class="btn-secondary"
+            disabled={!saved() || testing()}
+            onClick={test}
+          >
             {testing() ? msg("settings_testing") : msg("settings_test")}
           </button>
-          <button type="button" class={button} disabled={!saved()?.apiKey} onClick={clear}>
+          <button type="button" class="btn-secondary" disabled={!saved()?.apiKey} onClick={clear}>
             {msg("settings_clear_key")}
           </button>
         </div>
@@ -230,15 +229,15 @@ const SettingsView: Component<{ onClearChats: () => Promise<void> }> = (props) =
       <Show when={saved() && granted() === false}>
         <div class="grid gap-2" data-access-needed>
           <p>{msg("settings_access_needed")}</p>
-          <button type="button" class={`${button} justify-self-start`} onClick={grant}>
+          <button type="button" class="btn-secondary justify-self-start" onClick={grant}>
             {msg("settings_access_grant")}
           </button>
         </div>
       </Show>
-      <button type="button" class={`${button} justify-self-start`} onClick={clearChats}>
+      <button type="button" class="btn-secondary justify-self-start" onClick={clearChats}>
         {msg("settings_clear_chats")}
       </button>
-      <ul class="grid list-disc gap-1 ps-5 text-stone-600 dark:text-stone-400">
+      <ul class="grid list-disc gap-1 ps-5 text-muted">
         <li>{msg("settings_key_note")}</li>
         <Show when={!form.cheapModel.trim()}>
           <li>{msg("settings_cheap_note")}</li>

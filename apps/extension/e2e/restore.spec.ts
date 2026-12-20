@@ -64,7 +64,10 @@ function panel(helper: Page, click = false) {
     const doc = view && "document" in view ? (view.document as Document) : null;
     if (!doc) return null;
     if (press) doc.querySelector<HTMLButtonElement>("[data-cite='1']")?.click();
+    const bubble = doc.querySelector("[data-role=user] p");
+    const style = bubble && doc.defaultView?.getComputedStyle(bubble);
     return {
+      bubble: style && { background: style.backgroundColor, text: style.color },
       messages: [...doc.querySelectorAll("[data-message]")].map((m) =>
         m.getAttribute("data-message"),
       ),
@@ -85,7 +88,12 @@ test("a saved page conversation is restored, an answer left streaming shows as s
   await fixture.bringToFront();
   await triggerAction(fixture);
   await expect.poll(async () => (await panel(panelTab))?.messages).toEqual(["stopped"]);
-  expect((await panel(panelTab))?.users).toEqual(["票价多少？"]);
+  const restored = await panel(panelTab);
+  expect(restored?.users).toEqual(["票价多少？"]);
+  expect(restored?.bubble).toEqual({
+    background: "rgb(130, 114, 105)",
+    text: "rgb(255, 255, 255)",
+  });
   await panel(panelTab, true);
   await expect.poll(async () => (await panel(panelTab))?.fallback).toBe("content-changed");
   expect((await panel(panelTab))?.excerpt).toContain("持市民卡可享受八折优惠");
