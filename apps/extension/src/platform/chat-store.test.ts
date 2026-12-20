@@ -47,6 +47,20 @@ test("a page's messages come back in order; a message is replaced whole by id", 
   ]);
 });
 
+test("a question and its answer saved in the same millisecond come back question first", async () => {
+  const store = fresh();
+  const { conversation } = await store.open("https://a.test/", "A");
+  const id = conversation.id;
+  // The ids sort the other way round, as random UUIDs do about half the time.
+  await store.put(message({ id: "z", conversationId: id, role: "user", kind: "question" }));
+  await store.put(message({ id: "a", conversationId: id, role: "assistant", kind: "answer" }));
+  const { messages } = await store.open("https://a.test/", "A");
+  expect(messages.map((m) => [m.id, m.kind])).toEqual([
+    ["z", "question"],
+    ["a", "answer"],
+  ]);
+});
+
 test("reopening turns a message left streaming into stopped and keeps its text", async () => {
   const store = fresh();
   const { conversation } = await store.open("https://a.test/", "A");

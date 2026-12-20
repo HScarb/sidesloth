@@ -34,6 +34,12 @@ type Save = { at: number; timer: ReturnType<typeof setTimeout> | null; latest: M
 export function createChat(deps: ChatDeps) {
   const now = deps.now ?? Date.now;
   const newId = deps.newId ?? (() => crypto.randomUUID());
+  // Strictly increasing, so a question and its answer made in the same millisecond keep their order.
+  let lastCreated = 0;
+  const created = () => {
+    lastCreated = Math.max(now(), lastCreated + 1);
+    return lastCreated;
+  };
   const [state, setState] = createStore<ChatState>({
     target: null,
     access: "checking",
@@ -269,7 +275,7 @@ export function createChat(deps: ChatDeps) {
     const full: Message = {
       ...message,
       conversationId: conversationKey(target?.url ?? ""),
-      createdAt: now(),
+      createdAt: created(),
       updatedAt: now(),
     };
     setState((s) => {

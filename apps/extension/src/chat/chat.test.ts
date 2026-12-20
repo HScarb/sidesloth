@@ -10,6 +10,7 @@ import type { SettingsRead } from "../platform/settings";
 import { createFakePageAccess, fakeDoc } from "../testing/fake-page-access";
 import { type Chat, createChat } from "./chat";
 import type { Frames } from "./stream-text";
+import type { ChatDeps } from "./types";
 
 const provider: ProviderConfig = {
   kind: "openai-compatible",
@@ -84,6 +85,7 @@ function setup(
   settings = configured,
   store = createChatStore(`chat-test-${++dbs}`),
   wrap: (llm: Llm) => Llm = (llm) => llm,
+  overrides: Partial<Pick<ChatDeps, "now" | "newId" | "flows">> = {},
 ) {
   const page = createFakePageAccess();
   page.add({ tab: A, access: "granted", doc: fakeDoc(A.url), documentId: "doc-a" });
@@ -102,6 +104,7 @@ function setup(
       language: () => "en",
       flows: async () => ({ summarize, ask }),
       frames: paint.frames,
+      ...overrides,
     });
   });
   return { page, llm, paint, chat, store };
@@ -500,4 +503,23 @@ test("deleting every chat in one panel clears what another panel on the same sto
     applyWrites();
     expect(other.chat.state.messages).toEqual([]);
   });
+});
+
+test("a question and answer made in the same millisecond reopen in order and pair up for a follow-up", async () => {
+  // A frozen clock, and ids that count down so each answer's id sorts before its question's.
+  let next = 999;
+  const overrides = { now: () => 1000, newId: () => `id-${next--}` };
+  const first = setup([{ text: ["First."] }], configured, undefined, undefined, overrides);
+  await flush();
+  await first.chat.ask("What is first?");
+  first.paint.paint();
+  await vi.waitFor(async () => expect(await saved(dbName())).toHaveLength(2));
+  for (const dispose of disposers.splice(0)) dispose();
+  const again = setup([{ text: ["Second."] }], configured, first.store, undefined, overrides);
+  await vi.waitFor(() => expect(again.chat.state.messages).toHaveLength(2));
+  expect(again.chat.state.messages.map((m) => m.kind)).toEqual(["question", "answer"]);
+  await again.chat.ask("And then?");
+  again.paint.paint();
+  expect(again.llm.calls[0]?.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+  expect(again.llm.calls[0]?.messages[1]?.content).toBe("First.");
 });

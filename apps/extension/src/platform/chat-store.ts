@@ -163,7 +163,10 @@ export function createChatStore(dbName = DB_NAME): ChatStore {
         }
       }
       await tx.done;
-      return { conversation, messages: messages.sort((a, b) => a.createdAt - b.createdAt) };
+      // On equal times a question comes before what answers it, also for records saved earlier.
+      const rank = (m: Message) => (m.kind === "question" ? 0 : 1);
+      messages.sort((a, b) => a.createdAt - b.createdAt || rank(a) - rank(b));
+      return { conversation, messages };
     },
     async put(message) {
       const tx = (await connect()).transaction(["conversations", "messages"], "readwrite");
