@@ -1,6 +1,5 @@
-// @vitest-environment happy-dom
-import { createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
+import { createSignal, flush } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
 import Markdown from "./markdown";
 
@@ -37,9 +36,11 @@ test("streamed Markdown updates in place, and only registered citations are butt
     () => <Markdown text={text()} ctx={{ cite, known: (label) => label === 1 }} />,
     el,
   );
+  flush();
   const first = el.querySelector("p");
   expect(first?.textContent).toBe("Hello");
   setText("Hello **world** [1](cite:1) [2](cite:2)");
+  flush();
   expect(el.querySelector("p")).toBe(first);
   expect(el.querySelector("strong")?.textContent).toBe("world");
   expect(el.querySelector("[data-cite='2']")).toBeNull();
@@ -57,8 +58,10 @@ test("a long answer fills in over several frames, and closing cancels the frames
     () => <Markdown text={text} ctx={{ cite: () => {}, known: () => false }} />,
     el,
   );
+  flush();
   expect(el.querySelectorAll("p")).toHaveLength(12);
   frames.paint();
+  flush();
   expect(el.querySelectorAll("p")).toHaveLength(24);
   expect(frames.pending()).toBe(1);
   dispose();

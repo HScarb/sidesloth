@@ -1,5 +1,5 @@
 // Lazy-loaded: renders model Markdown as Solid elements, never innerHTML.
-// Blocks and inline nodes render by position (<Index>), so as an answer
+// Blocks and inline nodes render by position (<For keyed={false}>), so as an answer
 // streams in only the changed tail updates. Only http(s) links are
 // clickable; cite: links become citation buttons only for numbers this
 // answer registered.
@@ -8,9 +8,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  Index,
+  For,
   Match,
-  onCleanup,
   Switch,
 } from "solid-js";
 import { type Block, type Inline, type ListItem, parseMarkdown } from "./markdown-parse";
@@ -30,7 +29,9 @@ const plain = (nodes: readonly Inline[]): string =>
   nodes.map((n) => ("text" in n ? n.text : plain(n.children))).join("");
 
 const Inlines: Component<{ nodes: readonly Inline[]; ctx: Ctx }> = (props) => (
-  <Index each={props.nodes}>{(node) => <InlineView node={node()} ctx={props.ctx} />}</Index>
+  <For each={props.nodes} keyed={false}>
+    {(node) => <InlineView node={node()} ctx={props.ctx} />}
+  </For>
 );
 
 const Link: Component<{ href: string; nodes: readonly Inline[]; ctx: Ctx }> = (props) => {
@@ -93,32 +94,33 @@ const InlineView: Component<{ node: Inline; ctx: Ctx }> = (props) => (
 );
 
 const Blocks: Component<{ blocks: readonly Block[]; ctx: Ctx }> = (props) => (
-  <Index each={props.blocks}>{(block) => <BlockView block={block()} ctx={props.ctx} />}</Index>
+  <For each={props.blocks} keyed={false}>
+    {(block) => <BlockView block={block()} ctx={props.ctx} />}
+  </For>
 );
 
 const Items: Component<{ items: readonly ListItem[]; ctx: Ctx }> = (props) => (
-  <Index each={props.items}>
+  <For each={props.items} keyed={false}>
     {(item) => (
       <li>
         <Inlines nodes={item().inline} ctx={props.ctx} />
         <Blocks blocks={item().children} ctx={props.ctx} />
       </li>
     )}
-  </Index>
+  </For>
 );
 
 const Row: Component<{ cells: readonly Inline[][]; ctx: Ctx; head?: boolean }> = (props) => (
   <tr>
-    <Index each={props.cells}>
+    <For each={props.cells} keyed={false}>
       {(cell) => (
         <td
-          class="border border-stone-300 px-1 align-top"
-          classList={{ "font-medium": Boolean(props.head) }}
+          class={["border border-stone-300 px-1 align-top", { "font-medium": Boolean(props.head) }]}
         >
           <Inlines nodes={cell()} ctx={props.ctx} />
         </td>
       )}
-    </Index>
+    </For>
   </tr>
 );
 
@@ -176,7 +178,9 @@ const BlockView: Component<{ block: Block; ctx: Ctx }> = (props) => (
               <Row cells={b().header} ctx={props.ctx} head />
             </thead>
             <tbody>
-              <Index each={b().rows}>{(row) => <Row cells={row()} ctx={props.ctx} />}</Index>
+              <For each={b().rows} keyed={false}>
+                {(row) => <Row cells={row()} ctx={props.ctx} />}
+              </For>
             </tbody>
           </table>
         </div>
@@ -200,15 +204,16 @@ const BLOCKS_PER_FRAME = 12;
 const Markdown: Component<{ text: string; ctx: Ctx }> = (props) => {
   const blocks = createMemo(() => parseMarkdown(props.text));
   const [shown, setShown] = createSignal(BLOCKS_PER_FRAME);
-  let frame = 0;
-  createEffect(() => {
-    if (shown() >= blocks().length || frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      setShown((n) => n + BLOCKS_PER_FRAME);
-    });
-  });
-  onCleanup(() => cancelAnimationFrame(frame));
+  // Re-runs after every slice and parse; while blocks are left one frame is
+  // pending, and the cleanup cancels it when the answer closes.
+  createEffect(
+    () => blocks().length - shown(),
+    (left) => {
+      if (left <= 0) return;
+      const frame = requestAnimationFrame(() => setShown((n) => n + BLOCKS_PER_FRAME));
+      return () => cancelAnimationFrame(frame);
+    },
+  );
   return <Blocks blocks={blocks().slice(0, shown())} ctx={props.ctx} />;
 };
 

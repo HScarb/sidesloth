@@ -1,6 +1,6 @@
 import type { Citation } from "@sidesloth/core";
 import type { Chunk } from "@sidesloth/perception";
-import { type Component, createSignal, For, lazy, Match, Show, Suspense, Switch } from "solid-js";
+import { type Component, createSignal, For, Loading, lazy, Match, Show, Switch } from "solid-js";
 import { benchStall } from "../bench-faults";
 import type { Chat } from "../chat/chat";
 import type { CitationOutcome, Message } from "../chat/types";
@@ -134,9 +134,9 @@ const AssistantMessage: Component<{
   };
   return (
     <div data-message={props.message.status} class="text-sm leading-relaxed wrap-anywhere">
-      <Suspense fallback={<p class="whitespace-pre-wrap">{props.message.text}</p>}>
+      <Loading fallback={<p class="whitespace-pre-wrap">{props.message.text}</p>}>
         <Markdown text={props.message.text} ctx={{ cite, known }} />
-      </Suspense>
+      </Loading>
       <Show when={props.message.status === "stopped"}>
         <p class="text-xs text-stone-500">{msg("message_stopped")}</p>
       </Show>

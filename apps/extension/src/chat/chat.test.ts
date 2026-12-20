@@ -3,7 +3,7 @@ import { ask, summarize } from "@sidesloth/core";
 import type { Llm, ProviderConfig, StreamRequest } from "@sidesloth/llm";
 import { createFakeLlm, type FakeTurn } from "@sidesloth/llm/testing";
 import { openDB } from "idb";
-import { createRoot } from "solid-js";
+import { flush as applyWrites, createRoot } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
 import { createChatStore } from "../platform/chat-store";
 import type { SettingsRead } from "../platform/settings";
@@ -136,12 +136,14 @@ test("a summary reads the page once, streams at most once per frame and ends don
   await vi.waitFor(() => expect(paint.pending()).toBe(1));
   expect(chat.state.messages[0]?.text).toBe("");
   paint.paint();
+  applyWrites();
   expect(chat.state.messages[0]?.text).toBe("Intro [1](cite:1)");
   release();
   await vi.waitFor(() => expect(step).toBe(3));
   release();
   await running;
   paint.paint();
+  applyWrites();
   const [message] = chat.state.messages;
   expect(message).toMatchObject({
     role: "assistant",

@@ -1,5 +1,4 @@
-// @vitest-environment happy-dom
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SETTINGS_KEY } from "../platform/settings";

@@ -5,9 +5,13 @@
 // Every async step belongs to a run. Starting a new summary or question,
 // stopping, switching tabs or losing access starts a new run and aborts the
 // old one; anything the old run produces later is dropped.
+//
+// Store writes become readable only after the next microtask, so this module
+// never reads back what it just wrote: the current target, the doc state and
+// the message being streamed are kept as plain values, and every save uses
+// the message in hand. That also keeps store proxies out of what is saved.
 import type { AnswerEvent, Citation, Turn } from "@sidesloth/core";
-import { onCleanup } from "solid-js";
-import { createStore, produce, reconcile, unwrap } from "solid-js/store";
+import { createStore, onSettled } from "solid-js";
 import { conversationKey } from "../platform/chat-store";
 import { originOf, type Snapshot, type TargetTab } from "../platform/page-access";
 import type { PanelErrorKind } from "../ui/errors";
@@ -22,6 +26,8 @@ const SAVE_EVERY_MS = 1000;
 const sameTarget = (a: TargetTab | null, b: TargetTab | null) =>
   a?.tabId === b?.tabId && a?.url === b?.url;
 
+type Save = { at: number; timer: ReturnType<typeof setTimeout> | null; latest: Message | null };
+
 export function createChat(deps: ChatDeps) {
   const now = deps.now ?? Date.now;
   const newId = deps.newId ?? (() => crypto.randomUUID());
@@ -33,10 +39,31 @@ export function createChat(deps: ChatDeps) {
     streaming: null,
     error: null,
   });
-  // Store setters merge objects; a doc state is replaced whole so no field of
-  // the previous state (such as a snapshot) survives into the next.
-  const setDoc = (doc: DocState) => setState("doc", reconcile(doc));
-  const saves = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> | null }>();
+  let doc: DocState = { status: "idle" };
+  // Assigning in the draft replaces the doc state whole, so no field of the
+  // previous state (such as a snapshot) survives into the next.
+  const setDoc = (next: DocState) => {
+    doc = next;
+    setState((s) => {
+      s.doc = next;
+    });
+  };
+  const setAccess = (access: ChatState["access"]) =>
+    setState((s) => {
+      s.access = access;
+    });
+  const setError = (error: PanelErrorKind | null) =>
+    setState((s) => {
+      s.error = error;
+    });
+  const setStreaming = (streaming: ChatState["streaming"]) =>
+    setState((s) => {
+      s.streaming = streaming;
+    });
+  const saves = new Map<string, Save>();
+  let target: TargetTab | null = null;
+  /** The message being streamed, as last written. */
+  let live: Message | null = null;
   let targetRun = 0;
   let historyLoaded: Promise<void> = Promise.resolve();
   const snapshots = new Map<string, Snapshot>();
@@ -52,27 +79,39 @@ export function createChat(deps: ChatDeps) {
     while (snapshots.size > SNAPSHOTS) snapshots.delete(snapshots.keys().next().value ?? "");
   };
 
-  function persist(id: string) {
-    const message = state.messages.find((m) => m.id === id);
-    if (!message) return;
-    const entry = saves.get(id);
+  function persist(message: Message) {
+    const entry = saves.get(message.id);
     if (entry?.timer) clearTimeout(entry.timer);
-    saves.set(id, { at: now(), timer: null });
-    void deps.store.put(structuredClone(unwrap(message))).catch(() => undefined);
+    saves.set(message.id, { at: now(), timer: null, latest: null });
+    void deps.store.put(structuredClone(message)).catch(() => undefined);
   }
 
-  /** Saves a streaming message no more than once a second, merging writes. */
-  function persistSoon(id: string) {
-    const entry = saves.get(id);
-    if (entry?.timer) return;
+  /** Saves a streaming message no more than once a second; the latest version wins. */
+  function persistSoon(message: Message) {
+    const entry = saves.get(message.id);
+    if (entry?.timer) {
+      entry.latest = message;
+      return;
+    }
     const wait = entry ? Math.max(0, SAVE_EVERY_MS - (now() - entry.at)) : 0;
-    const timer = setTimeout(() => persist(id), wait);
-    saves.set(id, { at: entry?.at ?? 0, timer });
+    const next: Save = { at: entry?.at ?? 0, timer: null, latest: message };
+    next.timer = setTimeout(() => {
+      if (next.latest) persist(next.latest);
+    }, wait);
+    saves.set(message.id, next);
   }
 
   function cancelSaves() {
     for (const entry of saves.values()) if (entry.timer) clearTimeout(entry.timer);
     saves.clear();
+  }
+
+  /** Writes the changed fields into the shown message in place, keeping its identity. */
+  function showChange(id: string, change: Partial<Message>) {
+    setState((s) => {
+      const shown = s.messages.find((m) => m.id === id);
+      if (shown) Object.assign(shown, change);
+    });
   }
 
   /** Ends the current run: aborts its requests and marks a streaming message stopped. */
@@ -82,28 +121,22 @@ export function createChat(deps: ChatDeps) {
     controller = null;
     stopStream?.();
     stopStream = null;
-    const streaming = state.streaming;
-    if (streaming) {
-      setState(
-        "messages",
-        (m) => m.id === streaming.messageId && m.status === "streaming",
-        produce((m) => {
-          m.status = "stopped";
-          m.updatedAt = now();
-        }),
-      );
-      setState("streaming", null);
-      persist(streaming.messageId);
+    if (live) {
+      const stopped: Message = { ...live, status: "stopped", updatedAt: now() };
+      live = null;
+      showChange(stopped.id, { status: stopped.status, updatedAt: stopped.updatedAt });
+      setStreaming(null);
+      persist(stopped);
     }
   }
 
   async function checkAccess(tab: TargetTab | null) {
     const mine = ++accessRun;
-    setState("access", tab ? "checking" : "needs-grant");
+    setAccess(tab ? "checking" : "needs-grant");
     if (!tab) return;
     const access = await deps.page.access(tab);
     if (mine !== accessRun || !sameTarget(tab, deps.page.current())) return;
-    setState("access", access);
+    setAccess(access);
     if (access === "unsupported") setDoc({ status: "failed", reason: "unsupported" });
   }
 
@@ -114,9 +147,9 @@ export function createChat(deps: ChatDeps) {
       const { messages } = await deps.store.open(tab.url, tab.title ?? "");
       if (mine !== targetRun) return;
       // Keep anything added while the history was loading.
-      setState("messages", (current) => {
-        const stored = new Set(messages.map((m) => m.id));
-        return [...messages, ...current.filter((m) => !stored.has(m.id))];
+      const stored = new Set(messages.map((m) => m.id));
+      setState((s) => {
+        s.messages = [...messages, ...s.messages.filter((m) => !stored.has(m.id))];
       });
       void deps.store.prune().catch(() => undefined);
     } catch {
@@ -125,17 +158,27 @@ export function createChat(deps: ChatDeps) {
   }
 
   function onTarget(tab: TargetTab | null) {
-    if (!sameTarget(tab, state.target)) {
+    const changed = !sameTarget(tab, target);
+    if (changed) {
       endRun();
       cancelSaves();
+    }
+    target = tab;
+    if (!changed) {
+      setState((s) => {
+        s.target = tab;
+      });
+    } else {
       const key = tab?.url ? conversationKey(tab.url) : null;
       const cached = key ? snapshots.get(key) : undefined;
-      setState({ target: tab, messages: [], error: null });
+      setState((s) => {
+        s.target = tab;
+        s.messages = [];
+        s.error = null;
+      });
       setDoc(cached ? { status: "ready", snapshot: cached } : { status: "idle" });
       if (tab) historyLoaded = loadConversation(tab);
       else targetRun++;
-    } else {
-      setState("target", tab);
     }
     void checkAccess(tab);
   }
@@ -143,7 +186,7 @@ export function createChat(deps: ChatDeps) {
   function begin() {
     endRun();
     controller = new AbortController();
-    setState("error", null);
+    setError(null);
     return { mine: run, signal: controller.signal };
   }
 
@@ -164,14 +207,13 @@ export function createChat(deps: ChatDeps) {
     }
     return deps.page.requestAccess(tab).then((access) => {
       if (!sameTarget(tab, deps.page.current())) return false;
-      setState("access", access);
+      setAccess(access);
       if (access !== "granted") setDoc(noAccess(tab));
       return access === "granted";
     });
   }
 
   async function snapshotFor(tab: TargetTab, mine: number, signal: AbortSignal) {
-    const doc = state.doc;
     if (
       doc.status === "ready" &&
       conversationKey(doc.snapshot.doc.url) === conversationKey(tab.url ?? "")
@@ -187,7 +229,7 @@ export function createChat(deps: ChatDeps) {
       return outcome.snapshot;
     }
     if (outcome.reason === "no-access") {
-      setState("access", "needs-grant");
+      setAccess("needs-grant");
       setDoc(noAccess(tab));
     } else if (outcome.reason === "cancelled") {
       setDoc({ status: "idle" });
@@ -207,61 +249,57 @@ export function createChat(deps: ChatDeps) {
   }
 
   function addMessage(message: Omit<Message, "createdAt" | "updatedAt" | "conversationId">) {
-    const url = state.target?.url ?? "";
     const full: Message = {
       ...message,
-      conversationId: conversationKey(url),
+      conversationId: conversationKey(target?.url ?? ""),
       createdAt: now(),
       updatedAt: now(),
     };
-    setState("messages", (messages) => [...messages, full]);
-    persist(full.id);
-    return full.id;
+    setState((s) => {
+      s.messages.push(full);
+    });
+    persist(full);
+    return full;
   }
 
-  async function stream(events: AsyncIterable<AnswerEvent>, messageId: string, mine: number) {
-    const update = (fn: (m: Message) => void) =>
-      setState(
-        "messages",
-        (m) => m.id === messageId,
-        produce((m) => {
-          fn(m);
-          m.updatedAt = now();
-        }),
-      );
+  async function stream(events: AsyncIterable<AnswerEvent>, first: Message, mine: number) {
+    let message = first;
+    const update = (change: Partial<Message>) => {
+      const updatedAt = now();
+      message = { ...message, ...change, updatedAt };
+      live = message;
+      showChange(message.id, { ...change, updatedAt });
+    };
     const buffer = createFrameBuffer((chunk) => {
       if (mine !== run) return;
-      update((m) => {
-        m.text += chunk;
-      });
-      persistSoon(messageId);
+      update({ text: message.text + chunk });
+      persistSoon(message);
     }, deps.frames);
     stopStream = () => buffer.stop();
-    setState("streaming", { messageId, progress: null });
+    live = message;
+    setStreaming({ messageId: message.id, progress: null });
     for await (const event of events) {
       if (mine !== run) continue;
-      if (event.type === "sources")
-        update((m) => {
-          m.citations = event.sources;
-        });
+      if (event.type === "sources") update({ citations: event.sources });
       else if (event.type === "progress")
-        setState("streaming", "progress", { done: event.done, total: event.total });
+        setStreaming({ messageId: message.id, progress: { done: event.done, total: event.total } });
       else if (event.type === "text") buffer.push(event.text);
       else {
         buffer.flush();
-        update((m) => {
-          m.calls = event.calls;
-          m.status =
+        update({
+          calls: event.calls,
+          status:
             event.outcome === "success"
               ? "done"
               : event.outcome === "cancelled"
                 ? "stopped"
-                : "error";
-          m.error = event.error?.kind ?? null;
+                : "error",
+          error: event.error?.kind ?? null,
         });
-        setState("streaming", null);
+        live = null;
+        setStreaming(null);
         stopStream = null;
-        persist(messageId);
+        persist(message);
       }
     }
   }
@@ -274,7 +312,7 @@ export function createChat(deps: ChatDeps) {
     const { mine, signal } = begin();
     const chosen = provider();
     if ("error" in chosen) {
-      setState("error", chosen.error);
+      setError(chosen.error);
       return;
     }
     const snapshot = await snapshotFor(tab, mine, signal);
@@ -293,7 +331,7 @@ export function createChat(deps: ChatDeps) {
         calls: [],
       });
     }
-    const messageId = addMessage({
+    const answer = addMessage({
       id: newId(),
       role: "assistant",
       kind,
@@ -311,7 +349,7 @@ export function createChat(deps: ChatDeps) {
       question === null
         ? flows.summarize(snapshot.doc, llm, opts)
         : flows.ask({ question, docs: [snapshot.doc], history }, llm, opts);
-    await stream(events, messageId, mine);
+    await stream(events, answer, mine);
   }
 
   async function openCitation(citation: Citation): Promise<CitationOutcome> {
@@ -320,11 +358,12 @@ export function createChat(deps: ChatDeps) {
     if (!tab?.url || conversationKey(tab.url) !== conversationKey(citation.url)) {
       return { fallback: "other-page", excerpt };
     }
-    const doc = state.doc;
-    const current = doc.status === "ready" && doc.snapshot.doc.snapshotId === citation.snapshotId;
+    const shown = doc;
+    const current =
+      shown.status === "ready" && shown.snapshot.doc.snapshotId === citation.snapshotId;
     const result = await deps.page.highlight(
       tab,
-      current ? doc.snapshot.documentId : null,
+      current ? shown.snapshot.documentId : null,
       citation.anchor,
     );
     if (result === "shown") return "shown";
@@ -333,23 +372,25 @@ export function createChat(deps: ChatDeps) {
     return { fallback: result, excerpt };
   }
 
-  const unsubscribe = deps.page.onTargetChange(onTarget);
-  const unrevoke = deps.page.onAccessRevoked((origin) => {
-    if (originOf(state.target?.url ?? null) !== origin) return;
-    endRun();
-    accessRun++;
-    setState("access", "needs-grant");
-    if (state.target) setDoc(noAccess(state.target));
-  });
-  onCleanup(() => {
-    run++;
-    controller?.abort();
-    stopStream?.();
-    cancelSaves();
-    targetRun++;
-    accessRun++;
-    unsubscribe();
-    unrevoke();
+  onSettled(() => {
+    const unsubscribe = deps.page.onTargetChange(onTarget);
+    const unrevoke = deps.page.onAccessRevoked((origin) => {
+      if (originOf(target?.url ?? null) !== origin) return;
+      endRun();
+      accessRun++;
+      setAccess("needs-grant");
+      if (target) setDoc(noAccess(target));
+    });
+    return () => {
+      run++;
+      controller?.abort();
+      stopStream?.();
+      cancelSaves();
+      targetRun++;
+      accessRun++;
+      unsubscribe();
+      unrevoke();
+    };
   });
 
   return {

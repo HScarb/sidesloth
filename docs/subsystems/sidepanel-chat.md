@@ -41,7 +41,7 @@ UI 只和 [createChat](../../apps/extension/src/chat/chat.ts) 打交道（类型
 [ChatView](../../apps/extension/src/ui/ChatView.tsx) 的消息列表只渲染最近 50 条，每条 `content-visibility: auto`，
 “加载更早”再多显示 50 条。[markdown](../../apps/extension/src/ui/markdown.tsx) 用自写的
 [markdown-parse](../../apps/extension/src/ui/markdown-parse.ts)（标题、段落、嵌套列表、引用、代码块、表格、行内代码、
-粗体、斜体、链接）把回答变成 Solid 元素，按位置（`<Index>`）更新，不用 `innerHTML`；图片不加载、只显示替代文字；
+粗体、斜体、链接）把回答变成 Solid 元素，按位置（`<For keyed={false}>`）更新，不用 `innerHTML`；图片不加载、只显示替代文字；
 只有 http(s) 链接可点，带 `rel="noopener noreferrer"`；`cite:n` 只有本次回答登记过的编号才成为引用按钮。
 
 ## 设置
@@ -66,7 +66,7 @@ guarded-fetch 是模型网关在扩展里唯一的 fetch：目的地 origin 必�
 
 ## 约束
 
-使用 Solid 1.x，UI 框架只进面板。无常驻页面脚本、轮询、远程资源或模型请求。
+使用 Solid 2，UI 框架只进面板。store 的写入要到下一个微任务才可读，[chat](../../apps/extension/src/chat/chat.ts) 不读回刚写入的值：当前目标页、读页状态和正在流式的消息另存为普通值，保存时用手里的消息。无常驻页面脚本、轮询、远程资源或模型请求。
 
 ## 失败与兼容
 

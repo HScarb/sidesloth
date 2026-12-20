@@ -1,5 +1,5 @@
 import { createLlm } from "@sidesloth/llm";
-import { type Component, createSignal, lazy, onCleanup, onMount, Show, Suspense } from "solid-js";
+import { type Component, createSignal, Loading, lazy, onSettled, Show } from "solid-js";
 import { browser } from "wxt/browser";
 import { createChat } from "../chat/chat";
 import { createChatStore } from "../platform/chat-store";
@@ -28,10 +28,10 @@ export const App: Component = () => {
   const [view, setView] = createSignal<"page" | "settings">("page");
   const [fallback, setFallback] = createSignal<Fallback>(null);
 
-  onMount(() => {
+  onSettled(() => {
     performance.mark("sidesloth:input-ready");
     void loadSettings().then(setSettings);
-    onCleanup(watchSettings(setSettings));
+    return watchSettings(setSettings);
   });
 
   return (
@@ -50,9 +50,9 @@ export const App: Component = () => {
         </button>
       </header>
       <Show when={view() === "settings"}>
-        <Suspense>
+        <Loading>
           <SettingsView />
-        </Suspense>
+        </Loading>
       </Show>
       <div class="flex flex-1 flex-col gap-5" hidden={view() !== "page"}>
         <PageStatus chat={chat} onFallback={setFallback} />

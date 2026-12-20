@@ -1,6 +1,5 @@
 import { checkProvider, type ProviderConfig, providerConfigSchema } from "@sidesloth/llm";
-import { type Component, createSignal, onCleanup, onMount, Show } from "solid-js";
-import { createStore } from "solid-js/store";
+import { type Component, createSignal, createStore, onSettled, Show } from "solid-js";
 import { createChatStore } from "../platform/chat-store";
 import { createGuardedFetch } from "../platform/guarded-fetch";
 import {
@@ -40,6 +39,7 @@ const SettingsView: Component = () => {
     return current?.status === "ok" ? current.settings.provider : null;
   };
   let run = 0;
+  let closed = false;
 
   const refreshGrant = async (provider: ProviderConfig | null) => {
     if (!provider) return setGranted(null);
@@ -48,29 +48,40 @@ const SettingsView: Component = () => {
     if (current === run) setGranted(ok);
   };
 
-  onMount(async () => {
-    const stop = watchSettings((next) => {
-      setRead(next);
-      void refreshGrant(next.status === "ok" ? next.settings.provider : null);
-    });
-    onCleanup(() => {
-      run++;
-      stop();
-    });
+  const load = async () => {
     const first = await loadSettings();
+    if (closed) return;
     setRead(first);
     const provider = first.status === "ok" ? first.settings.provider : null;
     if (provider) {
       // The key itself is never put back into the page; an empty field keeps it.
-      setForm({
-        baseURL: provider.baseURL,
-        apiKey: "",
-        mainModel: provider.mainModel,
-        cheapModel: provider.cheapModel ?? "",
+      setForm((f) => {
+        f.baseURL = provider.baseURL;
+        f.apiKey = "";
+        f.mainModel = provider.mainModel;
+        f.cheapModel = provider.cheapModel ?? "";
       });
     }
     void refreshGrant(provider);
+  };
+
+  onSettled(() => {
+    const stop = watchSettings((next) => {
+      setRead(next);
+      void refreshGrant(next.status === "ok" ? next.settings.provider : null);
+    });
+    void load();
+    return () => {
+      closed = true;
+      run++;
+      stop();
+    };
   });
+
+  const setField = (field: keyof Form, value: string) =>
+    setForm((f) => {
+      f[field] = value;
+    });
 
   const entered = (): ProviderConfig | null => {
     const parsed = providerConfigSchema.safeParse({
@@ -91,7 +102,7 @@ const SettingsView: Component = () => {
     // alongside it so an unanswered prompt never blocks saving.
     const access = requestProviderAccess(provider.baseURL);
     const { keyCleared } = await saveProvider(provider);
-    setForm("apiKey", "");
+    setField("apiKey", "");
     setNotice(
       keyCleared
         ? { key: "settings_key_cleared", tone: "warn" }
@@ -128,7 +139,7 @@ const SettingsView: Component = () => {
 
   const clear = async () => {
     await clearApiKey();
-    setForm("apiKey", "");
+    setField("apiKey", "");
     setNotice({ key: "settings_key_cleared_done", tone: "ok" });
   };
 
@@ -146,10 +157,10 @@ const SettingsView: Component = () => {
           <input
             name="baseURL"
             class={input}
-            inputMode="url"
+            inputmode="url"
             placeholder="https://api.openai.com/v1"
             value={form.baseURL}
-            onInput={(e) => setForm("baseURL", e.currentTarget.value)}
+            onInput={(e) => setField("baseURL", e.currentTarget.value)}
           />
         </label>
         <label class="grid gap-1 font-medium">
@@ -161,7 +172,7 @@ const SettingsView: Component = () => {
             class={input}
             placeholder={saved()?.apiKey ? msg("field_api_key_saved") : ""}
             value={form.apiKey}
-            onInput={(e) => setForm("apiKey", e.currentTarget.value)}
+            onInput={(e) => setField("apiKey", e.currentTarget.value)}
           />
         </label>
         <label class="grid gap-1 font-medium">
@@ -170,7 +181,7 @@ const SettingsView: Component = () => {
             name="mainModel"
             class={input}
             value={form.mainModel}
-            onInput={(e) => setForm("mainModel", e.currentTarget.value)}
+            onInput={(e) => setField("mainModel", e.currentTarget.value)}
           />
         </label>
         <label class="grid gap-1 font-medium">
@@ -179,7 +190,7 @@ const SettingsView: Component = () => {
             name="cheapModel"
             class={input}
             value={form.cheapModel}
-            onInput={(e) => setForm("cheapModel", e.currentTarget.value)}
+            onInput={(e) => setField("cheapModel", e.currentTarget.value)}
           />
         </label>
         <div class="flex flex-wrap gap-2">

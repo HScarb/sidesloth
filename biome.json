@@ -52,7 +52,9 @@
                       "**/platform/settings*",
                       "wxt/utils/storage",
                       "solid-js",
-                      "solid-js/**"
+                      "solid-js/**",
+                      "@solidjs/web",
+                      "@solidjs/**"
                     ],
                     "message": "Injected scripts cannot load settings, storage or UI."
                   }
@@ -73,7 +75,16 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["wxt", "wxt/**", "@webext-core/*", "idb", "solid-js", "solid-js/**"],
+                    "group": [
+                      "wxt",
+                      "wxt/**",
+                      "@webext-core/*",
+                      "idb",
+                      "solid-js",
+                      "solid-js/**",
+                      "@solidjs/web",
+                      "@solidjs/**"
+                    ],
                     "message": "Packages stay free of extension APIs, storage and UI (M0 plan section 3.3)."
                   }
                 ]

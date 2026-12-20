@@ -2,7 +2,7 @@
   "extends": ["./.wxt/tsconfig.json", "../../tsconfig.base.json"],
   "compilerOptions": {
     "jsx": "preserve",
-    "jsxImportSource": "solid-js",
+    "jsxImportSource": "@solidjs/web",
     "tsBuildInfoFile": ".wxt/check.tsbuildinfo"
   },
   "include": [".wxt/wxt.d.ts", "*.ts", "entrypoints", "src", "e2e", "public/_locales/**/*.json"]

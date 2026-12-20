@@ -1,5 +1,5 @@
 import "../../src/platform/zod-jitless";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { App } from "../../src/ui/App";
 import { language, msg } from "../../src/ui/i18n";
 import "../../src/ui/styles.css";

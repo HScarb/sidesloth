@@ -92,10 +92,10 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 
 | 用途 | 包 |
 | --- | --- |
-| 扩展框架 | `wxt`、`@wxt-dev/module-solid` |
+| 扩展框架 | `wxt`、`@solidjs/vite-plugin`（Solid 2 的 Vite 插件，直接加在 `wxt.config.ts`） |
 | 语言 | `typescript`（strict）：类型检查用 TypeScript 7（根 `package.json` 的别名 `typescript7`）；TypeScript 6 只留给 `typescript-eslint` 解析 TSX，它支持 7 之后删掉 |
-| 侧边栏 UI | `solid-js` 1.x |
-| 样式与图标 | Tailwind CSS v4、lucide（按需引入单个图标） |
+| 侧边栏 UI | `solid-js` 2、`@solidjs/web` |
+| 样式与图标 | Tailwind CSS v4；图标用少量本地 SVG，不用 `lucide-solid`（它的产物导入 Solid 1 的 `solid-js/web`） |
 | 流式 Markdown | 自写的小解析器 `apps/extension/src/ui/markdown-parse.ts`（`stream-markdown-parser` 懒加载块 150 kB gz，2026-12-17 弃用） |
 | 模型层 | Vercel AI SDK Core（`ai` 与按需加载的 provider 包）、`zod` v4（优先 `zod/mini`） |
 | 存储 | `idb`、WXT storage |
@@ -210,7 +210,7 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 - 跨边界的数据在边界上用 zod 校验：扩展上下文之间的消息、`chrome.storage` 与 IndexedDB 的
   读取、模型工具调用的参数、导入的 HAR 与文件。
 - 扩展上下文之间的消息用 `@webext-core/messaging` 的协议类型声明，不传无类型的对象。
-- 共享的数据不就地修改：返回新对象；Solid store 只通过 setter 或 `produce` 改。
+- 共享的数据不就地修改：返回新对象；Solid store 只在 setter 的草稿函数里改。
 - 注释用一两句话说明代码为什么存在。写函数名，不写行号。
 
 ## UI
@@ -227,7 +227,7 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 
 | 规则 | 检查 |
 | --- | --- |
-| 不解构 props、组件不提前 return、列表用 `<For>`、无 React 写法 | eslint-plugin-solid：`solid/reactivity`、`solid/no-destructure`、`solid/components-return-once`、`solid/prefer-for`、`solid/no-react-specific-props`、`solid/no-react-deps`、`solid/no-innerhtml`，全部 error |
+| 不解构 props、组件不提前 return、列表用 `<For>`、无 React 写法、不用 Solid 1 的 API | eslint-plugin-solid（`settings.solid.version: 2`，覆盖 `.tsx` 与 `apps/extension/src` 下的 `.ts`）：`solid/reactivity`、`solid/no-destructure`、`solid/components-return-once`、`solid/prefer-for`、`solid/no-react-specific-props`、`solid/no-react-deps`、`solid/no-innerhtml`、`solid/removed-api`、`solid/no-single-arg-create-effect`、`solid/no-store-mutation-outside-setter`、`solid/no-write-in-pure-computation`、`solid/no-accessor-as-prop`，全部 error |
 | 不执行远程代码 | Biome / ESLint 禁止 `eval`、`new Function`、字符串定时器；构建后扫描产物中的远程脚本地址 |
 | 权限变化要显式 | manifest 权限快照测试 |
 | 体积门槛 | `size-limit`，CI 卡住 |
