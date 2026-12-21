@@ -1,6 +1,6 @@
 // This panel selects and renders a conversation. Only the background executes
 // commands and writes messages; neither navigation nor disposal stops a run.
-import type { ChatMessage, ChatPart, Mode } from "@sidesloth/core";
+import { type ChatMessage, type ChatPart, type Mode, toolFailed } from "@sidesloth/core";
 import {
   type Effort,
   effortKey,
@@ -83,6 +83,10 @@ export function createChat(deps: ChatDeps) {
   let readNumber = 0;
   let limit = PAGE_SIZE;
   let messages: ChatMessage[] = [];
+  function toolPart(messageId: string, toolCallId: string) {
+    const message = messages.find((message) => message.id === messageId);
+    return message?.parts.find((part) => "toolCallId" in part && part.toolCallId === toolCallId);
+  }
   let detach: (() => void) | undefined;
   let sending = false;
   let includePage = true;
@@ -437,9 +441,12 @@ export function createChat(deps: ChatDeps) {
       return tabs?.data.find((tab) => tab.tabId === tabId)?.title;
     },
     toolOutput(messageId: string, toolCallId: string): unknown {
-      const message = messages.find((m) => m.id === messageId);
-      const part = message?.parts.find((p) => "toolCallId" in p && p.toolCallId === toolCallId);
+      const part = toolPart(messageId, toolCallId);
       return part && "output" in part ? part.output : undefined;
+    },
+    toolFailed(messageId: string, toolCallId: string) {
+      const part = toolPart(messageId, toolCallId);
+      return part ? toolFailed(part) : false;
     },
     decide,
     async resume(answerId: string) {

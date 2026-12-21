@@ -44,6 +44,7 @@ type Run = {
   abort: AbortController;
   origins: Set<string>;
   stream: ReturnType<typeof subscription>;
+  starts: Map<number, number>;
 };
 
 const stopped: TurnState = { status: "stopped" };
@@ -79,8 +80,26 @@ function replace(chat: Conversation, answer: Answer): Conversation {
   };
 }
 
-function transition(answer: Answer, turn: TurnState): Answer {
-  return { ...answer, metadata: { ...answer.metadata, turn, updatedAt: Date.now() } };
+function transition(answer: Answer, turn: TurnState, starts?: Map<number, number>): Answer {
+  const now = Date.now();
+  const { metadata } = answer;
+  if (!starts) return { ...answer, metadata: { ...metadata, turn, updatedAt: now } };
+  const activeMs = (metadata.work?.activeMs ?? 0) + Math.max(0, now - metadata.updatedAt);
+  const thoughts: number[] = [];
+  for (const part of answer.parts) {
+    if (part.type !== "reasoning") continue;
+    const index = thoughts.length;
+    const start = starts.get(index);
+    thoughts.push(
+      start === undefined ? (metadata.work?.thoughts[index] ?? 0) : Math.max(0, now - start),
+    );
+    if (part.state !== "streaming") starts.delete(index);
+  }
+  for (const index of starts.keys()) if (index >= thoughts.length) starts.delete(index);
+  return {
+    ...answer,
+    metadata: { ...metadata, turn, updatedAt: now, work: { activeMs, thoughts } },
+  };
 }
 
 export function createRuntime(options: Options) {
@@ -135,6 +154,7 @@ export function createRuntime(options: Options) {
     const final = transition(
       turn.status === "stopped" ? decide(run.answer, false) : run.answer,
       turn,
+      run.starts,
     );
     run.stream.finish(final);
     try {
@@ -151,6 +171,7 @@ export function createRuntime(options: Options) {
       chat,
       answer,
       stream: subscription(answer, answer.metadata.runId),
+      starts: new Map(),
       // The address this run's calls actually go to.
       origins: new Set([new URL(endpointOf(target)).origin]),
       abort: new AbortController(),
@@ -179,14 +200,23 @@ export function createRuntime(options: Options) {
       async update(parts, calls, checkpoint) {
         if (signal.aborted) return;
         const metadata = run.answer.metadata;
-        run.answer = {
-          ...answer,
-          parts,
-          metadata:
-            checkpoint || calls.length !== metadata.calls.length
-              ? { ...metadata, calls, updatedAt: Date.now() }
-              : metadata,
-        };
+        let count = 0;
+        let changed = checkpoint || calls.length !== metadata.calls.length;
+        for (const part of parts) {
+          if (part.type !== "reasoning") continue;
+          if (part.state === "streaming") {
+            if (!run.starts.has(count)) run.starts.set(count, Date.now());
+          } else if (run.starts.has(count)) changed = true;
+          count++;
+        }
+        run.answer = { ...run.answer, parts };
+        if (changed || count !== metadata.work?.thoughts.length) {
+          run.answer = transition(
+            { ...run.answer, metadata: { ...metadata, calls } },
+            metadata.turn,
+            run.starts,
+          );
+        }
         run.stream.update(run.answer);
         if (checkpoint) {
           const record = replace(chat, run.answer);
@@ -301,6 +331,8 @@ export function createRuntime(options: Options) {
       previous.model === source.model &&
       previous.protocol === source.protocol;
     if (!same) parts = stripProviderState(parts);
+    const previousWork =
+      cmd.type !== "send" && user.metadata.mode === "agent" ? last?.metadata.work : undefined;
     const answer: Answer = {
       id: cmd.type === "send" ? crypto.randomUUID() : cmd.answerId,
       role: "assistant",
@@ -314,6 +346,10 @@ export function createRuntime(options: Options) {
         runId: crypto.randomUUID(),
         createdAt: cmd.type === "send" ? now : (last?.metadata.createdAt ?? now),
         updatedAt: now,
+        work: {
+          activeMs: previousWork?.activeMs ?? 0,
+          thoughts: same ? (previousWork?.thoughts ?? []) : [],
+        },
         turn: { status: "running" },
       },
     };

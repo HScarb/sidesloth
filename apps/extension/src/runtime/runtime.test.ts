@@ -163,7 +163,36 @@ test("revocation during a read stops only jobs that consumed that origin", async
   await command({ type: "clear" });
 });
 
+test("a retried thought replaces its duration; stopping settles the unfinished one", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(1000);
+  const { command, jobs, store } = harness();
+  await command(send("timing"));
+  const job = jobs[0];
+  const answer = job?.messages.at(-1);
+  if (!job || !answer || !("runId" in answer.metadata)) throw Error("missing answer");
+  const thought = { type: "reasoning", text: "idea", state: "streaming" } as const;
+  await job.update([thought], [], false);
+  vi.setSystemTime(1200);
+  await job.update([{ ...thought, state: "done" }, thought], [], true);
+  vi.setSystemTime(1800);
+  await job.update([], [], true);
+  expect((await store.get("timing"))?.messages.at(-1)?.metadata).toMatchObject({
+    work: { activeMs: 800, thoughts: [] },
+  });
+  await job.update([thought], [], false);
+  vi.setSystemTime(1900);
+  await job.update([{ ...thought, state: "done" }, thought], [], false);
+  vi.setSystemTime(2200);
+  await command({ type: "stop", id: "timing", answerId: answer.id, runId: answer.metadata.runId });
+  expect((await store.get("timing"))?.messages.at(-1)?.metadata).toMatchObject({
+    work: { activeMs: 1200, thoughts: [100, 300] },
+  });
+});
+
 test("each approval is consumed once; the last decision starts exactly one continuation", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(1000);
   const { command, jobs, store, attach } = harness();
   const request = send("a");
   await command({
@@ -187,6 +216,7 @@ test("each approval is consumed once; the last decision starts exactly one conti
     [],
     true,
   );
+  vi.setSystemTime(2000);
   first.finish({ status: "waiting" });
   await done.promise;
   expect(await command({ type: "running" })).toMatchObject({ running: [] });
@@ -199,10 +229,12 @@ test("each approval is consumed once; the last decision starts exactly one conti
     approvalId: "allow-1",
     approved: true,
   };
+  vi.setSystemTime(20000);
   await command(decision);
   await command({ ...decision, approved: false });
   expect(jobs).toHaveLength(1);
   const skip = { ...decision, approvalId: "allow-2", approved: false };
+  vi.setSystemTime(30000);
   await Promise.all([command(skip), command(skip)]);
   expect(jobs).toHaveLength(2);
   expect(jobs[1]?.messages.at(-1)).toMatchObject({
@@ -211,6 +243,13 @@ test("each approval is consumed once; the last decision starts exactly one conti
   });
   await command({ type: "stop", id: "a", answerId: answer.id, runId: answer.metadata.runId });
   expect(jobs[1]?.signal.aborted).toBe(false);
+  const resumed = jobs[1]?.messages.at(-1)?.metadata;
+  if (!resumed || !("runId" in resumed)) throw Error("missing continuation");
+  vi.setSystemTime(30400);
+  await command({ type: "stop", id: "a", answerId: answer.id, runId: resumed.runId });
+  expect((await store.get("a"))?.messages.at(-1)?.metadata).toMatchObject({
+    work: { activeMs: 1400 },
+  });
   await command({ type: "clear" });
 });
 

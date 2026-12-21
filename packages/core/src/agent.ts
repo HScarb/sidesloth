@@ -52,7 +52,6 @@ function stepReader(sources: Source[]) {
           ...(p.providerMetadata && { providerMetadata: p.providerMetadata }),
         });
       } else if (p.type === "reasoning") {
-        // Never shown; kept so the same model gets it back on its next step.
         if (p.state !== "streaming") stable.set(i, p);
         written.push(p);
       } else if (
@@ -124,6 +123,10 @@ async function run({
     if (signal.aborted) return stopped;
     const context = contextFor(messages, parts, system, retry, { contextTokens, source });
     if (!context) return failed("full");
+    if (context.trimmed && !parts.some((part) => part.type === "data-trimmed")) {
+      parts = [...parts, { type: "data-trimmed", data: null }];
+      await update(parts, calls, false);
+    }
     const initialParts = parts.filter(isCall).filter((p) => p.state === "approval-responded");
     const read = stepReader(runtime.sources);
     let base = parts;
@@ -132,7 +135,7 @@ async function run({
     let call: CallRecord | undefined;
     for await (const event of llm.step({
       system,
-      messages: context,
+      messages: context.messages,
       signal,
       initialParts,
       tools: runtime.tools,

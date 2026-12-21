@@ -124,7 +124,7 @@ const Summary: Component<CallProps> = (props) => {
   const row = createMemo(() => describe(props.call, props.active, props));
   const status = () => {
     const call = props.call;
-    if (call.state === "output-error") return msg("step_failed");
+    if (failed(props)) return msg("step_failed");
     if (call.state === "output-denied" || call.approval?.approved === false)
       return msg("step_skipped");
     if (call.state === "approval-requested") return msg("step_waiting");
@@ -151,9 +151,16 @@ const Summary: Component<CallProps> = (props) => {
   );
 };
 
+function failed(context: CallProps) {
+  return (
+    context.call.state === "output-error" ||
+    (context.call.state === "output-available" &&
+      context.chat.toolFailed(context.message.id, context.call.toolCallId))
+  );
+}
+
 const ToolRow: Component<CallProps> = (props) => {
   const [open, setOpen] = createSignal(false);
-  const failed = () => props.call.state === "output-error";
   const output = createMemo(() => {
     if (!open()) return "";
     const call = props.call;
@@ -181,7 +188,7 @@ const ToolRow: Component<CallProps> = (props) => {
       <Show when={open()}>
         <div class="my-1 rounded-lg border border-divider bg-input px-2.5 py-2 text-[12.5px] text-muted">
           <div class="flex items-center justify-between">
-            {msg(failed() ? "step_error" : "step_result")}
+            {msg(failed(props) ? "step_error" : "step_result")}
             <Copy text={output()} />
           </div>
           <div data-step-detail class="max-h-60 overflow-auto whitespace-pre-wrap">
@@ -250,11 +257,21 @@ export const Steps: Component<GroupProps> = (props) => {
           const part = step().part;
           return part.type === "reasoning" ? part.text : "";
         };
+        const ms = () => {
+          const meta = props.message.metadata;
+          const index = step().thought;
+          return "work" in meta && index !== undefined ? meta.work?.thoughts[index] : undefined;
+        };
         return (
           <Show
             when={call()}
             fallback={
-              <Reasoning grouped={grouped()} active={step().index === active()} text={text()} />
+              <Reasoning
+                grouped={grouped()}
+                active={step().index === active()}
+                text={text()}
+                ms={ms()}
+              />
             }
           >
             {(tool) => <ToolRow {...props} active={step().index === active()} call={tool()} />}

@@ -99,6 +99,7 @@ function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRead = mod
     decide: vi.fn(),
     resume: vi.fn(),
     toolOutput: vi.fn(),
+    toolFailed: vi.fn(),
     tabTitle: vi.fn(),
   };
   vi.mocked(createChat).mockReturnValue(chat as Chat);
@@ -590,6 +591,23 @@ test("streaming preview follows the last line; a manually opened thought stays o
   flush();
   expect(el.textContent).toContain("first");
   expect(el.querySelector(".shimmer")).toBeNull();
+});
+
+test("a saved duration survives restoration and trimming separates groups", () => {
+  const thought = { type: "reasoning", text: "inspect", state: "done" } as const;
+  const reply = answer({ status: "done" }, "agent", [
+    thought,
+    { type: "data-trimmed", data: null },
+    thought,
+    { type: "text", text: "ok" },
+  ]);
+  if ("turn" in reply.metadata) reply.metadata.work = { activeMs: 65000, thoughts: [1100, 3000] };
+  const { el, click } = panel({ messages: [reply] });
+  expect(el.textContent).toContain("work_done 1work_minute 5work_second");
+  click("[data-steps=work]");
+  expect(el.textContent).toContain("work_trimmed");
+  expect(el.querySelectorAll("[data-thought]")).toHaveLength(2);
+  expect(el.textContent).toContain("thought_duration 2work_second");
 });
 
 test("a failed call without a final answer opens to an inert error detail", () => {

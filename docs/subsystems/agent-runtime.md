@@ -30,10 +30,11 @@
   可按部分或 BM25 读取，单次输出最多 16,000 个字符。回答内按快照和块复用编号，点击引用见[页面读取](page-reading.md)。
 - [投影](../../packages/core/src/projection.ts) 不把本地锚点和审批说明发给模型，历史答案去除旧编号。
   预算是 32,000 估算 tokens 与模型上下文窗口一半中较小的一个；超出时只保留最近两个完整工具结果；服务商报上下文超长时
-  再省略这两个结果重试一次。
+  再省略这两个结果重试一次。只有实际省略了结果时，才在本回合插入一次本地 `data-trimmed` 提示，投影跳过它。
+  `toolFailed` 将没有 `<page>` 围栏的 `read_tab` 结果判为失败，仅影响展示，不替换发给模型的工具文字。
 - 推理与服务商状态：网关在每一步保留 reasoning part、文字 part 的 `providerMetadata` 与工具 part 的 `callProviderMetadata`
-  （Anthropic thinking 块与签名、Gemini thought signature、Responses item id、DeepSeek `reasoning_content`），随回答保存，界面不显示
-  reasoning part。回答元数据的 `source` 记下写它们的服务商 id、模型 ID 与协议。投影只对当前回合、且 `source` 与这次调用相同时
+  （Anthropic thinking 块与签名、Gemini thought signature、Responses item id、DeepSeek `reasoning_content`），随回答保存，界面只显示
+  非空思考文字。回答元数据的 `source` 记下写它们的服务商 id、模型 ID 与协议。投影只对当前回合、且 `source` 与这次调用相同时
   原样传回；否则全部去掉，之前的回合一律只发文字与工具结果。继续或审批后所选模型变了，
   [运行时](../../apps/extension/src/runtime/runtime.ts) 先用 `stripProviderState` 去掉已有的这些内容，再记下新的 `source`。
   压缩不改本机原文。读过的正文与列出的标签页信息随对话留在本机，详见[隐私说明](../privacy.md)。
@@ -44,7 +45,10 @@
 每个同意或跳过都独立生效，全部处理完才继续。面板在用户点击里申请访问或加载休眠页，后台不弹框。
 等待中发新消息或停止，未决调用记为拒绝。完成为 `done`，停止或撤权为 `stopped`，失败为 `failed`。
 
-[订阅](../../apps/extension/src/runtime/subscription.ts) 先发带序号的快照，后发同一运行的增量（每 50 ms 合并，结束时立即冲刷），
+回答元数据的可选 `work.activeMs` 只累计截至 `updatedAt` 的执行时间，不计审批等待或后台重启的间隔。
+`work.thoughts` 按思考 part 的顺序记录毫秒数，包括空思考；重试丢弃的步骤同时丢弃计时。旧记录没有时长也可读取。
+
+[订阅](../../apps/extension/src/runtime/subscription.ts) 先发带序号的快照，后发同一运行的增量（正文和思考在状态不变时只发后缀，每 50 ms 合并，结束时立即冲刷），
 最终写入完成再发 `end`。断开不取消；重连若收到 `idle` 则以库中状态为准。仅运行表非空时每 20 秒调用一次扩展 API 保活。
 
 ## 约束

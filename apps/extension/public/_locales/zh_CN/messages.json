@@ -127,6 +127,7 @@
     "description": "Work labels derived from ZCode i18n/locales/zh-CN.ts (Apache-2.0), modified."
   },
   "work_processed": { "message": "已处理" },
+  "work_trimmed": { "message": "上下文过长，已省略较早读到的页面内容" },
   "work_done": { "message": "已工作 $TIME$", "placeholders": { "time": { "content": "$1" } } },
   "work_day": { "message": "天" },
   "work_hour": { "message": "时" },

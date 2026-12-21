@@ -58,6 +58,7 @@ const assistantMetadata = z.strictObject({
   model: z.string(),
   calls: z.array(callSchema),
   updatedAt: count,
+  work: z.optional(z.object({ activeMs: count, thoughts: z.array(count) })),
   runId: id,
   turn: turnSchema,
   source: z.optional(z.object({ provider: id, model: id, protocol: id })),
@@ -101,6 +102,7 @@ const answerPart = z.discriminatedUnion("type", [
   answerText,
   reasoning,
   z.object({ type: z.literal("step-start") }),
+  z.object({ type: z.literal("data-trimmed"), data: z.null() }),
   z.object({ type: z.literal("data-sources"), id: dataId, data: z.array(source) }),
   z.object({ type: z.literal("data-tabs"), id: dataId, data: z.array(tab) }),
   z.object({
