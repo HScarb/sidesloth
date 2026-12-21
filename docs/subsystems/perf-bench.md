@@ -69,10 +69,11 @@
 
 ## 评测（总结、问答与跨标签页 Agent，不进 CI）
 
-`pnpm eval`（[run.ts](../../bench/eval/run.ts) 经 Vite 的模块运行器加载 [main.ts](../../bench/eval/main.ts)）在 Node 里跑，[cases](../../bench/eval/web-qa/cases) 有 9 个用例：
+`pnpm eval`（[run.ts](../../bench/eval/run.ts) 经 Vite 的模块运行器加载 [main.ts](../../bench/eval/main.ts)）在 Node 里跑，[cases](../../bench/eval/web-qa/cases) 有 12 个用例：
 
 - 5 个单页用例通过 happy-dom 和 `readPage` 读[夹具页](../../bench/fixtures/pages/README.md)，再走 `summarize` / `ask`：长中文页总结、英文技术文档与省略主语的追问、表格页、短新闻与诱导编造引用的问题、超长多章节页。
 - 1 个不带页面的问答用例传空文档列表，检查回答要点，并要求没有引用和来源。
+- 3 个多页问答用例直接将两至三份快照交给 `ask`，覆盖中文长短文、两篇 MDN 和跨语言表格问题。多页用例按夹具顺序逐页检查各自的要点与来源。
 - 3 个跨标签页用例由 [evaluateAgent](../../bench/eval/agent.ts) 把两份夹具当成已加载、已授权的标签页，运行 `runAgent`。每个要点应由对应标签页的引文支持；检查 `snapshotId` 和 `chunkId`，不能只按不同页面可能重号的段落编号匹配。
 
 - 真实模型：环境变量 `SIDESLOTH_EVAL_BASE_URL`、`SIDESLOTH_EVAL_API_KEY`、`SIDESLOTH_EVAL_MODEL`（可选

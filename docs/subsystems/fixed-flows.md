@@ -80,6 +80,6 @@ Agent 的 `update` 每次给后台完整的回答 parts 和调用记录；工具
 每次请求不超预算、进度单调、两组并发时取消、一组失败。
 
 [agent.test.ts](../../packages/core/src/agent.test.ts) 用脚本化 SSE 经真实 SDK 验证审批、跳过、中断恢复、旧引用隔离、
-URL 与窗口核对、预算和结束状态。`pnpm eval --replay` 用离线页面验证无页面问答和三组跨标签页引用，
-[回放报告](../../bench/eval/reports/2026-12-20-replay.md) 中这四项通过；长文总结沿用了被截断的历史录制，仍未通过。
+URL 与窗口核对、预算和结束状态。`pnpm eval --replay` 用离线页面验证无页面问答、三组多页问答和三组跨标签页 Agent，
+[回放报告](../../bench/eval/reports/2026-12-21-replay.md) 中这七项通过；长文总结沿用了被截断的历史录制，仍未通过。
 回放不衡量模型质量。

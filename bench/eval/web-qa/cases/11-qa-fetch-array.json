@@ -1,0 +1,17 @@
+{
+  "id": "qa-fetch-array",
+  "fixture": ["en-mdn-using-fetch", "en-mdn-array"],
+  "lang": "en",
+  "description": "Retrieve a distinct passage on each of two MDN pages.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "How can I cancel a fetch request? Which variable holds the chessboard in the multidimensional array example? Cite both pages.",
+      "points": [
+        { "name": "cancellation", "keywords": ["AbortController"] },
+        { "name": "chessboard variable", "keywords": ["board"] }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

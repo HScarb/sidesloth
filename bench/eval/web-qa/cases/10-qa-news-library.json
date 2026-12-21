@@ -1,0 +1,17 @@
+{
+  "id": "qa-news-library",
+  "fixture": ["zh-short-news", "zh-long-article"],
+  "lang": "zh-CN",
+  "description": "Combine short news and a long Chinese article without agent tools.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "持市民卡乘车有什么优惠？图书馆项目的总预算是多少？请分别引用出处。",
+      "points": [
+        { "name": "discount", "keywords": ["八折", "8折"] },
+        { "name": "project budget", "keywords": ["六百八十万", "680万"] }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "qa-three-pages",
+  "fixture": ["en-mdn-html-elements", "en-mdn-using-fetch", "zh-short-news"],
+  "lang": "zh-CN",
+  "description": "Cite three pages across languages and a table.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "Which element specifies the base URL? Which error does an aborted fetch produce? 新闻报道中的票价是多少？分别引用三页。",
+      "points": [
+        { "name": "base URL element", "keywords": ["<base>"] },
+        { "name": "abort error", "keywords": ["AbortError"] },
+        { "name": "fare", "keywords": ["8元", "8 元"] }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

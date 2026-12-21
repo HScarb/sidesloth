@@ -157,8 +157,7 @@ function check(turn: CaseTurn, docs: PageDoc[], result: Awaited<ReturnType<typeo
   const labels = [...result.text.matchAll(/\(cite:(\d+)\)/g)].map((m) => Number(m[1]));
   const cited = result.sources.filter((s) => labels.includes(s.label));
   const points = turn.points.map((point, index) => {
-    // Agent cases specify one expected point per tab, in fixture order. Chunk ids alone repeat.
-    const doc = docs[turn.task === "agent" ? index : 0];
+    const doc = docs[docs.length > 1 ? index : 0];
     return {
       name: point.name,
       inAnswer: mentions(result.text, point),
