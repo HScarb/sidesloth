@@ -149,6 +149,7 @@
     "description": "Work labels derived from ZCode i18n/locales/en-US.ts (Apache-2.0), modified."
   },
   "work_processed": { "message": "Processed" },
+  "work_trimmed": { "message": "Context too long. Earlier page content was omitted." },
   "work_done": { "message": "Worked for $TIME$", "placeholders": { "time": { "content": "$1" } } },
   "work_day": { "message": "d" },
   "work_hour": { "message": "h" },

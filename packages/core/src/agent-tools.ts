@@ -18,6 +18,15 @@ const readInput = z.strictObject({
   query: z.optional(z.string().check(z.minLength(1))),
 });
 type ReadInput = z.infer<typeof readInput>;
+export function toolFailed(part: ChatPart) {
+  return (
+    isCall(part) &&
+    (part.state === "output-error" ||
+      (part.type === "tool-read_tab" &&
+        part.state === "output-available" &&
+        (typeof part.output !== "string" || !/^<page>$/m.test(part.output))))
+  );
+}
 const listInput = z.strictObject({});
 export function validCall(part: ToolUIPart) {
   if (part.state === "input-streaming") return false;

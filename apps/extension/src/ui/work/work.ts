@@ -9,13 +9,20 @@ export type Step = {
   part: Tool | Extract<ChatPart, { type: "reasoning" }>;
   thought?: number;
 };
-type Row = { index: number; text: string } | { index: number; steps: Step[] };
+type Row =
+  | { index: number; text: string }
+  | { index: number; steps: Step[] }
+  | { index: number; trimmed: true };
 type Status = TurnState["status"];
 
 export function workOf(parts: ChatPart[], status: Status) {
   const rows: Row[] = [];
   let thoughts = 0;
   for (const [index, part] of parts.entries()) {
+    if (part.type === "data-trimmed") {
+      rows.push({ index, trimmed: true });
+      continue;
+    }
     if (part.type === "text") {
       if (/\S/.test(part.text)) rows.push({ index, text: part.text });
       continue;

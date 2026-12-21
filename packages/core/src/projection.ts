@@ -89,7 +89,7 @@ function project(
   parts: ChatPart[],
   keep: number,
   source?: StateSource,
-): ModelMessage[] {
+) {
   const result: ModelMessage[] = [];
   const outputs: { value: string }[] = [];
   for (const [index, message] of messages.entries()) {
@@ -172,7 +172,7 @@ function project(
   for (const output of outputs.slice(0, Math.max(0, outputs.length - keep))) {
     output.value = `Tool result omitted. ${output.value.match(/^\[\d+\]/gm)?.join(" ") ?? ""}`;
   }
-  return result;
+  return { messages: result, trimmed: outputs.length > keep };
 }
 
 export function contextFor(
@@ -186,8 +186,8 @@ export function contextFor(
   const fits = (context: ModelMessage[]) =>
     estimateTokens(system) + estimateTokens(JSON.stringify(context)) <= budget;
   let context = project(messages, parts, retry ? 0 : Infinity, opts.source);
-  if (fits(context)) return context;
+  if (fits(context.messages)) return context;
   if (retry) return null;
   context = project(messages, parts, 2, opts.source);
-  return fits(context) ? context : null;
+  return fits(context.messages) ? context : null;
 }

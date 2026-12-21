@@ -89,6 +89,12 @@ export const Work: Component<{
 }> = (props) => {
   const [expanded, setExpanded] = createSignal(() => props.work.expanded);
   const running = () => props.last && props.status === "running";
+  const timing = () => {
+    const meta = props.message.metadata;
+    return "turn" in meta ? meta : undefined;
+  };
+  const elapsed = () =>
+    (timing()?.work?.activeMs ?? 0) + Math.max(0, props.now - (timing()?.updatedAt ?? props.now));
   const requests = createMemo(() => {
     const result: Request[] = [];
     if (props.status !== "waiting" || !props.last) return result;
@@ -112,7 +118,7 @@ export const Work: Component<{
           aria-expanded={expanded() ? "true" : "false"}
           onClick={() => setExpanded(!expanded())}
         >
-          {title(props.status)}
+          {title(props.status, timing()?.work?.activeMs)}
           <span class="group-aria-expanded:rotate-90">
             <Icon name="right" size={14} />
           </span>
@@ -131,7 +137,16 @@ export const Work: Component<{
           return (
             <Show when={props.work.live || row().index === props.work.final?.index || expanded()}>
               <div data-part={row().index} class="min-w-0">
-                <Show when={steps()} fallback={<props.body text={text()} />}>
+                <Show
+                  when={steps()}
+                  fallback={
+                    <Show when={"trimmed" in row()} fallback={<props.body text={text()} />}>
+                      <div class="flex items-center gap-2 text-center text-xs text-muted before:flex-1 before:border-t before:border-divider after:flex-1 after:border-t after:border-divider">
+                        {msg("work_trimmed")}
+                      </div>
+                    </Show>
+                  }
+                >
                   {(group) => (
                     <Steps
                       steps={group()}
@@ -154,8 +169,7 @@ export const Work: Component<{
           class="flex items-center gap-2 text-[13px] text-muted tabular-nums"
         >
           <span class="run-dot" />
-          <span class="shimmer">{msg("work_running")}</span> ·{" "}
-          {duration(props.now - props.message.metadata.createdAt, true)}
+          <span class="shimmer">{msg("work_running")}</span> · {duration(elapsed(), true)}
         </div>
       </Show>
       <For each={requests()} keyed={(request) => request.id}>

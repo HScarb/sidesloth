@@ -1,5 +1,6 @@
 // Browser-independent flows over snapshots, injected tabs and a model gateway.
 export { runAgent } from "./agent";
+export { toolFailed } from "./agent-tools";
 export { ask } from "./ask";
 export { budgetFor, CONTEXT_TOKENS, estimateTokens } from "./budget";
 export type * from "./chat";

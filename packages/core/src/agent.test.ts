@@ -17,6 +17,7 @@ import {
   runAgent,
   type StateSource,
   type TurnState,
+  toolFailed,
 } from "./index";
 
 const target: Target = {
@@ -401,6 +402,19 @@ test.each<[Step, string]>([
   expect(await setup([step]).run()).toMatchObject({ status: "failed", kind });
 });
 
+test("an unfenced read result is a failure, including a changed tab", () => {
+  const read = (output: string): ChatPart => ({
+    type: "tool-read_tab",
+    toolCallId: "read",
+    state: "output-available",
+    input: { tabId: 1 },
+    output,
+  });
+  expect(toolFailed(read("This tab has changed."))).toBe(true);
+  expect(toolFailed(read("Cannot read this page."))).toBe(true);
+  expect(toolFailed(read("Part 1 of 2\n<page>\ntext\n</page>"))).toBe(false);
+});
+
 test("budget elides older outputs, keeps labels, retries provider overflow only once, never mutates stored results", async () => {
   const full = { status: 400, message: "maximum context length exceeded" };
   const s = setup([full, full, "unexpected"]);
@@ -423,6 +437,15 @@ test("budget elides older outputs, keeps labels, retries provider overflow only 
   expect(s.requests[1]).not.toContain("value-1");
   expect(s.requests[1]).not.toContain("value-2");
   expect(JSON.stringify(s.last())).toContain("value-0");
+  expect(s.last().filter((part) => part.type === "data-trimmed")).toHaveLength(1);
+  expect(s.requests.join("")).not.toContain("data-trimmed");
+  const retry = setup([full, "answer"]);
+  retry.input.messages = [user(), reply([{ type: "step-start" }, ...parts.slice(0, 1)])];
+  await retry.run();
+  expect(retry.last().filter((part) => part.type === "data-trimmed")).toHaveLength(1);
+  const empty = setup([full, "answer"]);
+  await empty.run();
+  expect(empty.last().some((part) => part.type === "data-trimmed")).toBe(false);
   const huge = setup([]);
   huge.input.messages = [user("中".repeat(32_000)), reply()];
   expect(await huge.run()).toMatchObject({ status: "failed", kind: "full" });

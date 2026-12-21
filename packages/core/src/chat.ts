@@ -33,12 +33,14 @@ export type ChatMetadata = { mode: Mode; createdAt: number } & (
       model: string;
       calls: CallRecord[];
       updatedAt: number;
+      work?: { activeMs: number; thoughts: number[] };
       runId: string;
       turn: TurnState;
       source?: StateSource;
     }
 );
 export type ChatDataParts = {
+  trimmed: null;
   page: PageRef;
   sources: Source[];
   // Keep full tab identities local for navigation checks across approvals.
