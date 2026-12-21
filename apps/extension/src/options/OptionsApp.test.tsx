@@ -181,20 +181,23 @@ test("testing enabled models runs three at a time and every result lands in prov
   );
   await mount();
 
-  await click($("[data-test-enabled]"));
-  expect(testModel).toHaveBeenCalledTimes(3);
-  expect(root.querySelectorAll(".mres .dot.run")).toHaveLength(4);
+  const access = Promise.withResolvers<boolean>();
+  vi.mocked(fakeBrowser.permissions.request).mockImplementationOnce(() => access.promise);
+  $("[data-test-enabled]").click();
+  await vi.waitFor(() => expect(root.querySelectorAll(".mres .dot.run")).toHaveLength(4));
+  expect(testModel).not.toHaveBeenCalled();
+  access.resolve(true);
+  await vi.waitFor(() => expect(testModel).toHaveBeenCalledTimes(3));
 
   pending[0]?.({ ok: true, ms: 120, toolCalls: true, protocol: "chat" });
-  await settle();
-  expect(testModel).toHaveBeenCalledTimes(4);
+  await vi.waitFor(() => expect(testModel).toHaveBeenCalledTimes(4));
   pending[1]?.({ ok: true, ms: 80, toolCalls: false, protocol: "chat" });
   pending[2]?.({
     ok: false,
     error: { kind: "server", status: 503, retryAfterMs: null, message: "no channel" },
   });
   pending[3]?.({ ok: true, ms: 50, toolCalls: true, protocol: "chat" });
-  await settle(16);
+  await vi.waitFor(() => expect(root.querySelectorAll(".mres.ok, .mres.bad")).toHaveLength(4));
 
   const status = await stored<ProviderStatus>(STATUS_KEY);
   expect(Object.keys(status[P1]?.models ?? {}).sort()).toEqual(["a", "b", "c", "d"]);
