@@ -38,20 +38,22 @@ const textOf = (message: ChatMessage) =>
     .join("\n\n");
 
 const UserMessage: Component<{ message: ChatMessage }> = (props) => {
-  const page = () => props.message.parts.find((part) => part.type === "data-page")?.data;
+  const pages = createMemo(() =>
+    props.message.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : [])),
+  );
   const agent = () => props.message.metadata.mode === "agent";
   return (
     <div class="ml-auto flex max-w-[86%] flex-col items-end gap-1">
-      <Show when={page() || agent()}>
+      <Show when={pages().length || agent()}>
         <div class="flex max-w-full flex-wrap justify-end gap-1.5 text-xs text-muted">
-          <Show when={page()}>
+          <For each={pages()}>
             {(ref) => (
-              <span class="inline-flex min-w-0 items-center gap-1" title={ref().url}>
+              <span class="inline-flex min-w-0 items-center gap-1" title={ref.url}>
                 <Icon name="page" size={12} />
-                <span class="truncate">{ref().title || ref().url}</span>
+                <span class="truncate">{ref.title || ref.url}</span>
               </span>
             )}
-          </Show>
+          </For>
           <Show when={agent()}>
             <span class="agent-tag">
               <Icon name="agent" size={12} />
@@ -174,6 +176,13 @@ const Answer: Component<
           last={props.last}
         />
       </Show>
+      <For each={props.turn.skippedPages}>
+        {(page) => (
+          <p class="text-xs text-warn">
+            {msg("page_skipped", page.title, msg(pageErrors[page.error]))}
+          </p>
+        )}
+      </For>
       <Switch>
         <Match when={props.turn.status === "done" && text()}>
           <Copy text={text()} model={props.model} />

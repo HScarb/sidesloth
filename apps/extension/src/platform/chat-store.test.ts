@@ -194,6 +194,30 @@ test("delete removes only the requested conversation; clear removes all", async 
   expect(await store.get("other")).toBeUndefined();
 });
 
+test("old records and five-page questions round trip, summaries require exactly one page", () => {
+  expect(messageSchema.parse(question)).toEqual(question);
+  const parts = [
+    question.parts[0],
+    ...Array.from({ length: 5 }, (_, tabId) => ({
+      type: "data-page",
+      data: { ...page, tabId },
+    })),
+  ];
+  expect(messageSchema.parse({ ...question, parts }).parts).toEqual(parts);
+  expect(
+    messageSchema.safeParse({ ...question, parts: [...parts, question.parts[1]] }).success,
+  ).toBe(false);
+  expect(
+    messageSchema.safeParse({
+      ...question,
+      parts,
+      metadata: { ...question.metadata, kind: "summary" },
+    }).success,
+  ).toBe(false);
+  const turn = { status: "done", skippedPages: [{ tabId: 2, title: "B", error: "changed" }] };
+  expect(turnSchema.parse(turn)).toEqual(turn);
+});
+
 test("the message boundary checks roles, metadata, and which parts a user can send", () => {
   for (const invalid of [
     { ...question, metadata: answer.metadata },

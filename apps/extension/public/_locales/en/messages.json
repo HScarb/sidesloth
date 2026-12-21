@@ -66,6 +66,10 @@
   },
   "error_history": { "message": "Couldn’t access your conversations. Try opening history again." },
   "error_page_changed": { "message": "The original page was closed or changed." },
+  "page_skipped": {
+    "message": "Skipped $TITLE$: $REASON$",
+    "placeholders": { "title": { "content": "$1" }, "reason": { "content": "$2" } }
+  },
   "error_tab_timeout": { "message": "This tab didn’t respond." },
   "empty_title": { "message": "What would you like to know about this page?" },
   "empty_hint": {

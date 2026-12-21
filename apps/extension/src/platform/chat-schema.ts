@@ -5,6 +5,13 @@ import * as z from "zod/mini";
 
 const id = z.string().check(z.minLength(1));
 const count = z.int().check(z.nonnegative());
+export const MAX_PAGES = 5;
+const pageError = z.enum(["changed", "timeout", "no-access", "empty", "injection-failed"]);
+const skippedPages = z.optional(
+  z
+    .array(z.object({ tabId: count, title: z.string(), error: pageError }))
+    .check(z.maxLength(MAX_PAGES - 1)),
+);
 const duration = z.number().check(z.nonnegative());
 const errorSchema: z.ZodMiniType<LlmError> = z.object({
   kind: z.enum([
@@ -38,12 +45,16 @@ const callSchema: z.ZodMiniType<CallRecord> = z.object({
   error: z.nullable(errorSchema),
 });
 export const turnSchema: z.ZodMiniType<TurnState> = z.discriminatedUnion("status", [
-  z.object({ status: z.enum(["running", "waiting", "done", "stopped", "interrupted"]) }),
+  z.object({
+    status: z.enum(["running", "waiting", "done", "stopped", "interrupted"]),
+    skippedPages,
+  }),
   z.object({
     status: z.literal("failed"),
     kind: z.enum(["error", "cut-off", "full", "steps", "no-tools"]),
     error: z.optional(errorSchema),
-    pageError: z.optional(z.enum(["changed", "timeout", "no-access", "empty", "injection-failed"])),
+    pageError: z.optional(pageError),
+    skippedPages,
   }),
 ]);
 
@@ -183,7 +194,7 @@ const toolPart = z
 
 export const partSchema: z.ZodMiniType<ChatPart> = z.union([answerPart, pagePart, toolPart]);
 const userParts = z.array(z.discriminatedUnion("type", [text, pagePart])).check(
-  z.maxLength(2),
+  z.maxLength(1 + MAX_PAGES),
   z.refine((parts) => parts.filter((part) => part.type === "text").length === 1),
 );
 export const messageSchema: z.ZodMiniType<ChatMessage> = z.discriminatedUnion("role", [
@@ -192,8 +203,7 @@ export const messageSchema: z.ZodMiniType<ChatMessage> = z.discriminatedUnion("r
     .check(
       z.refine(
         ({ metadata, parts }) =>
-          metadata.kind !== "summary" ||
-          (metadata.mode === "qa" && parts.some((part) => part.type === "data-page")),
+          metadata.kind !== "summary" || (metadata.mode === "qa" && parts.length === 2),
       ),
     ),
   z.object({

@@ -2,14 +2,7 @@ import type { ChatDataParts, Citation, Source } from "@sidesloth/core";
 import { onSettled, type StoreSetter } from "solid-js";
 import { browser } from "wxt/browser";
 import { conversationKey } from "../platform/chat-store";
-import { PAGE_TIMEOUT_MS } from "../platform/highlight-handler";
-import {
-  originOf,
-  type PageAccess,
-  site,
-  type TargetTab,
-  withoutHash,
-} from "../platform/page-access";
+import { loadTab, originOf, type PageAccess, site, type TargetTab } from "../platform/page-access";
 import type { ChatState, CitationOutcome, DocState } from "./types";
 
 const noAccess = (tab: TargetTab): DocState => ({
@@ -144,31 +137,6 @@ export async function allowPage(
   if (page.reason === "grant") {
     return browser.permissions.request({ origins: [`${origin}/*`] });
   }
-  const tab = await browser.tabs.get(tabId);
-  if (
-    signal.aborted ||
-    tab.windowId !== windowId ||
-    !tab.url ||
-    withoutHash(tab.url) !== withoutHash(url)
-  )
-    return false;
-  // Never reload an already live page: it could have unsaved edits or resubmit a form.
-  const reload = tab.discarded || tab.status === "unloaded";
-  if (!reload && tab.status !== "loading") return true;
-  return new Promise<boolean>((resolve) => {
-    const finish = (allowed: boolean) => {
-      clearTimeout(timeout);
-      browser.tabs.onUpdated.removeListener(updated);
-      signal.removeEventListener("abort", cancel);
-      resolve(allowed);
-    };
-    const cancel = () => finish(false);
-    const updated = (id: number, change: { status?: string }) => {
-      if (id === tabId && change.status === "complete") finish(true);
-    };
-    const timeout = setTimeout(() => finish(true), PAGE_TIMEOUT_MS);
-    signal.addEventListener("abort", cancel);
-    browser.tabs.onUpdated.addListener(updated);
-    if (reload) void browser.tabs.reload(tabId).catch(cancel);
-  });
+  const result = await loadTab({ tabId, url }, windowId, signal);
+  return result === "ready" || result === "timeout";
 }

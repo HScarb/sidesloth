@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { fakeDoc } from "../testing/fake-page-access";
 import { testTarget } from "../testing/models";
 import { execute } from "./execute";
 import type { Execution } from "./runtime";
@@ -41,8 +42,64 @@ function question(): Execution {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   fakeBrowser.reset();
   vi.restoreAllMocks();
+});
+
+test("a closed page does not prevent citing a second tab, even when discarded", async () => {
+  const job = question();
+  const other = { tabId: 9, title: "Other", url: "https://other.test/" };
+  job.messages[0]?.parts.push({ type: "data-page", data: other });
+  const tab = {
+    ...(await fakeBrowser.tabs.create({ url: other.url })),
+    id: 9,
+    windowId: 2,
+    discarded: true,
+  };
+  vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async (id) => {
+    if (id !== 9) throw Error("closed");
+    return { ...tab };
+  });
+  const reload = vi.spyOn(fakeBrowser.tabs, "reload").mockImplementation(async () => {
+    tab.discarded = false;
+    await fakeBrowser.tabs.onUpdated.trigger(9, { status: "complete" }, tab);
+  });
+  vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("en");
+  vi.spyOn(fakeBrowser.scripting, "executeScript").mockImplementation(async () => [
+    {
+      frameId: 0,
+      documentId: "other-doc",
+      result: { ok: true, doc: fakeDoc(other.url, ["Content"]) },
+    },
+  ]);
+  await fakeBrowser.storage.local.set({
+    providers: { version: 2, providers: [job.target.provider] },
+  });
+  vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(async () => true);
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      'data: {"id":"test","object":"chat.completion.chunk","created":1,"model":"test","choices":[{"index":0,"delta":{"content":"Text [1]"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+      { headers: { "Content-Type": "text/event-stream" } },
+    ),
+  );
+  expect(await execute(job)).toEqual({
+    status: "done",
+    skippedPages: [{ tabId: 1, title: page.title, error: "changed" }],
+  });
+  expect(reload).toHaveBeenCalledExactlyOnceWith(9);
+  expect(job.onRead).toHaveBeenCalledWith("https://fixture.test");
+  expect(job.onRead).toHaveBeenCalledWith("https://other.test");
+  expect(job.update).toHaveBeenCalledWith(
+    [
+      {
+        type: "data-sources",
+        data: [expect.objectContaining({ ...other, documentId: "other-doc", label: 1 })],
+      },
+    ],
+    [],
+    false,
+  );
 });
 
 test.each(["closed", "navigated", "moved"])("regeneration never reads a %s tab", async (change) => {

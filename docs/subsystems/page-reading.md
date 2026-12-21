@@ -20,7 +20,8 @@
   `tabs` 只能让 URL 可见。工具栏授予的 `activeTab` 可以注入，即使 `permissions.contains` 查询主机权限返回 `false`。
 - 不可读时显示“授权此站点”。`requestAccess` 在点击中直接调用 `permissions.request`，只请求当前 `origin` 加 `/*`，
   同意后再验证读取。浏览器没有给出网址时（极少见）不显示按钮，改为引导点工具栏图标临时授权。
-- 后台的 [execute](../../apps/extension/src/runtime/execute.ts) 在问答带页面时核对发送时的窗口、标签页与网址，再读取页面；没带页面就不读。
+- 后台的 [execute](../../apps/extension/src/runtime/execute.ts) 并行核对最多五页的窗口、标签页与网址，再读取页面；没带页面就不读。
+  问答遇到休眠页通过 `loadTab` 加载，最多等 15 秒；读完再核对窗口和网址。按全局段落编号把来源关联到原标签页和文档。
   [Agent 工具](../../packages/core/src/agent-tools.ts) 的 `list_tabs` 只列发消息窗口的标签页。`list` 与 `inspect` 先排除非 HTTP(S) 页和扩展商店，
   再查 `permissions.contains`，没有主机授权的已加载页面才试 `activeTab` 探针。`discarded` 或 `status: unloaded` 不探测。
   Agent 在执行 `read_tab` 前重查该标签页及其网址（忽略 hash，保留查询参数），与列出时不同就不读；读取前后还会核对窗口和网址。

@@ -54,6 +54,10 @@
   "error_busy": { "message": "已有 3 个回答在进行，请等待其中一个完成或先停止它。" },
   "error_history": { "message": "无法访问对话记录，请重新打开历史对话。" },
   "error_page_changed": { "message": "原来的页面已经关闭或变了。" },
+  "page_skipped": {
+    "message": "未读取「$TITLE$」：$REASON$",
+    "placeholders": { "title": { "content": "$1" }, "reason": { "content": "$2" } }
+  },
   "error_tab_timeout": { "message": "这个标签页没有响应。" },
   "empty_title": { "message": "想从这一页知道什么？" },
   "empty_hint": { "message": "问答只读当前页，回答最快；Agent 还能去读这个窗口里的其他标签页。" },

@@ -15,14 +15,17 @@ export interface AgentTabs {
   read(tab: AgentTab): Promise<{ doc: PageDoc; documentId: string } | string>;
 }
 
-export type TurnState =
+export type PageError = "changed" | "timeout" | "no-access" | "empty" | "injection-failed";
+export type SkippedPage = Pick<PageRef, "tabId" | "title"> & { error: PageError };
+export type TurnState = { skippedPages?: SkippedPage[] } & (
   | { status: "running" | "waiting" | "done" | "stopped" | "interrupted" }
   | {
       status: "failed";
       kind: "error" | "cut-off" | "full" | "steps" | "no-tools";
       error?: LlmError;
-      pageError?: "changed" | "timeout" | "no-access" | "empty" | "injection-failed";
-    };
+      pageError?: PageError;
+    }
+);
 
 export type Mode = "qa" | "agent";
 /** Who wrote an answer's reasoning and provider state: only that model may be sent them again. */

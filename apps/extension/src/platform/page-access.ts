@@ -100,6 +100,40 @@ async function requestAccess(tab: TargetTab): Promise<Access> {
 
 export const withoutHash = (url: string) => url.split("#", 1)[0];
 
+export async function loadTab(
+  { tabId, url }: { tabId: number; url: string },
+  windowId: number,
+  signal: AbortSignal,
+): Promise<"ready" | "changed" | "timeout" | "injection-failed"> {
+  const tab = await browser.tabs.get(tabId).catch(() => undefined);
+  if (
+    signal.aborted ||
+    tab?.id !== tabId ||
+    tab.windowId !== windowId ||
+    !tab.url ||
+    withoutHash(tab.url) !== withoutHash(url)
+  )
+    return "changed";
+  const reload = tab.discarded || tab.status === "unloaded";
+  if (!reload && tab.status !== "loading") return "ready";
+  return new Promise((resolve) => {
+    const finish = (result: "ready" | "timeout" | "injection-failed") => {
+      clearTimeout(timeout);
+      browser.tabs.onUpdated.removeListener(updated);
+      signal.removeEventListener("abort", cancel);
+      resolve(result);
+    };
+    const cancel = () => finish("injection-failed");
+    const updated = (id: number, change: { status?: string }) => {
+      if (id === tabId && change.status === "complete") finish("ready");
+    };
+    const timeout = setTimeout(() => finish("timeout"), PAGE_TIMEOUT_MS);
+    signal.addEventListener("abort", cancel);
+    browser.tabs.onUpdated.addListener(updated);
+    if (reload) void browser.tabs.reload(tabId).catch(cancel);
+  });
+}
+
 export async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome> {
   if (signal.aborted) return { ok: false, reason: "cancelled" };
   if (!tab.url || !site(tab.url)) return { ok: false, reason: "no-access" };

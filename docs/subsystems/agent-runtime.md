@@ -22,11 +22,14 @@
 每次写入完成后通过 `sidesloth-chats` 广播变更，不在广播里传正文。
 
 - [execute](../../apps/extension/src/runtime/execute.ts) 将[固定流程](fixed-flows.md)的来源、进度、文字与结束事件转成回答。
-  问答重新生成前按原标签页和网址（忽略片段）复核，关闭、移动或导航后不读替代页面。
+  发送命令和 IndexedDB 共用 `messageSchema`：一段文字和零至五个有序 `data-page`，总结恰好一页。旧单页消息无需迁移。
+  问答并行读页，重新生成时仍按原标签页和网址（忽略片段）复核，关闭、移动或导航后不读替代页面。
+  部分失败时用成功的页面回答，`turn.skippedPages` 保存失败页编号、标题和原因；全部失败才返回 `pageError`，不调用模型。
 - [runAgent](../../packages/core/src/agent.ts) 每步通过[网关](model-gateway.md)发出一次模型请求，工具串行执行。
   [agentTools](../../packages/core/src/agent-tools.ts) 只注册 `list_tabs`、`read_tab`，浏览器操作由
   [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 注入。只列本窗口；未授权网址去掉查询与片段，
-  完整列表留本地复核。读页前重查窗口、网址、权限和加载状态，未列出的标签页不可读。一次运行内复用快照；
+  完整列表留本地复核。用户消息中每个引用对应一行 `<page>`，含编号、标题和网址，不预读正文。本轮引用和 `list_tabs` 列出的标签页可用 `read_tab`，
+  读页前重查窗口、网址、权限和加载状态。一次运行内复用快照；
   可按部分或 BM25 读取，单次输出最多 16,000 个字符。回答内按快照和块复用编号，点击引用见[页面读取](page-reading.md)。
 - [投影](../../packages/core/src/projection.ts) 不把本地锚点和审批说明发给模型，历史答案去除旧编号。
   预算是 32,000 估算 tokens 与模型上下文窗口一半中较小的一个；超出时只保留最近两个完整工具结果；服务商报上下文超长时

@@ -2,7 +2,10 @@ import {
   ask,
   type ChatPart,
   historyOf,
+  type PageError,
+  type PageRef,
   runAgent,
+  type SkippedPage,
   summarize,
   type TurnState,
 } from "@sidesloth/core";
@@ -10,7 +13,7 @@ import { contextWindowOf, createLlm, providerOrigins } from "@sidesloth/llm";
 import { browser } from "wxt/browser";
 import { createAgentTabs } from "../platform/agent-tabs";
 import { createGuardedFetch } from "../platform/guarded-fetch";
-import { matchesPage, read, type Snapshot } from "../platform/page-access";
+import { loadTab, matchesPage, read, type Snapshot, site } from "../platform/page-access";
 import { loadProviders } from "../platform/settings";
 import { type Execution, sourceOf } from "./runtime";
 
@@ -19,6 +22,27 @@ async function savedOrigins(providerId: string) {
   const read = await loadProviders();
   const provider = read.status === "ok" && read.value.providers.find((p) => p.id === providerId);
   return provider ? providerOrigins(provider) : [];
+}
+
+async function readReference(
+  page: PageRef,
+  windowId: number,
+  job: Execution,
+): Promise<Snapshot | PageError> {
+  const { signal } = job;
+  const origin = site(page.url);
+  if (!origin) return "no-access";
+  job.onRead(origin);
+  const loaded = await loadTab(page, windowId, signal);
+  if (loaded !== "ready") return loaded;
+  const current = () => browser.tabs.get(page.tabId).catch(() => undefined);
+  if (signal.aborted || !matchesPage(await current(), windowId, page)) return "changed";
+  const result = await read(page, signal);
+  if (!result.ok)
+    return result.reason === "navigated" || result.reason === "cancelled"
+      ? "changed"
+      : result.reason;
+  return matchesPage(await current(), windowId, page) ? result.snapshot : "changed";
 }
 
 export async function execute(job: Execution): Promise<TurnState> {
@@ -39,34 +63,34 @@ export async function execute(job: Execution): Promise<TurnState> {
     return runAgent({ messages, llm, tabs, update, source: sourceOf(target), ...opts });
   }
 
-  const page = user.parts.find((part) => part.type === "data-page")?.data;
+  const pages = user.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : []));
   const question = user.parts.find((part) => part.type === "text")?.text ?? "";
-  let snapshot: Snapshot | undefined;
-  if (page) {
-    onRead(new URL(page.url).origin);
-    const tab = await browser.tabs.get(page.tabId).catch(() => undefined);
-    if (!matchesPage(tab, windowId, page)) {
-      return { status: "failed", kind: "error", pageError: "changed" };
+  const results = await Promise.all(pages.map((page) => readReference(page, windowId, job)));
+  if (signal.aborted) return { status: "stopped" };
+  const skippedPages: SkippedPage[] = [];
+  const docs = [];
+  const origins: (PageRef & { documentId: string })[] = [];
+  for (const [index, page] of pages.entries()) {
+    const result = results[index];
+    if (!result) throw Error("Missing page result");
+    if (typeof result === "string") {
+      skippedPages.push({ tabId: page.tabId, title: page.title || page.url, error: result });
+    } else {
+      docs.push(result.doc);
+      const origin = { ...page, documentId: result.documentId };
+      for (const _chunk of result.doc.chunks) origins.push(origin);
     }
-    if (signal.aborted) return { status: "stopped" };
-    const result = await read(page, signal);
-    if (!result.ok) {
-      if (result.reason === "cancelled") return { status: "stopped" };
-      return {
-        status: "failed",
-        kind: "error",
-        pageError: result.reason === "navigated" ? "changed" : result.reason,
-      };
-    }
-    snapshot = result.snapshot;
   }
+  if (!docs.length && skippedPages[0])
+    return { status: "failed", kind: "error", pageError: skippedPages[0].error };
+  const partial = skippedPages.length ? { skippedPages } : {};
   const flow =
-    kind === "summary" && snapshot
-      ? summarize(snapshot.doc, llm, opts)
+    kind === "summary" && docs[0]
+      ? summarize(docs[0], llm, opts)
       : ask(
           {
             question,
-            docs: snapshot ? [snapshot.doc] : [],
+            docs,
             history: historyOf(messages.slice(0, -2)),
           },
           llm,
@@ -88,12 +112,15 @@ export async function execute(job: Execution): Promise<TurnState> {
         job.progress({ done: event.done, total: event.total });
         break;
       case "sources": {
-        if (!page || !snapshot) break;
-        const { documentId } = snapshot;
+        if (!docs.length) break;
         sources = [
           {
             type: "data-sources",
-            data: event.sources.map((source) => ({ ...source, ...page, documentId })),
+            data: event.sources.map((source) => {
+              const origin = origins[source.label - 1];
+              if (!origin) throw Error("Unknown citation");
+              return { ...source, ...origin };
+            }),
           },
         ];
         await update(sources, [], false);
@@ -117,11 +144,11 @@ export async function execute(job: Execution): Promise<TurnState> {
         await update(parts(), [...event.calls], false);
         if (event.outcome === "cancelled") return { status: "stopped" };
         if (event.outcome === "failed")
-          return { status: "failed", kind: "error", error: event.error ?? undefined };
+          return { status: "failed", kind: "error", error: event.error ?? undefined, ...partial };
         if (event.finish === "length" || event.finish === "content-filter")
-          return { status: "failed", kind: "cut-off" };
-        if (text.trim()) return { status: "done" };
+          return { status: "failed", kind: "cut-off", ...partial };
+        if (text.trim()) return { status: "done", ...partial };
     }
   }
-  return { status: "failed", kind: "error" };
+  return { status: "failed", kind: "error", ...partial };
 }
