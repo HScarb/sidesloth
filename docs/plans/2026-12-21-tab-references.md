@@ -161,6 +161,18 @@ flowchart LR
 | 1 站点访问 | manifest、快照、`verify-dist`、E2E 改写、文档与隐私说明 | `pnpm check`、`pnpm test`、`pnpm build`、`pnpm test:e2e` 通过；§3.1 的收回访问实测在 Chrome 与 Edge 各完成一次 |
 | 2 多标签页引用 | schema、协议、引用栏与浮层、多页读取、按页轮流、`skippedPages`、Agent 的 `<page>` 行 | 单测覆盖：上限、`@` 检测与组字、邮箱不触发、Backspace 删除、切换会话后迟到结果被丢弃、发送时标签页已关闭或已导航、部分页读取失败、旧记录可读、按页轮流（一页时与现在相同）、`<page>` 行的转义；E2E 引用两个夹具页并点击跨页引用；`pnpm eval` 加 3 个多页问答用例并出报告；`pnpm size`、`pnpm bench` 通过 |
 
+### 自动验收记录（2026-12-21）
+
+- 分支 `sidepanel/tab-references`，干净提交 `6dc5f91`，Windows、Node 24.12.0。`pnpm check`、`pnpm test`（293 项）、
+  `pnpm build`、`pnpm test:e2e`（27 项）通过。新增 Chromium 场景验证双页问答点击第二页引用并高亮，以及 Agent 无需先列标签页就能读取引用。
+- `pnpm size` 通过。与开工前 `16e4a1e`（代码同 `origin/main` 的 `e011c88`）相比，侧栏首屏 gzip 70.69 → 73.98 kB，后台 322.82 → 323.45 kB。
+- `pnpm bench` 首次未通过：冷启动和长 Markdown 场景各一次长任务。等本机其他测量结束后，同一提交单独复测通过，故障自检捕获全部三项。
+  基线 → 单独复测：冷启动 P95 34.6 → 36.1 ms，输入到绘制 P95 32 → 32 ms，侧栏门槛内长任务 0 → 0，
+  中文长页读取 P95 6.5 → 7.2 ms，高亮注入 P95 3.4 → 3.1 ms。没有放宽门槛。
+- `pnpm eval --replay` [报告](../../bench/eval/reports/2026-12-21-replay.md)：新增多页问答 3/3 通过，总计 14/15，意外请求 0；
+  旧的 `zh-long-summary` 截断录制仍未通过。未使用真实模型，不评价回答质量。
+- 未运行：Chrome 和 Edge 的真实站点授权收回与单站恢复、真实站点与自有 Key 的手动使用。计划保持 `in-progress`。
+
 ## 参考
 
 - [交互原型](../design/prototypes/2026-12-21-tab-references.html)
