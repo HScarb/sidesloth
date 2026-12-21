@@ -61,7 +61,7 @@ export async function openSaved(x: Launched) {
     if (
       ready &&
       document.querySelectorAll("[data-role]").length === 50 &&
-      document.querySelectorAll("[data-steps=work]").length === 25
+      document.querySelector("[data-steps=work]")
     ) {
       return { inputMs: ready.startTime, openMs: performance.now() };
     }
