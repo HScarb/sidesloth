@@ -270,7 +270,7 @@ export const AgentSteps: Component<{
                       <button
                         type="button"
                         data-step
-                        class="flex w-full items-start gap-1.5 rounded-md py-0.5 text-start enabled:hover:bg-citation/55"
+                        class="flex w-full items-start gap-1.5 rounded-md py-0.5 text-start enabled:hover:bg-hover"
                         disabled={!available()}
                         aria-expanded={available() && open() ? "true" : "false"}
                         onClick={() => setOpen(!open())}

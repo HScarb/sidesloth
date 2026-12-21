@@ -369,7 +369,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 <button
                   type="button"
                   data-attach
-                  class="page-chip gap-1 border-dashed px-2 text-muted hover:bg-citation"
+                  class="page-chip gap-1 border-dashed px-2 text-muted hover:bg-hover"
                   onClick={() => props.chat.setIncludePage(true)}
                 >
                   <Icon name="plus" size={12} />
@@ -377,11 +377,11 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 </button>
               }
             >
-              <div class="page-chip bg-surface">
+              <div class="page-chip bg-raised">
                 <button
                   type="button"
                   data-page
-                  class="flex h-full min-w-0 items-center gap-1.5 rounded-l-md pr-1 pl-2 hover:bg-citation"
+                  class="flex h-full min-w-0 items-center gap-1.5 rounded-l-md pr-1 pl-2 hover:bg-hover"
                   aria-expanded={page() ? "true" : "false"}
                   title={title()}
                   onClick={() => setPage(!page())}
@@ -400,7 +400,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 <button
                   type="button"
                   data-detach
-                  class="grid h-full w-6 shrink-0 place-items-center rounded-r-md border-l border-divider text-muted hover:bg-citation"
+                  class="grid h-full w-6 shrink-0 place-items-center rounded-r-md border-l border-divider text-muted hover:bg-hover"
                   title={msg("page_detach")}
                   aria-label={msg("page_detach")}
                   onClick={() => {
@@ -441,7 +441,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
             <div class="flex flex-wrap items-center gap-1.5 text-[12.5px]">
               <fieldset
                 aria-label={msg("mode_label")}
-                class="mode-switch mr-auto inline-flex rounded-[9px] border border-divider bg-surface p-0.5"
+                class="mode-switch mr-auto inline-flex rounded-[9px] border border-divider bg-raised p-0.5"
               >
                 <button
                   type="button"

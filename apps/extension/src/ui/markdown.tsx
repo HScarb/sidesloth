@@ -83,7 +83,7 @@ const InlineView: Component<{ node: Inline; ctx: Ctx }> = (props) => (
   <Switch>
     <Match when={props.node.type === "text" && props.node}>{(n) => <>{n().text}</>}</Match>
     <Match when={props.node.type === "code" && props.node}>
-      {(n) => <code class="rounded bg-input px-1">{n().text}</code>}
+      {(n) => <code class="rounded bg-raised px-1">{n().text}</code>}
     </Match>
     <Match when={props.node.type === "strong" && props.node}>
       {(n) => (
@@ -170,7 +170,7 @@ const BlockView: Component<{ block: Block; ctx: Ctx }> = (props) => (
     </Match>
     <Match when={props.block.type === "code" && props.block}>
       {(b) => (
-        <pre class="my-2 overflow-x-auto rounded bg-input p-2 text-xs">
+        <pre class="my-2 overflow-x-auto rounded bg-raised p-2 text-xs">
           <code>{b().text}</code>
         </pre>
       )}

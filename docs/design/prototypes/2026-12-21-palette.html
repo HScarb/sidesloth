@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sidesloth 色卡重设计：松烟变体</title>
+<style>
+/* 说明页自身的配色，固定不随方案切换 */
+:root {
+  --doc-bg: #f3f2ef;
+  --doc-ink: #22201d;
+  --doc-muted: #6b655f;
+  --doc-line: #dcd8d1;
+  --doc-card: #fff;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--doc-bg);
+  color: var(--doc-ink);
+}
+.wrap { max-width: 1240px; margin: 0 auto; padding: 32px 24px 64px; }
+header.doc h1 { font-size: 26px; line-height: 1.3; margin: 0 0 6px; font-weight: 650; letter-spacing: -.01em; }
+header.doc p { margin: 0; color: var(--doc-muted); max-width: 72ch; }
+
+.picker { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0 8px; padding: 0; border: 0; min-width: 0; }
+.pick {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center;
+  min-width: 210px; padding: 10px 14px; border-radius: 12px; cursor: pointer;
+  background: var(--doc-card); border: 1px solid var(--doc-line); color: inherit; font: inherit; text-align: left;
+}
+.pick:hover { border-color: #b9b2a8; }
+.pick[aria-pressed="true"] { border-color: var(--doc-ink); box-shadow: inset 0 0 0 1px var(--doc-ink); }
+.pick:focus-visible { outline: 2px solid var(--doc-ink); outline-offset: 2px; }
+.pick b { font-weight: 600; }
+.series { flex-basis: 100%; margin: 8px 0 -2px; font-size: 13px; color: var(--doc-muted); }
+.series:first-child { margin-top: 0; }
+.pick small { grid-column: 2; color: var(--doc-muted); font-size: 12px; line-height: 1.4; }
+.dots { display: flex; grid-row: span 2; }
+.dots i { width: 18px; height: 18px; border-radius: 50%; margin-left: -5px; box-shadow: 0 0 0 2px var(--doc-card); }
+.dots i:first-child { margin-left: 0; }
+.badge { font-size: 11px; padding: 0 6px; border-radius: 4px; background: #e6ecdf; color: #3c5537; margin-left: 6px; font-weight: 500; }
+
+.story { margin: 18px 0 22px; padding: 16px 18px; background: var(--doc-card); border: 1px solid var(--doc-line); border-radius: 12px; }
+.story h2 { font-size: 17px; margin: 0 0 6px; font-weight: 620; }
+.story p { margin: 0 0 6px; max-width: 78ch; }
+.story ul { margin: 6px 0 0; padding-left: 1.2em; max-width: 80ch; }
+.story li { margin: 3px 0; }
+
+/* ---------- 浏览器外框：模拟 Chrome 的侧边栏容器 ---------- */
+.windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(540px, 1fr)); gap: 20px; }
+.win { border-radius: 12px; overflow: hidden; box-shadow: 0 1px 2px #0000001a, 0 8px 24px -12px #00000040; }
+.win-cap { font-size: 12px; color: var(--doc-muted); margin: 0 0 6px 2px; }
+[data-mode="light"] { --fr: #dfe3ea; --fr-top: #fff; --fr-ink: #444746; --pg: #fff; --pg-ink: #1f1f1f; --pg-muted: #5e5e5e; }
+[data-mode="dark"]  { --fr: #1f1f1f; --fr-top: #282828; --fr-ink: #c4c7c5; --pg: #1b1b1b; --pg-ink: #e3e3e3; --pg-muted: #9a9a9a; }
+.tabs { background: var(--fr); padding: 7px 8px 0; display: flex; gap: 4px; }
+.tab { background: var(--fr-top); color: var(--fr-ink); font-size: 12px; padding: 6px 12px; border-radius: 9px 9px 0 0; width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar { background: var(--fr-top); padding: 6px 10px; display: flex; gap: 8px; align-items: center; }
+.omni { flex: 1; height: 28px; border-radius: 14px; background: var(--fr); color: var(--fr-ink); font-size: 12px; display: flex; align-items: center; padding: 0 14px; }
+.viewport { background: var(--fr-top); display: grid; grid-template-columns: 1fr 360px; height: 640px; }
+.webpage { background: var(--pg); color: var(--pg-ink); padding: 22px 24px; overflow: hidden; font-size: 13px; line-height: 1.65; border-top: 1px solid color-mix(in srgb, var(--fr) 70%, transparent); }
+.webpage .site { font-size: 11px; color: var(--pg-muted); margin: 0 0 10px; }
+.webpage h3 { font-size: 19px; line-height: 1.35; margin: 0 0 10px; font-weight: 650; }
+.webpage p { margin: 0 0 10px; }
+.webpage mark { background: var(--mark); color: inherit; border-radius: 2px; box-shadow: 0 0 0 2px var(--mark); }
+/* Chrome 的侧边栏：外层是浏览器自己的框（toolbar 色），内层圆角区域才是扩展页面 */
+.sp-host { padding: 0 8px 8px 0; display: flex; flex-direction: column; min-height: 0; }
+.sp-head { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; color: var(--fr-ink); font-size: 12px; }
+.sp-head .grow { flex: 1; }
+.sp-head svg { width: 16px; height: 16px; }
+
+/* ---------- 扩展侧边栏本体：只读方案变量 ---------- */
+.panel {
+  flex: 1; min-height: 0; border-radius: 12px; overflow: hidden;
+  background: var(--surface); color: var(--ink);
+  display: flex; flex-direction: column; font-size: 13.5px; line-height: 1.6;
+}
+.p-top { display: flex; align-items: center; gap: 4px; padding: 8px 8px 6px 12px; }
+.p-top .logo { height: 18px; width: auto; }
+.p-top .grow { flex: 1; }
+.ib { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.ib:hover, .ib.is-hover { background: var(--hover); color: var(--ink); }
+.ib svg { width: 17px; height: 17px; }
+
+.msgs { flex: 1; min-height: 0; overflow: hidden; padding: 6px 14px 10px; display: flex; flex-direction: column; gap: 14px; }
+.u { align-self: flex-end; max-width: 86%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.u-tags { display: flex; gap: 6px; font-size: 12px; color: var(--muted); }
+.tag-agent { display: inline-flex; align-items: center; gap: 3px; border-radius: 5px; padding: 0 6px; background: var(--agent); color: var(--on-agent); font-size: 12px; line-height: 20px; }
+.bubble { background: var(--bubble); color: var(--on-bubble); border-radius: 14px; padding: 7px 12px; }
+.a p { margin: 0 0 8px; }
+.a strong { font-weight: 620; }
+.a a { color: var(--link); text-decoration: underline; text-decoration-color: var(--underline); text-underline-offset: 3px; }
+.cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin: 0 1px; border-radius: 5px; font-size: 11px; font-weight: 600; background: var(--citation); color: var(--on-citation); vertical-align: 1px; }
+.cite.is-hover { background: var(--citation-hover); }
+code { font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--raised); border-radius: 4px; padding: 1px 4px; }
+
+.steps { border: 1px solid var(--divider); border-radius: 12px; padding: 8px 10px; display: grid; gap: 4px; font-size: 12.5px; }
+.step { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.step svg { width: 14px; height: 14px; flex: none; color: var(--success); }
+.step.now { color: var(--ink); }
+.run-dot { width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; background: var(--run); flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .run-dot { animation: breathe 2.4s ease-in-out infinite; }
+}
+@keyframes breathe { 0%, 100% { opacity: .35; transform: scale(.75); } 50% { opacity: 1; transform: scale(1); } }
+
+.approve { border: 1px solid var(--warn-border); background: var(--warn-bg); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.approve p { margin: 0; font-size: 12.5px; }
+.approve b { color: var(--warn); font-weight: 620; }
+.row { display: flex; gap: 6px; justify-content: flex-end; }
+.btn { font: inherit; font-size: 12.5px; border-radius: 8px; padding: 4px 11px; border: 1px solid transparent; cursor: pointer; }
+.btn-primary { background: var(--action); color: var(--on-action); }
+.btn-primary:hover { background: var(--action-hover); }
+.btn-primary:active { background: var(--action-pressed); }
+.btn-secondary { background: transparent; color: var(--ink); border-color: var(--action-border); }
+.btn-secondary:hover { background: var(--hover); }
+.err { font-size: 12.5px; color: var(--error); display: flex; gap: 6px; align-items: center; }
+
+.composer-wrap { padding: 4px 10px 10px; }
+.composer { border: 1px solid var(--input-border); background: var(--input); border-radius: 14px; padding: 8px; display: grid; gap: 6px; }
+.composer.is-focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.chip { justify-self: start; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 7px; background: var(--raised); border: 1px solid var(--divider); font-size: 12px; max-width: 100%; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip i { width: 12px; height: 12px; border-radius: 3px; background: #c9471e; flex: none; }
+.ph { color: var(--muted); padding: 2px 2px 4px; }
+.ctrl { display: flex; align-items: center; gap: 6px; }
+.modes { margin-right: auto; display: inline-flex; padding: 2px; border-radius: 9px; background: var(--raised); border: 1px solid var(--divider); }
+.modes span { padding: 1px 9px; border-radius: 7px; font-size: 12px; color: var(--muted); }
+.modes span.on { background: var(--input); color: var(--ink); box-shadow: 0 0 0 1px var(--divider), 0 1px 2px #0000001a; }
+.send { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--action); color: var(--on-action); }
+.send svg { width: 16px; height: 16px; }
+
+/* ---------- 总览：所有方案的侧边栏并排 ---------- */
+.overview { margin: 22px 0 8px; }
+.overview h2, .detail-h { font-size: 17px; margin: 0 0 4px; font-weight: 620; }
+.overview > p { margin: 0 0 12px; color: var(--doc-muted); }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }
+.ov-card { background: var(--doc-card); border: 1px solid var(--doc-line); border-radius: 12px; padding: 10px; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.ov-card:hover { border-color: #b9b2a8; }
+.ov-card[aria-pressed="true"] { border-color: var(--doc-ink); box-shadow: inset 0 0 0 1px var(--doc-ink); }
+.ov-card:focus-visible { outline: 2px solid var(--doc-ink); outline-offset: 2px; }
+.ov-title { display: flex; gap: 8px; align-items: baseline; margin: 0 2px 8px; }
+.ov-title b { font-size: 15px; font-weight: 620; }
+.ov-title small { color: var(--doc-muted); font-size: 12px; }
+.ov-pair { display: grid; pointer-events: none; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ov-host { background: var(--fr-top); padding: 6px; border-radius: 10px; height: 640px; display: flex; }
+.ov-host .panel { font-size: 12.5px; }
+.ov-host .msgs { gap: 10px; padding: 4px 10px 8px; }
+.ov-host .err { display: none; }
+.detail-h { margin-top: 30px; }
+
+/* ---------- 色卡 ---------- */
+.sheet { margin-top: 28px; }
+.sheet h2 { font-size: 17px; margin: 0 0 4px; font-weight: 620; }
+.sheet > p { margin: 0 0 12px; color: var(--doc-muted); }
+.groups { display: grid; gap: 18px; }
+.group h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--doc-muted); }
+.tokens { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; }
+.tok { background: var(--doc-card); border: 1px solid var(--doc-line); border-radius: 10px; overflow: hidden; display: grid; grid-template-rows: 46px auto; }
+.tok .sw { display: grid; grid-template-columns: 1fr 1fr; }
+.tok .sw div { display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+.tok .meta { padding: 7px 10px 9px; font-size: 12px; line-height: 1.5; }
+.tok .meta b { font: 600 12px/1.4 ui-monospace, Consolas, monospace; }
+.tok .meta .hex { font: 11.5px ui-monospace, Consolas, monospace; color: var(--doc-muted); }
+.tok .meta .use { color: var(--doc-muted); }
+.ratio { font: 11px ui-monospace, Consolas, monospace; padding: 0 5px; border-radius: 4px; margin-left: 4px; }
+.ratio.ok { background: #e3ecdc; color: #2f4a2b; }
+.ratio.bad { background: #f6dcd6; color: #8a2a17; }
+
+.notes { margin-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.notes section { background: var(--doc-card); border: 1px solid var(--doc-line); border-radius: 12px; padding: 14px 16px; }
+.notes h2 { font-size: 15px; margin: 0 0 6px; font-weight: 620; }
+.notes ul { margin: 0; padding-left: 1.2em; }
+.notes li { margin: 4px 0; }
+.notes code { background: #f0eee9; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="doc">
+    <h1>sidesloth 色卡重设计</h1>
+    <p>同一个侧边栏分别放在 Chrome 浅色和深色框里看。切换方案，对比“现状”。下方色卡左半是浅色值、右半是深色值，标签上的数字是 WCAG 对比度（文字 ≥ 4.5，控件边界和图形 ≥ 3）。</p>
+  </header>
+
+  <section class="overview">
+    <h2>总览</h2>
+    <p>每张卡左边浅色、右边深色。点一张看大图和色卡。</p>
+    <div class="ov-grid" id="overview"></div>
+  </section>
+
+  <h2 class="detail-h">细看</h2>
+  <fieldset class="picker" id="picker" aria-label="配色方案"></fieldset>
+  <div class="story" id="story"></div>
+
+  <div class="windows" id="windows"></div>
+
+  <div class="sheet">
+    <h2>色卡</h2>
+    <p>令牌名沿用 <code>palette.css</code> 的 <code>--color-*</code>；新增的令牌标“新增”。</p>
+    <div class="groups" id="groups"></div>
+  </div>
+
+  <div class="notes">
+    <section>
+      <h2>对现状的修正</h2>
+      <ul>
+        <li><b>底色</b>：浅色从冷灰 <code>#f2f2f4</code> 改成纯白，和 Chrome / Edge 侧边栏的白框连成一片，不再出现“白框里套灰盒”。层次改由很浅的暖灰 <code>raised</code> 承担（页面 chip、模式切换槽、代码）。</li>
+        <li><b>用户气泡</b>：不再用实心毛色棕配白字，改成浅底深字，长对话时不刺眼，也不和主按钮抢。</li>
+        <li><b>主按钮</b>：深棕换成方案主色；暗色下主按钮用浅色填充、深色字。</li>
+        <li><b>输入框</b>：聚焦时边框用正文墨色（<code>focus</code> = <code>ink</code>），深色模式下是对应的米白；不再用琥珀。键盘聚焦环同用这个令牌。</li>
+        <li><b>悬停</b>：现状图标按钮悬停用的是引用的米棕 <code>citation</code>，一屏里到处是棕色块。新增中性的 <code>hover</code>，引用色只留给引用。</li>
+        <li><b>状态</b>：新增 <code>run</code>（运行中呼吸点）。Agent 标签和推理强度标签共用中性的 <code>tag</code> / <code>on-tag</code>（色卡里的 <code>agent</code>）。</li>
+      </ul>
+    </section>
+    <section>
+      <h2>已落地：烟灰</h2>
+      <ul>
+        <li><code>palette.css</code> 换成烟灰的取值，新增 <code>raised</code>、<code>hover</code>、<code>tag</code>、<code>on-tag</code>、<code>run</code>。</li>
+        <li>所有悬停、当前行、展开态从 <code>bg-citation</code> 改为 <code>bg-hover</code>；页面 chip 和模式切换槽改用 <code>bg-raised</code>；Markdown 的行内代码和代码块从 <code>bg-input</code> 改为 <code>bg-raised</code>（浅色下 input 和底色都是白）。</li>
+        <li>色卡里的 <code>mark</code>、<code>success</code>、<code>warn-bg</code>、<code>warn-border</code> 没有落地：网页高亮由 <code>packages/perception</code> 注入页面，仍是黄色 <code>#fde047</code>；确认卡片和完成状态保持现有样式。</li>
+        <li>Logo 的毛色 <code>#827269</code> 没改。</li>
+        <li>Chrome / Edge 深色侧边栏框的真实颜色需要在两个浏览器里截图核对，本页的框色是近似值。</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<script>
+// ---------- 方案定义：每个令牌 [浅色, 深色] ----------
+// ---------- 松烟变体：只用墨、棕、黄、灰，改深浅、冷暖、彩度和占比 ----------
+// 每个令牌 [浅色, 深色]。浅色的 surface 一律纯白，和浏览器侧边栏的白框连成一片。
+const STATUS = {
+  success:          ["#4d7a45", "#a8c296"],
+  warn:             ["#8a5a00", "#e8c37c"],
+  "warn-bg":        ["#fdf7ea", "#2c2419"],
+  "warn-border":    ["#e2c68e", "#6a5428"],
+  error:            ["#b3261e", "#ef9a86"],
+};
+
+// 原版松烟的骨架：暖墨、宣纸灰、茶炭暗底
+const PINE_BASE = {
+  surface:          ["#ffffff", "#201c18"],
+  raised:           ["#f6f4f0", "#2a241f"],
+  hover:            ["#efebe5", "#332c26"],
+  ink:              ["#22201d", "#e5dcd0"],
+  muted:            ["#6e675e", "#9d8f7f"],
+  divider:          ["#e6e1d9", "#3b332b"],
+  input:            ["#ffffff", "#2a241f"],
+  "input-border":   ["#968e83", "#7a6c5e"],
+  bubble:           ["#f2eee7", "#302922"],
+  "on-bubble":      ["#22201d", "#f5eee4"],
+  action:           ["#2a2622", "#efe7da"],
+  "on-action":      ["#faf6ee", "#201c18"],
+  "action-hover":   ["#3a352f", "#fbf5ec"],
+  "action-pressed": ["#191714", "#d9cfc0"],
+  "action-border":  ["#a39a8e", "#6a5d50"],
+  agent:            ["#efebe5", "#332c26"],
+  "on-agent":       ["#4a443d", "#c2b5a6"],
+};
+// 原版的松脂琥珀
+const RESIN = {
+  link:             ["#22201d", "#e5bc89"],
+  underline:        ["#c9964f", "#8f6e47"],
+  focus:            ["#22201d", "#e5dcd0"],
+  citation:         ["#f7ecda", "#3a2e21"],
+  "on-citation":    ["#7c4f14", "#e5bc89"],
+  "citation-hover": ["#f0dfc2", "#46382a"],
+  run:              ["#b07a30", "#d4a36a"],
+  mark:             ["#f7e2b5", "#59462e"],
+};
+
+const PALETTES = {
+  pine: {
+    name: "松脂",
+    blurb: "上一轮的松烟：暖墨按钮、宣纸灰、松脂琥珀，暗色照搬 blue-editor。",
+    story: `<h2>松脂（原版松烟）</h2>
+      <p>其余几套都从这套出发，每套只往一个方向调。浅色是白底、暖灰、墨色主按钮，只用琥珀一种强调色；暗色基本照搬 blue-editor 松烟主题的茶炭底、米白字和松脂琥珀。</p>`,
+    t: { ...PINE_BASE, ...RESIN, ...STATUS },
+  },
+
+  scorched: {
+    name: "焦墨",
+    blurb: "往深里走：墨更黑、灰更清，琥珀更沉，暗色底压到最深。",
+    story: `<h2>焦墨</h2>
+      <p>国画里最浓、最干的墨。主按钮和正文接近纯黑，次要文字也压深一档，琥珀转成更沉的金褐。对比最强，长时间看字最省力；暗色底压到 <code>#171412</code>，在深色浏览器框里最干净。</p>
+      <p>代价是浅色模式下黑色块分量重，界面显得硬朗、严肃。</p>`,
+    t: {
+      ...STATUS,
+      surface:          ["#ffffff", "#171412"],
+      raised:           ["#f5f3ef", "#211d19"],
+      hover:            ["#ece8e1", "#2a251f"],
+      ink:              ["#161412", "#efe8dd"],
+      muted:            ["#5f5850", "#a39684"],
+      divider:          ["#e2ddd4", "#332c25"],
+      input:            ["#ffffff", "#1e1a17"],
+      "input-border":   ["#8c8378", "#76695a"],
+      bubble:           ["#f0ece4", "#28221c"],
+      "on-bubble":      ["#161412", "#f7f1e7"],
+      action:           ["#141210", "#f5eee3"],
+      "on-action":      ["#fbf8f2", "#171412"],
+      "action-hover":   ["#2a2622", "#fffaf2"],
+      "action-pressed": ["#0a0908", "#ddd3c4"],
+      "action-border":  ["#8f877c", "#6e6152"],
+      agent:            ["#ece8e1", "#2a251f"],
+      "on-agent":       ["#3f3a34", "#c9bcac"],
+      link:             ["#161412", "#e8b878"],
+      underline:        ["#c08a3a", "#94703f"],
+      focus:            ["#161412", "#efe8dd"],
+      citation:         ["#f6e8cf", "#382b1b"],
+      "on-citation":    ["#6e4510", "#ebc084"],
+      "citation-hover": ["#efdcb8", "#45351f"],
+      run:              ["#a87124", "#dcaa62"],
+      mark:             ["#f5dca2", "#5c4523"],
+    },
+  },
+
+  wash: {
+    name: "淡墨",
+    blurb: "往浅里走：主按钮从焦墨降到淡墨灰，整屏更轻。",
+    story: `<h2>淡墨</h2>
+      <p>其他都和原版一样，只把主按钮从近乎纯黑降到淡墨灰，用户气泡也再淡一点。发送键和“允许一次”不再是屏幕上最黑的东西，视线留给回答。</p>
+      <p>按钮弱了以后，主次靠位置和形状区分；需要确认的操作依然有黄色卡片托着。</p>`,
+    t: {
+      ...PINE_BASE, ...RESIN, ...STATUS,
+      bubble:           ["#f4f1ec", "#2d2722"],
+      action:           ["#5a544d", "#cfc5b8"],
+      "on-action":      ["#faf6ee", "#201c18"],
+      "action-hover":   ["#4b4640", "#ddd4c8"],
+      "action-pressed": ["#3e3a35", "#b9aea0"],
+    },
+  },
+
+  paper: {
+    name: "熟宣",
+    blurb: "往暖里走：灰里多一点米黄，琥珀偏蜂蜜色，暗色更像旧纸。",
+    story: `<h2>熟宣</h2>
+      <p>熟宣比生宣黄一些、更润。底仍是纯白，但气泡、chip、悬停这些浅灰都带了米黄；墨色带一点茶褐，琥珀偏向蜂蜜。整体最温暖、最像纸，和树懒的毛茸茸最搭。</p>
+      <p>米黄的气泡和黄色的确认卡片色相接近，要靠描边和标题区分。</p>`,
+    t: {
+      ...STATUS,
+      surface:          ["#ffffff", "#221d18"],
+      raised:           ["#f8f4ec", "#2c251f"],
+      hover:            ["#f2ebdf", "#352d25"],
+      ink:              ["#2b241d", "#ebe0cf"],
+      muted:            ["#74685a", "#a39380"],
+      divider:          ["#ebe2d4", "#3e342a"],
+      input:            ["#ffffff", "#2a231d"],
+      "input-border":   ["#9a8d7c", "#7e6e5c"],
+      bubble:           ["#f5eee2", "#342b23"],
+      "on-bubble":      ["#2b241d", "#f5ecdd"],
+      action:           ["#2f2720", "#f0e4d0"],
+      "on-action":      ["#fbf6ec", "#221d18"],
+      "action-hover":   ["#40362d", "#f8eedf"],
+      "action-pressed": ["#1f1a15", "#dccdb6"],
+      "action-border":  ["#a89a87", "#6e5f4e"],
+      agent:            ["#f2ebdf", "#352d25"],
+      "on-agent":       ["#574a3c", "#c7b6a0"],
+      link:             ["#2b241d", "#e9c07f"],
+      underline:        ["#cf9e55", "#937048"],
+      focus:            ["#2b241d", "#ebe0cf"],
+      citation:         ["#f8ebd3", "#3c2f1f"],
+      "on-citation":    ["#77501a", "#e9c07f"],
+      "citation-hover": ["#f1ddb9", "#48392a"],
+      run:              ["#b18034", "#d8aa66"],
+      mark:             ["#f8e3b0", "#5b4628"],
+    },
+  },
+
+  chestnut: {
+    name: "栗墨",
+    blurb: "往棕里走：墨里掺栗壳棕，点缀从琥珀换成赭石，最接近树懒毛色。",
+    story: `<h2>栗墨</h2>
+      <p>保留“棕”，但不是现在那种中间调的棕按钮：主按钮是近黑的栗壳色，只有贴近看才看出是棕；灰色里带一点毛色的红棕，点缀从琥珀换成更土的赭石。和 logo 的毛色 <code>#827269</code> 最接近。</p>
+      <p>赭石偏橙，和错误红的距离比琥珀近一些。</p>`,
+    t: {
+      ...STATUS,
+      surface:          ["#ffffff", "#231c16"],
+      raised:           ["#f6f2ee", "#2d241d"],
+      hover:            ["#efe8e1", "#372c23"],
+      ink:              ["#261e19", "#e9ddcf"],
+      muted:            ["#6f6158", "#a6927f"],
+      divider:          ["#e7ddd4", "#40332a"],
+      input:            ["#ffffff", "#2b221c"],
+      "input-border":   ["#998a7e", "#80695a"],
+      bubble:           ["#f1e9e1", "#352a22"],
+      "on-bubble":      ["#261e19", "#f3e8da"],
+      action:           ["#33261d", "#ead9c5"],
+      "on-action":      ["#fbf5ef", "#231c16"],
+      "action-hover":   ["#45352a", "#f3e5d4"],
+      "action-pressed": ["#241a14", "#d4c0aa"],
+      "action-border":  ["#a8968a", "#715d4e"],
+      agent:            ["#efe8e1", "#372c23"],
+      "on-agent":       ["#57473c", "#c6b19e"],
+      link:             ["#261e19", "#e8b38a"],
+      underline:        ["#c48a5c", "#8d6448"],
+      focus:            ["#261e19", "#e9ddcf"],
+      citation:         ["#f6e5d6", "#3d2b1f"],
+      "on-citation":    ["#7d4519", "#e8b38a"],
+      "citation-hover": ["#efd5bf", "#4a3427"],
+      run:              ["#b06d34", "#d69a68"],
+      mark:             ["#f6dcbf", "#5c3f28"],
+    },
+  },
+
+  gamboge: {
+    name: "藤黄",
+    blurb: "往黄里走：骨架不变，点缀从橙调琥珀换成更纯的藤黄。",
+    story: `<h2>藤黄</h2>
+      <p>藤黄是国画里的黄。骨架和原版一样，只把点缀从偏橙的琥珀换成偏柠檬的金黄：引用、运行点、网页高亮都更亮、更像荧光笔，和墨黑的对比更跳。</p>
+      <p>黄色在白底上天生对比低，所以引用编号的字压到了深金色才达标；暗色下的黄最好看。</p>`,
+    t: {
+      ...PINE_BASE, ...STATUS,
+      link:             ["#22201d", "#e8cd72"],
+      underline:        ["#d1aa3c", "#8f7a3a"],
+      focus:            ["#22201d", "#e5dcd0"],
+      citation:         ["#faf0cc", "#3a321a"],
+      "on-citation":    ["#6b5300", "#e8cd72"],
+      "citation-hover": ["#f4e4a8", "#463c20"],
+      run:              ["#a88000", "#dcbc55"],
+      mark:             ["#fbea9e", "#5a4a1c"],
+    },
+  },
+
+  smoke: {
+    name: "烟灰", tag: "已选用",
+    blurb: "往灰里走：暖意降到最低，几乎无彩，琥珀褪成黄铜。",
+    story: `<h2>烟灰</h2>
+      <p>把原版的暖意抽掉大半：灰色只剩一丝暖，墨色接近中性黑，点缀从琥珀褪成低彩度的黄铜。最克制、最“工具”，和浏览器自己的界面最融洽，暗色底也是中性炭灰。</p>
+      <p>树懒的温度感最弱。</p>`,
+    t: {
+      ...STATUS,
+      surface:          ["#ffffff", "#1e1e1d"],
+      raised:           ["#f4f4f2", "#282827"],
+      hover:            ["#ebebe8", "#31312f"],
+      ink:              ["#222221", "#e6e5e2"],
+      muted:            ["#676663", "#a09f9a"],
+      divider:          ["#e2e1de", "#3a3937"],
+      input:            ["#ffffff", "#252524"],
+      "input-border":   ["#8f8e8a", "#767571"],
+      bubble:           ["#efeeeb", "#2d2d2b"],
+      "on-bubble":      ["#222221", "#efeeeb"],
+      action:           ["#262625", "#eae9e5"],
+      "on-action":      ["#fafaf8", "#1e1e1d"],
+      "action-hover":   ["#383836", "#f6f5f2"],
+      "action-pressed": ["#171716", "#d2d1cc"],
+      "action-border":  ["#a09f9a", "#62615d"],
+      agent:            ["#ebebe8", "#31312f"],
+      "on-agent":       ["#4a4946", "#bdbcb7"],
+      link:             ["#222221", "#d9bd8a"],
+      underline:        ["#bfa06a", "#86714d"],
+      focus:            ["#222221", "#e6e5e2"],
+      citation:         ["#f3ecdd", "#363024"],
+      "on-citation":    ["#6b5527", "#dcc08c"],
+      "citation-hover": ["#eadfc8", "#41392b"],
+      run:              ["#9c7b3e", "#cdaa6c"],
+      mark:             ["#f1e2bd", "#544630"],
+    },
+  },
+
+  beeswax: {
+    name: "蜜蜡",
+    blurb: "琥珀占比更大：用户气泡也染成淡琥珀，墨色只留给按钮和正文。",
+    story: `<h2>蜜蜡</h2>
+      <p>色相和原版完全一样，只改占比：用户气泡从灰变成淡琥珀，引用编号相应加深一档以免和气泡混在一起。打开就能看出这是“黄色调”的产品，墨色只留给按钮和正文。</p>
+      <p>长对话里每条用户消息都是一块淡黄，比灰气泡更显眼。</p>`,
+    t: {
+      ...PINE_BASE, ...RESIN, ...STATUS,
+      bubble:           ["#f8eddb", "#3a2f22"],
+      "on-bubble":      ["#2a2218", "#f5e6cc"],
+      citation:         ["#f2dcb4", "#4a3a24"],
+      "on-citation":    ["#6e4510", "#efc68c"],
+      "citation-hover": ["#ead0a0", "#564330"],
+      hover:            ["#f3ede3", "#352d25"],
+    },
+  },
+  current: {
+    name: "现状",
+    blurb: "B + L2 / 01 雾灰与原棕，即 palette.css 当前取值，用来对比。",
+    story: `<h2>现状：雾灰与原棕</h2>
+      <p>当前 <code>palette.css</code> 的取值。没有的令牌按现在组件实际用的颜色补：悬停、Agent 标签都是 <code>citation</code>，运行点是 <code>action</code>，高亮沿用原型里的 <code>page-mark</code>。</p>`,
+    t: {
+      surface:          ["#f2f2f4", "#202023"],
+      raised:           ["#f2f2f4", "#202023"],
+      hover:            ["#e8ded6", "#493d36"],
+      ink:              ["#252427", "#f5f4f6"],
+      muted:            ["#615e62", "#c6c3c7"],
+      divider:          ["#d5d5d7", "#454548"],
+      input:            ["#ffffff", "#2a2a2d"],
+      "input-border":   ["#807b7b", "#918e93"],
+      bubble:           ["#827269", "#827269"],
+      "on-bubble":      ["#ffffff", "#ffffff"],
+      action:           ["#695449", "#e2cebf"],
+      "on-action":      ["#ffffff", "#30231e"],
+      "action-hover":   ["#57453d", "#e8d9cd"],
+      "action-pressed": ["#4f4038", "#cbb9ab"],
+      "action-border":  ["#78645a", "#d5bdab"],
+      link:             ["#634c40", "#e5ccbb"],
+      underline:        ["#78645a", "#d5bdab"],
+      focus:            ["#78645a", "#d5bdab"],
+      citation:         ["#e8ded6", "#493d36"],
+      "on-citation":    ["#634c40", "#e5ccbb"],
+      "citation-hover": ["#dbd2cb", "#544942"],
+      agent:            ["#e8ded6", "#493d36"],
+      "on-agent":       ["#634c40", "#e5ccbb"],
+      run:              ["#695449", "#e2cebf"],
+      mark:             ["#efe3d6", "#4a3d35"],
+      success:          ["#695449", "#e2cebf"],
+      warn:             ["#8a5a00", "#f0c36b"],
+      "warn-bg":        ["#f2f2f4", "#202023"],
+      "warn-border":    ["#8a5a00", "#f0c36b"],
+      error:            ["#b3261e", "#ffb4ab"],
+    },
+  },
+};
+
+const SERIES = [
+  ["松烟变体：都只用墨、棕、黄、灰", ["pine", "scorched", "wash", "paper", "chestnut", "gamboge", "smoke", "beeswax"]],
+  ["对比", ["current"]],
+];
+
+// ---------- 色卡分组与对比度检查对象 ----------
+const NEW_TOKENS = new Set(["raised", "hover", "agent", "on-agent", "run", "mark", "success", "warn-bg", "warn-border"]);
+const GROUPS = [
+  ["底与文字", [
+    ["surface", "整个侧边栏的底", null],
+    ["raised", "chip、模式槽、代码的浅底", null],
+    ["hover", "图标按钮、列表项悬停", null],
+    ["ink", "正文", "surface"],
+    ["muted", "次要文字、占位符", "surface"],
+    ["divider", "分隔线、卡片描边", null],
+    ["input", "输入框底", null],
+    ["input-border", "输入框边界（≥ 3）", "input", 3],
+  ]],
+  ["对话", [
+    ["bubble", "用户消息气泡", null],
+    ["on-bubble", "气泡里的字", "bubble"],
+    ["citation", "引用编号底", null],
+    ["on-citation", "引用编号字", "citation"],
+    ["citation-hover", "引用悬停", null],
+    ["agent", "Agent 标签底", null],
+    ["on-agent", "Agent 标签字", "agent"],
+    ["mark", "网页里的高亮", null],
+  ]],
+  ["动作", [
+    ["action", "主按钮、发送", null],
+    ["on-action", "主按钮上的字", "action"],
+    ["action-hover", "主按钮悬停", null],
+    ["action-pressed", "主按钮按下", null],
+    ["action-border", "次要按钮描边", null],
+    ["link", "链接、文字按钮", "surface"],
+    ["underline", "链接下划线", null],
+    ["focus", "输入框聚焦边框、键盘聚焦环（≥ 3）", "surface", 3],
+  ]],
+  ["状态", [
+    ["run", "运行中呼吸点（≥ 3）", "surface", 3],
+    ["success", "完成的步骤（≥ 3）", "surface", 3],
+    ["warn", "需要确认的文字", "warn-bg"],
+    ["warn-bg", "确认卡片底", null],
+    ["warn-border", "确认卡片描边", null],
+    ["error", "错误文字", "surface"],
+  ]],
+];
+
+function lum(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [16, 8, 0].map((s) => {
+    const c = ((n >> s) & 255) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+}
+function ratio(a, b) {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function readable(bg) { return lum(bg) > 0.4 ? "#22201d" : "#f5f2ec"; }
+
+// ---------- 图标与 logo ----------
+const ICON = {
+  history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>',
+};
+// logo：头像沿用 brand/mark.svg，字标颜色跟方案的 ink 走
+function logo(ink, outline) {
+  return `<svg class="logo" viewBox="0 0 554 128" aria-label="sidesloth">
+  <g transform="scale(0.5)">
+    <path d="M248 83C248 38 232 22 188 22H129C57 22 8 70 8 137C8 200 54 234 128 234H188C232 234 248 218 248 174Z" fill="#827269" stroke="${outline}" stroke-width="8" stroke-linejoin="round"/>
+    <g transform="translate(117 134) rotate(-15) scale(1.17 1.17)">
+      <path fill="#BCBBBD" d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"/>
+      <g transform="scale(-1 1)"><path fill="#BCBBBD" d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"/></g>
+      <path fill="#FFFDF9" d="M0 -42C-38 -63 -80 -37 -80 1C-68 -5 -62 -16 -48 -18C-30 -21 -17 1 -29 15C-36 24 -49 31 -56 42C-41 52 -22 58 0 58C22 58 41 52 56 42C49 31 36 24 29 15C17 1 30 -21 48 -18C62 -16 68 -5 80 1C80 -37 38 -63 0 -42Z"/>
+      <ellipse fill="#222027" cx="-36" cy="5" rx="6.3" ry="7.1"/><ellipse fill="#222027" cx="36" cy="5" rx="6.3" ry="7.1"/>
+      <path fill="#222027" transform="translate(0 7)" d="M-7.5 -.7C-7.5 -5.5 7.5 -5.5 7.5 -.7C7.5 2.2 2.9 5 0 5C-2.9 5 -7.5 2.2 -7.5 -.7Z"/>
+      <path fill="none" stroke="#222027" stroke-width="4.25" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 16)" d="M-19 2C-16 10 -6 11 0 4C6 11 16 10 19 2"/>
+    </g>
+  </g>
+  <g transform="translate(150 24) scale(1.04)" fill="none" stroke="${ink}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M35 31C25 24 8 26 8 36C8 49 36 42 36 56C36 67 17 69 6.5 61"/><path d="M55 28V65"/><circle cx="55" cy="9" r="7" fill="${ink}" stroke="none"/>
+    <circle cx="93" cy="46.5" r="19"/><path d="M112 7V65"/><path d="M165 60C153 71 130 66 130 46.5C130 21 166 20 166 45H131"/>
+    <path d="M211 31C201 24 184 26 184 36C184 49 212 42 212 56C212 67 193 69 182.5 61"/><path d="M231 7V65"/>
+    <circle cx="269" cy="46.5" r="19"/><path d="M311 14V52Q311 69 328 64M303 28H326"/><path d="M346 7V65M346 46C346 22 380 20 380 44V65"/>
+  </g></svg>`;
+}
+
+// ---------- 渲染 ----------
+function vars(p, i) {
+  return Object.entries(p.t).map(([k, v]) => `--${k}:${v[i]}`).join(";");
+}
+function panelHtml(p, i) {
+  const ink = p.t.ink[i];
+  return `<div class="panel">
+          <div class="p-top">
+            ${logo(ink, p.t.ink[i])}
+            <span class="grow"></span>
+            <span class="ib is-hover" title="悬停态">${ICON.history}</span>
+            <span class="ib">${ICON.plus}</span>
+            <span class="ib">${ICON.gear}</span>
+          </div>
+          <div class="msgs">
+            <div class="u">
+              <div class="u-tags"><span class="tag-agent">${ICON.bolt} Agent</span><span>HTTP 缓存</span></div>
+              <div class="bubble">no-cache 和 no-store 有什么区别？顺便对比一下 GitHub 的响应头。</div>
+            </div>
+            <div class="a">
+              <p><strong>no-cache</strong> 可以存，但每次复用前都要找服务器验证<span class="cite">1</span>；<strong>no-store</strong> 完全不存。</p>
+              <p>私有缓存只给当前浏览器用<span class="cite is-hover">2</span>，详见 <a href="#">共享缓存</a>。</p>
+            </div>
+            <div class="steps">
+              <div class="step">${ICON.check}读取 MDN 页面正文</div>
+              <div class="step">${ICON.check}打开 github.com 标签页</div>
+              <div class="step now"><span class="run-dot"></span>读取 api.github.com 的响应头…</div>
+            </div>
+            <div class="approve">
+              <p><b>需要确认</b>：在 github.com 上点击“Star”。这会修改你的账号数据。</p>
+              <div class="row"><button class="btn btn-secondary">跳过</button><button class="btn btn-primary">允许一次</button></div>
+            </div>
+            <div class="err">${ICON.alert}模型服务返回 429，稍后重试或换一个模型。</div>
+          </div>
+          <div class="composer-wrap">
+            <div class="composer is-focus">
+              <span class="chip"><i></i><span>HTTP 缓存 - MDN Web Docs</span></span>
+              <div class="ph">继续问，或让它去做…</div>
+              <div class="ctrl">
+                <span class="modes"><span>问答</span><span class="on">Agent</span></span>
+                <span class="send">${ICON.send}</span>
+              </div>
+            </div>
+          </div>
+        </div>`;
+}
+function windowHtml(p, mode) {
+  const i = mode === "light" ? 0 : 1;
+  return `<div>
+  <p class="win-cap">${mode === "light" ? "Chrome 浅色" : "Chrome 深色"}</p>
+  <div class="win" data-mode="${mode}" style="${vars(p, i)}">
+    <div class="tabs"><div class="tab">HTTP 缓存 - MDN Web Docs</div></div>
+    <div class="toolbar"><div class="omni">developer.mozilla.org/zh-CN/docs/Web/HTTP/Caching</div></div>
+    <div class="viewport">
+      <article class="webpage">
+        <p class="site">MDN Web Docs</p>
+        <h3>HTTP 缓存</h3>
+        <p>HTTP 缓存会存储与请求关联的响应，并将存储的响应复用于后续请求。</p>
+        <p><mark>如果响应包含 <code>Cache-Control: no-cache</code>，缓存在复用之前必须先向源服务器验证。</mark>这并不意味着不缓存。</p>
+        <p>私有缓存是绑定到特定客户端的缓存，通常是浏览器缓存。由于存储的响应不与其他客户端共享，私有缓存可以存储该用户的个性化响应。</p>
+        <p><mark>共享缓存位于客户端和服务器之间，可以存储能在用户之间共享的响应。</mark></p>
+        <p>启发式缓存：即使没有 Cache-Control，响应也可能根据 Last-Modified 被缓存。</p>
+      </article>
+      <div class="sp-host">
+        <div class="sp-head"><span>sidesloth</span><span class="grow"></span><span>⋮</span><span>✕</span></div>
+        ${panelHtml(p, i)}
+      </div>
+    </div>
+  </div></div>`;
+}
+
+function tokenHtml(p, [name, use, against, min = 4.5]) {
+  const [l, d] = p.t[name];
+  const check = (i) => {
+    if (!against) return "";
+    const r = ratio(p.t[name][i], p.t[against][i]);
+    return `<span class="ratio ${r >= min ? "ok" : "bad"}">${r.toFixed(1)}</span>`;
+  };
+  return `<div class="tok">
+    <div class="sw"><div style="background:${l};color:${readable(l)}">浅</div><div style="background:${d};color:${readable(d)}">深</div></div>
+    <div class="meta"><b>${name}</b>${NEW_TOKENS.has(name) ? '<span class="badge">新增</span>' : ""}<br>
+      <span class="hex">${l}</span>${check(0)} · <span class="hex">${d}</span>${check(1)}<br>
+      <span class="use">${use}${against ? `，对比 ${against}` : ""}</span></div>
+  </div>`;
+}
+
+function render(key) {
+  const p = PALETTES[key];
+  for (const b of document.querySelectorAll(".pick, .ov-card")) {
+    b.setAttribute("aria-pressed", String(b.dataset.key === key));
+  }
+  document.getElementById("story").innerHTML = p.story;
+  document.getElementById("windows").innerHTML = windowHtml(p, "light") + windowHtml(p, "dark");
+  document.getElementById("groups").innerHTML = GROUPS.map(([title, list]) =>
+    `<div class="group"><h3>${title}</h3><div class="tokens">${list.map((t) => tokenHtml(p, t)).join("")}</div></div>`
+  ).join("");
+  history.replaceState(null, "", `#${key}`);
+}
+
+const pickHtml = (key) => { const p = PALETTES[key]; return `<button type="button" class="pick" data-key="${key}" aria-pressed="false">
+    <span class="dots">${["action", "bubble", "citation", "run"].map((k) => `<i style="background:${p.t[k][0]}"></i>`).join("")}</span>
+    <b>${p.name}${p.tag ? `<span class="badge">${p.tag}</span>` : ""}</b>
+    <small>${p.blurb}</small>
+  </button>`; };
+document.getElementById("picker").innerHTML = SERIES.map(([title, keys]) =>
+  `<p class="series">${title}</p>${keys.map(pickHtml).join("")}`
+).join("");
+document.getElementById("picker").addEventListener("click", (e) => {
+  const b = e.target.closest(".pick");
+  if (b) render(b.dataset.key);
+});
+document.getElementById("overview").innerHTML = SERIES.flatMap(([, keys]) => keys).map((key) => {
+  const p = PALETTES[key];
+  return `<div class="ov-card" role="button" tabindex="0" data-key="${key}" aria-pressed="false" aria-label="${p.name}">
+    <span class="ov-title"><b>${p.name}</b><small>${p.blurb}</small></span>
+    <span class="ov-pair">
+      <span class="ov-host" data-mode="light" style="${vars(p, 0)}">${panelHtml(p, 0)}</span>
+      <span class="ov-host" data-mode="dark" style="${vars(p, 1)}">${panelHtml(p, 1)}</span>
+    </span>
+  </div>`;
+}).join("");
+const openCard = (e) => {
+  const b = e.target.closest(".ov-card");
+  if (!b) return;
+  render(b.dataset.key);
+  const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelector(".detail-h").scrollIntoView({ behavior: smooth ? "smooth" : "auto" });
+};
+document.getElementById("overview").addEventListener("click", openCard);
+document.getElementById("overview").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCard(e); }
+});
+render(PALETTES[location.hash.slice(1)] ? location.hash.slice(1) : "smoke");
+</script>
+</body>
+</html>

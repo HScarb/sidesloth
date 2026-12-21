@@ -27,11 +27,11 @@
   }
 
   .icon-btn {
-    @apply grid size-[30px] shrink-0 place-items-center rounded-lg hover:bg-citation hover:text-link;
+    @apply grid size-[30px] shrink-0 place-items-center rounded-lg hover:bg-hover hover:text-ink;
   }
 
   .suggestion {
-    @apply -ml-2 flex items-center gap-2.5 rounded-lg px-2 py-[7px] text-start enabled:hover:bg-citation disabled:opacity-50;
+    @apply -ml-2 flex items-center gap-2.5 rounded-lg px-2 py-[7px] text-start enabled:hover:bg-hover disabled:opacity-50;
   }
 
   .suggestion > svg {
@@ -39,7 +39,7 @@
   }
 
   .agent-tag {
-    @apply inline-flex items-center gap-1 rounded-[5px] bg-citation px-1.5 text-xs leading-5 text-on-citation;
+    @apply inline-flex items-center gap-1 rounded-[5px] bg-tag px-1.5 text-xs leading-5 text-on-tag;
   }
 
   .page-chip {
@@ -51,7 +51,7 @@
   }
 
   .btn-ghost {
-    @apply rounded-lg px-2 py-1 text-link enabled:hover:bg-citation disabled:opacity-50;
+    @apply rounded-lg px-2 py-1 text-link enabled:hover:bg-hover disabled:opacity-50;
   }
 
   @media (width < 370px) {
@@ -73,7 +73,7 @@
   }
 
   .run-dot {
-    @apply inline-block size-2 shrink-0 rounded-full bg-action;
+    @apply inline-block size-2 shrink-0 rounded-full bg-run;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -113,6 +113,6 @@
   }
 
   .btn-secondary {
-    @apply rounded-lg border border-action-border px-3 py-2 text-link enabled:hover:bg-citation disabled:opacity-50;
+    @apply rounded-lg border border-action-border px-3 py-2 text-link enabled:hover:bg-hover disabled:opacity-50;
   }
 }

@@ -132,7 +132,7 @@ const HistoryView: Component<{
               <div
                 data-conversation={row().id}
                 aria-current={row().id === props.chat.state.conversationId ? "true" : "false"}
-                class="group flex items-start gap-1 rounded-lg [contain-intrinsic-size:auto_56px] [content-visibility:auto] hover:bg-citation/55 focus-within:bg-citation/55 aria-[current=true]:bg-citation aria-[current=true]:inset-shadow-[3px_0_var(--color-action-border)]"
+                class="group flex items-start gap-1 rounded-lg [contain-intrinsic-size:auto_56px] [content-visibility:auto] hover:bg-hover focus-within:bg-hover aria-[current=true]:bg-hover aria-[current=true]:inset-shadow-[3px_0_var(--color-action-border)]"
               >
                 <div class="min-w-0 flex-1">
                   <button

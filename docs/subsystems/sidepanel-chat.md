@@ -14,7 +14,7 @@
 - [settings](../../apps/extension/src/platform/settings.ts) 用 `chrome.storage.local` 的 `settings` 保存服务商，
   `capabilities` 按服务商 origin 和主模型名保存工具检测结果。`panel:mode` 单独记住用户上次选择的问答或 Agent。
 - [msg](../../apps/extension/src/ui/i18n.ts) 按浏览器语言读取 en 或 zh_CN。浏览器已有标题栏，面板不再重复显示字标；
-  空白对话用[独立树懒图形](../../apps/extension/public/brand/)，和[雾灰与原棕](../../apps/extension/src/ui/palette.css)一起跟随系统明暗模式。
+  空白对话用[独立树懒图形](../../apps/extension/public/brand/)，和[烟灰](../../apps/extension/src/ui/palette.css)色板一起跟随系统明暗模式。
 
 ## 运行路径
 
