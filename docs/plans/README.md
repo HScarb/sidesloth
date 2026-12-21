@@ -12,6 +12,7 @@
 | [后台执行、历史对话与 Agent 模式](2026-12-21-background-agent-runtime.md) | in-progress | 2026-12-21 |
 | [多个模型服务商、设置页与侧边栏模型菜单](2026-12-21-multi-provider-settings.md) | in-progress | 2026-12-21 |
 | [展示 Agent 的动作：思考、过程与工作时长](2026-12-21-agent-activity-display.md) | in-progress | 2026-12-21 |
+| [安装时的站点访问权限与多标签页引用](2026-12-21-tab-references.md) | draft | 2026-12-21 |
 
 ## 什么时候写计划
 

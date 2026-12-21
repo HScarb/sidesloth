@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sidesloth 多标签页引用：交互方案</title>
+<style>
+/* 说明页自身的配色，固定不随方案切换 */
+:root {
+  --doc-bg: #f3f2ef;
+  --doc-ink: #22201d;
+  --doc-muted: #6b655f;
+  --doc-line: #dcd8d1;
+  --doc-card: #fff;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--doc-bg);
+  color: var(--doc-ink);
+}
+button, input, textarea { font: inherit; color: inherit; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 32px 24px 64px; }
+header.doc h1 { font-size: 26px; line-height: 1.3; margin: 0 0 6px; font-weight: 650; letter-spacing: -.01em; }
+header.doc p { margin: 0 0 4px; color: var(--doc-muted); max-width: 80ch; }
+
+.controls { display: grid; gap: 14px; margin: 22px 0 14px; }
+.group { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.group > span { flex-basis: 100%; font-size: 13px; color: var(--doc-muted); margin-bottom: -4px; }
+.pick {
+  display: grid; gap: 2px; min-width: 200px; max-width: 360px; padding: 10px 14px; border-radius: 12px; cursor: pointer;
+  background: var(--doc-card); border: 1px solid var(--doc-line); text-align: left;
+}
+.pick:hover { border-color: #b9b2a8; }
+.pick[aria-pressed="true"] { border-color: var(--doc-ink); box-shadow: inset 0 0 0 1px var(--doc-ink); }
+.pick:focus-visible { outline: 2px solid var(--doc-ink); outline-offset: 2px; }
+.pick b { font-weight: 600; }
+.pick small { color: var(--doc-muted); font-size: 12px; line-height: 1.45; }
+.pick.slim { min-width: 0; padding: 6px 12px; }
+.rec { font-size: 11px; padding: 0 6px; border-radius: 4px; background: #efe6d2; color: #6b5527; margin-left: 6px; font-weight: 500; }
+.reset { margin-left: auto; align-self: center; background: none; border: 1px solid var(--doc-line); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+.reset:hover { background: var(--doc-card); }
+
+.story { margin: 4px 0 18px; padding: 14px 18px; background: var(--doc-card); border: 1px solid var(--doc-line); border-radius: 12px; }
+.story h2 { font-size: 16px; margin: 0 0 4px; font-weight: 620; }
+.story p { margin: 0 0 6px; max-width: 90ch; }
+.story .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 24px; }
+.story ul { margin: 2px 0 0; padding-left: 1.2em; }
+.story li { margin: 2px 0; }
+.story .k { font-size: 12px; color: var(--doc-muted); margin-top: 6px; }
+.try { font-size: 13px; color: var(--doc-muted); margin: 0 0 8px 2px; }
+kbd { font: 12px ui-monospace, Consolas, monospace; padding: 0 5px; border: 1px solid var(--doc-line); border-bottom-width: 2px; border-radius: 4px; background: var(--doc-card); }
+
+/* ---------- 浏览器外框 ---------- */
+.win { border-radius: 12px; overflow: hidden; position: relative; box-shadow: 0 1px 2px #0000001a, 0 8px 24px -12px #00000040; }
+[data-mode="light"] { --fr: #dfe3ea; --fr-top: #fff; --fr-ink: #444746; --pg: #fff; --pg-ink: #1f1f1f; --pg-muted: #5e5e5e; --pg-bar: #ecebe8; }
+[data-mode="dark"]  { --fr: #1f1f1f; --fr-top: #282828; --fr-ink: #c4c7c5; --pg: #1b1b1b; --pg-ink: #e3e3e3; --pg-muted: #9a9a9a; --pg-bar: #2c2c2b; }
+.tabs { background: var(--fr); padding: 7px 8px 0; display: flex; gap: 2px; overflow: hidden; }
+.tab {
+  background: transparent; color: var(--fr-ink); font-size: 12px; padding: 6px 10px; border: 0; border-radius: 9px 9px 0 0;
+  flex: 0 1 170px; min-width: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; cursor: pointer;
+}
+.tab:hover { background: color-mix(in srgb, var(--fr-top) 50%, transparent); }
+.tab[aria-selected="true"] { background: var(--fr-top); }
+.tab.asleep { opacity: .55; }
+.toolbar { background: var(--fr-top); padding: 6px 10px; display: flex; gap: 8px; align-items: center; }
+.omni { flex: 1; background: var(--fr); color: var(--fr-ink); border-radius: 999px; padding: 4px 14px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ext { width: 24px; height: 24px; border-radius: 50%; background: #827269; box-shadow: inset 0 0 0 5px #bcbbbd; }
+.body { display: flex; height: 660px; background: var(--fr); }
+.page { flex: 1; min-width: 0; background: var(--pg); color: var(--pg-ink); padding: 28px 32px; overflow: hidden; border-right: 1px solid var(--fr); }
+.page h3 { margin: 0 0 4px; font-size: 22px; line-height: 1.3; }
+.page .host { color: var(--pg-muted); font-size: 12.5px; margin-bottom: 20px; }
+.page .bar { height: 11px; border-radius: 4px; background: var(--pg-bar); margin: 0 0 10px; }
+.page .bar.hl { background: #f3ecdd; outline: 3px solid #f3ecdd; }
+[data-mode="dark"] .page .bar.hl { background: #363024; outline-color: #363024; }
+.page .gap { height: 14px; }
+.page .unsup { color: var(--pg-muted); }
+
+/* ---------- 侧边栏：烟灰色板 ---------- */
+.panel {
+  --surface: #fff; --raised: #f4f4f2; --hover: #ebebe8; --ink: #222221; --muted: #676663; --divider: #e2e1de;
+  --bubble: #efeeeb; --tag: #ebebe8; --on-tag: #4a4946; --action: #262625; --on-action: #fafaf8; --action-hover: #383836;
+  --link: #222221; --underline: #bfa06a; --citation: #f3ecdd; --on-citation: #6b5527; --citation-hover: #eadfc8;
+  --run: #9c7b3e; --input: #fff; --input-border: #8f8e8a; --focus: #222221; --warn: #8a5a00;
+  flex: 0 0 auto; background: var(--surface); color: var(--ink); display: flex; flex-direction: column; position: relative;
+  font-size: 13.5px; line-height: 1.55;
+}
+.panel[data-mode="dark"] {
+  --surface: #1e1e1d; --raised: #282827; --hover: #31312f; --ink: #e6e5e2; --muted: #a09f9a; --divider: #3a3937;
+  --bubble: #2d2d2b; --tag: #31312f; --on-tag: #bdbcb7; --action: #eae9e5; --on-action: #1e1e1d; --action-hover: #f6f5f2;
+  --link: #d9bd8a; --underline: #86714d; --citation: #363024; --on-citation: #dcc08c; --citation-hover: #41392b;
+  --run: #cdaa6c; --input: #252524; --input-border: #767571; --focus: #e6e5e2; --warn: #e8c37c;
+}
+:where(.panel) :where(button) { cursor: pointer; background: none; border: 0; padding: 0; }
+:where(.panel) :where(button:disabled) { cursor: default; }
+.msgs { flex: 1; overflow-y: auto; padding: 14px 14px 6px; display: flex; flex-direction: column; gap: 14px; }
+.empty { margin: auto 6px 8px; color: var(--muted); font-size: 13px; }
+.empty b { color: var(--ink); font-weight: 600; }
+.u { align-self: flex-end; max-width: 88%; display: grid; justify-items: end; gap: 4px; }
+.u .refs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.u .bubble { background: var(--bubble); padding: 7px 11px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; word-break: break-word; }
+.mini { display: inline-flex; align-items: center; gap: 4px; max-width: 200px; height: 22px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--divider); color: var(--muted); font-size: 11.5px; }
+.mini span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a p { margin: 0 0 8px; }
+.a .meta { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.cite {
+  display: inline-grid; place-items: center; min-width: 18px; height: 17px; padding: 0 4px; margin: 0 1px; border-radius: 5px;
+  font-size: 11px; font-weight: 600; vertical-align: 1px; background: var(--citation); color: var(--on-citation); border: 1px solid transparent;
+}
+.cite:hover { background: var(--citation-hover); }
+.cite.other { background: transparent; border-color: var(--underline); }
+.cite.other:hover { background: var(--citation); }
+.run-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--run); animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .run-dot { animation: none; } }
+
+.tools { display: flex; gap: 2px; padding: 0 10px 4px; color: var(--muted); }
+.icon-btn { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 8px; }
+.icon-btn:hover { background: var(--hover); color: var(--ink); }
+.dock { padding: 0 10px 10px; position: relative; }
+.composer {
+  display: grid; gap: 4px; border: 1px solid var(--input-border); background: var(--input); border-radius: 14px; padding: 8px;
+}
+.composer:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.refbar { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; align-items: center; }
+.chip {
+  display: inline-flex; height: 26px; max-width: 100%; min-width: 0; align-items: center; border-radius: 7px;
+  border: 1px solid var(--divider); font-size: 12px; background: var(--raised);
+}
+.chip .main { display: flex; height: 100%; min-width: 0; align-items: center; gap: 6px; padding: 0 4px 0 8px; border-radius: 6px 0 0 6px; }
+.chip .main:hover { background: var(--hover); }
+.chip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .s { flex-shrink: 0; color: var(--muted); }
+.chip .s.grant { color: var(--link); font-weight: 500; }
+.chip .x { display: grid; width: 24px; height: 100%; flex-shrink: 0; place-items: center; border-left: 1px solid var(--divider); color: var(--muted); border-radius: 0 6px 6px 0; }
+.chip .x:hover { background: var(--hover); color: var(--ink); }
+.chip.other { max-width: 190px; }
+.chip.ghost { background: transparent; border-style: dashed; color: var(--muted); }
+.chip.ghost .main { padding-right: 8px; border-radius: 6px; }
+.chip.ghost:hover { color: var(--ink); }
+.chip.add .main { padding: 0 8px; }
+.plus { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 7px; color: var(--muted); border: 1px dashed var(--divider); }
+.plus:hover, .plus[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.site {
+  display: inline-grid; width: 16px; height: 16px; flex-shrink: 0; place-items: center; border-radius: 4px;
+  background: var(--tag); color: var(--on-tag); font-size: 10px; font-weight: 700; text-transform: uppercase; line-height: 1;
+}
+.strip { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; align-items: center; }
+.strip .lbl { flex-shrink: 0; font-size: 11.5px; color: var(--muted); padding-right: 2px; }
+.strip .chip { flex-shrink: 0; max-width: 150px; }
+textarea.ta { width: 100%; resize: none; border: 0; background: transparent; padding: 4px 4px 2px; outline: none; line-height: 1.55; color: var(--ink); }
+textarea.ta::placeholder { color: color-mix(in srgb, var(--muted) 85%, transparent); }
+.foot { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.mode { display: inline-flex; border: 1px solid var(--divider); background: var(--raised); border-radius: 9px; padding: 2px; }
+.mode button { padding: 1px 8px; border-radius: 7px; color: var(--muted); }
+.mode button[aria-pressed="true"] { background: var(--input); color: var(--ink); box-shadow: 0 0 0 1px var(--divider); }
+.model { color: var(--muted); padding: 2px 6px; border-radius: 7px; }
+.model:hover { background: var(--hover); color: var(--ink); }
+.send { margin-left: auto; display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: var(--action); color: var(--on-action); }
+.send:hover:not(:disabled) { background: var(--action-hover); }
+.send:disabled { opacity: .5; }
+.notice { margin: 6px 4px 0; font-size: 12.5px; color: var(--warn); }
+
+/* 方案一：向上浮层 */
+.pop {
+  position: absolute; left: 10px; right: 10px; bottom: calc(100% - 4px); z-index: 5;
+  background: var(--input); border: 1px solid var(--divider); border-radius: 12px;
+  box-shadow: 0 10px 28px -10px #0000004d, 0 1px 3px #0000001a; display: flex; flex-direction: column; max-height: 360px;
+}
+.pop-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; color: var(--muted); font-size: 12px; }
+.pop-head input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--ink); font-size: 13px; }
+.pop-head .q { color: var(--ink); font-weight: 600; }
+.list { overflow-y: auto; padding: 0 4px 4px; }
+.sec { font-size: 11.5px; color: var(--muted); padding: 6px 8px 2px; }
+.row {
+  display: grid; grid-template-columns: 16px 16px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%;
+  padding: 5px 8px; border-radius: 8px; text-align: left;
+}
+.row:hover:not(:disabled), .row.kb { background: var(--hover); }
+.row:disabled { opacity: .5; }
+.row .ck { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--input-border); display: grid; place-items: center; color: var(--on-action); }
+.row[aria-checked="true"] .ck { background: var(--action); border-color: var(--action); }
+.row .tt { min-width: 0; display: grid; line-height: 1.3; }
+.row .tt b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.row .tt small { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .st { font-size: 11.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 3px; }
+.row .st.grant { color: var(--link); font-weight: 500; }
+.pop-foot { display: flex; gap: 10px; justify-content: space-between; padding: 6px 12px; border-top: 1px solid var(--divider); color: var(--muted); font-size: 11.5px; }
+.pop-foot .full { color: var(--warn); }
+
+/* 方案三：覆盖对话区的选择面板 */
+.sheet { position: absolute; inset: 0 0 auto 0; z-index: 5; background: var(--surface); display: flex; flex-direction: column; border-bottom: 1px solid var(--divider); box-shadow: 0 12px 24px -16px #00000059; }
+.sheet-top { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px; }
+.sheet-top b { font-weight: 600; margin-right: auto; }
+.search { margin: 0 12px 6px; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--input-border); background: var(--input); color: var(--muted); }
+.search:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--ink); }
+.sheet .list { padding: 0 8px 8px; flex: 1; }
+.sheet-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--divider); font-size: 12.5px; color: var(--muted); }
+.done { margin-left: auto; padding: 5px 14px; border-radius: 8px; background: var(--action); color: var(--on-action); }
+.done:hover { background: var(--action-hover); }
+
+/* 浏览器权限框 */
+.perm {
+  position: absolute; top: 74px; right: 14px; z-index: 20; width: 340px; padding: 16px 18px 14px; border-radius: 12px;
+  background: var(--fr-top); color: var(--pg-ink); box-shadow: 0 2px 6px #00000033, 0 16px 40px -10px #00000066; font-size: 13px;
+}
+.perm h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.perm ul { margin: 0 0 14px; padding-left: 1.2em; color: var(--pg-muted); }
+.perm .btns { display: flex; justify-content: flex-end; gap: 8px; }
+.perm button { border-radius: 999px; padding: 5px 16px; cursor: pointer; border: 1px solid #c4c7c5; background: transparent; }
+.perm button.ok { background: #0b57d0; border-color: #0b57d0; color: #fff; }
+[data-mode="dark"] .perm button.ok { background: #a8c7fa; border-color: #a8c7fa; color: #062e6f; }
+.perm small { display: block; color: var(--pg-muted); margin-top: 8px; font-size: 11.5px; }
+
+.rules { margin-top: 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+.rules .story { margin: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="doc">
+    <h1>多标签页引用：交互方案</h1>
+    <p>在侧边栏的问题里引用本窗口的其他标签页，问答模式一起读，回答引用能点回原标签页。下面的模拟可以直接操作：点浏览器标签切换当前页，在输入框里输入 <kbd>@</kbd>，发送后看回答里的引用。</p>
+    <p>配色用烟灰色板，明暗两种都能看。三个方案只在<b>入口与已选引用的呈现</b>上不同，授权时机和发送后是否保留是另外两个独立选择。</p>
+  </header>
+
+  <div class="controls">
+    <div class="group" data-group="variant">
+      <span>① 方案：入口与呈现</span>
+      <button class="pick" data-set="variant" data-value="popover"><b>方案一 · @ 浮层<em class="rec">推荐</em></b><small>输入 @ 或点 + 打开向上浮层；每个引用一个标签</small></button>
+      <button class="pick" data-set="variant" data-value="strip"><b>方案二 · 常驻标签页条</b><small>输入框上方常驻一行本窗口标签页，点一下就引用</small></button>
+      <button class="pick" data-set="variant" data-value="sheet"><b>方案三 · 汇总标签 + 选择面板</b><small>只显示"当前页 +2"，点开或输入 @ 打开勾选面板</small></button>
+    </div>
+    <div class="group" data-group="grantAt">
+      <span>② 未授权站点什么时候请求授权</span>
+      <button class="pick" data-set="grantAt" data-value="pick"><b>选中时<em class="rec">推荐</em></b><small>点带锁的标签页立刻弹浏览器授权框，拒绝就不加入</small></button>
+      <button class="pick" data-set="grantAt" data-value="send"><b>发送时一起</b><small>先选；点发送时一个授权框列出全部未授权站点</small></button>
+    </div>
+    <div class="group" data-group="keep">
+      <span>③ 发送后，其他标签页的引用</span>
+      <button class="pick" data-set="keep" data-value="keep"><b>保留<em class="rec">推荐</em></b><small>追问时不用重选；当前页照旧跟随活动标签页</small></button>
+      <button class="pick" data-set="keep" data-value="clear"><b>清空</b><small>每条消息重新选，只有当前页自动附上</small></button>
+    </div>
+    <div class="group">
+      <span>预览</span>
+      <button class="pick slim" data-set="dark" data-value="false">浅色</button>
+      <button class="pick slim" data-set="dark" data-value="true">深色</button>
+      <button class="pick slim" data-set="width" data-value="360">面板 360</button>
+      <button class="pick slim" data-set="width" data-value="420">面板 420</button>
+      <button class="pick slim" data-set="width" data-value="500">面板 500</button>
+      <button class="reset" id="reset">重置演示</button>
+    </div>
+  </div>
+
+  <section class="story" id="story"></section>
+  <p class="try" id="try"></p>
+
+  <div class="win" id="win" data-mode="light">
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div class="toolbar"><div class="omni" id="omni"></div><div class="ext" title="sidesloth"></div></div>
+    <div class="body">
+      <div class="page" id="page"></div>
+      <aside class="panel" id="panel" data-mode="light">
+        <div class="msgs" id="msgs"></div>
+        <div class="tools">
+          <button class="icon-btn" title="设置"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+          <button class="icon-btn" title="历史"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
+          <button class="icon-btn" title="新对话" data-act="new"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+        </div>
+        <div class="dock" id="dock">
+          <div id="picker"></div>
+          <div class="composer">
+            <div id="refs"></div>
+            <textarea class="ta" id="ta" rows="2"></textarea>
+            <div class="foot">
+              <div class="mode" id="mode">
+                <button data-mode="qa" aria-pressed="true">问答</button>
+                <button data-mode="agent" aria-pressed="false">Agent</button>
+              </div>
+              <button class="model">Claude Sonnet 5.5 ▾</button>
+              <button class="send" id="send" title="发送" aria-label="发送"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+            </div>
+          </div>
+          <div class="notice" id="notice" hidden></div>
+        </div>
+      </aside>
+    </div>
+    <div id="perm"></div>
+  </div>
+
+  <div class="rules">
+    <section class="story">
+      <h2>三个方案共用的规则</h2>
+      <ul>
+        <li>"当前页"标签始终跟随活动标签页，可以移除，发送后自动附回（和现在一样）。其他标签页的引用固定指向那个标签页，不跟随。</li>
+        <li>上限 5 个页面（含当前页），到上限后其余项置灰并说明原因。上限是常量，由 token 预算决定。</li>
+        <li>只列本窗口的标签页。<code>chrome://</code>、扩展商店置灰，标"不支持"。</li>
+        <li>休眠标签页可以选，标"发送时加载"；发送后由后台加载，等到 complete 或 15 秒。</li>
+        <li>输入框为空时按 <kbd>Backspace</kbd> 删除最后一个引用。半角 <kbd>@</kbd> 和全角 <kbd>＠</kbd> 都能触发；输入法组字时不触发。</li>
+        <li>发出的消息上，引用定格为发送时的标题。回答里来自其他标签页的编号带描边，点击后切到那个标签页并高亮。</li>
+        <li>Agent 模式下，被引用的标签页作为"用户指定的标签页"交给模型。因为选择时已经授过权，读取时不再弹出"等你允许"。</li>
+      </ul>
+    </section>
+    <section class="story">
+      <h2>性能与隐私</h2>
+      <ul>
+        <li><b>不显示网站图标。</b><code>favIconUrl</code> 多半是远程地址，渲染出来就会向那些站点发请求，违反"网络请求只发往正在处理的站点"。用域名首字母代替；要显示图标需新增 <code>favicon</code> 权限，须经 owner 同意。</li>
+        <li>方案一、三只在打开选择器时调用一次 <code>tabs.query</code>，再按 origin 调用 <code>permissions.contains</code>。不向各标签页注入探针，没有常驻监听，关闭就释放。</li>
+        <li>方案二的标签页条常驻，面板打开期间要监听标签页的创建、关闭和标题变化来保持列表最新，多出一组常驻监听，也多一部分常驻渲染。</li>
+        <li>授权只申请单个 origin 加 <code>/*</code>，并且在用户点击时调用，保留用户手势。不需要新增任何 manifest 权限。</li>
+        <li>页面只在发送后由后台读取；选择标签页时不读正文。</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<script>
+"use strict";
+const MAX = 5;
+const TABS = [
+  { id: 1, title: "Vite 6 迁移指南", host: "vite.dev", path: "/guide/migration", access: "granted" },
+  { id: 2, title: "README.md · solidjs/solid", host: "github.com", path: "/solidjs/solid", access: "granted" },
+  { id: 3, title: "API Reference – Stripe", host: "docs.stripe.com", path: "/api", access: "needs-grant" },
+  { id: 4, title: "scheduler.yield() - Web API | MDN", host: "developer.mozilla.org", path: "/docs/Web/API/Scheduler/yield", access: "granted" },
+  { id: 5, title: "如何评价 Solid 2.0 的新响应式模型？", host: "www.zhihu.com", path: "/question/7000", access: "needs-grant", sleeping: true },
+  { id: 6, title: "Hacker News", host: "news.ycombinator.com", path: "/", access: "granted", sleeping: true },
+  { id: 7, title: "扩展程序", host: "chrome://extensions", path: "", access: "unsupported" },
+];
+
+const STORIES = {
+  popover: {
+    title: "方案一 · @ 浮层",
+    lead: "和模型菜单同一套交互：向上展开，键盘可完全操作。每个引用一个标签，一眼能看到引用了什么。",
+    pros: ["不额外占用输入框以上的空间，不打开选择器时界面和现在一样", "@ 写法在聊天和 IDE 里常见，打字时不用离开键盘", "按 + 打开时可以连续勾选多个"],
+    cons: ["入口不够显眼，要靠空白状态和输入框占位文字提示 @", "引用多时标签换行，最多占两行"],
+    try: "试试：在输入框里输入 @mdn 后按 Enter；或者点 + 连续勾选几个；点 Stripe 体验授权；输入框为空时按 Backspace 删除最后一个引用。",
+  },
+  strip: {
+    title: "方案二 · 常驻标签页条",
+    lead: "输入框上方常驻一行本窗口的标签页（虚线），点一下变成实线引用，不用弹窗。",
+    pros: ["不用学，一眼看到能引用什么", "选和取消都只需一次点击"],
+    cons: ["多占一行；面板窄时标题只剩几个字，标签页多时要横向滚动，不好找", "需要常驻监听标签页变化，和\"不用时 0 监听\"的方向相反", "没有搜索；@ 不起作用"],
+    try: "试试：点输入框上方的虚线标签引用它，再点已选标签的 × 取消；切换浏览器标签页，看当前页标签和标签页条怎么变。",
+  },
+  sheet: {
+    title: "方案三 · 汇总标签 + 选择面板",
+    lead: "输入框上方只有一个汇总标签（如\"Vite 6 迁移指南 +2\"）。点开它或输入 @，就从顶部展开一个覆盖对话区的勾选面板。",
+    pros: ["最省空间，窄面板下最整齐", "勾选列表加搜索，适合一次选很多"],
+    cons: ["不点开就看不出引用了哪些页面", "多一步\"完成\"；面板盖住对话，选的时候看不到上文"],
+    try: "试试：点汇总标签或输入 @ 打开面板，搜索并勾选，按 Enter 勾选、Esc 或\"完成\"关闭。",
+  },
+};
+
+const S = {
+  variant: "popover", grantAt: "pick", keep: "keep", dark: false, width: 420,
+  active: 1, includeCurrent: true, refs: [], granted: new Set(), loaded: new Set(),
+  msgs: [], picker: null, dialog: null, cited: null, busy: false, mode: "qa",
+};
+let noticeTimer = 0;
+
+const $ = (id) => document.getElementById(id);
+const ta = $("ta");
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const tab = (id) => TABS.find((t) => t.id === id);
+const access = (t) => (t.access === "needs-grant" && S.granted.has(t.host) ? "granted" : t.access);
+const asleep = (t) => Boolean(t.sleeping) && !S.loaded.has(t.id);
+const effective = () => [...(S.includeCurrent ? [S.active] : []), ...S.refs.filter((id) => id !== S.active)];
+const isOn = (id) => (id === S.active ? S.includeCurrent : S.refs.includes(id));
+/** 域名首字母：取注册域名那一段，docs.stripe.com → S。 */
+const initialOf = (host) => (host.startsWith("chrome") ? "C" : host.split(".").slice(-2)[0][0]);
+const initial = (t) => initialOf(t.host);
+const short = (s, n = 14) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+const ICON = {
+  page: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>',
+  x: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  plus: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>',
+  lock: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  moon: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  check: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>',
+  search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  chev: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>',
+};
+
+/* ---------- 状态变更 ---------- */
+function notify(text) {
+  const el = $("notice");
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+
+function add(id) {
+  if (id === S.active) S.includeCurrent = true;
+  else S.refs = [...S.refs.filter((r) => r !== id), id];
+}
+function remove(id) {
+  if (id === S.active) S.includeCurrent = false;
+  else S.refs = S.refs.filter((r) => r !== id);
+}
+
+function askGrant(hosts, done) {
+  S.dialog = { hosts, done };
+  renderPerm();
+}
+
+/** 切换一个标签页的引用状态。返回 true 表示状态已立即改变。 */
+function toggle(id) {
+  if (isOn(id)) { remove(id); return true; }
+  const t = tab(id);
+  if (access(t) === "unsupported") return false;
+  if (effective().length >= MAX) { notify(`最多引用 ${MAX} 个页面，先移除一个再添加。`); return false; }
+  if (access(t) === "needs-grant" && S.grantAt === "pick") {
+    askGrant([t.host], (ok) => {
+      if (ok) { S.granted.add(t.host); add(id); } else notify(`没有授权 ${t.host}，未添加。`);
+      render();
+    });
+    return false;
+  }
+  add(id);
+  return true;
+}
+
+function pickerItems() {
+  const q = (S.picker?.q ?? "").toLowerCase();
+  const match = (t) => !q || t.title.toLowerCase().includes(q) || t.host.toLowerCase().includes(q);
+  const cur = tab(S.active);
+  const others = TABS.filter((t) => t.id !== S.active);
+  return [
+    ...(match(cur) ? [{ t: cur, sec: "当前页" }] : []),
+    ...others.filter((t) => access(t) !== "unsupported" && match(t)).map((t) => ({ t, sec: "本窗口其他标签页" })),
+    ...others.filter((t) => access(t) === "unsupported" && match(t)).map((t) => ({ t, sec: "不支持" })),
+  ];
+}
+
+function openPicker(via, start = -1, q = "") {
+  S.picker = { via, start, q, idx: 0 };
+  render();
+  if (S.variant === "sheet" || via === "+") $("pq")?.focus();
+}
+
+/** 关闭选择器；经 @ 打开的，删掉输入框里的 @ 与筛选词。 */
+function closePicker(refocus = true) {
+  const p = S.picker;
+  if (!p) return;
+  if (p.start >= 0) {
+    const caret = S.variant === "sheet" ? p.start + 1 : ta.selectionStart;
+    ta.value = ta.value.slice(0, p.start) + ta.value.slice(caret);
+    ta.setSelectionRange(p.start, p.start);
+  }
+  S.picker = null;
+  render();
+  if (refocus) ta.focus();
+}
+
+function choose(id) {
+  const t = tab(id);
+  if (access(t) === "unsupported") return;
+  // 经 @ 打开的浮层像"提及"：选一个就收起；+ 打开的浮层和面板可以连续勾选。
+  if (S.picker?.via === "@" && S.variant === "popover") closePicker();
+  toggle(id);
+  render();
+}
+
+function send() {
+  const text = ta.value.trim();
+  if (!text || S.busy) return;
+  const ids = effective();
+  const need = [...new Set(ids.map(tab).filter((t) => access(t) === "needs-grant").map((t) => t.host))];
+  if (need.length) {
+    askGrant(need, (ok) => {
+      if (ok) { need.forEach((h) => S.granted.add(h)); deliver(text, ids); } else notify("没有授权，消息未发送。可以移除这些页面后再发。");
+      render();
+    });
+    return;
+  }
+  deliver(text, ids);
+}
+
+function deliver(text, ids) {
+  if (S.picker) closePicker(false);
+  const refs = ids.map((id) => ({ id, title: tab(id).title, host: tab(id).host, current: id === S.active }));
+  const loading = ids.map(tab).filter(asleep).map((t) => t.title);
+  S.msgs = [...S.msgs, { role: "user", text, refs, mode: S.mode }, { role: "assistant", pending: true, count: ids.length, loading }];
+  ta.value = "";
+  S.busy = true;
+  S.includeCurrent = true;
+  if (S.keep === "clear") S.refs = [];
+  render();
+  setTimeout(() => {
+    ids.forEach((id) => S.loaded.add(id));
+    S.msgs = [...S.msgs.slice(0, -1), { role: "assistant", refs }];
+    S.busy = false;
+    render();
+  }, loading.length ? 1700 : 1000);
+}
+
+/* ---------- 渲染 ---------- */
+function stateLabel(t, forChip) {
+  const a = access(t);
+  if (a === "unsupported") return '<span class="s">不支持</span>';
+  if (a === "needs-grant") {
+    if (forChip && S.grantAt === "send") return `<span class="s grant">${ICON.lock} 发送时授权</span>`;
+    const sleep = asleep(t) && !forChip ? ` · ${ICON.moon} 休眠` : "";
+    return `<span class="s grant">${ICON.lock} ${forChip ? "授权" : "需授权"}${sleep}</span>`;
+  }
+  if (asleep(t)) return `<span class="s">${ICON.moon} 发送时加载</span>`;
+  return "";
+}
+
+function chipCurrent() {
+  const t = tab(S.active);
+  if (!S.includeCurrent) {
+    return `<span class="chip ghost add"><button class="main" data-add="${t.id}">${ICON.plus}<span class="t">附上当前页：${esc(short(t.title, 18))}</span></button></span>`;
+  }
+  const st = stateLabel(t, true) || '<span class="s">当前页</span>';
+  return `<span class="chip" title="${esc(t.title)}"><button class="main" data-chipgrant="${t.id}">${ICON.page}<span class="t">${esc(t.title)}</span>${st}</button><button class="x" data-remove="${t.id}" title="不附带此页" aria-label="不附带此页">${ICON.x}</button></span>`;
+}
+
+function chipOther(t) {
+  return `<span class="chip other" title="${esc(t.title)} · ${esc(t.host)}"><button class="main" data-jump="${t.id}"><span class="site">${esc(initial(t))}</span><span class="t">${esc(t.title)}</span>${stateLabel(t, true)}</button><button class="x" data-remove="${t.id}" title="移除引用" aria-label="移除引用">${ICON.x}</button></span>`;
+}
+
+function renderRefs() {
+  const others = S.refs.filter((id) => id !== S.active).map(tab);
+  let html = "";
+  if (S.variant === "popover") {
+    html = `<div class="refbar">${chipCurrent()}${others.map(chipOther).join("")}<button class="plus" data-act="plus" title="引用其他标签页（@）" aria-label="引用其他标签页" aria-expanded="${S.picker?.via === "+"}">${ICON.plus}</button></div>`;
+  } else if (S.variant === "strip") {
+    const rest = TABS.filter((t) => t.id !== S.active && !S.refs.includes(t.id) && access(t) !== "unsupported");
+    const full = effective().length >= MAX;
+    const ghost = (t) => `<span class="chip ghost" title="${esc(t.title)} · ${esc(t.host)}${full ? "（已到上限）" : ""}"><button class="main" data-add="${t.id}" ${full ? "disabled" : ""}><span class="site">${esc(initial(t))}</span><span class="t">${esc(t.title)}</span>${access(t) === "needs-grant" ? `<span class="s">${ICON.lock}</span>` : asleep(t) ? `<span class="s">${ICON.moon}</span>` : ""}</button></span>`;
+    html = `<div class="refbar">${chipCurrent()}${others.map(chipOther).join("")}</div>`;
+    if (rest.length) html += `<div class="strip"><span class="lbl">本窗口</span>${rest.map(ghost).join("")}</div>`;
+  } else {
+    const ids = effective();
+    const first = tab(ids[0] ?? S.active);
+    const body = ids.length === 0
+      ? `${ICON.plus}<span class="t">引用页面</span>`
+      : `${ids[0] === S.active ? ICON.page : `<span class="site">${esc(initial(first))}</span>`}<span class="t">${esc(first.title)}</span>${ids.length > 1 ? `<span class="s">+${ids.length - 1}</span>` : ""}${ICON.chev}`;
+    const pending = ids.map(tab).some((t) => access(t) === "needs-grant") ? `<span class="s grant">${ICON.lock}</span>` : "";
+    html = `<div class="refbar"><span class="chip ${ids.length ? "" : "ghost add"}"><button class="main" data-act="sheet" style="padding-right:8px;border-radius:6px">${body}${pending}</button></span></div>`;
+  }
+  $("refs").innerHTML = html;
+}
+
+function rowHtml(item, i) {
+  const { t } = item;
+  const unsup = access(t) === "unsupported";
+  const on = isOn(t.id);
+  const full = !on && effective().length >= MAX;
+  const kb = S.picker && i === S.picker.idx ? " kb" : "";
+  const sub = t.id === S.active ? `${t.host} · 当前页` : t.host;
+  return `<button class="row${kb}" role="menuitemcheckbox" aria-checked="${on}" data-row="${t.id}" data-i="${i}" ${unsup || full ? "disabled" : ""} title="${full ? `最多 ${MAX} 个页面` : ""}"><span class="ck">${on ? ICON.check : ""}</span><span class="site">${esc(initial(t))}</span><span class="tt"><b>${esc(t.title)}</b><small>${esc(sub)}</small></span>${stateLabel(t, false).replace('class="s', 'class="st')}</button>`;
+}
+
+function listHtml() {
+  const items = pickerItems();
+  if (!items.length) return '<div class="sec" style="padding:10px 8px">没有匹配的标签页</div>';
+  let last = "";
+  return items.map((it, i) => {
+    const head = it.sec !== last ? `<div class="sec">${it.sec}</div>` : "";
+    last = it.sec;
+    return head + rowHtml(it, i);
+  }).join("");
+}
+
+function countHtml() {
+  const n = effective().length;
+  return n >= MAX ? `<span class="full">已到上限 ${n} / ${MAX}</span>` : `已选 ${n} / ${MAX}`;
+}
+
+function renderPicker() {
+  const host = $("picker");
+  const p = S.picker;
+  const key = p ? `${S.variant}:${p.via}` : "";
+  if (!p || S.variant === "strip") { host.innerHTML = ""; host.dataset.key = ""; return; }
+  if (host.dataset.key !== key) {
+    host.dataset.key = key;
+    if (S.variant === "popover") {
+      const head = p.via === "+"
+        ? `${ICON.search}<input id="pq" placeholder="搜索本窗口的标签页" autocomplete="off">`
+        : `<span>引用标签页</span><span class="q" id="pqv"></span><span style="margin-left:auto">继续输入以筛选</span>`;
+      host.innerHTML = `<div class="pop" role="menu"><div class="pop-head">${head}</div><div class="list" id="plist"></div><div class="pop-foot"><span>↑↓ 选择 · Enter ${p.via === "+" ? "勾选" : "添加"} · Esc 关闭</span><span id="pcount"></span></div></div>`;
+    } else {
+      host.innerHTML = "";
+    }
+  }
+  if (S.variant === "popover") {
+    $("plist").innerHTML = listHtml();
+    $("pcount").innerHTML = countHtml();
+    if ($("pqv")) $("pqv").textContent = `@${p.q}`;
+    $("plist").querySelector(".kb")?.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function renderSheet() {
+  let el = $("sheet");
+  if (S.variant !== "sheet" || !S.picker) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "sheet";
+    el.className = "sheet";
+    el.style.bottom = `${$("dock").offsetHeight + 38}px`;
+    el.innerHTML = `<div class="sheet-top"><b>引用页面</b><button class="icon-btn" data-act="sheet-close" aria-label="关闭">${ICON.x}</button></div><label class="search">${ICON.search}<input id="pq" placeholder="搜索本窗口的标签页" autocomplete="off"></label><div class="list" id="slist"></div><div class="sheet-foot"><span id="scount"></span><button class="done" data-act="sheet-close">完成</button></div>`;
+    $("panel").appendChild(el);
+    $("pq").value = S.picker.q;
+  }
+  $("slist").innerHTML = listHtml();
+  $("scount").innerHTML = `${countHtml()} · Enter 勾选 · Esc 关闭`;
+  $("slist").querySelector(".kb")?.scrollIntoView({ block: "nearest" });
+}
+
+function answerHtml(m) {
+  if (m.pending) {
+    const what = m.loading.length ? `正在加载 ${esc(short(m.loading[0], 10))}${m.loading.length > 1 ? ` 等 ${m.loading.length} 个休眠页` : ""}…` : m.count ? `正在读取 ${m.count} 个页面…` : "正在回答…";
+    return `<div class="a"><div class="meta"><span class="run-dot"></span>${what}</div></div>`;
+  }
+  if (!m.refs.length) return `<div class="a"><p>（这条没有附带页面）这是一条不读页面的通用回答示意。</p><div class="meta">Claude Sonnet 5.5</div></div>`;
+  const cite = (r, i) => `<button class="cite${r.current ? "" : " other"}" data-cite="${r.id}" title="${esc(r.title)}">${i + 1}</button>`;
+  const paras = m.refs.map((r, i) => `<p><b>${esc(short(r.title, 16))}</b>：这里是根据该页内容生成的要点示意，说明它与问题相关的部分。${cite(r, i)}</p>`);
+  const sum = m.refs.length > 1 ? `<p>对比来看，几处说法大体一致，差别集中在默认配置上。${m.refs.slice(0, 3).map(cite).join("")}</p>` : "";
+  return `<div class="a">${paras.join("")}${sum}<div class="meta">Claude Sonnet 5.5 · 引用 ${m.refs.length} 个页面</div></div>`;
+}
+
+function renderMsgs() {
+  const el = $("msgs");
+  if (!S.msgs.length) {
+    const hint = S.variant === "strip"
+      ? "点输入框上方本窗口的标签页，把它们一起放进问题里。"
+      : S.variant === "sheet" ? "点输入框上方的页面标签，或输入 <b>@</b>，选择要一起问的标签页。" : "输入 <b>@</b> 或点 <b>+</b>，引用本窗口的其他标签页一起问。";
+    el.innerHTML = `<div class="empty">问当前页，或者${hint}<br>例如：<i>对比这几个页面对迁移步骤的说法</i></div>`;
+    return;
+  }
+  el.innerHTML = S.msgs.map((m) => {
+    if (m.role === "assistant") return answerHtml(m);
+    const refs = m.refs.map((r) => `<span class="mini" title="${esc(r.title)}">${r.current ? ICON.page : `<span class="site">${esc(initialOf(r.host))}</span>`}<span>${esc(r.title)}</span></span>`).join("");
+    return `<div class="u">${refs ? `<div class="refs">${refs}</div>` : ""}<div class="bubble">${esc(m.text)}</div></div>`;
+  }).join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderFrame() {
+  $("tabs").innerHTML = TABS.map((t) => `<button class="tab${asleep(t) ? " asleep" : ""}" role="tab" aria-selected="${t.id === S.active}" data-tab="${t.id}" title="${esc(t.title)}">${esc(t.title)}</button>`).join("");
+  const t = tab(S.active);
+  $("omni").textContent = t.host.startsWith("chrome") ? t.host : `https://${t.host}${t.path}`;
+  const bars = [92, 100, 86, 0, 97, 74, 100, 0, 88, 95, 63, 0, 100, 90, 79];
+  $("page").innerHTML = access(t) === "unsupported"
+    ? `<h3>${esc(t.title)}</h3><p class="unsup">浏览器内部页面，扩展不能读取。</p>`
+    : `<h3>${esc(t.title)}</h3><div class="host">${esc(t.host)}</div>${bars.map((w, i) => (w ? `<div class="bar${S.cited === t.id && (i === 4 || i === 5) ? " hl" : ""}" style="width:${w}%"></div>` : '<div class="gap"></div>')).join("")}`;
+}
+
+function renderPerm() {
+  const d = S.dialog;
+  $("perm").innerHTML = d
+    ? `<div class="perm" role="dialog"><h4>"sidesloth"请求获得额外权限</h4><div>它需要：</div><ul>${d.hosts.map((h) => `<li>读取和更改您在 ${esc(h)} 上的数据</li>`).join("")}</ul><div class="btns"><button data-perm="no">拒绝</button><button class="ok" data-perm="yes">允许</button></div><small>（模拟的浏览器权限框；只申请 ${d.hosts.length > 1 ? "这几个站点" : "这个站点"}，在你的点击里发起）</small></div>`
+    : "";
+}
+
+function renderControls() {
+  document.querySelectorAll("[data-set]").forEach((b) => {
+    b.setAttribute("aria-pressed", String(String(S[b.dataset.set]) === b.dataset.value));
+  });
+  const s = STORIES[S.variant];
+  $("story").innerHTML = `<h2>${s.title}</h2><p>${s.lead}</p><div class="cols"><div><div class="k">好处</div><ul>${s.pros.map((x) => `<li>${x}</li>`).join("")}</ul></div><div><div class="k">代价</div><ul>${s.cons.map((x) => `<li>${x}</li>`).join("")}</ul></div></div>`;
+  $("try").textContent = s.try;
+  const mode = S.dark ? "dark" : "light";
+  $("win").dataset.mode = mode;
+  $("panel").dataset.mode = mode;
+  $("panel").style.width = `${S.width}px`;
+  const n = effective().length;
+  ta.placeholder = S.mode === "agent"
+    ? (n ? "让 Agent 基于这些页面做点什么…" : "让 Agent 做点什么…")
+    : (n > 1 ? `问这 ${n} 个页面…` : n ? "问这个页面…" : "问点什么…");
+  $("send").disabled = S.busy;
+  document.querySelectorAll("#mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
+}
+
+function render() {
+  renderControls();
+  renderFrame();
+  renderMsgs();
+  renderRefs();
+  renderPicker();
+  renderSheet();
+  renderPerm();
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("button");
+  if (!el) {
+    if (S.picker && S.variant === "popover" && !e.target.closest("#dock")) closePicker(false);
+    return;
+  }
+  const d = el.dataset;
+  if (d.set) {
+    const v = d.value;
+    if (d.set === "variant" && S.picker) closePicker(false);
+    S[d.set] = d.set === "dark" ? v === "true" : d.set === "width" ? Number(v) : v;
+    render();
+    return;
+  }
+  if (d.perm) {
+    const done = S.dialog?.done;
+    S.dialog = null;
+    renderPerm();
+    done?.(d.perm === "yes");
+    return;
+  }
+  if (d.tab) {
+    S.active = Number(d.tab);
+    S.cited = null;
+    S.loaded.add(S.active);
+    if (S.picker) S.picker.idx = 0;
+    render();
+    return;
+  }
+  if (d.mode) { S.mode = d.mode; render(); return; }
+  if (d.row) { choose(Number(d.row)); return; }
+  if (d.add) { toggle(Number(d.add)); render(); return; }
+  if (d.remove) { remove(Number(d.remove)); render(); ta.focus(); return; }
+  if (d.chipgrant) {
+    const t = tab(Number(d.chipgrant));
+    if (access(t) === "needs-grant") askGrant([t.host], (ok) => { if (ok) S.granted.add(t.host); render(); });
+    return;
+  }
+  if (d.jump) { S.active = Number(d.jump); S.loaded.add(S.active); render(); return; }
+  if (d.cite) {
+    S.active = Number(d.cite);
+    S.cited = S.active;
+    render();
+    return;
+  }
+  if (d.act === "plus") { S.picker?.via === "+" ? closePicker() : openPicker("+"); return; }
+  if (d.act === "sheet") { openPicker("chip"); return; }
+  if (d.act === "sheet-close") { closePicker(); return; }
+  if (d.act === "new") { S.msgs = []; render(); return; }
+  if (el.id === "send") { send(); return; }
+  if (el.id === "reset") {
+    Object.assign(S, { active: 1, includeCurrent: true, refs: [], granted: new Set(), loaded: new Set(), msgs: [], picker: null, dialog: null, cited: null, busy: false });
+    ta.value = "";
+    render();
+  }
+});
+
+const MENTION = /(^|\s)[@＠]([^\s@＠]*)$/;
+
+function detectMention() {
+  if (S.variant === "strip") return;
+  const before = ta.value.slice(0, ta.selectionStart);
+  const m = before.match(MENTION);
+  if (S.variant === "sheet") {
+    if (m && m[2] === "" && !S.picker) openPicker("@", ta.selectionStart - 1);
+    return;
+  }
+  if (m) {
+    const start = ta.selectionStart - m[2].length - 1;
+    if (S.picker?.via === "@") { S.picker.q = m[2]; S.picker.start = start; S.picker.idx = 0; renderPicker(); }
+    else { S.picker = { via: "@", start, q: m[2], idx: 0 }; renderPicker(); }
+  } else if (S.picker?.via === "@") {
+    S.picker = null;
+    renderPicker();
+  }
+}
+
+ta.addEventListener("input", (e) => { if (!e.isComposing) detectMention(); renderControls(); });
+ta.addEventListener("compositionend", detectMention);
+
+function moveIndex(delta) {
+  const items = pickerItems();
+  if (!items.length) return;
+  let i = S.picker.idx;
+  for (let n = 0; n < items.length; n++) {
+    i = (i + delta + items.length) % items.length;
+    if (access(items[i].t) !== "unsupported") break;
+  }
+  S.picker.idx = i;
+  S.variant === "sheet" ? renderSheet() : renderPicker();
+}
+
+function pickerKeys(e) {
+  if (!S.picker || e.isComposing || e.keyCode === 229) return false;
+  if (e.key === "ArrowDown") { moveIndex(1); return true; }
+  if (e.key === "ArrowUp") { moveIndex(-1); return true; }
+  if (e.key === "Escape") { closePicker(); return true; }
+  if (e.key === "Enter" || (e.key === "Tab" && S.picker.via === "@")) {
+    const item = pickerItems()[S.picker.idx];
+    if (item) choose(item.t.id);
+    return true;
+  }
+  return false;
+}
+
+ta.addEventListener("keydown", (e) => {
+  if (S.picker?.via === "@" && S.variant === "popover" && pickerKeys(e)) { e.preventDefault(); return; }
+  if (e.key === "Backspace" && ta.value === "" && !e.isComposing) {
+    const ids = effective();
+    const last = ids[ids.length - 1];
+    if (last !== undefined) { e.preventDefault(); remove(last); render(); }
+    return;
+  }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "pq" || !S.picker) return;
+  S.picker.q = e.target.value;
+  S.picker.idx = 0;
+  S.variant === "sheet" ? renderSheet() : renderPicker();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.id === "pq" && pickerKeys(e)) e.preventDefault();
+  else if (e.key === "Escape" && S.picker && e.target !== ta) closePicker();
+});
+
+render();
+</script>
+</body>
+</html>
