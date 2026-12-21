@@ -230,7 +230,7 @@ reasoning part 时才回传）。现在 `gateway.ts` 设了 `sendReasoning: fals
 与 `contextFingerprint` 的思路，代码自己写）：
 
 - 网关在 Agent 步骤里保留 reasoning part（`sendReasoning: true`）与 part 上的服务商元数据；会话 schema 接受 reasoning part 与工具 part 的
-  `callProviderMetadata`，界面不显示 reasoning part。
+  `callProviderMetadata`。界面怎么显示 reasoning part 由[展示 Agent 的动作](2026-12-21-agent-activity-display.md)决定。
 - 回答的元数据记下这些状态是谁写的：服务商 id、模型 ID、协议。
 - `projection` 只对**当前回合**、且写下它们的服务商、模型、协议与这次调用相同时，把 reasoning part 与 `providerOptions` 原样传回；
   否则全部去掉（只去一部分也会被拒，例如 OpenAI 的 item id 缺了配套的 reasoning item）。之前的回合一律去掉，与现在一样只发文字与工具结果。
@@ -470,3 +470,4 @@ Anthropic 接口的中转；Gemini；本机 Ollama）；两把 key 中第一把�
 | 2026-12-21 | 后台包体积：只引入 provider 包 `/internal` 的模型类，预算 220 kB 提到 330 kB（§5，关掉对应的未决问题）；provider 包改用与 `ai` 7.1.5 共用 provider-utils 的版本 | owner 同意（2026-12-21 会话中） |
 | 2026-12-21 | 第一阶段实现中的调整：provider 包的模型类不读 `apiKey`，鉴权头全由包装层设置（§3.3 第 1 步）；缓存命中先读原始字段，Chat Completions 不用 SDK 的统一值（它在服务商没说时是 0）；Responses 按推理能力发 `forceReasoning`（SDK 不让不认识的模型 ID 推理）；Gemini 先按 thinking token 计入上限处理，未决问题改为手动清单实测；评测脚本的 `SIDESLOTH_EVAL_CHEAP_MODEL` 换成 `SIDESLOTH_EVAL_PROTOCOL` | owner 同意（2026-12-21 会话中） |
 | 2026-12-21 | 侧边栏首屏 63.2 → 70.7 kB gz 由 owner 接受（§5，原写"不变或变小"）；设置页实现中的取舍见[设置页参考](../subsystems/settings-page.md) | owner 同意（2026-12-21 会话中） |
+| 2026-12-21 | §3.3 的"界面不显示 reasoning part"改为由[展示 Agent 的动作](2026-12-21-agent-activity-display.md)决定；回传给模型的规则不变 | owner 同意（2026-12-21 会话中，要求写新计划展示思考） |
