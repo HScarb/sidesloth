@@ -238,7 +238,7 @@ test("empty chat offers three local suggestions and a detachable current page, w
 });
 
 test("composing and Shift+Enter keep the draft; only a receipt clears the submitted text", async () => {
-  const { chat, input, type, click } = panel({ includePage: false });
+  const { el, chat, input, type, click } = panel({ includePage: false });
   type("What is MVCC?");
   const enter = (options: KeyboardEventInit) =>
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...options }));
@@ -250,7 +250,9 @@ test("composing and Shift+Enter keep the draft; only a receipt clears the submit
   await Promise.resolve();
   flush();
   expect(input.value).toBe("What is MVCC?");
+  click("[data-mode-menu]");
   click("[data-mode=agent]");
+  expect(el.querySelector("[data-mode-menu]")?.textContent).toContain("mode_agent");
   click("[data-send]");
   expect(chat.ask).toHaveBeenLastCalledWith("What is MVCC?", "agent");
   await vi.waitFor(() => expect(input.value).toBe(""));
@@ -362,9 +364,10 @@ test.each([
 
 test("unsupported tools disable Agent and the Agent suggestion, not Q&A or settings", () => {
   const { el, click, chat } = panel({ mode: "agent", toolSupport: false });
-  expect(el.querySelector("[data-mode=agent]:disabled")).not.toBeNull();
+  click("[data-mode-menu]");
+  expect(el.querySelector("[data-mode=agent]:disabled")?.textContent).toContain("no_tools");
   expect(el.querySelector("[data-suggestion=agent]:disabled")).not.toBeNull();
-  expect(el.querySelector("[data-mode=qa]")?.getAttribute("aria-pressed")).toBe("true");
+  expect(el.querySelector("[data-mode=qa]")?.getAttribute("aria-checked")).toBe("true");
   expect(el.querySelector("[data-no-tools]")?.textContent).toContain("no_tools_named test");
   click("[data-no-tools] button");
   expect(el.querySelector("[data-model-list]")).not.toBeNull();

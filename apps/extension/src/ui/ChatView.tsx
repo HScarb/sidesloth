@@ -22,6 +22,7 @@ import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
 import { MessageList } from "./MessageList";
 import { type MenuControls, ModelMenu } from "./ModelMenu";
+import { ModeMenu } from "./ModeMenu";
 import { PageOutline } from "./PageOutline";
 import { Initial, mention, type Picker, TabPicker } from "./TabPicker";
 
@@ -374,11 +375,23 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
           )}
         </Show>
         <div class="relative shrink-0 px-3 pt-0.5 pb-3">
-          <div class="-mx-0.5 mb-1 flex justify-end gap-0.5 text-muted">
+          <div class="-mx-0.5 mb-1 flex items-center gap-0.5 text-muted">
+            <Show when={single() && !stop()}>
+              <button
+                type="button"
+                data-summarize
+                class="quick-action"
+                disabled={state().sending}
+                onClick={summarize}
+              >
+                <Icon name="list" size={14} />
+                {msg("summarize_page")}
+              </button>
+            </Show>
             <button
               type="button"
               data-toggle-settings
-              class="icon-btn"
+              class="icon-btn ml-auto"
               title={msg("settings_open")}
               aria-label={msg("settings_open")}
               onClick={() => {
@@ -574,40 +587,16 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 }
               }}
             />
-            <div class="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-              <div class="mr-auto flex min-w-0 items-center gap-1">
-                <fieldset
-                  aria-label={msg("mode_label")}
-                  class="mode-switch inline-flex shrink-0 rounded-[9px] border border-divider bg-raised p-0.5"
-                >
-                  <button
-                    type="button"
-                    data-mode="qa"
-                    title={msg("mode_qa_hint")}
-                    aria-pressed={mode() === "qa" ? "true" : "false"}
-                    onClick={() => {
-                      props.chat.setMode("qa");
-                      input.focus();
-                    }}
-                  >
-                    <Icon name="qa" size={13} />
-                    {msg("mode_qa")}
-                  </button>
-                  <button
-                    type="button"
-                    data-mode="agent"
-                    title={msg(unsupported() ? "no_tools" : "mode_agent_hint")}
-                    aria-pressed={mode() === "agent" ? "true" : "false"}
-                    disabled={unsupported()}
-                    onClick={() => {
-                      props.chat.setMode("agent");
-                      input.focus();
-                    }}
-                  >
-                    <Icon name={unsupported() ? "lock" : "agent"} size={13} />
-                    {msg("mode_agent")}
-                  </button>
-                </fieldset>
+            <div class="flex items-center gap-1.5 text-[12.5px]">
+              <div class="flex min-w-0 flex-1 items-center gap-1">
+                <ModeMenu
+                  mode={mode()}
+                  agentLocked={unsupported()}
+                  onPick={(next) => {
+                    props.chat.setMode(next);
+                    input.focus();
+                  }}
+                />
                 <ModelMenu
                   chat={props.chat}
                   onManage={props.onSettings}
@@ -631,17 +620,6 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   </button>
                 }
               >
-                <Show when={single()}>
-                  <button
-                    type="button"
-                    data-summarize
-                    class="btn-ghost"
-                    disabled={state().sending}
-                    onClick={summarize}
-                  >
-                    {msg("summarize_page")}
-                  </button>
-                </Show>
                 <button
                   type="button"
                   data-send

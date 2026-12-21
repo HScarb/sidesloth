@@ -139,7 +139,7 @@ export const ModelMenu: Component<{
   });
 
   return (
-    <span class="relative min-w-0" ref={wrapper}>
+    <span class="relative flex min-w-0" ref={wrapper}>
       <button
         type="button"
         ref={trigger}

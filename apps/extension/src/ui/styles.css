@@ -69,29 +69,20 @@
   }
 
   .agent-tag {
-    @apply inline-flex items-center gap-1 rounded-[5px] bg-tag px-1.5 text-xs leading-5 text-on-tag;
+    @apply inline-flex shrink-0 items-center whitespace-nowrap gap-1 rounded-[5px] bg-tag px-1.5 text-xs leading-5 text-on-tag;
   }
 
   .page-chip {
     @apply inline-flex h-[26px] max-w-full min-w-0 items-center justify-self-start rounded-[7px] border border-divider text-xs;
   }
 
-  .mode-switch button {
-    @apply inline-flex items-center gap-1 rounded-[7px] px-2 py-0.5 text-muted enabled:hover:text-ink disabled:opacity-50 aria-pressed:bg-input aria-pressed:text-ink aria-pressed:shadow-xs aria-pressed:ring-1 aria-pressed:ring-divider;
-  }
-
   .btn-ghost {
     @apply rounded-lg px-2 py-1 text-link enabled:hover:bg-hover disabled:opacity-50;
   }
 
-  @media (width < 370px) {
-    .mode-switch svg {
-      display: none;
-    }
-    .mode-switch button,
-    .mode-switch ~ .btn-ghost {
-      @apply px-1;
-    }
+  /* One-click actions above the composer, as pills. */
+  .quick-action {
+    @apply inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-divider bg-input px-3 text-[12.5px] whitespace-nowrap text-ink enabled:hover:bg-hover disabled:opacity-50;
   }
 
   .btn-primary {
@@ -149,7 +140,7 @@
 
 @layer components {
   .model-trigger {
-    @apply inline-flex max-w-[11rem] min-w-0 items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-hover aria-expanded:bg-hover;
+    @apply inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-hover aria-expanded:bg-hover;
   }
 
   .effort-tag {
