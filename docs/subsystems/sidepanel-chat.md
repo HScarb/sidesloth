@@ -36,8 +36,11 @@
 - [MessageList](../../apps/extension/src/ui/MessageList.tsx)：用户消息上的页面和模式取自发送时的记录，不随标签页改变。
   回答按编号查本条消息的来源。其他标签页的引用用描边区分，点击按原标签页和文档定位；找不到或不唯一时显示摘录。
   具体授权、定位与退回规则见[页面读取](page-reading.md)。
-- [AgentSteps](../../apps/extension/src/ui/AgentSteps.tsx)：折叠行显示当前工具与序号，结束后按工具调用数和来源中不同的标签页数汇总。
-  展开某一步才用 `toolOutput` 取正文。每个 `approval-requested` 和对应的 `data-approval` 在折叠区外单独显示，
+- [Work](../../apps/extension/src/ui/work/Work.tsx) 按 part 顺序显示过程与回答，结束时保留最后一段 Markdown 的节点，复制只取这段。
+  运行与等待时强制展开，成功且有最终回答时收起。只有末条运行中的 Agent 回答显示工作时钟；等待、结束或离开时清理。
+  [Steps](../../apps/extension/src/ui/work/Steps.tsx) 将连续的思考和工具分组，只在展开某一步时用 `toolOutput` 取正文。
+  [思考](../../apps/extension/src/ui/work/Reasoning.tsx) 收起时预览流式末行，展开以纯文本分帧显示。停止、中断后不再闪光。
+  每个 `approval-requested` 和对应的 `data-approval` 在折叠区外单独显示，
   按钮带回答 id 和审批 id。允许时由 [allowPage](../../apps/extension/src/chat/page.ts) 在点击里申请站点权限或加载休眠页，
   拒绝浏览器授权不会自动同意；跳过不请求权限。全部处理后由后台继续。
 - [HistoryView](../../apps/extension/src/ui/HistoryView.tsx)：打开时先发 `running` 让后台完成中断清扫，再读列表索引。

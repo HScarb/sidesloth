@@ -273,6 +273,8 @@ test("a snapshot and all newer patches paint once per frame without duplicate te
     seq: 6,
     changes: [
       { type: "part", index: 1, part: { type: "text", text: " second" } },
+      { type: "part", index: 2, part: { type: "reasoning", text: "a" } },
+      { type: "text", index: 2, text: "b" },
       { type: "progress", progress: { done: 1, total: 2 } },
     ],
   });
@@ -282,6 +284,7 @@ test("a snapshot and all newer patches paint once per frame without duplicate te
   expect(chat.state.messages.at(-1)?.parts).toEqual([
     { type: "text", text: "First part" },
     { type: "text", text: " second" },
+    { type: "reasoning", text: "ab" },
   ]);
   expect(chat.state.streaming?.progress).toEqual({ done: 1, total: 2 });
   page.switchTo(B.tabId);

@@ -1,6 +1,6 @@
 ---
 title: 展示 Agent 的动作：思考、过程与工作时长
-status: accepted
+status: in-progress
 date: 2026-12-21
 updated: 2026-12-21
 owner: sidesloth owner
@@ -242,12 +242,14 @@ superseded-by: none
 
 | 问题 | 出处 | 谁定 |
 | --- | --- | --- |
-| `redactToolErrors: true` 时 `errorText` 里还剩什么。如果只剩通用文字，失败详情只显示"执行失败"，不显示原文 | §3.3 | 第一阶段实现时用真实流确认，结果写进变更记录 |
+| 无 | — | — |
 
 ## 变更记录
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
 | 2026-12-21 | 确认修订稿，按三个阶段实施 | owner 在会话中要求开始实现、提交并推送 |
+| 2026-12-21 | 在 `sidepanel/agent-activity` 开始实施 | 同上 |
+| 2026-12-21 | `gateway.test.ts` 的工具异常 SSE 回放经过真实 SDK 流，`redactToolErrors: true` 得到 `An error occurred.`，详情用本地化的“执行失败”，不放开脱敏 | 按 §3.3 |
 | 2026-12-21 | 初稿：运行中展开过程、三阶段都做、尽量照搬 ZCode | 待 owner 同意 |
 | 2026-12-21 | 自检后修订：过程与回答在一个列表里渲染，结束时回答不重建；停止后残留的 streaming 状态不闪光；空思考不显示；思考增量推送提前到第一阶段；计时去掉 `since`，用 `updatedAt` 推算，思考时长由运行时记录，core 接口不变；两种精简提示合成 `data-trimmed`，文案按 `contextFor` 的实际行为改写；读不到页面按 `<page>` 围栏判定；问答思考不设上限；保留 `data-step*` 属性；文件合并为一个纯函数模块加三个组件；补上文档同步、旧文案清理与 E2E、bench 的调整 | 待 owner 同意 |

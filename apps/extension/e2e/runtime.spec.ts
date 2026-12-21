@@ -236,10 +236,11 @@ test("Agent reads a second tab, expands its tool result and switches to the cite
   await expect
     .poll(() => panelValues(panelTab, "[data-message=done] [data-cite='1']"))
     .toHaveLength(1);
-  await clickPanel(panelTab, "[data-steps]");
+  await clickPanel(panelTab, "[data-steps=work]");
+  await clickPanel(panelTab, "[data-steps=group]");
   await expect.poll(() => panelValues(panelTab, "[data-step]")).toHaveLength(2);
   expect(await panelValues(panelTab, "[data-step-detail]")).toEqual([]);
-  await clickPanel(panelTab, "li:last-child [data-step]");
+  await clickPanel(panelTab, "div:last-child > [data-step]");
   await expect
     .poll(() => panelValues(panelTab, "[data-step-detail]"))
     .toEqual([expect.stringContaining("二〇二三年四月")]);

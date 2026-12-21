@@ -21,8 +21,8 @@ export function subscription(initial: ChatMessage, runId: string) {
       const old = published.parts[index];
       if (old === part) continue;
       if (
-        old?.type === "text" &&
-        part.type === "text" &&
+        (part.type === "text" || part.type === "reasoning") &&
+        old?.type === part.type &&
         old.state === part.state &&
         part.text.startsWith(old.text)
       ) {

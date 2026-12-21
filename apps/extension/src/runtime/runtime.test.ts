@@ -36,6 +36,22 @@ function harness() {
 
 afterEach(() => vi.useRealTimers());
 
+test("reasoning patches only send the suffix", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { command, attach, jobs } = harness();
+  await command(send("a"));
+  const events: ChatEvent[] = [];
+  await attach("a", (event) => events.push(event));
+  for (const text of ["thinking", "thinking more"]) {
+    await jobs[0]?.update([{ type: "reasoning", state: "streaming", text }], [], false);
+    vi.advanceTimersByTime(50);
+  }
+  expect(events.at(-1)).toMatchObject({
+    changes: expect.arrayContaining([{ type: "text", index: 0, text: " more" }]),
+  });
+  await command({ type: "clear" });
+});
+
 test("commands serialize per conversation; stale stop, late model updates and a fourth job cannot replace it", async () => {
   const { command, store, jobs } = harness();
   await Promise.all([command(send("a")), command(send("a", "Again"))]);

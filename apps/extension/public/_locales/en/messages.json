@@ -144,42 +144,43 @@
     "message": "Citation $NUMBER$ from “$TITLE$”. Switch to that tab.",
     "placeholders": { "number": { "content": "$1" }, "title": { "content": "$2" } }
   },
-  "agent_start": { "message": "Planning the first step…" },
-  "step_number": { "message": "Step $NUMBER$", "placeholders": { "number": { "content": "$1" } } },
-  "steps_summary": {
-    "message": "Steps: $COUNT$ · Pages read: $PAGES$",
-    "placeholders": { "count": { "content": "$1" }, "pages": { "content": "$2" } }
+  "work_running": {
+    "message": "Working",
+    "description": "Work labels derived from ZCode i18n/locales/en-US.ts (Apache-2.0), modified."
   },
-  "step_list": { "message": "Listing tabs in this window" },
-  "step_list_done": { "message": "Listed the tabs in this window" },
-  "step_read": { "message": "Reading “$TITLE$”", "placeholders": { "title": { "content": "$1" } } },
-  "step_read_done": {
-    "message": "Read “$TITLE$”",
-    "placeholders": { "title": { "content": "$1" } }
+  "work_processed": { "message": "Processed" },
+  "work_done": { "message": "Worked for $TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "work_day": { "message": "d" },
+  "work_hour": { "message": "h" },
+  "work_minute": { "message": "m" },
+  "work_second": { "message": "s" },
+  "work_thinking": { "message": "Thinking" },
+  "work_thought": { "message": "Thought" },
+  "thought_few": { "message": "for a few seconds" },
+  "thought_duration": { "message": "for $TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "steps_running": {
+    "message": "Exploring $COUNT$ items",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "step_search": {
-    "message": "Searching “$TITLE$” for “$QUERY$”",
-    "placeholders": { "title": { "content": "$1" }, "query": { "content": "$2" } }
+  "steps_done": {
+    "message": "Explored $COUNT$ items",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "step_search_done": {
-    "message": "Searched “$TITLE$” for “$QUERY$”",
-    "placeholders": { "title": { "content": "$1" }, "query": { "content": "$2" } }
-  },
+  "step_list": { "message": "Listing" },
+  "step_list_done": { "message": "Listed" },
+  "step_tabs": { "message": "tabs in this window" },
+  "step_read": { "message": "Reading" },
+  "step_read_done": { "message": "Read" },
+  "step_search": { "message": "Searching for" },
+  "step_search_done": { "message": "Searched for" },
   "step_part": { "message": "Part $NUMBER$", "placeholders": { "number": { "content": "$1" } } },
-  "step_skipped": {
-    "message": "Skipped “$TITLE$”",
-    "placeholders": { "title": { "content": "$1" } }
-  },
-  "step_failed": { "message": "Couldn’t complete this step." },
-  "step_stopped": { "message": "Step unfinished" },
-  "step_waiting": {
-    "message": "Waiting for access to $SITE$",
-    "placeholders": { "site": { "content": "$1" } }
-  },
-  "step_loading": {
-    "message": "Waiting for you to load “$TITLE$”",
-    "placeholders": { "title": { "content": "$1" } }
-  },
+  "step_skipped": { "message": "Denied" },
+  "step_failed": { "message": "Execution failed" },
+  "step_stopped": { "message": "Stopped" },
+  "step_waiting": { "message": "Waiting" },
+  "step_error": { "message": "Error" },
+  "step_result": { "message": "Result" },
+  "step_copy": { "message": "Copy" },
   "step_tab": { "message": "Tab $ID$", "placeholders": { "id": { "content": "$1" } } },
   "step_no_result": { "message": "No results." },
   "allow_title": {
