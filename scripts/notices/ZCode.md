@@ -7,4 +7,4 @@ Copyright 2026 Z.AI Co., Ltd
 License: Apache-2.0 (see LICENSE). Modified for Solid 2 in `apps/extension/src/ui/work/`,
 `ui/styles.css` and `public/_locales/{en,zh_CN}/messages.json` (from `i18n/locales/en-US.ts`
 and `zh-CN.ts`). The reasoning component also derives from https://github.com/vercel/ai-elements
-(Apache-2.0).
+(Copyright 2023 Vercel, Inc., Apache-2.0).
