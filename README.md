@@ -15,8 +15,9 @@ automate forms and chats — with you confirming anything that submits or sends.
 ## Status
 
 M0 is code complete; store listing is pending. The side panel reads the current page, lists its
-sections and highlights them, and, with your own OpenAI-compatible provider (base URL, key and model
-in Settings), summarizes the page or answers questions with citations that jump back to the page.
+sections and highlights them, and, with your own model providers (OpenAI-compatible Chat Completions,
+OpenAI Responses, Anthropic Messages or Gemini, set up on the options page), summarizes the page or
+answers questions with citations that jump back to the page.
 [In progress](docs/plans/2026-12-21-background-agent-runtime.md): local conversation history across
 pages, replies that continue when the panel closes, and a read-only Agent mode for comparing tabs
 in the same window.

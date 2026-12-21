@@ -97,7 +97,7 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 | 侧边栏 UI | `solid-js` 2、`@solidjs/web` |
 | 样式与图标 | Tailwind CSS v4；图标用少量本地 SVG，不用 `lucide-solid`（它的产物导入 Solid 1 的 `solid-js/web`） |
 | 流式 Markdown | 自写的小解析器 `apps/extension/src/ui/markdown-parse.ts`（`stream-markdown-parser` 懒加载块 150 kB gz，2026-12-17 弃用） |
-| 模型层 | Vercel AI SDK Core（`ai` 与按需加载的 provider 包）、`zod` v4（优先 `zod/mini`） |
+| 模型层 | Vercel AI SDK Core（`ai`）与四个 provider 包：`@ai-sdk/openai-compatible`、`@ai-sdk/openai`、`@ai-sdk/anthropic`、`@ai-sdk/google`（后三个只从 `/internal` 引入语言模型类）；`zod` v4（优先 `zod/mini`） |
 | 存储 | `idb`、WXT storage |
 | 检索 | `minisearch` |
 | 正文提取 | `@mozilla/readability`（M0 对比后于 2026-12-17 选定）；`defuddle` 只作 bench 对比的开发依赖 |
@@ -224,7 +224,7 @@ M0 建立基线后，门槛可以收紧，放宽要 owner 在计划里同意。P
 - 用户看到的每个字符串都走 i18n，`_locales` 的 en 与 zh_CN 同时更新；界面语言跟随浏览器。
 - 会超过一屏的列表虚拟化；流式文字每帧最多刷新一次；代码高亮懒加载。
 - 页面内的 UI 放在 Shadow DOM 里，不引入 UI 框架，不污染页面样式与全局变量。
-- 侧边栏冷启动只加载输入框需要的东西；只在设置页“测试连接”时懒加载 AI SDK。后台是经典脚本，运行时、`core` 和 AI SDK 一起打包，不用动态导入；单独检查后台包体积和冷启动。
+- 侧边栏冷启动只加载输入框需要的东西，设置界面在独立的设置页（`options.html`），侧边栏不加载 AI SDK；设置页只在检测、获取、测试时懒加载它。后台是经典脚本，运行时、`core` 和 AI SDK 一起打包，不用动态导入；单独检查后台包体积和冷启动。
 
 ## 由工具守住的规则
 

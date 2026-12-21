@@ -11,8 +11,9 @@
 - [createChat](../../apps/extension/src/chat/chat.ts) 的 `state` 是 UI 读的 Solid store（[类型](../../apps/extension/src/chat/types.ts)）。
   `storage.session` 的 `panel:conversation:<windowId>` 记录本窗口的会话 id。消息和历史来自
   [createChatStore](../../apps/extension/src/platform/chat-store.ts)，面板只读；空白对话还没有记录。
-- [settings](../../apps/extension/src/platform/settings.ts) 用 `chrome.storage.local` 的 `settings` 保存服务商，
-  `capabilities` 按服务商 origin 和主模型名保存工具检测结果。`panel:mode` 单独记住用户上次选择的问答或 Agent。
+- [settings](../../apps/extension/src/platform/settings.ts) 读 `chrome.storage.local` 的 `providers`、`model-choice`、
+  `provider-status` 三个键（见[模型网关](model-gateway.md)），[App](../../apps/extension/src/ui/App.tsx) 在任一键变化时重读三个键，
+  菜单和 Agent 开关随之更新。侧边栏只写 `model-choice`。`panel:mode` 单独记住用户上次选择的问答或 Agent。
 - [msg](../../apps/extension/src/ui/i18n.ts) 按浏览器语言读取 en 或 zh_CN。浏览器已有标题栏，面板不再重复显示字标；
   空白对话用[独立树懒图形](../../apps/extension/public/brand/)，和[烟灰](../../apps/extension/src/ui/palette.css)色板一起跟随系统明暗模式。
 
@@ -25,7 +26,9 @@
 [main](../../apps/extension/entrypoints/sidepanel/main.tsx) 挂载 [App](../../apps/extension/src/ui/App.tsx)，
 输入框可用时记录 `sidesloth:input-ready`。面板从本窗口记住的会话直接读取最近 50 条，只有末条回答还在运行时才订阅后台。
 
-- [ChatView](../../apps/extension/src/ui/ChatView.tsx)：对话区下面是设置、历史、新对话和输入框。空白状态只显示三条固定建议，
+- [ChatView](../../apps/extension/src/ui/ChatView.tsx)：对话区下面是设置、历史、新对话和输入框。齿轮按钮经
+  [openOptions](../../apps/extension/src/platform/open-options.ts) 打开[设置页](settings-page.md)：已打开就切到那个标签页，
+  否则新开。侧边栏不再有设置界面。空白状态只显示三条固定建议，
   不为它们读正文或调用模型。点建议才总结、问答或跨标签页对比。“总结此页”始终发问答模式的总结，不改上次选择。
 - 点当前页标签看网址、读取状态、授权和读取按钮；主动读取后在浮层里显示[章节](../../apps/extension/src/ui/PageOutline.tsx)。
   这次读取只服务于面板，和后台答题时的读取分开。去掉标签后本条不附页面，成功发送后重新附上当前页。
@@ -40,10 +43,12 @@
 - [HistoryView](../../apps/extension/src/ui/HistoryView.tsx)：打开时先发 `running` 让后台完成中断清扫，再读列表索引。
   按本地日期分今天、昨天、更早，按更新时间倒序，每页最多 50 行。进行中、等你允许、被中断分别标记。
   鼠标悬停或键盘聚焦显示删除按钮；确认前不删除，进行中或等待中的对话先提示将停止。删除当前对话后回到空白对话。
-- [SettingsView](../../apps/extension/src/ui/SettingsView.tsx) 按需加载。保存时在点击里申请服务商 origin 的访问权。
-  已存 key 不回填，留空且 origin 不变才沿用；换 origin 不把旧 key 带给新服务商。“清除 key”只清 key。
-  “测试连接”通过 [guarded-fetch](../../apps/extension/src/platform/guarded-fetch.ts) 与[模型网关](model-gateway.md)检测连接和工具支持。
-  删除全部对话经 `clearAll` 发给后台，失败不显示清空成功。
+- [ModelMenu](../../apps/extension/src/ui/ModelMenu.tsx)：在问答 / Agent 开关右边。按钮显示所选模型的显示名称，有推理强度时
+  后面跟档位名。向上展开：按服务商分组的单选项，不支持工具调用的标"只能问答"、最近测试失败的标"测试失败"，都仍可选；
+  所选模型的推理不是"不支持"时有推理强度的分段按钮（默认、Low、Medium、High）；最后是"管理模型服务"。键盘打开时焦点落在选中项，
+  上下方向键移动，Esc 关闭并回到按钮，推理强度用左右方向键换档。选择与推理强度经 `updateChoice` 立即写 `model-choice`，全局一份。
+- 所选模型的工具调用能力是"不支持"（设置或最近测试）时模式切回问答、Agent 开关锁上，输入框下面说明原因并给"换一个模型"
+  （打开菜单）；没有可用模型时按钮显示"选择模型"，发送不可用，下面给"打开设置添加服务商"。回答下方的模型名是开始回答时的显示名称。
 
 ## 状态与生命周期
 
@@ -74,9 +79,9 @@
 ## 验证
 
 - `pnpm --dir apps/extension exec vitest run src/ui src/chat`：[面板交互](../../apps/extension/src/ui/ChatView.test.tsx)、
-  [Markdown 流式更新](../../apps/extension/src/ui/markdown.test.tsx)、[设置](../../apps/extension/src/ui/SettingsView.test.tsx)、
+  [Markdown 流式更新](../../apps/extension/src/ui/markdown.test.tsx)、
   [控制器与断线重连](../../apps/extension/src/chat/chat.test.ts)；`pnpm check` 检查 Solid 规则与 WXT 类型。
 - `pnpm build`、`pnpm test:e2e`：[面板](../../apps/extension/e2e/panel.spec.ts)、[历史与摘录](../../apps/extension/e2e/restore.spec.ts)、
-  [设置](../../apps/extension/e2e/settings.spec.ts)、[无授权时不外发](../../apps/extension/e2e/chat.spec.ts)、
+  [设置页与模型菜单](../../apps/extension/e2e/settings.spec.ts)、[无授权时不外发](../../apps/extension/e2e/chat.spec.ts)、
   [本地服务商与后台运行](../../apps/extension/e2e/runtime.spec.ts)。真实浏览器权限框需在 Chrome / Edge 手动确认。
 - `pnpm size`、`pnpm bench`、`pnpm bench:memory`：首屏依赖、输入延迟、恢复和长任务见[性能 bench](perf-bench.md)。

@@ -39,7 +39,7 @@
 
 [runtime](../../bench/perf/runtime.ts) 每次点击图标后从同源扩展页读取真实侧栏的时间标记，关闭后等该视图消失再测下一次。其他场景直接用标签页打开 `sidepanel.html`。历史场景在页面内对实际 `runtime.sendMessage` 到回调计时，不另发探测消息。
 
-[streaming](../../bench/perf/stream.ts) 只在本机随机端口提供 OpenAI 兼容 SSE，持续分片发送长 Markdown。点击发送后由后台请求，面板接收快照和补丁。重载后等工具正文与原文逐字相符再打字；两次打字前后都检查回答确实增长，且只有一次模型请求。测完点停止、关闭浏览器、关闭本机服务并撤销发送定时器。
+[streaming](../../bench/perf/stream.ts) 只在本机随机端口提供 OpenAI 兼容 SSE，持续分片发送长 Markdown；开始前写入 `providers` 与 `model-choice`，否则面板读到"还没有选择模型"，场景会空过。点击发送后由后台请求，面板接收快照和补丁。重载后等工具正文与原文逐字相符再打字；两次打字前后都检查回答确实增长，且只有一次模型请求。测完点停止、关闭浏览器、关闭本机服务并撤销发送定时器。
 
 结果写到 `bench/results/perf/`（不进仓库），CI 作为 artifact 上传。`--repeat N` 连跑 N 次看离散度。
 

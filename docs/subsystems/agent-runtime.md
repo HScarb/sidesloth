@@ -29,7 +29,13 @@
   完整列表留本地复核。读页前重查窗口、网址、权限和加载状态，未列出的标签页不可读。一次运行内复用快照；
   可按部分或 BM25 读取，单次输出最多 16,000 个字符。回答内按快照和块复用编号，点击引用见[页面读取](page-reading.md)。
 - [投影](../../packages/core/src/projection.ts) 不把本地锚点和审批说明发给模型，历史答案去除旧编号。
-  超过 32,000 估算 tokens 时只保留最近两个完整工具结果；服务商报上下文超长时再省略这两个结果重试一次。
+  预算是 32,000 估算 tokens 与模型上下文窗口一半中较小的一个；超出时只保留最近两个完整工具结果；服务商报上下文超长时
+  再省略这两个结果重试一次。
+- 推理与服务商状态：网关在每一步保留 reasoning part、文字 part 的 `providerMetadata` 与工具 part 的 `callProviderMetadata`
+  （Anthropic thinking 块与签名、Gemini thought signature、Responses item id、DeepSeek `reasoning_content`），随回答保存，界面不显示
+  reasoning part。回答元数据的 `source` 记下写它们的服务商 id、模型 ID 与协议。投影只对当前回合、且 `source` 与这次调用相同时
+  原样传回；否则全部去掉，之前的回合一律只发文字与工具结果。继续或审批后所选模型变了，
+  [运行时](../../apps/extension/src/runtime/runtime.ts) 先用 `stripProviderState` 去掉已有的这些内容，再记下新的 `source`。
   压缩不改本机原文。读过的正文与列出的标签页信息随对话留在本机，详见[隐私说明](../privacy.md)。
 
 ## 状态与生命周期

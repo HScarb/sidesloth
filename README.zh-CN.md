@@ -12,7 +12,8 @@
 ## 状态
 
 [M0](docs/plans/2026-12-16-m0-code-structure.md) 代码已完成，商店上架待办。侧边栏读当前页、列出章节并高亮；
-在设置里填自己的 OpenAI 兼容服务商（接口地址、key、模型）后，可以总结此页或提问，回答带可点击回到原文的引用。
+在设置页添加自己的模型服务商（OpenAI 兼容 Chat Completions、OpenAI Responses、Anthropic Messages 或 Gemini）后，
+可以总结此页或提问，回答带可点击回到原文的引用。
 [正在开发](docs/plans/2026-12-21-background-agent-runtime.md)：跨页面的本地对话历史、关闭面板后继续生成回答、
 可比较同一窗口中多个标签页的只读 Agent 模式。
 

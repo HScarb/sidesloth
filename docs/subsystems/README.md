@@ -12,6 +12,7 @@
 | 后台执行、会话存储与只读工具 | [后台对话与 Agent](agent-runtime.md) |
 | 活动页、读页与高亮 | [页面读取](page-reading.md) |
 | 模型网关 | [模型网关](model-gateway.md) |
+| 设置页（模型服务、对话与数据） | [设置页](settings-page.md) |
 | 固定流程（总结、问答） | [固定流程](fixed-flows.md) |
 | 性能 bench | [性能 bench](perf-bench.md) |
 

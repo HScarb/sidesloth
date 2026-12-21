@@ -4,8 +4,9 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 在用户自己已登录的浏览器里读网页、看视频字幕、整理数据、调研 API、做网页自动化。
 最高优先级的非功能要求是**速度快、内存省、绝对流畅不卡**，功能可以克制。
 
-当前正在实施[后台执行、历史对话与 Agent 模式](docs/plans/2026-12-21-background-agent-runtime.md)：
-四个阶段分别验收，共用一个分支、一个 PR。[M0](docs/plans/2026-12-16-m0-code-structure.md)
+当前正在实施[多个模型服务商、设置页与侧边栏模型菜单](docs/plans/2026-12-21-multi-provider-settings.md)：
+三个阶段分别验收，共用一个分支、一个 PR。[后台执行、历史对话与 Agent 模式](docs/plans/2026-12-21-background-agent-runtime.md)
+仍是 in-progress。[M0](docs/plans/2026-12-16-m0-code-structure.md)
 仍待验收商店未公开安装和 Chrome / Edge 真实点击的手动清单。
 
 ## 开工前读
@@ -50,7 +51,7 @@ pnpm monorepo，结构以 [v1 设计 §7](docs/plans/2026-12-16-v1-design.md#7-�
 | `packages/actions` | 动作层（M2 起建）：DOM 合成事件、`fill_form`、`extract(schema)`、`find` |
 | `packages/batch` | 本地批处理引擎（M3 起建）：分页、去重、校验 |
 | `packages/adapters` | 站点适配器（M1 起建）：YouTube、B 站、GitHub 等 |
-| `packages/llm` | 模型网关：provider、主模型 / 便宜模型、缓存友好的系统提示 |
+| `packages/llm` | 模型网关：多个服务商与四种协议、设置的 schema、检测与测试、缓存友好的系统提示 |
 | `bench/` | 性能门槛、内存报告、提取器对比、评测与夹具 |
 
 content script 和 service worker 用原生 TypeScript，不引入 UI 框架；页面内 UI 放在
