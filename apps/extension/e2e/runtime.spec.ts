@@ -35,6 +35,43 @@ test.beforeEach(async ({ page, panelTab, triggerAction, provider }) => {
   expect(provider.calls).toHaveLength(0);
 });
 
+test("a QA thought streams, survives reopening and stays out of the next request", async ({
+  page,
+  panelTab,
+  provider,
+  triggerAction,
+}) => {
+  await clickPanel(panelTab, "[data-suggestion=qa]");
+  const call = await provider.next();
+  call.think("Check [1]\n");
+  const thought = () => panelValues(panelTab, "[data-thought]");
+  await expect.poll(thought).toEqual([expect.stringContaining("Check [1]")]);
+  call.think("Inspect the date");
+  await expect.poll(thought).toEqual([expect.stringContaining("Inspect the date")]);
+  call.finish("Confirmed.");
+  await expect.poll(() => panelValues(panelTab, "[data-message=done] p")).toEqual(["Confirmed."]);
+  await closePanel(panelTab);
+  await triggerAction(page);
+  await expect
+    .poll(() => panelValues(panelTab, "[data-thought]", "aria-expanded"))
+    .toEqual(["false"]);
+  await clickPanel(panelTab, "[data-thought]");
+  await expect
+    .poll(() => panelValues(panelTab, "[data-message=done]"))
+    .toEqual([expect.stringContaining("Check [1]\nInspect the date")]);
+  await panelTab.locator("[data-history]").click();
+  await panelTab.locator("[data-open-chat]").click();
+  await expect(panelTab.locator("[data-message=done]")).toHaveCount(1);
+  await panelTab.locator("[data-detach]").click();
+  await panelTab.getByRole("textbox").fill("Follow up");
+  await panelTab.getByRole("textbox").press("Enter");
+  const next = await provider.next();
+  expect(next.body).toContain("Confirmed.");
+  expect(next.body).not.toContain("Inspect the date");
+  next.finish("Followed up.");
+  await expect(panelTab.locator("[data-message=done]")).toHaveCount(2);
+});
+
 test("switching tabs and reopening the panel rejoins exactly one background stream", async ({
   page,
   panelTab,

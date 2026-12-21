@@ -158,7 +158,7 @@
   "work_thinking": { "message": "Thinking" },
   "work_thought": { "message": "Thought" },
   "thought_few": { "message": "for a few seconds" },
-  "thought_duration": { "message": "for $TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "thought_duration": { "message": "for $TIME$s", "placeholders": { "time": { "content": "$1" } } },
   "steps_running": {
     "message": "Exploring $COUNT$ items",
     "placeholders": { "count": { "content": "$1" } }

@@ -593,6 +593,47 @@ test("streaming preview follows the last line; a manually opened thought stays o
   expect(el.querySelector(".shimmer")).toBeNull();
 });
 
+test("QA thinking replaces the running line, then stays collapsed above the answer", () => {
+  const thought = { type: "reasoning", text: "plain [1]", state: "streaming" } as const;
+  const { el, set } = panel({ messages: [answer({ status: "running" }, "qa", [thought])] });
+  expect(el.textContent).toContain("plain [1]");
+  expect(el.textContent).not.toContain("answer_running");
+  set((draft) => {
+    draft.messages = [
+      answer({ status: "done" }, "qa", [
+        { ...thought, state: "done" },
+        { type: "text", text: "final" },
+      ]),
+    ];
+  });
+  flush();
+  expect(el.textContent).not.toContain("plain [1]");
+  expect(el.querySelector("[data-thought]")?.getAttribute("aria-expanded")).toBe("false");
+  expect(el.querySelector("[data-steps]")).toBeNull();
+});
+
+test("closing 20 panels with an open streaming thought releases both clocks", () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    for (let cycle = 0; cycle < 20; cycle++) {
+      const { click } = panel({
+        messages: [
+          answer({ status: "running" }, "agent", [
+            { type: "reasoning", text: "checking", state: "streaming" },
+          ]),
+        ],
+      });
+      click("[data-thought]");
+      expect(vi.getTimerCount()).toBe(2);
+      dispose();
+      dispose = () => {};
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a saved duration survives restoration and trimming separates groups", () => {
   const thought = { type: "reasoning", text: "inspect", state: "done" } as const;
   const reply = answer({ status: "done" }, "agent", [
@@ -601,13 +642,14 @@ test("a saved duration survives restoration and trimming separates groups", () =
     thought,
     { type: "text", text: "ok" },
   ]);
-  if ("turn" in reply.metadata) reply.metadata.work = { activeMs: 65000, thoughts: [1100, 3000] };
+  if ("turn" in reply.metadata) reply.metadata.work = { activeMs: 65000, thoughts: [1100, 61000] };
   const { el, click } = panel({ messages: [reply] });
   expect(el.textContent).toContain("work_done 1work_minute 5work_second");
   click("[data-steps=work]");
   expect(el.textContent).toContain("work_trimmed");
   expect(el.querySelectorAll("[data-thought]")).toHaveLength(2);
-  expect(el.textContent).toContain("thought_duration 2work_second");
+  expect(el.textContent).toContain("thought_duration 2");
+  expect(el.textContent).toContain("thought_duration 61");
 });
 
 test("a failed call without a final answer opens to an inert error detail", () => {

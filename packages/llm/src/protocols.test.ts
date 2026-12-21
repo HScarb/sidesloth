@@ -20,6 +20,7 @@ async function ask(t: Target, fetch: typeof globalThis.fetch, over: Partial<Stre
   if (end?.type !== "end") throw new Error("no end");
   return {
     text: events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join(""),
+    reasoning: events.flatMap((event) => (event.type === "reasoning" ? [event.text] : [])).join(""),
     call: end.call,
   };
 }
@@ -196,6 +197,19 @@ describe("reasoning effort and output limits", () => {
     expect((await sent(capped, { reasoning: true })).max_tokens).toBe(800);
     expect((await sent(capped)).max_tokens).toBe(800);
   });
+});
+
+test.each([
+  ["chat", "deepseek-reasoning-tool.sse"],
+  ["anthropic", "anthropic-thinking-tool.sse"],
+] as const)("%s reasoning is opt-in and does not count as first text", async (protocol, file) => {
+  const model = target({ protocol });
+  const body = fixture(file);
+  const answer = await ask(model, replay({ body }).fetch, { reasoning: true });
+  expect(answer.reasoning).toBe("I should call ping first.");
+  expect(answer.text).toBe("");
+  expect(answer.call.firstTokenMs).toBeNull();
+  expect((await ask(model, replay({ body }).fetch)).reasoning).toBe("");
 });
 
 describe("provider state goes back to the same model", () => {

@@ -4,6 +4,7 @@
 import type { CallRecord, Llm, LlmErrorKind, LlmEvent, StreamRequest, Usage } from "./types";
 
 export type FakeTurn = {
+  reasoning?: string;
   text?: readonly string[];
   /** Fail after the text with this kind. */
   error?: LlmErrorKind;
@@ -44,6 +45,8 @@ export function createFakeLlm(
       const started = performance.now();
       let first: number | null = null;
       let cancelled = req.signal.aborted;
+      if (!cancelled && req.reasoning && turn.reasoning)
+        yield { type: "reasoning", text: turn.reasoning };
       for (const text of turn.text ?? []) {
         if (cancelled) break;
         await turn.gate?.();

@@ -17,6 +17,7 @@ export type AnswerEvent =
   | { type: "sources"; sources: readonly Citation[] }
   /** Grouped summaries of long pages report progress. */
   | { type: "progress"; done: number; total: number }
+  | { type: "reasoning"; text: string }
   /** Markdown increments; citations are already rewritten to [n](cite:n). */
   | { type: "text"; text: string }
   /** Always last. */

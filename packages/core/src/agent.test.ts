@@ -158,7 +158,9 @@ test("QA history includes completed summaries and agent text without old links, 
   expect(
     historyOf([
       summary,
-      reply([text("first [1](cite:1)")], { status: "done" }),
+      reply([{ type: "reasoning", text: "not history" }, text("first [1](cite:1)")], {
+        status: "done",
+      }),
       user("skip"),
       reply([text("partial")], { status: "failed", kind: "error" }),
       user(),

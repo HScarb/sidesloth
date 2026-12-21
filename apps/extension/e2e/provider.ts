@@ -44,6 +44,7 @@ function reply(path: string, body: string, response: ServerResponse) {
     body,
     closed: () => response.destroyed,
     replay: () => response.end(recordings[protocol]),
+    think: (text: string) => chunk({ content: null, reasoning_content: text }),
     write: (content: string) => chunk({ content }),
     finish(content: string) {
       chunk({ content });

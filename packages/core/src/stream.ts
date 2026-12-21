@@ -11,7 +11,7 @@ export async function collect(
   let text = "";
   for await (const event of llm.stream(req)) {
     if (event.type === "text") text += event.text;
-    else return { text, call: event.call };
+    else if (event.type === "end") return { text, call: event.call };
   }
   throw new Error("model stream ended without a record");
 }
@@ -23,6 +23,10 @@ export async function* answer(
   calls: CallRecord[],
 ): AsyncGenerator<AnswerEvent, CallRecord> {
   for await (const event of llm.stream(req)) {
+    if (event.type === "reasoning") {
+      yield event;
+      continue;
+    }
     if (event.type === "text") {
       const text = rewriter.push(event.text);
       if (text) yield { type: "text", text };

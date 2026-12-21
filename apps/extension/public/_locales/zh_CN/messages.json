@@ -137,7 +137,7 @@
   "work_thought": { "message": "思考" },
   "thought_few": { "message": "持续了几秒" },
   "thought_duration": {
-    "message": "持续了 $TIME$",
+    "message": "持续了 $TIME$ 秒",
     "placeholders": { "time": { "content": "$1" } }
   },
   "steps_running": {
