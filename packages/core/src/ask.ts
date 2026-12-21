@@ -4,7 +4,7 @@
 // searching with the previous question too so "and the second one?" works.
 import type { CallRecord, ChatMessage, Llm } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
-import { CONTEXT_TOKENS, estimateTokens, OUTPUT_TOKENS, room } from "./budget";
+import { budgetFor, estimateTokens, OUTPUT_TOKENS, room } from "./budget";
 import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
 import { askSystem, generalSystem, renderPassages } from "./prompts";
 import { buildIndex, retrieve } from "./retrieval";
@@ -14,13 +14,13 @@ import type { AnswerEvent, FlowOptions, Turn } from "./types";
 /** History never takes more than this share of the budget; older turns go first. */
 const HISTORY_SHARE = 1 / 3;
 
-function keepHistory(history: readonly Turn[]): Turn[] {
+function keepHistory(history: readonly Turn[], budget: number): Turn[] {
   const kept: Turn[] = [];
   let tokens = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const turn = history[i] as Turn;
     const cost = estimateTokens(turn.question) + estimateTokens(turn.answer);
-    if (tokens + cost > CONTEXT_TOKENS * HISTORY_SHARE) break;
+    if (tokens + cost > budget * HISTORY_SHARE) break;
     kept.unshift(turn);
     tokens += cost;
   }
@@ -58,9 +58,10 @@ export async function* ask(
   opts: FlowOptions,
 ): AsyncGenerator<AnswerEvent> {
   const system = input.docs.length ? askSystem(opts.outputLang) : generalSystem(opts.outputLang);
-  const history = keepHistory(input.history);
+  const budget = budgetFor(opts.contextTokens);
+  const history = keepHistory(input.history, budget);
   const fixed = [system, input.question, ...history.flatMap((t) => [t.question, t.answer])];
-  const limit = room(fixed);
+  const limit = room(fixed, OUTPUT_TOKENS, budget);
   const all = numberChunks(input.docs);
   let chosen = all;
   if (estimateTokens(renderPassages(all)) > limit) {
@@ -76,7 +77,7 @@ export async function* ask(
   const call = yield* answer(
     llm,
     {
-      tier: "main",
+      reasoning: true,
       system,
       messages: conversation(renderPassages(chosen), history, input.question),
       maxOutputTokens: OUTPUT_TOKENS,

@@ -2,7 +2,7 @@ import type { ChatMessage, Mode } from "@sidesloth/core";
 import type { ChatStore, ConversationRow } from "../platform/chat-store";
 import type { Access, PageAccess, ReadFailure, Snapshot, TargetTab } from "../platform/page-access";
 import type { Progress } from "../platform/protocol";
-import type { SettingsRead } from "../platform/settings";
+import type { ModelsRead } from "../platform/settings";
 import type { PanelErrorKind } from "../ui/errors";
 import type { Frames } from "./stream-text";
 
@@ -37,6 +37,7 @@ export type CitationOutcome =
 export type ChatDeps = {
   page: PageAccess;
   store: Pick<ChatStore, "get" | "list">;
-  settings: () => SettingsRead;
+  /** The three model settings keys, kept current by the caller. */
+  models: () => ModelsRead;
   frames?: Frames;
 };

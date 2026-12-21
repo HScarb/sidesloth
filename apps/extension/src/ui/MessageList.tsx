@@ -25,7 +25,8 @@ type Actions = {
   chat: Chat;
   onCite: (source: Source) => void;
   onNew: () => void;
-  onSettings: () => void;
+  /** Opens the model menu: the answer needed tool calls the model does not make. */
+  onChangeModel: () => void;
 };
 const textOf = (message: ChatMessage) =>
   message.parts
@@ -237,7 +238,7 @@ const Answer: Component<
                     <button
                       type="button"
                       class="justify-self-start text-link underline"
-                      onClick={() => props.onSettings()}
+                      onClick={() => props.onChangeModel()}
                     >
                       {msg("change_model")}
                     </button>
@@ -310,7 +311,7 @@ export const MessageList: ParentComponent<Actions> = (props) => {
                       chat={props.chat}
                       onCite={props.onCite}
                       onNew={props.onNew}
-                      onSettings={props.onSettings}
+                      onChangeModel={props.onChangeModel}
                       message={message()}
                       turn={meta().turn}
                       model={meta().model}

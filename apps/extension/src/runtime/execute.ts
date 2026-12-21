@@ -6,24 +6,37 @@ import {
   summarize,
   type TurnState,
 } from "@sidesloth/core";
-import { createLlm } from "@sidesloth/llm";
+import { contextWindowOf, createLlm, providerOrigins } from "@sidesloth/llm";
 import { browser } from "wxt/browser";
 import { createAgentTabs } from "../platform/agent-tabs";
 import { createGuardedFetch } from "../platform/guarded-fetch";
 import { matchesPage, read, type Snapshot } from "../platform/page-access";
-import { loadSettings } from "../platform/settings";
-import type { Execution } from "./runtime";
+import { loadProviders } from "../platform/settings";
+import { type Execution, sourceOf } from "./runtime";
+
+/** The provider's saved addresses at the moment of each request: edits and removals apply at once. */
+async function savedOrigins(providerId: string) {
+  const read = await loadProviders();
+  const provider = read.status === "ok" && read.value.providers.find((p) => p.id === providerId);
+  return provider ? providerOrigins(provider) : [];
+}
 
 export async function execute(job: Execution): Promise<TurnState> {
-  const { messages, provider, signal, update, onRead } = job;
+  const { messages, target, signal, update, onRead } = job;
   const user = messages.at(-2);
   if (!user || !("windowId" in user.metadata)) throw Error("Missing question");
   const { windowId, mode, kind } = user.metadata;
-  const llm = createLlm(provider, { fetch: createGuardedFetch(loadSettings) });
-  const opts = { signal, outputLang: browser.i18n.getUILanguage() };
+  const llm = createLlm(target, {
+    fetch: createGuardedFetch(() => savedOrigins(target.provider.id)),
+  });
+  const opts = {
+    signal,
+    outputLang: browser.i18n.getUILanguage(),
+    contextTokens: contextWindowOf(target.model) ?? undefined,
+  };
   if (mode === "agent") {
     const tabs = createAgentTabs(windowId, signal, onRead);
-    return runAgent({ messages, llm, tabs, update, ...opts });
+    return runAgent({ messages, llm, tabs, update, source: sourceOf(target), ...opts });
   }
 
   const page = user.parts.find((part) => part.type === "data-page")?.data;

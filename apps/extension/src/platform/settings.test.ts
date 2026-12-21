@@ -1,165 +1,171 @@
-import { FetchBlockedError, type ProviderConfig } from "@sidesloth/llm";
+import {
+  CHOICE_KEY,
+  defaultPrefs,
+  FetchBlockedError,
+  PROVIDERS_KEY,
+  type Provider,
+  type ProviderSettings,
+  STATUS_KEY,
+} from "@sidesloth/llm";
 import { afterEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import background from "../../entrypoints/background";
 import { createGuardedFetch } from "./guarded-fetch";
 import {
-  clearApiKey,
-  loadSettings,
-  loadToolSupport,
-  SETTINGS_KEY,
-  type SettingsRead,
-  saveProvider,
-  saveToolSupport,
-  watchSettings,
+  loadModels,
+  loadTarget,
+  saveProviders,
+  updateChoice,
+  updateStatus,
+  watchModels,
 } from "./settings";
 
-const provider: ProviderConfig = {
-  kind: "openai-compatible",
-  baseURL: "https://one.provider.test/v1",
-  apiKey: "sk-test-saved-key",
-  mainModel: "main",
-  cheapModel: null,
+const ID = "6b1f8c1e-1f7a-4b9e-9c51-0f2f6a6e2a11";
+const provider: Provider = {
+  id: ID,
+  name: "One",
+  enabled: true,
+  protocol: "chat",
+  endpoints: { chat: "https://one.provider.test/v1", anthropic: "https://two.provider.test/v1" },
+  keys: [{ id: "k1", label: "main", key: "sk-test-saved-key", enabled: true }],
+  headers: [],
+  models: [
+    {
+      id: "vendor/main",
+      enabled: true,
+      source: "list",
+      listed: true,
+      info: {},
+      prefs: defaultPrefs(),
+    },
+  ],
+  fetchedAt: null,
 };
+const settings: ProviderSettings = { version: 2, providers: [provider] };
 
 afterEach(() => {
   vi.restoreAllMocks();
   fakeBrowser.reset();
 });
 
-test("nothing stored reads as not configured; a corrupt or failed read is unreadable", async () => {
-  expect(await loadSettings()).toEqual({ status: "ok", settings: { version: 1, provider: null } });
-  await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { version: 1, provider: { baseURL: 5 } } });
-  expect(await loadSettings()).toEqual({ status: "unreadable" });
+test("nothing stored reads as no model; a corrupt or failed read is unreadable, never defaults", async () => {
+  expect(await loadTarget()).toEqual({ status: "ok", target: null });
+  await fakeBrowser.storage.local.set({ [PROVIDERS_KEY]: { version: 2, providers: [{ id: 5 }] } });
+  expect(await loadModels()).toEqual({ status: "unreadable" });
+  expect(await loadTarget()).toEqual({ status: "unreadable" });
+  await fakeBrowser.storage.local.set({ [PROVIDERS_KEY]: settings, [CHOICE_KEY]: "bad" });
+  expect(await loadTarget()).toEqual({ status: "unreadable" });
   vi.spyOn(fakeBrowser.storage.local, "get").mockRejectedValue(new Error("disk"));
-  expect(await loadSettings()).toEqual({ status: "unreadable" });
+  expect(await loadModels()).toEqual({ status: "unreadable" });
 });
 
-test("a saved provider reads back as the user entered it", async () => {
-  expect(await saveProvider(provider)).toEqual({ keyCleared: false });
-  expect(await loadSettings()).toEqual({ status: "ok", settings: { version: 1, provider } });
-});
-
-test("moving to another origin with the old key still filled in drops the key", async () => {
-  await saveProvider(provider);
-  const moved = { ...provider, baseURL: "https://two.provider.test/v1" };
-  expect(await saveProvider(moved)).toEqual({ keyCleared: true });
-  expect(await loadSettings()).toMatchObject({ settings: { provider: { ...moved, apiKey: "" } } });
-
-  await saveProvider(provider);
-  const reentered = { ...moved, apiKey: "sk-test-new-key" };
-  expect(await saveProvider(reentered)).toEqual({ keyCleared: false });
-  expect(await loadSettings()).toMatchObject({ settings: { provider: reentered } });
-
-  const samePlace = { ...reentered, baseURL: "https://two.provider.test/v2", mainModel: "other" };
-  expect(await saveProvider(samePlace)).toEqual({ keyCleared: false });
-  expect(await loadSettings()).toMatchObject({ settings: { provider: samePlace } });
-});
-
-test("clearing the key keeps everything else, and does nothing when unreadable", async () => {
-  await saveProvider(provider);
-  await clearApiKey();
-  expect(await loadSettings()).toMatchObject({
-    settings: { provider: { ...provider, apiKey: "" } },
+test("the selected model resolves with its effort; a damaged status only loses test results", async () => {
+  await saveProviders(settings);
+  await updateChoice(() => ({
+    selected: { provider: ID, model: "vendor/main" },
+    effort: { [`${ID}/vendor/main`]: "medium" },
+  }));
+  await fakeBrowser.storage.local.set({ [STATUS_KEY]: { broken: true } });
+  expect(await loadTarget()).toMatchObject({
+    status: "ok",
+    target: { model: { id: "vendor/main" }, protocol: "chat", effort: "medium" },
   });
-  await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: "garbage" });
-  await clearApiKey();
-  expect((await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]).toBe("garbage");
+  expect(await loadModels()).toMatchObject({ status: "ok", results: {} });
 });
 
-test("tool support is scoped by origin and main model, never by key or path", async () => {
-  await saveProvider(provider);
-  expect(await loadToolSupport(provider)).toBeUndefined();
-  await saveToolSupport(provider, false);
-  expect(
-    await loadToolSupport({ ...provider, baseURL: "https://one.provider.test/new", apiKey: "" }),
-  ).toBe(false);
-  expect(
-    await loadToolSupport({ ...provider, baseURL: "https://other.provider.test/v1" }),
-  ).toBeUndefined();
-  const other = { ...provider, mainModel: "different" };
-  expect(await loadToolSupport(other)).toBeUndefined();
-  await saveToolSupport(other, true);
-  expect(await loadToolSupport(other)).toBe(true);
-  expect(await loadToolSupport(provider)).toBe(false);
-  const { capabilities } = await fakeBrowser.storage.local.get("capabilities");
-  expect(Object.values(capabilities as Record<string, unknown>)).toEqual(
-    expect.arrayContaining([
-      { toolCalls: true, testedAt: expect.any(Number) },
-      { toolCalls: false, testedAt: expect.any(Number) },
-    ]),
+test("a choice change keeps the other entries, even when two arrive together", async () => {
+  await saveProviders(settings);
+  await Promise.all([
+    updateChoice((c) => ({ ...c, selected: { provider: ID, model: "vendor/main" } })),
+    updateChoice((c) => ({ ...c, effort: { ...c.effort, [`${ID}/vendor/main`]: "high" } })),
+  ]);
+  expect((await fakeBrowser.storage.local.get(CHOICE_KEY))[CHOICE_KEY]).toEqual({
+    selected: { provider: ID, model: "vendor/main" },
+    effort: { [`${ID}/vendor/main`]: "high" },
+  });
+});
+
+test("concurrent test results each land in provider-status", async () => {
+  const result = (ms: number) => ({ ok: true, ms, testedAt: 1 });
+  await Promise.all(
+    ["a", "b", "c"].map((model, i) =>
+      updateStatus((status) => {
+        const entry = status[ID] ?? { keys: {}, models: {} };
+        return { ...status, [ID]: { ...entry, models: { ...entry.models, [model]: result(i) } } };
+      }),
+    ),
   );
-  expect(JSON.stringify(capabilities)).not.toContain(provider.apiKey);
-  expect(await loadSettings()).toMatchObject({ settings: { provider } });
+  const stored = (await fakeBrowser.storage.local.get(STATUS_KEY))[STATUS_KEY] as Record<
+    string,
+    { models: object }
+  >;
+  expect(Object.keys(stored[ID]?.models ?? {}).sort()).toEqual(["a", "b", "c"]);
 });
 
-test("unreadable capabilities stay unknown and are never overwritten", async () => {
-  await fakeBrowser.storage.local.set({ capabilities: "invalid" });
-  expect(await loadToolSupport(provider)).toBeUndefined();
-  expect(await saveToolSupport(provider, false)).toBe(false);
-  expect(await fakeBrowser.storage.local.get("capabilities")).toEqual({ capabilities: "invalid" });
-  vi.spyOn(fakeBrowser.storage.local, "get").mockRejectedValue(new Error("read failed"));
-  expect(await loadToolSupport(provider)).toBeUndefined();
-  expect(await saveToolSupport(provider, true)).toBe(false);
+test("an invalid provider list is never written", async () => {
+  await expect(
+    saveProviders({ version: 2, providers: [{ ...provider, protocol: "gemini" }] }),
+  ).rejects.toThrow();
+  expect(await fakeBrowser.storage.local.get(PROVIDERS_KEY)).toEqual({});
 });
 
-test("watchers hear saves until they unsubscribe", async () => {
-  const heard: SettingsRead[] = [];
-  const stop = watchSettings((read) => heard.push(read));
-  await saveProvider(provider);
+test("watchers hear the three keys until they unsubscribe", async () => {
+  const heard: string[][] = [];
+  const stop = watchModels((keys) => heard.push(keys));
+  await saveProviders(settings);
+  await fakeBrowser.storage.local.set({ unrelated: 1 });
+  await updateChoice((c) => c);
   stop();
-  await clearApiKey();
-  expect(heard).toEqual([{ status: "ok", settings: { version: 1, provider } }]);
+  await updateStatus((s) => s);
+  expect(heard).toEqual([[PROVIDERS_KEY], [CHOICE_KEY]]);
 });
 
-const ok = (p: ProviderConfig | null): SettingsRead => ({
-  status: "ok",
-  settings: { version: 1, provider: p },
+test("install and update delete the old single-provider keys", async () => {
+  await fakeBrowser.storage.local.set({ settings: { version: 1 }, capabilities: {}, keep: 1 });
+  vi.spyOn(fakeBrowser.storage.local, "setAccessLevel").mockResolvedValue(undefined);
+  vi.spyOn(fakeBrowser.sidePanel, "setPanelBehavior").mockResolvedValue(undefined);
+  vi.spyOn(fakeBrowser.permissions.onRemoved, "addListener").mockImplementation(() => {});
+  vi.spyOn(fakeBrowser.runtime.onConnect, "addListener").mockImplementation(() => {});
+  background.main();
+  await fakeBrowser.runtime.onInstalled.trigger({ reason: "update" } as never);
+  await vi.waitFor(async () =>
+    expect(await fakeBrowser.storage.local.get(null)).toEqual({ keep: 1 }),
+  );
 });
 
-test("the guarded fetch sends only to the granted provider origin, without following redirects", async () => {
+const origins = ["https://one.provider.test", "https://two.provider.test"];
+
+test("the guarded fetch sends only to this provider's granted origins, without following redirects", async () => {
   const send = vi.fn(async () => new Response("ok"));
   const contains = vi.spyOn(fakeBrowser.permissions, "contains").mockResolvedValue(true as never);
-  const guarded = createGuardedFetch(() => ok(provider), send as typeof fetch);
-  await guarded("https://one.provider.test/v1/chat/completions", { method: "POST" });
-  expect(contains).toHaveBeenCalledWith({ origins: ["https://one.provider.test/*"] });
-  expect(send).toHaveBeenCalledWith("https://one.provider.test/v1/chat/completions", {
+  const guarded = createGuardedFetch(() => origins, send as typeof fetch);
+  await guarded("https://two.provider.test/v1/messages", { method: "POST" });
+  expect(contains).toHaveBeenCalledWith({ origins: ["https://two.provider.test/*"] });
+  expect(send).toHaveBeenCalledWith("https://two.provider.test/v1/messages", {
     method: "POST",
     redirect: "error",
   });
 });
 
-test("the worker rechecks the saved origin before each attempt", async () => {
-  const send = vi.fn(async () => new Response("ok"));
-  vi.spyOn(fakeBrowser.permissions, "contains").mockResolvedValue(true as never);
-  const guarded = createGuardedFetch(loadSettings, send as typeof fetch);
-  const url = "https://one.provider.test/v1/chat/completions";
-  await saveProvider(provider);
-  await guarded(url);
-  await saveProvider({ ...provider, baseURL: "https://two.provider.test/v1" });
-  await expect(guarded(url)).rejects.toBeInstanceOf(FetchBlockedError);
-  expect(send).toHaveBeenCalledTimes(1);
-});
-
-test("the guarded fetch refuses before sending: no provider, other origin, not granted, unknown grant", async () => {
+test("the guarded fetch refuses before sending: other origin, not granted, unknown grant", async () => {
   const send = vi.fn(async () => new Response("ok"));
   const contains = vi.spyOn(fakeBrowser.permissions, "contains");
   const url = "https://one.provider.test/v1/chat/completions";
-  const cases: [() => SettingsRead, string, () => void][] = [
-    [() => ok(null), url, () => contains.mockResolvedValue(true as never)],
-    [() => ({ status: "unreadable" }), url, () => contains.mockResolvedValue(true as never)],
+  const cases: [readonly string[], string, () => void][] = [
+    [[], url, () => contains.mockResolvedValue(true as never)],
     [
-      () => ok(provider),
+      origins,
       "https://evil.test/v1/chat/completions",
       () => contains.mockResolvedValue(true as never),
     ],
-    [() => ok(provider), url, () => contains.mockResolvedValue(false as never)],
-    [() => ok(provider), url, () => contains.mockRejectedValue(new Error("unknown"))],
+    [origins, url, () => contains.mockResolvedValue(false as never)],
+    [origins, url, () => contains.mockRejectedValue(new Error("unknown"))],
   ];
-  for (const [settings, target, arrange] of cases) {
+  for (const [allowed, target, arrange] of cases) {
     arrange();
-    await expect(createGuardedFetch(settings, send as typeof fetch)(target)).rejects.toBeInstanceOf(
-      FetchBlockedError,
-    );
+    await expect(
+      createGuardedFetch(() => allowed, send as typeof fetch)(target),
+    ).rejects.toBeInstanceOf(FetchBlockedError);
   }
   expect(send).not.toHaveBeenCalled();
 });

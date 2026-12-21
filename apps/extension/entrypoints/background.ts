@@ -3,15 +3,40 @@ import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { createChatStore } from "../src/platform/chat-store";
 import { createChromePageAccess } from "../src/platform/page-access";
-import { attachSchema, commandSchema, onMessage, sendMessage } from "../src/platform/protocol";
-import { loadSettings } from "../src/platform/settings";
+import {
+  attachSchema,
+  type Command,
+  commandSchema,
+  onMessage,
+  sendMessage,
+} from "../src/platform/protocol";
+import { loadTarget, removeLegacySettings } from "../src/platform/settings";
 import { execute } from "../src/runtime/execute";
 import { createRuntime } from "../src/runtime/runtime";
 
-export function fromPanel(sender?: { id?: string; url?: string }) {
-  return (
-    sender?.id === browser.runtime.id && sender?.url === browser.runtime.getURL("/sidepanel.html")
-  );
+/** The sender's page in this extension, compared by origin and path: the options page has a hash. */
+function fromPage(
+  sender: { id?: string; url?: string } | undefined,
+  path: "/sidepanel.html" | "/options.html",
+) {
+  if (sender?.id !== browser.runtime.id || !sender.url) return false;
+  try {
+    const url = new URL(sender.url);
+    const expected = new URL(browser.runtime.getURL(path));
+    return url.origin === expected.origin && url.pathname === expected.pathname;
+  } catch {
+    return false;
+  }
+}
+
+export const fromPanel = (sender?: { id?: string; url?: string }) =>
+  fromPage(sender, "/sidepanel.html");
+export const fromOptions = (sender?: { id?: string; url?: string }) =>
+  fromPage(sender, "/options.html");
+
+/** The side panel may send any command; the options page may only delete every conversation. */
+export function accepts(sender: { id?: string; url?: string } | undefined, command: Command) {
+  return fromPanel(sender) || (fromOptions(sender) && command.type === "clear");
 }
 
 export default defineBackground(() => {
@@ -22,7 +47,7 @@ export default defineBackground(() => {
   const channel = new BroadcastChannel("sidesloth-chats");
   const runtime = createRuntime({
     store: createChatStore(),
-    provider: loadSettings,
+    target: loadTarget,
     execute,
     ping: () => void browser.runtime.getPlatformInfo(),
     summaryTitle: (title) => browser.i18n.getMessage("chat_summary_title", [title]),
@@ -37,7 +62,8 @@ export default defineBackground(() => {
   createChromePageAccess().onAccessRevoked(runtime.revoke);
   onMessage("chat", ({ sender, data }) => {
     const request = commandSchema.safeParse(data);
-    if (!fromPanel(sender) || !request.success) return { ok: false, reason: "failed" } as const;
+    if (!request.success || !accepts(sender, request.data))
+      return { ok: false, reason: "failed" } as const;
     return runtime.command(request.data);
   });
   browser.runtime.onConnect.addListener((port) => {
@@ -77,6 +103,7 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener(() => {
     void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+    void removeLegacySettings();
   });
 
   browser.action.onClicked.addListener((tab) => {

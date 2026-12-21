@@ -1,8 +1,8 @@
 // Browser-independent flows over snapshots, injected tabs and a model gateway.
 export { runAgent } from "./agent";
 export { ask } from "./ask";
-export { CONTEXT_TOKENS, estimateTokens } from "./budget";
+export { budgetFor, CONTEXT_TOKENS, estimateTokens } from "./budget";
 export type * from "./chat";
-export { AGENT_CONTEXT_TOKENS, historyOf } from "./projection";
+export { AGENT_CONTEXT_TOKENS, historyOf, stripProviderState } from "./projection";
 export { summarize } from "./summarize";
 export type { AnswerEvent, Citation, FlowOptions, Turn } from "./types";

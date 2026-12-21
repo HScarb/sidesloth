@@ -1,24 +1,17 @@
 import "fake-indexeddb/auto";
 import type { ChatMessage, ChatPart, Source, TurnState } from "@sidesloth/core";
-import type { ProviderConfig } from "@sidesloth/llm";
-import { createRoot, flush } from "solid-js";
+import { CHOICE_KEY } from "@sidesloth/llm";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { type Conversation, createChatStore } from "../platform/chat-store";
 import * as protocol from "../platform/protocol";
-import { type SettingsRead, saveToolSupport } from "../platform/settings";
+import type { ModelsRead } from "../platform/settings";
 import { createFakePageAccess, fakeDoc } from "../testing/fake-page-access";
+import { modelsRead, PROVIDER_ID, testModel, testProvider } from "../testing/models";
 import { createChat } from "./chat";
 import type { Frames } from "./stream-text";
 
-const provider: ProviderConfig = {
-  kind: "openai-compatible",
-  baseURL: "https://provider.test/v1",
-  apiKey: "k",
-  mainModel: "m",
-  cheapModel: null,
-};
-const configured: SettingsRead = { status: "ok", settings: { version: 1, provider } };
 const A = { tabId: 1, url: "https://a.test/page", title: "A" };
 const B = { tabId: 2, url: "https://b.test/page", title: "B" };
 const selectionKey = () => `panel:conversation:${windowId}`;
@@ -144,23 +137,21 @@ afterEach(() => {
   fakeBrowser.reset();
 });
 
-async function setup(settings: SettingsRead = configured) {
+async function setup(initial: ModelsRead = modelsRead()) {
   const page = createFakePageAccess();
   page.add({ tab: A, access: "granted", doc: fakeDoc(A.url), documentId: "doc-a" });
   page.add({ tab: B, access: "granted", doc: fakeDoc(B.url), documentId: "doc-b" });
   page.switchTo(A.tabId);
   const paint = manualFrames();
+  let setModels: (read: ModelsRead) => void = () => undefined;
   const chat = createRoot((dispose) => {
     disposers.push(dispose);
-    return createChat({
-      page: page.adapter,
-      store,
-      settings: () => settings,
-      frames: paint.frames,
-    });
+    const [models, set] = createSignal(initial);
+    setModels = (read) => set(() => read);
+    return createChat({ page: page.adapter, store, models, frames: paint.frames });
   });
   await tick();
-  return { page, paint, chat };
+  return { page, paint, chat, setModels };
 }
 
 async function streaming() {
@@ -439,20 +430,49 @@ test("no page means no probe or prompt at send; a remembered Agent preference ne
   expect(await fakeBrowser.storage.local.get("panel:mode")).toEqual({ "panel:mode": "qa" });
 });
 
-test("a capability update without a settings change disables Agent for this model", async () => {
-  const { chat } = await setup();
+test("a test result or a setting that says no tool calls disables Agent for this model", async () => {
+  const { chat, setModels } = await setup();
   chat.setMode("agent");
-  await saveToolSupport(provider, false);
+  const tested = (toolCalls: boolean) => ({
+    [PROVIDER_ID]: { keys: {}, models: { test: { ok: true, toolCalls, testedAt: 1 } } },
+  });
+  setModels(modelsRead(undefined, undefined, tested(false)));
   await vi.waitFor(() => expect(chat.state.toolSupport).toBe(false));
   await chat.ask("question", "agent");
   expect(handle.mock.calls[0]?.[0]).toMatchObject({ message: { metadata: { mode: "qa" } } });
-  await saveToolSupport(provider, true);
+  setModels(modelsRead(undefined, undefined, tested(true)));
   await vi.waitFor(() => expect(chat.state.mode).toBe("agent"));
+  const declared = testProvider({
+    models: [testModel("test", { prefs: { ...testModel().prefs, tools: "no" } })],
+  });
+  setModels(modelsRead([declared], undefined, tested(true)));
+  await vi.waitFor(() => expect(chat.state.mode).toBe("qa"));
 });
 
-test("without a provider or with unreadable settings nothing is sent, and the two are told apart", async () => {
+test("choosing a model and an effort writes the global choice at once", async () => {
+  const { chat } = await setup();
+  await fakeBrowser.storage.local.set({
+    [CHOICE_KEY]: { selected: null, effort: { "p/x": "low" } },
+  });
+  const ref = { provider: PROVIDER_ID, model: "vendor/m" };
+  await chat.selectModel(ref);
+  await chat.setEffort(ref, "high");
+  expect((await fakeBrowser.storage.local.get(CHOICE_KEY))[CHOICE_KEY]).toEqual({
+    selected: ref,
+    effort: { "p/x": "low", [`${PROVIDER_ID}/vendor/m`]: "high" },
+  });
+  await chat.setEffort(ref, null);
+  expect((await fakeBrowser.storage.local.get(CHOICE_KEY))[CHOICE_KEY]).toEqual({
+    selected: ref,
+    effort: { "p/x": "low" },
+  });
+});
+
+test("without a usable model or with unreadable settings nothing is sent, and the two are told apart", async () => {
+  const disabled = testProvider({ models: [testModel("test", { enabled: false })] });
   for (const [settings, error] of [
-    [{ status: "ok", settings: { version: 1, provider: null } }, "no-provider"],
+    [modelsRead([]), "no-provider"],
+    [modelsRead([disabled]), "no-provider"],
     [{ status: "unreadable" }, "settings-unreadable"],
   ] as const) {
     const { chat, page } = await setup(settings);

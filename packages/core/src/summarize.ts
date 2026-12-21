@@ -1,10 +1,10 @@
-// Summarizes one snapshot. A page that fits the budget goes to the main model
-// in one call; a longer one is packed by section into groups that the cheap
-// model summarizes two at a time, then the main model merges them. Citation
+// Summarizes one snapshot. A page that fits the budget goes to the model in
+// one call; a longer one is packed by section into groups that the same model
+// summarizes two at a time without reasoning, then merges them. Citation
 // numbers are assigned once per run, so they never collide across groups.
 import type { CallRecord, Llm } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
-import { estimateTokens, OUTPUT_TOKENS, room } from "./budget";
+import { budgetFor, estimateTokens, OUTPUT_TOKENS, room } from "./budget";
 import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
 import { groupSystem, mergeSystem, renderParts, renderPassages, summarySystem } from "./prompts";
 import { answer, collect, endFrom } from "./stream";
@@ -50,12 +50,13 @@ export async function* summarize(
   const lang = opts.outputLang;
   const whole = renderPassages(passages);
   const system = summarySystem(lang);
+  const budget = budgetFor(opts.contextTokens);
 
-  if (estimateTokens(whole) <= room([system])) {
+  if (estimateTokens(whole) <= room([system], OUTPUT_TOKENS, budget)) {
     const call = yield* answer(
       llm,
       {
-        tier: "main",
+        reasoning: true,
         system,
         messages: [{ role: "user", content: whole }],
         maxOutputTokens: OUTPUT_TOKENS,
@@ -68,7 +69,7 @@ export async function* summarize(
     return;
   }
 
-  const groups = packGroups(passages, room([groupSystem(lang)], GROUP_OUTPUT_TOKENS));
+  const groups = packGroups(passages, room([groupSystem(lang)], GROUP_OUTPUT_TOKENS, budget));
   const controller = new AbortController();
   const stop = () => controller.abort();
   opts.signal.addEventListener("abort", stop, { once: true });
@@ -83,7 +84,6 @@ export async function* summarize(
       running.set(
         index,
         collect(llm, {
-          tier: "cheap",
           system: groupSystem(lang),
           messages: [{ role: "user", content: renderPassages(group) }],
           maxOutputTokens: GROUP_OUTPUT_TOKENS,
@@ -111,7 +111,7 @@ export async function* summarize(
     const call = yield* answer(
       llm,
       {
-        tier: "main",
+        reasoning: true,
         system: mergeSystem(lang),
         messages: [{ role: "user", content: renderParts(parts) }],
         maxOutputTokens: OUTPUT_TOKENS,

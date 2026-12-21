@@ -1,5 +1,6 @@
 // Maps whatever the AI SDK, fetch or the provider threw into an LlmError,
-// with the API key and anything shaped like a key removed from the message.
+// with the provider's keys, header values and anything shaped like a key
+// removed from the message.
 // The AI SDK's error classes are matched by name, not imported, so importing
 // this module does not pull the SDK into the side panel's first load.
 import type { LlmError, LlmErrorKind } from "./types";
@@ -21,9 +22,13 @@ export class FetchBlockedError extends Error {
 const KEYLIKE = /\b(?:sk|pk|key|api)[-_][A-Za-z0-9_\-*.]{6,}/gi;
 const MAX_MESSAGE = 300;
 
-export function redact(text: string, apiKey: string): string {
+/** secrets: every key and header value of the provider; short values are left alone. */
+export function redact(text: string, secrets: readonly string[]): string {
   let out = text;
-  if (apiKey) out = out.split(apiKey).join("[redacted]");
+  // Longest first, so a value containing another is removed whole.
+  for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
+    if (secret.length >= 4) out = out.split(secret).join("[redacted]");
+  }
   return out.replace(KEYLIKE, "[redacted]").slice(0, MAX_MESSAGE);
 }
 
@@ -53,7 +58,7 @@ function kindFor(status: number, body: string): LlmErrorKind {
   return "bad-request";
 }
 
-export function toLlmError(error: unknown, apiKey: string): LlmError {
+export function toLlmError(error: unknown, secrets: readonly string[]): LlmError {
   const cause = isNamed(error, "AI_RetryError")
     ? (error as Error & { lastError?: unknown }).lastError
     : error;
@@ -68,7 +73,7 @@ export function toLlmError(error: unknown, apiKey: string): LlmError {
       kind: broken ? "network" : kindFor(status, body),
       status: broken ? null : status,
       retryAfterMs: status === 429 ? retryAfter(api.responseHeaders) : null,
-      message: redact(api.message, apiKey),
+      message: redact(api.message, secrets),
     };
   }
   const plain = cause instanceof Error ? cause : null;
@@ -77,7 +82,7 @@ export function toLlmError(error: unknown, apiKey: string): LlmError {
       kind: "no-permission",
       status: null,
       retryAfterMs: null,
-      message: redact(plain?.message ?? "", apiKey),
+      message: redact(plain?.message ?? "", secrets),
     };
   }
   if (plain?.name === "TimeoutError") {
@@ -85,7 +90,7 @@ export function toLlmError(error: unknown, apiKey: string): LlmError {
       kind: "timeout",
       status: null,
       retryAfterMs: null,
-      message: redact(plain.message, apiKey),
+      message: redact(plain.message, secrets),
     };
   }
   // A TypeError from fetch has no status: offline, DNS, a reset stream. The
@@ -95,13 +100,29 @@ export function toLlmError(error: unknown, apiKey: string): LlmError {
       kind: "network",
       status: null,
       retryAfterMs: null,
-      message: redact(cause.message, apiKey),
+      message: redact(cause.message, secrets),
     };
   }
   return {
     kind: "unknown",
     status: null,
     retryAfterMs: null,
-    message: redact(plain?.message ?? String(cause), apiKey),
+    message: redact(plain?.message ?? String(cause), secrets),
   };
+}
+
+/** A non-2xx answer to a request the SDK did not send (model lists). */
+export function httpError(
+  status: number,
+  body: string,
+  secrets: readonly string[],
+  headers?: Record<string, string>,
+): LlmError {
+  const error = Object.assign(new Error(`HTTP ${status}: ${body.slice(0, 200)}`), {
+    name: "AI_APICallError",
+    statusCode: status,
+    responseBody: body,
+    responseHeaders: headers,
+  });
+  return toLlmError(error, secrets);
 }

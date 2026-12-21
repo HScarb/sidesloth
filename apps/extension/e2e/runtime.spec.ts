@@ -247,3 +247,27 @@ test("Agent reads a second tab, expands its tool result and switches to the cite
   await expect.poll(() => panelValues(panelTab, "[data-page-title]")).toEqual([await tab.title()]);
   await expect.poll(() => tab.evaluate(() => CSS.highlights.get("sidesloth-cite")?.size)).toBe(1);
 });
+
+test("the model chosen in the menu answers the next message, over its own protocol", async ({
+  panelTab,
+  provider,
+}) => {
+  await clickPanel(panelTab, "[data-summarize]");
+  const first = await provider.next();
+  expect(first).toMatchObject({ protocol: "chat", model: "main-model" });
+  first.replay();
+  await expect.poll(() => panelValues(panelTab, "[data-message=done]")).toHaveLength(1);
+  await clickPanel(panelTab, "[data-model-menu]");
+  await clickPanel(panelTab, '[data-model="claude-e2e"]');
+  await expect
+    .poll(() => panelValues(panelTab, "[data-model-menu]"))
+    .toEqual([expect.stringContaining("claude-e2e")]);
+  const choice = await panelTab.evaluate(() => chrome.storage.local.get("model-choice"));
+  expect(choice).toMatchObject({ "model-choice": { selected: { model: "claude-e2e" } } });
+  await clickPanel(panelTab, "[data-summarize]");
+  const second = await provider.next();
+  expect(second).toMatchObject({ protocol: "anthropic", model: "claude-e2e" });
+  second.replay();
+  await expect.poll(() => panelValues(panelTab, "[data-message=done]")).toHaveLength(2);
+  expect(provider.calls).toHaveLength(2);
+});

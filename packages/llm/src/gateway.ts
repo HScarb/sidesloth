@@ -1,12 +1,16 @@
 // AI SDK is loaded on demand so the side panel's cold start never pays for it.
+// Only the language model classes are imported from the provider packages:
+// their factories pull in every tool and model kind (see the plan's §5).
+import type { LanguageModel } from "ai";
 import * as z from "zod/mini";
 import { toLlmError } from "./errors";
+import { secretsOf, shapeFetch } from "./request";
+import { type Protocol, parseExtraBody, reasoningSupport, type Target } from "./settings";
 import type {
   CallRecord,
   Llm,
   LlmError,
   LlmEvent,
-  ProviderConfig,
   StepEvent,
   StepRequest,
   StreamRequest,
@@ -14,30 +18,89 @@ import type {
 } from "./types";
 
 async function loadSdk() {
-  const [ai, provider] = await Promise.all([import("ai"), import("@ai-sdk/openai-compatible")]);
-  return {
-    streamText: ai.streamText,
-    isStepCount: ai.isStepCount,
-    readUIMessageStream: ai.readUIMessageStream,
-    createOpenAICompatible: provider.createOpenAICompatible,
-  };
+  const [ai, compatible, openai, anthropic, google] = await Promise.all([
+    import("ai"),
+    import("@ai-sdk/openai-compatible"),
+    import("@ai-sdk/openai/internal"),
+    import("@ai-sdk/anthropic/internal"),
+    import("@ai-sdk/google/internal"),
+  ]);
+  return { ai, compatible, openai, anthropic, google };
+}
+type Sdk = Awaited<ReturnType<typeof loadSdk>>;
+
+export const endpointOf = (target: Pick<Target, "provider" | "protocol">) =>
+  (target.provider.endpoints[target.protocol] ?? "").replace(/\/+$/, "");
+
+/** The auth headers come from the shaped fetch; the SDK is given none. */
+function languageModel(sdk: Sdk, target: Target, fetch: typeof globalThis.fetch): LanguageModel {
+  const baseURL = endpointOf(target);
+  const id = target.model.id;
+  const none = () => ({});
+  switch (target.protocol) {
+    case "responses":
+      return new sdk.openai.OpenAIResponsesLanguageModel(id, {
+        provider: "openai.responses",
+        url: ({ path }) => `${baseURL}${path}`,
+        headers: none,
+        fetch,
+        fileIdPrefixes: ["file-"],
+      });
+    case "anthropic":
+      return new sdk.anthropic.AnthropicMessagesLanguageModel(id, {
+        provider: "anthropic.messages",
+        baseURL,
+        headers: () => ({ "anthropic-version": "2023-06-01" }),
+        fetch,
+        supportedUrls: none,
+      });
+    case "gemini":
+      return new sdk.google.GoogleLanguageModel(id, {
+        provider: "google.generative-ai",
+        baseURL,
+        headers: none,
+        fetch,
+        generateId: sdk.ai.generateId,
+        supportedUrls: none,
+      });
+    default:
+      // A string model id would route through the AI SDK's hosted gateway.
+      return sdk.compatible
+        .createOpenAICompatible({ name: "openai-compatible", baseURL, includeUsage: true, fetch })
+        .chatModel(id);
+  }
 }
 
-// The worker must not wait 30s for a response. Bound each fetch attempt, not
-// the body stream: a long answer still needs to honour cancellation afterwards.
-function withHeaderTimeout(send: typeof fetch): typeof fetch {
-  return async (input, init) => {
-    const timeout = new AbortController();
-    const signal = init?.signal ? AbortSignal.any([init.signal, timeout.signal]) : timeout.signal;
-    const timer = setTimeout(() => {
-      timeout.abort(new DOMException("Timed out waiting for response headers", "TimeoutError"));
-    }, 25_000);
-    try {
-      return await send(input, { ...init, signal });
-    } finally {
-      clearTimeout(timer);
+function providerOptions(target: Target): Record<string, Record<string, never>> | undefined {
+  switch (target.protocol) {
+    case "responses": {
+      // The SDK only lets models it recognizes reason; the user's setting says otherwise.
+      const forceReasoning = reasoningSupport(target.model) ?? (target.effort ? true : undefined);
+      // OpenAI keeps answers on its servers by default; the privacy promise says it must not.
+      return {
+        openai: { store: false, ...(forceReasoning !== undefined && { forceReasoning }) },
+      } as never;
     }
-  };
+    case "anthropic":
+      // Request-level caching puts the breakpoint on each request's last block.
+      return { anthropic: { cacheControl: { type: "ephemeral" } } } as never;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The output limit sent. Chat Completions, Responses and Gemini count
+ * reasoning tokens in it, so a reasoning answer gets the provider's default.
+ * Anthropic adds its thinking budget on top of it, so its limit stays.
+ */
+export function outputLimit(target: Target, base: number | undefined, reasoning: boolean) {
+  let limit = base;
+  const thinks = target.effort !== null || reasoningSupport(target.model) === true;
+  if (reasoning && thinks && target.protocol !== "anthropic") limit = undefined;
+  const cap = target.model.prefs.maxOutput;
+  if (cap !== null) limit = limit === undefined ? cap : Math.min(limit, cap);
+  return limit;
 }
 
 const NO_USAGE: Usage = { inputTokens: null, outputTokens: null, cachedInputTokens: null };
@@ -45,6 +108,7 @@ const NO_USAGE: Usage = { inputTokens: null, outputTokens: null, cachedInputToke
 type SdkUsage = {
   inputTokens?: number | undefined;
   outputTokens?: number | undefined;
+  inputTokenDetails?: { cacheReadTokens?: number | undefined };
   raw?: unknown;
 };
 
@@ -52,25 +116,27 @@ const count = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 
 /**
- * Cached input tokens come from the provider's raw usage: the SDK reports 0
- * when a provider says nothing, which would read as "no cache hit". OpenAI
- * and Ollama put them in prompt_tokens_details.cached_tokens, DeepSeek in
- * prompt_cache_hit_tokens.
+ * OpenAI and Ollama put cached tokens in prompt_tokens_details.cached_tokens,
+ * DeepSeek in prompt_cache_hit_tokens. Over Chat Completions the SDK's own
+ * figure reads 0 when the provider says nothing, which would mean "no cache
+ * hit"; the other protocols' figures come from fields those APIs define.
  */
-function cachedOf(raw: unknown): number | null {
-  if (!raw || typeof raw !== "object") return null;
-  const usage = raw as {
+function cachedOf(usage: SdkUsage, protocol: Protocol): number | null {
+  const raw = (usage.raw && typeof usage.raw === "object" ? usage.raw : {}) as {
     prompt_tokens_details?: { cached_tokens?: unknown };
     prompt_cache_hit_tokens?: unknown;
   };
-  return count(usage.prompt_tokens_details?.cached_tokens) ?? count(usage.prompt_cache_hit_tokens);
+  const reported =
+    count(raw.prompt_tokens_details?.cached_tokens) ?? count(raw.prompt_cache_hit_tokens);
+  if (reported !== null || protocol === "chat") return reported;
+  return count(usage.inputTokenDetails?.cacheReadTokens);
 }
 
-function usageOf(usage: SdkUsage): Usage {
+function usageOf(usage: SdkUsage, protocol: Protocol): Usage {
   return {
     inputTokens: count(usage.inputTokens),
     outputTokens: count(usage.outputTokens),
-    cachedInputTokens: cachedOf(usage.raw),
+    cachedInputTokens: cachedOf(usage, protocol),
   };
 }
 
@@ -83,25 +149,25 @@ function finishOf(reason: string): CallRecord["finish"] {
     : "other";
 }
 
+export const callName = (target: Target) => `${target.provider.name} / ${target.model.id}`;
+
+type Probe = "required" | "auto" | "text";
+
+function invoke(target: Target, send: typeof fetch, req: StreamRequest): AsyncIterable<LlmEvent>;
 function invoke(
-  config: ProviderConfig,
-  send: typeof fetch,
-  req: StreamRequest,
-): AsyncIterable<LlmEvent>;
-function invoke(
-  config: ProviderConfig,
+  target: Target,
   send: typeof fetch,
   req: StepRequest,
-  probe?: "required" | "auto",
+  probe?: Probe,
 ): AsyncIterable<StepEvent>;
 async function* invoke(
-  config: ProviderConfig,
+  target: Target,
   send: typeof fetch,
   req: StreamRequest | StepRequest,
-  probe?: "required" | "auto",
+  probe?: Probe,
 ): AsyncIterable<LlmEvent | StepEvent> {
-  const tier = "tier" in req ? req.tier : "main";
-  const model = tier === "cheap" && config.cheapModel ? config.cheapModel : config.mainModel;
+  const { provider, model, protocol } = target;
+  const secrets = secretsOf(provider);
   const started = performance.now();
   let firstTokenMs: number | null = null;
   let finish: CallRecord["finish"] = null;
@@ -110,30 +176,36 @@ async function* invoke(
   const noteError = (error: unknown) => {
     failure ??= error;
   };
+  const steps = "tools" in req;
+  // Probes, group summaries and tests never think; answers the reader sees do.
+  const reasoning = !probe && (steps || req.reasoning === true);
+  const base = steps ? (probe ? 16 : undefined) : req.maxOutputTokens;
   if (!req.signal.aborted) {
     try {
-      const { streamText, createOpenAICompatible, isStepCount, readUIMessageStream } =
-        await loadSdk();
-      const provider = createOpenAICompatible({
-        name: "openai-compatible",
-        baseURL: config.baseURL,
-        apiKey: config.apiKey || undefined,
-        includeUsage: true,
-        fetch: withHeaderTimeout(send),
+      const sdk = await loadSdk();
+      const fetch = shapeFetch({
+        provider,
+        protocol,
+        endpoint: endpointOf(target),
+        send,
+        extraBody: parseExtraBody(model.prefs.extraBody) ?? undefined,
       });
-      // A string model id would route through the AI SDK's hosted gateway.
-      const result = streamText({
-        model: provider.chatModel(model),
+      const result = sdk.ai.streamText({
+        model: languageModel(sdk, target, fetch),
         system: req.system,
         messages: [...req.messages],
-        maxOutputTokens: "tier" in req ? req.maxOutputTokens : probe ? 16 : undefined,
+        maxOutputTokens: outputLimit(target, base, reasoning),
+        temperature: model.prefs.temperature ?? undefined,
+        topP: model.prefs.topP ?? undefined,
+        reasoning: reasoning && target.effort ? target.effort : undefined,
+        providerOptions: providerOptions(target),
         maxRetries: 1,
         abortSignal: req.signal,
-        stopWhen: isStepCount(1),
-        tools: "tools" in req ? req.tools : undefined,
-        toolApproval: "tools" in req ? req.toolApproval : undefined,
+        stopWhen: sdk.ai.isStepCount(1),
+        tools: steps && probe !== "text" ? req.tools : undefined,
+        toolApproval: steps ? req.toolApproval : undefined,
         toolCallConcurrency: 1,
-        toolChoice: probe,
+        toolChoice: probe === "text" ? undefined : probe,
         onError: ({ error }) => noteError(error),
         onChunk: ({ chunk }) => {
           if (chunk.type === "text-delta" && chunk.text)
@@ -141,14 +213,15 @@ async function* invoke(
         },
         onStepEnd: (step) => {
           finish = finishOf(step.finishReason);
-          usage = usageOf(step.usage);
+          usage = usageOf(step.usage, protocol);
         },
       });
-      if ("tools" in req) {
+      if (steps) {
         // The SDK updates the supplied message in place when previously
         // approved tools finish. Keep the caller's stored parts untouched.
         const stream = result.toUIMessageStream({
-          sendReasoning: false,
+          // Reasoning and its provider metadata go back to the same model next step.
+          sendReasoning: true,
           sendStart: false,
           redactToolErrors: true,
           // HTTP errors may arrive only as stream parts. Capture them before
@@ -158,7 +231,7 @@ async function* invoke(
             return undefined;
           },
         });
-        for await (const message of readUIMessageStream({
+        for await (const message of sdk.ai.readUIMessageStream({
           stream,
           message: req.initialParts
             ? { id: "", role: "assistant", parts: structuredClone(req.initialParts) }
@@ -186,10 +259,9 @@ async function* invoke(
     probe === "required" &&
     failure instanceof Error &&
     failure.name === "AI_ToolChoiceViolationError";
-  const error = aborted || !failure || ignoredChoice ? null : toLlmError(failure, config.apiKey);
+  const error = aborted || !failure || ignoredChoice ? null : toLlmError(failure, secrets);
   const call: CallRecord = {
-    model,
-    tier,
+    model: callName(target),
     outcome: aborted ? "cancelled" : error ? "failed" : "success",
     finish: aborted || error ? null : finish,
     usage,
@@ -200,18 +272,49 @@ async function* invoke(
   yield { type: "end", call };
 }
 
-export function createLlm(config: ProviderConfig, opts: { fetch: typeof fetch }): Llm {
+export function createLlm(target: Target, opts: { fetch: typeof fetch }): Llm {
   return {
-    stream: (req) => invoke(config, opts.fetch, req),
-    step: (req) => invoke(config, opts.fetch, req),
+    stream: (req) => invoke(target, opts.fetch, req),
+    step: (req) => invoke(target, opts.fetch, req),
   };
 }
 
-/** Test the main model without granting the probe any executable tools. */
-export async function checkProvider(
-  config: ProviderConfig,
+const cancelled: LlmError = {
+  kind: "unknown",
+  status: null,
+  retryAfterMs: null,
+  message: "cancelled",
+};
+
+/** The smallest streamed request: does this protocol answer at all? */
+export async function probeText(
+  target: Target,
   opts: { fetch: typeof fetch; signal?: AbortSignal },
-): Promise<{ ok: true; model: string; toolCalls: boolean } | { ok: false; error: LlmError }> {
+): Promise<{ ok: true; ms: number } | { ok: false; error: LlmError }> {
+  const request: StepRequest = {
+    system: "Reply with OK.",
+    messages: [{ role: "user", content: "ping" }],
+    tools: {},
+    toolApproval: {},
+    signal: opts.signal ?? new AbortController().signal,
+  };
+  for await (const event of invoke(target, opts.fetch, request, "text")) {
+    if (event.type !== "end") continue;
+    const { outcome, error, totalMs } = event.call;
+    if (outcome === "success") return { ok: true, ms: Math.round(totalMs) };
+    return { ok: false, error: error ?? cancelled };
+  }
+  return { ok: false, error: cancelled };
+}
+
+export type ModelTest =
+  { ok: true; ms: number; toolCalls: boolean; protocol: Protocol } | { ok: false; error: LlmError };
+
+/** Test a model without granting the probe any executable tools. */
+export async function testModel(
+  target: Target,
+  opts: { fetch: typeof fetch; signal?: AbortSignal },
+): Promise<ModelTest> {
   const request: StepRequest = {
     system: "Call the ping tool once.",
     messages: [{ role: "user", content: "ping" }],
@@ -219,26 +322,25 @@ export async function checkProvider(
     toolApproval: {},
     signal: opts.signal ?? new AbortController().signal,
   };
+  const { protocol } = target;
   for (const choice of ["required", "auto"] as const) {
     let toolCalls = false;
-    for await (const event of invoke(config, opts.fetch, request, choice)) {
+    for await (const event of invoke(target, opts.fetch, request, choice)) {
       if (event.type === "parts") {
         toolCalls ||= event.parts.some(
           (p) => p.type === "tool-ping" && p.state === "input-available",
         );
         continue;
       }
-      const { error, outcome, model } = event.call;
-      if (outcome === "success") return { ok: true, model, toolCalls };
+      const { error, outcome, totalMs } = event.call;
+      const ms = Math.round(totalMs);
+      if (outcome === "success") return { ok: true, ms, toolCalls, protocol };
       if (error?.status === 400) {
         if (choice === "required") break;
         if (error.kind === "bad-request" && /tool/i.test(error.message))
-          return { ok: true, model, toolCalls: false };
+          return { ok: true, ms, toolCalls: false, protocol };
       }
-      return {
-        ok: false,
-        error: error ?? { kind: "unknown", status: null, retryAfterMs: null, message: "cancelled" },
-      };
+      return { ok: false, error: error ?? cancelled };
     }
   }
   return {

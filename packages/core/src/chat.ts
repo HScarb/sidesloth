@@ -25,9 +25,18 @@ export type TurnState =
     };
 
 export type Mode = "qa" | "agent";
+/** Who wrote an answer's reasoning and provider state: only that model may be sent them again. */
+export type StateSource = { provider: string; model: string; protocol: string };
 export type ChatMetadata = { mode: Mode; createdAt: number } & (
   | { windowId: number; kind?: "summary" | "question" }
-  | { model: string; calls: CallRecord[]; updatedAt: number; runId: string; turn: TurnState }
+  | {
+      model: string;
+      calls: CallRecord[];
+      updatedAt: number;
+      runId: string;
+      turn: TurnState;
+      source?: StateSource;
+    }
 );
 export type ChatDataParts = {
   page: PageRef;

@@ -1,17 +1,6 @@
 import type { ModelMessage, ToolApprovalConfiguration, ToolSet, UIMessage } from "ai";
 
-export type ProviderConfig = {
-  /** Later: "anthropic" | "google" | ..., each loaded on demand. */
-  kind: "openai-compatible";
-  /** For example https://api.openai.com/v1; a local Ollama is http://localhost:11434/v1. */
-  baseURL: string;
-  /** May be empty for local models. */
-  apiKey: string;
-  mainModel: string;
-  /** null: the cheap tier uses mainModel. */
-  cheapModel: string | null;
-};
-
+/** Kept only to read call records saved before there was a single model. */
 export type Tier = "main" | "cheap";
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -43,8 +32,9 @@ export type LlmError = {
 
 /** One record per model call, whether it succeeded, failed or was cancelled. */
 export type CallRecord = {
+  /** "provider name / model id". */
   model: string;
-  tier: Tier;
+  tier?: Tier;
   outcome: "success" | "failed" | "cancelled";
   finish: "stop" | "length" | "tool-calls" | "content-filter" | "other" | null;
   usage: Usage;
@@ -56,11 +46,12 @@ export type CallRecord = {
 export type LlmEvent = { type: "text"; text: string } | { type: "end"; call: CallRecord };
 
 export type StreamRequest = {
-  tier: Tier;
   /** Kept stable across calls so providers can reuse the prompt prefix cache. */
   system: string;
   messages: readonly ChatMessage[];
   maxOutputTokens?: number;
+  /** An answer the reader sees: the user's reasoning effort applies to it. */
+  reasoning?: boolean;
   signal: AbortSignal;
 };
 
@@ -78,7 +69,7 @@ export type StepEvent =
   { type: "parts"; parts: UIMessage["parts"] } | { type: "end"; call: CallRecord };
 
 export interface Llm {
-  /** One main-model step. Each snapshot replaces the previous one, then a single end. */
+  /** One Agent step. Each snapshot replaces the previous one, then a single end. */
   step(req: StepRequest): AsyncIterable<StepEvent>;
 
   /**

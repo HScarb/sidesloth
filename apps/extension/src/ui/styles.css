@@ -116,3 +116,49 @@
     @apply rounded-lg border border-action-border px-3 py-2 text-link enabled:hover:bg-hover disabled:opacity-50;
   }
 }
+
+@layer components {
+  .model-trigger {
+    @apply inline-flex max-w-[11rem] min-w-0 items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-hover aria-expanded:bg-hover;
+  }
+
+  .effort-tag {
+    @apply shrink-0 rounded-[5px] bg-tag px-1 text-[11px] leading-4 text-on-tag;
+  }
+
+  .model-menu {
+    @apply absolute bottom-[calc(100%+6px)] left-0 z-20 grid w-64 max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-divider bg-input p-1 text-[13px] shadow-lg;
+  }
+
+  .menu-label {
+    @apply px-2 pt-1.5 pb-0.5 text-xs text-muted;
+  }
+
+  .menu-item {
+    @apply flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-start hover:bg-hover focus-visible:bg-hover;
+  }
+
+  .menu-check {
+    @apply invisible grid size-4 shrink-0 place-items-center text-link;
+  }
+
+  .menu-item[aria-checked="true"] .menu-check {
+    @apply visible;
+  }
+
+  .menu-why {
+    @apply inline-flex shrink-0 items-center gap-0.5 text-[11px] text-muted;
+  }
+
+  .menu-sep {
+    @apply my-1 h-px bg-divider;
+  }
+
+  .effort-seg {
+    @apply grid grid-cols-4 rounded-[9px] border border-divider bg-raised p-0.5;
+  }
+
+  .effort-seg button {
+    @apply rounded-[7px] px-1 py-0.5 text-xs text-muted hover:text-ink aria-checked:bg-input aria-checked:text-ink aria-checked:shadow-xs aria-checked:ring-1 aria-checked:ring-divider;
+  }
+}

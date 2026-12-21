@@ -16,10 +16,10 @@ export type KnownHit = { file: RegExp; match: string; source: string };
 
 const dependencies: readonly KnownHit[] = [
   {
-    file: /^chunks\/sidepanel-[\w-]+\.js$/,
+    file: /^chunks\/api-[\w-]+\.js$/,
     match: "Function(",
     source:
-      "zod 4.6.7 probes whether new Function works before compiling fast object parsers; every entry imports zod-jitless first, so the probe never runs, and the page CSP would block it anyway",
+      "zod 4.6.7 (a chunk shared by the side panel and the options page) probes whether new Function works before compiling fast object parsers; every entry imports zod-jitless first, so the probe never runs, and the page CSP would block it anyway",
   },
   {
     file: /^chunks\/dist-[\w-]+\.js$/,

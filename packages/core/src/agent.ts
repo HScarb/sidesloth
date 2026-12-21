@@ -1,7 +1,7 @@
 import type { CallRecord, Llm } from "@sidesloth/llm";
 import type { UIMessage } from "ai";
 import { agentTools, validCall } from "./agent-tools";
-import type { AgentTabs, ChatMessage, ChatPart, Source, TurnState } from "./chat";
+import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState } from "./chat";
 import { createCitationRewriter } from "./citations";
 import { answered, completedParts, contextFor, isCall } from "./projection";
 import { agentSystem } from "./prompts";
@@ -15,6 +15,10 @@ type AgentRequest = {
   tabs: AgentTabs;
   signal: AbortSignal;
   outputLang: string;
+  /** The model's context window when known: it only lowers the budget. */
+  contextTokens?: number;
+  /** The model this run calls; its own reasoning and provider state go back to it. */
+  source?: StateSource;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
 
@@ -41,7 +45,16 @@ function stepReader(sources: Source[]) {
         if (p.state !== "streaming") t.shown += t.rewrite.flush();
         t.size = p.text.length;
         texts.set(i, t);
-        written.push({ type: "text", text: t.shown, state: p.state });
+        written.push({
+          type: "text",
+          text: t.shown,
+          state: p.state,
+          ...(p.providerMetadata && { providerMetadata: p.providerMetadata }),
+        });
+      } else if (p.type === "reasoning") {
+        // Never shown; kept so the same model gets it back on its next step.
+        if (p.state !== "streaming") stable.set(i, p);
+        written.push(p);
       } else if (
         p.type === "step-start" ||
         ((p.type === "tool-list_tabs" || p.type === "tool-read_tab") && validCall(p))
@@ -82,6 +95,8 @@ async function run({
   tabs,
   signal,
   outputLang,
+  contextTokens,
+  source,
   update,
 }: AgentRequest): Promise<TurnState> {
   const answer = messages.at(-1);
@@ -107,7 +122,7 @@ async function run({
   }
   for (let step = 0; step < MAX_STEPS; ) {
     if (signal.aborted) return stopped;
-    const context = contextFor(messages, parts, system, retry);
+    const context = contextFor(messages, parts, system, retry, { contextTokens, source });
     if (!context) return failed("full");
     const initialParts = parts.filter(isCall).filter((p) => p.state === "approval-responded");
     const read = stepReader(runtime.sources);

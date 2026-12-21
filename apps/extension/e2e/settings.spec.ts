@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { test } from "./fixtures";
+import { PROVIDER_ID } from "./models";
+import { clickPanel, panelValues } from "./panel";
 import { test as providerTest } from "./provider";
 
 declare const chrome: typeof browser;
@@ -8,71 +10,135 @@ declare const chrome: typeof browser;
 const KEY = "sk-test-E2Eunique7c41";
 
 // Keep the ungranted path on the production build: the browser prompt cannot be automated.
-test("settings save the provider without showing the key again, and test connection sends nothing ungranted", async ({
+test("the options page saves a provider and its key, never shows the key again and sends nothing", async ({
   context,
-  panelTab,
+  extensionId,
 }) => {
-  const provider: string[] = [];
+  const sent: string[] = [];
   context.on("request", (request) => {
-    if (request.url().includes("provider.test")) provider.push(request.url());
+    if (request.url().includes("provider.test")) sent.push(request.url());
   });
   const logs: string[] = [];
-  panelTab.on("console", (message) => logs.push(message.text()));
+  const options = await context.newPage();
+  options.on("console", (message) => logs.push(message.text()));
+  await options.goto(`chrome-extension://${extensionId}/options.html#/models`);
+  await options.locator("[data-add-provider]").first().click();
+  await options.getByLabel("Provider name").fill("One");
+  await options.getByLabel("API address").fill("https://one.provider.test/v1");
+  await options.getByRole("button", { name: "Add API key" }).click();
+  await options.locator('input[type="password"]').fill(KEY);
+  await options.locator("[data-add-key]").click();
+  await options.locator("[data-save]").click();
+  await expect(options.locator("[data-savebar]")).toHaveCount(0);
 
-  await panelTab.getByRole("button", { name: /settings|设置/i }).click();
-  await panelTab.locator("input[name=baseURL]").fill("https://one.provider.test/v1");
-  await panelTab.locator("input[name=apiKey]").fill(KEY);
-  await panelTab.locator("input[name=mainModel]").fill("main-model");
-  await panelTab.locator("button[type=submit]").click();
-  await expect(panelTab.locator("[data-notice=settings_saved]")).toBeVisible();
-  await expect(panelTab.locator("input[name=apiKey]")).toHaveValue("");
-
-  const stored = await panelTab.evaluate(() => chrome.storage.local.get("settings"));
+  const stored = await options.evaluate(() => chrome.storage.local.get("providers"));
   expect(stored).toMatchObject({
-    settings: { version: 1, provider: { baseURL: "https://one.provider.test/v1", apiKey: KEY } },
+    providers: {
+      version: 2,
+      providers: [
+        {
+          name: "One",
+          endpoints: { chat: "https://one.provider.test/v1" },
+          keys: [{ key: KEY, enabled: true }],
+        },
+      ],
+    },
   });
-
-  await expect(panelTab.locator("[data-access-needed]")).toBeVisible();
-  await panelTab.getByRole("button", { name: /test connection|测试连接/i }).click();
-  await expect(panelTab.locator("[data-notice=error_no_permission]")).toBeVisible();
-
-  await panelTab.reload();
-  await panelTab.getByRole("button", { name: /settings|设置/i }).click();
-  await expect(panelTab.locator("input[name=baseURL]")).toHaveValue("https://one.provider.test/v1");
-  await expect(panelTab.locator("input[name=mainModel]")).toHaveValue("main-model");
-  await expect(panelTab.locator("input[name=apiKey]")).toHaveValue("");
-  expect(await panelTab.content()).not.toContain(KEY);
-
-  // A new origin with the key left as saved drops the key instead of sending it there.
-  await panelTab.locator("input[name=baseURL]").fill("https://two.provider.test/v1");
-  await panelTab.locator("button[type=submit]").click();
-  await expect(panelTab.locator("[data-notice=settings_key_cleared]")).toBeVisible();
-  const moved = await panelTab.evaluate(() => chrome.storage.local.get("settings"));
-  expect(moved).toMatchObject({
-    settings: { provider: { baseURL: "https://two.provider.test/v1", apiKey: "" } },
-  });
-
-  expect(provider).toEqual([]);
+  await options.reload();
+  await expect(options.locator(".pitem")).toHaveCount(1);
+  expect(await options.content()).not.toContain(KEY);
+  expect(await options.content()).toContain(KEY.slice(-4));
+  expect(sent).toEqual([]);
   expect(logs.join("\n")).not.toContain(KEY);
 });
 
+test("the gear opens the options page once and switches to it after that", async ({
+  context,
+  panelTab,
+  extensionId,
+}) => {
+  const optionsPages = () =>
+    context.pages().filter((p) => p.url().startsWith(`chrome-extension://${extensionId}/options`));
+  await panelTab.locator("[data-toggle-settings]").click();
+  await expect.poll(() => optionsPages().length).toBe(1);
+  await panelTab.bringToFront();
+  await panelTab.locator("[data-toggle-settings]").click();
+  await expect
+    .poll(() =>
+      panelTab.evaluate(async () => {
+        const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+        return tab?.url ?? "";
+      }),
+    )
+    .toContain("/options.html");
+  expect(optionsPages()).toHaveLength(1);
+});
+
 providerTest(
-  "a text-only connection test disables Agent but leaves Q&A available",
-  async ({ panelTab, provider }) => {
-    await expect(panelTab.locator("[data-mode=agent]")).toBeEnabled();
-    await panelTab.locator("[data-toggle-settings]").click();
-    await expect(panelTab.locator("input[name=mainModel]")).toHaveValue("main-model");
-    await panelTab.getByRole("button", { name: /test connection|测试连接/i }).click();
-    const probe = await provider.next();
-    expect(JSON.parse(probe.body)).toMatchObject({
-      tool_choice: "required",
-      tools: [{ function: { name: "ping" } }],
+  "a provider added on the options page is detected, listed, tested, saved and then answers",
+  async ({ context, extensionId, page, panelTab, provider, triggerAction }) => {
+    const options = await context.newPage();
+    await options.goto(`chrome-extension://${extensionId}/options.html#/models`);
+    await options.locator("[data-add-provider]").first().click();
+    await options.getByLabel("Provider name").fill("Local");
+    await options.getByLabel("API address").fill(provider.baseURL);
+
+    // Responses and Gemini answer 404; Chat Completions and Anthropic stream.
+    await options.locator("[data-detect]").click();
+    const probes = [await provider.next(), await provider.next()];
+    expect(probes.map((p) => p.protocol).sort()).toEqual(["anthropic", "chat"]);
+    expect(probes.find((p) => p.protocol === "anthropic")?.model).toBe("claude-e2e");
+    for (const probe of probes) probe.replay();
+    await options.locator("[data-adopt]").click();
+
+    await options.locator("[data-fetch]").first().click();
+    await options.getByRole("button", { name: /^All/ }).click();
+    await options.locator('[data-model="main-model"] input[type="checkbox"]').check();
+    await options.locator("[data-test-enabled]").click();
+    const test = await provider.next();
+    expect(JSON.parse(test.body)).toMatchObject({ model: "main-model", tool_choice: "required" });
+    test.replay();
+    await options.locator("[data-save]").click();
+    await expect(options.locator("[data-savebar]")).toHaveCount(0);
+
+    const saved = await options.evaluate(() =>
+      chrome.storage.local.get(["providers", "provider-status"]),
+    );
+    const local = (
+      saved.providers as { providers: { id: string; name: string; endpoints: object }[] }
+    ).providers.find((p) => p.name === "Local");
+    expect(local?.endpoints).toEqual({
+      chat: provider.baseURL,
+      anthropic: provider.baseURL,
     });
-    probe.replay();
-    await expect(panelTab.locator("[data-notice=settings_test_no_tools]")).toBeVisible();
-    await panelTab.reload();
-    await expect(panelTab.locator("[data-mode=agent]")).toBeDisabled();
-    await expect(panelTab.locator("[data-mode=qa]")).toBeEnabled();
-    expect(provider.calls).toHaveLength(1);
+    await expect
+      .poll(async () => {
+        const status = await options.evaluate(() => chrome.storage.local.get("provider-status"));
+        const entry = (status["provider-status"] as Record<string, { models: object }>)?.[
+          local?.id ?? ""
+        ];
+        return entry?.models;
+      })
+      .toMatchObject({ "main-model": { ok: true } });
+
+    await options.locator("#model-choice").selectOption({ label: "Local / main-model" });
+    await expect
+      .poll(() => options.evaluate(() => chrome.storage.local.get("model-choice")))
+      .toMatchObject({
+        "model-choice": { selected: { provider: local?.id, model: "main-model" } },
+      });
+    expect(local?.id).not.toBe(PROVIDER_ID);
+
+    // The panel helpers find the side panel among extension views; the options page is one too.
+    await options.close();
+    await page.goto("https://fixture.test/zh-short-news");
+    await page.bringToFront();
+    await triggerAction(page);
+    await expect.poll(() => panelValues(panelTab, "[data-access=granted]")).toHaveLength(1);
+    await clickPanel(panelTab, "[data-summarize]");
+    const answer = await provider.next();
+    expect(answer).toMatchObject({ protocol: "chat", model: "main-model" });
+    answer.replay();
+    await expect.poll(() => panelValues(panelTab, "[data-message=done]")).toHaveLength(1);
   },
 );

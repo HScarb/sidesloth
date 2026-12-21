@@ -19,6 +19,7 @@ describe("ask", () => {
       ),
     );
     expect(llm.calls[0]?.system).toMatch(/your own knowledge/i);
+    expect(llm.calls[0]?.reasoning).toBe(true);
     expect(llm.calls[0]?.system).not.toContain("<page>");
     expect(llm.calls[0]?.messages.map((m) => m.content)).toEqual([
       "One plus one?",

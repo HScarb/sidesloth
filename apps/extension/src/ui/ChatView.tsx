@@ -1,4 +1,5 @@
 import type { Citation, Mode, Source } from "@sidesloth/core";
+import { displayName, findModel } from "@sidesloth/llm/settings";
 import type { Chunk } from "@sidesloth/perception";
 import {
   type Component,
@@ -17,6 +18,7 @@ import { errorMessage } from "./errors";
 import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
 import { MessageList } from "./MessageList";
+import { type MenuControls, ModelMenu } from "./ModelMenu";
 import { PageOutline } from "./PageOutline";
 
 const HistoryView = lazy(() => import("./HistoryView"));
@@ -135,6 +137,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   const [page, setPage] = createSignal(false);
   const [draft, setDraft] = createSignal("");
   const [fallback, setFallback] = createSignal<{ id: string | null; note: Fallback } | null>(null);
+  let menu: MenuControls | undefined;
+  const openMenu = () => menu?.open(false);
+  const model = () => {
+    const read = props.chat.models();
+    return read.status === "ok" ? findModel(read.settings, read.choice.selected) : null;
+  };
   let revision = 0;
   let citation = 0;
   const edit = (text: string) => {
@@ -186,6 +194,11 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     return last && "turn" in last ? last.turn.status : null;
   };
   const running = () => status() === "running";
+  const noModel = () => !model();
+  const modelName = () => {
+    const found = model();
+    return found ? displayName(found.model) : "";
+  };
   const stop = () => running() || (status() === "waiting" && !draft().trim());
   const canSend = (selection: Mode) => {
     if (running() || state().sending) return false;
@@ -249,7 +262,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
           chat={props.chat}
           onCite={cite}
           onNew={() => select()}
-          onSettings={props.onSettings}
+          onChangeModel={openMenu}
         >
           <div class="mt-auto grid gap-2.5 pb-1">
             <picture>
@@ -439,38 +452,47 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               }}
             />
             <div class="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-              <fieldset
-                aria-label={msg("mode_label")}
-                class="mode-switch mr-auto inline-flex rounded-[9px] border border-divider bg-raised p-0.5"
-              >
-                <button
-                  type="button"
-                  data-mode="qa"
-                  title={msg("mode_qa_hint")}
-                  aria-pressed={mode() === "qa" ? "true" : "false"}
-                  onClick={() => {
-                    props.chat.setMode("qa");
-                    input.focus();
-                  }}
+              <div class="mr-auto flex min-w-0 items-center gap-1">
+                <fieldset
+                  aria-label={msg("mode_label")}
+                  class="mode-switch inline-flex shrink-0 rounded-[9px] border border-divider bg-raised p-0.5"
                 >
-                  <Icon name="qa" size={13} />
-                  {msg("mode_qa")}
-                </button>
-                <button
-                  type="button"
-                  data-mode="agent"
-                  title={msg(unsupported() ? "no_tools" : "mode_agent_hint")}
-                  aria-pressed={mode() === "agent" ? "true" : "false"}
-                  disabled={unsupported()}
-                  onClick={() => {
-                    props.chat.setMode("agent");
-                    input.focus();
+                  <button
+                    type="button"
+                    data-mode="qa"
+                    title={msg("mode_qa_hint")}
+                    aria-pressed={mode() === "qa" ? "true" : "false"}
+                    onClick={() => {
+                      props.chat.setMode("qa");
+                      input.focus();
+                    }}
+                  >
+                    <Icon name="qa" size={13} />
+                    {msg("mode_qa")}
+                  </button>
+                  <button
+                    type="button"
+                    data-mode="agent"
+                    title={msg(unsupported() ? "no_tools" : "mode_agent_hint")}
+                    aria-pressed={mode() === "agent" ? "true" : "false"}
+                    disabled={unsupported()}
+                    onClick={() => {
+                      props.chat.setMode("agent");
+                      input.focus();
+                    }}
+                  >
+                    <Icon name={unsupported() ? "lock" : "agent"} size={13} />
+                    {msg("mode_agent")}
+                  </button>
+                </fieldset>
+                <ModelMenu
+                  chat={props.chat}
+                  onManage={props.onSettings}
+                  controls={(controls) => {
+                    menu = controls;
                   }}
-                >
-                  <Icon name={unsupported() ? "lock" : "agent"} size={13} />
-                  {msg("mode_agent")}
-                </button>
-              </fieldset>
+                />
+              </div>
               <Show
                 when={!stop()}
                 fallback={
@@ -503,7 +525,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   class="btn-primary send-btn"
                   title={msg("send")}
                   aria-label={msg("send")}
-                  disabled={!draft().trim() || state().sending}
+                  disabled={!draft().trim() || state().sending || noModel()}
                   onClick={() => send(draft().trim(), mode())}
                 >
                   <Icon name="send" />
@@ -511,18 +533,32 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               </Show>
             </div>
           </div>
-          <Show when={unsupported()}>
-            <p class="mx-1 mt-1.5 text-[12.5px] text-muted">
-              {msg("no_tools")}{" "}
-              <button
-                type="button"
-                class="text-link underline underline-offset-2"
-                onClick={() => props.onSettings()}
-              >
-                {msg("change_model")}
-              </button>
-            </p>
-          </Show>
+          <Switch>
+            <Match when={noModel()}>
+              <p data-no-model class="mx-1 mt-1.5 text-[12.5px] text-muted">
+                {msg("no_model")}{" "}
+                <button
+                  type="button"
+                  class="text-link underline underline-offset-2"
+                  onClick={() => props.onSettings()}
+                >
+                  {msg("no_model_open")}
+                </button>
+              </p>
+            </Match>
+            <Match when={unsupported()}>
+              <p data-no-tools class="mx-1 mt-1.5 text-[12.5px] text-muted">
+                {msg("no_tools_named", modelName())}{" "}
+                <button
+                  type="button"
+                  class="text-link underline underline-offset-2"
+                  onClick={openMenu}
+                >
+                  {msg("change_model")}
+                </button>
+              </p>
+            </Match>
+          </Switch>
         </div>
       </div>
       <Show when={history()}>

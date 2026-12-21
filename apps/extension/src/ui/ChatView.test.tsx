@@ -1,13 +1,17 @@
 import type { ChatMessage, Mode, TurnState } from "@sidesloth/core";
 import { render } from "@solidjs/web";
-import { createStore, flush } from "solid-js";
+import { createSignal, createStore, flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { type Chat, createChat } from "../chat/chat";
 import type { ChatState } from "../chat/types";
+import { openOptions } from "../platform/open-options";
+import type { ModelsRead } from "../platform/settings";
+import { modelsRead, PROVIDER_ID, testModel, testProvider } from "../testing/models";
 import { App } from "./App";
 
 vi.mock("../chat/chat", () => ({ createChat: vi.fn() }));
+vi.mock("../platform/open-options", () => ({ openOptions: vi.fn(async () => undefined) }));
 vi.mock("../platform/chat-store", () => ({ createChatStore: () => ({}) }));
 vi.mock("../platform/page-access", () => ({ createChromePageAccess: () => ({}) }));
 
@@ -46,7 +50,8 @@ afterEach(() => {
   fakeBrowser.reset();
 });
 
-function panel(initial: Partial<ChatState> = {}) {
+function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRead = modelsRead()) {
+  const [models, setModels] = createSignal(initialModels);
   const [state, set] = createStore<ChatState>({
     target: page,
     access: "granted",
@@ -65,6 +70,9 @@ function panel(initial: Partial<ChatState> = {}) {
   });
   const chat = {
     state,
+    models,
+    selectModel: vi.fn(),
+    setEffort: vi.fn(),
     ask: vi.fn(async (_text: string, _mode?: Mode) => true),
     summarize: vi.fn(),
     read: vi.fn(),
@@ -113,7 +121,11 @@ function panel(initial: Partial<ChatState> = {}) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     flush();
   };
-  return { el, set, chat, click, input, type };
+  const updateModels = (read: ModelsRead) => {
+    setModels(() => read);
+    flush();
+  };
+  return { el, set, chat, click, input, type, updateModels };
 }
 
 test("empty chat offers three local suggestions and a detachable current page, with no title bar", () => {
@@ -268,9 +280,120 @@ test("unsupported tools disable Agent and the Agent suggestion, not Q&A or setti
   expect(el.querySelector("[data-mode=agent]:disabled")).not.toBeNull();
   expect(el.querySelector("[data-suggestion=agent]:disabled")).not.toBeNull();
   expect(el.querySelector("[data-mode=qa]")?.getAttribute("aria-pressed")).toBe("true");
-  expect(el.textContent).toContain("change_model");
+  expect(el.querySelector("[data-no-tools]")?.textContent).toContain("no_tools_named test");
+  click("[data-no-tools] button");
+  expect(el.querySelector("[data-model-list]")).not.toBeNull();
   click("[data-suggestion=qa]");
   expect(chat.ask).toHaveBeenCalledWith("suggest_question", "qa");
+});
+
+const two = () => {
+  const other = testProvider({
+    id: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    name: "Gateway",
+    models: [testModel("vendor/fast"), testModel("plain")],
+  });
+  return modelsRead([testProvider(), other], undefined, {
+    [other.id]: {
+      keys: {},
+      models: {
+        "vendor/fast": { ok: true, toolCalls: false, testedAt: 1 },
+        plain: { ok: false, error: "HTTP 404", testedAt: 1 },
+      },
+    },
+  });
+};
+
+test("the model menu groups enabled models by provider and marks Q&A-only and failed ones", () => {
+  const { el, click, chat } = panel({}, two());
+  click("[data-model-menu]");
+  const groups = el.querySelectorAll("[data-model-list] fieldset");
+  expect([...groups].map((g) => g.getAttribute("aria-label"))).toEqual(["Test", "Gateway"]);
+  const fast = el.querySelector('[data-model="vendor/fast"]');
+  expect(fast?.textContent).toContain("menu_qa_only");
+  expect(el.querySelector('[data-model="plain"]')?.textContent).toContain("menu_test_failed");
+  expect(el.querySelector('[data-model="test"]')?.getAttribute("aria-checked")).toBe("true");
+  click('[data-model="vendor/fast"]');
+  expect(chat.selectModel).toHaveBeenCalledWith({
+    provider: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    model: "vendor/fast",
+  });
+  expect(el.querySelector("[data-model-list]")).toBeNull();
+});
+
+test("opened from the keyboard, focus lands on the checked model; arrows move and Escape returns", () => {
+  const { el } = panel({}, two());
+  const trigger = el.querySelector<HTMLButtonElement>("[data-model-menu]");
+  trigger?.focus();
+  trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  flush();
+  expect(document.activeElement?.getAttribute("data-model")).toBe("test");
+  const key = (name: string) => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: name, bubbles: true }),
+    );
+    flush();
+  };
+  key("ArrowDown");
+  expect(document.activeElement?.getAttribute("data-model")).toBe("vendor/fast");
+  key("ArrowUp");
+  key("ArrowUp");
+  expect(document.activeElement?.hasAttribute("data-manage-models")).toBe(true);
+  key("Escape");
+  expect(el.querySelector("[data-model-list]")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});
+
+test("reasoning effort is chosen in the menu and shown on the button; arrows change it", () => {
+  const { el, click, chat, updateModels } = panel();
+  click("[data-model-menu]");
+  click('[data-effort="medium"]');
+  const ref = { provider: PROVIDER_ID, model: "test" };
+  expect(chat.setEffort).toHaveBeenCalledWith(ref, "medium");
+  updateModels(
+    modelsRead(undefined, { selected: ref, effort: { [`${PROVIDER_ID}/test`]: "medium" } }),
+  );
+  expect(el.querySelector("[data-model-menu]")?.textContent).toContain("effort_medium");
+  const medium = el.querySelector<HTMLElement>('[data-effort="medium"]');
+  expect(medium?.getAttribute("aria-checked")).toBe("true");
+  medium?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  expect(chat.setEffort).toHaveBeenLastCalledWith(ref, "high");
+  const noReasoning = testProvider({
+    models: [testModel("test", { prefs: { ...testModel().prefs, reasoning: "no" } })],
+  });
+  updateModels(
+    modelsRead([noReasoning], { selected: ref, effort: { [`${PROVIDER_ID}/test`]: "medium" } }),
+  );
+  expect(el.querySelector("[data-effort]")).toBeNull();
+  expect(el.querySelector("[data-model-menu]")?.textContent).not.toContain("effort_medium");
+});
+
+test("a model chosen in settings updates the menu button", () => {
+  const { el, updateModels } = panel({}, two());
+  expect(el.querySelector("[data-model-menu]")?.textContent).toContain("test");
+  const read = two();
+  if (read.status !== "ok") throw Error("unreadable");
+  updateModels({
+    ...read,
+    choice: {
+      selected: { provider: read.settings.providers[1]?.id ?? "", model: "plain" },
+      effort: {},
+    },
+  });
+  expect(el.querySelector("[data-model-menu]")?.textContent).toContain("plain");
+});
+
+test("without a usable model the button asks to choose one, sending is off and settings are one click away", () => {
+  const { el, click, type } = panel({}, modelsRead([]));
+  expect(el.querySelector("[data-model-menu]")?.textContent).toContain("menu_choose");
+  type("question");
+  expect(el.querySelector<HTMLButtonElement>("[data-send]")?.disabled).toBe(true);
+  click("[data-no-model] button");
+  expect(openOptions).toHaveBeenCalledOnce();
+  click("[data-toggle-settings]");
+  click("[data-model-menu]");
+  click("[data-manage-models]");
+  expect(openOptions).toHaveBeenCalledTimes(3);
 });
 
 test("history groups by local date and deletion of an active conversation warns before stopping it", async () => {

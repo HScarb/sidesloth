@@ -1,22 +1,16 @@
 import { describe, expect, test, vi } from "vitest";
 import * as z from "zod/mini";
 import { errorBody, fixture, replay } from "../test/replay";
-import { checkProvider, createLlm, FetchBlockedError, providerConfigSchema } from "./index";
-import type { LlmEvent, ProviderConfig, StepEvent, StepRequest, StreamRequest } from "./types";
+import { KEY, target } from "../test/targets";
+import { createLlm, FetchBlockedError, testModel } from "./index";
+import type { Target } from "./settings";
+import type { LlmEvent, StepEvent, StepRequest, StreamRequest } from "./types";
 
-const KEY = "sk-test-UNIQUEkey9f3b2";
-const config: ProviderConfig = {
-  kind: "openai-compatible",
-  baseURL: "https://provider.test/v1",
-  apiKey: KEY,
-  mainModel: "main-model",
-  cheapModel: null,
-};
+const config = target();
 
-async function run(fetchFn: typeof fetch, over: Partial<StreamRequest> = {}, cfg = config) {
+async function run(fetchFn: typeof fetch, over: Partial<StreamRequest> = {}, cfg: Target = config) {
   const events: LlmEvent[] = [];
   for await (const event of createLlm(cfg, { fetch: fetchFn }).stream({
-    tier: "main",
     system: "system prompt",
     messages: [{ role: "user", content: "question" }],
     signal: new AbortController().signal,
@@ -40,13 +34,13 @@ describe("successful streams", () => {
     expect(text).toBe("The page explains fetch [1].");
     expect(events.filter((e) => e.type === "end")).toHaveLength(1);
     expect(call).toMatchObject({
-      model: "main-model",
-      tier: "main",
+      model: "Test / main-model",
       outcome: "success",
       finish: "stop",
       usage: { inputTokens: 1203, outputTokens: 9, cachedInputTokens: 1024 },
       error: null,
     });
+    expect(call).not.toHaveProperty("tier");
     expect(call.firstTokenMs).toEqual(expect.any(Number));
     expect(replayed.requests).toHaveLength(1);
     const [request] = replayed.requests;
@@ -72,24 +66,13 @@ describe("successful streams", () => {
 
   test("Ollama: no usage reported means null usage, and an empty key sends no Authorization", async () => {
     const replayed = replay({ body: fixture("ollama-stream.sse") });
-    const local = { ...config, baseURL: "http://localhost:11434/v1", apiKey: "" };
+    const local = target({
+      provider: { endpoints: { chat: "http://localhost:11434/v1" }, keys: [] },
+    });
     const { text, call } = await run(replayed.fetch, {}, local);
     expect(text).toBe("Local answer.");
     expect(call.usage).toEqual({ inputTokens: null, outputTokens: null, cachedInputTokens: null });
     expect(new Headers(replayed.requests[0]?.init.headers).has("authorization")).toBe(false);
-  });
-
-  test("the cheap tier uses the cheap model, or the main model when none is set", async () => {
-    const both = { ...config, cheapModel: "cheap-model" };
-    const withCheap = replay({ body: fixture("ollama-stream.sse") });
-    expect((await run(withCheap.fetch, { tier: "cheap" }, both)).call).toMatchObject({
-      model: "cheap-model",
-      tier: "cheap",
-    });
-    expect(withCheap.requests[0]?.body.model).toBe("cheap-model");
-    const fallback = replay({ body: fixture("ollama-stream.sse") });
-    expect((await run(fallback.fetch, { tier: "cheap" })).call.model).toBe("main-model");
-    expect(fallback.requests[0]?.body.model).toBe("main-model");
   });
 });
 
@@ -175,7 +158,6 @@ describe("cancellation", () => {
     const events: LlmEvent[] = [];
     let afterAbort = 0;
     for await (const event of createLlm(config, { fetch: replayed.fetch }).stream({
-      tier: "main",
       system: "s",
       messages: [{ role: "user", content: "q" }],
       signal: controller.signal,
@@ -239,8 +221,7 @@ describe("one Agent step", () => {
       { type: "text", text: "The page explains fetch [1].", state: "done" },
     ]);
     expect(result.call).toMatchObject({
-      model: "main-model",
-      tier: "main",
+      model: "Test / main-model",
       outcome: "success",
       finish: "stop",
       firstTokenMs: expect.any(Number),
@@ -427,60 +408,46 @@ test("the 25s limit no longer applies after headers arrive", async () => {
   }
 });
 
-test("checkProvider tries exactly one harmless required tool and falls back to auto only on 400", async () => {
+test("testModel tries exactly one harmless required tool and falls back to auto only on 400", async () => {
   const unsupported = { status: 400, body: '{"error":{"message":"tools not supported"}}' };
   const supported = replay({ body: toolStream });
-  expect(await checkProvider(config, supported)).toMatchObject({ ok: true, toolCalls: true });
+  expect(await testModel(config, supported)).toMatchObject({
+    ok: true,
+    toolCalls: true,
+    protocol: "chat",
+    ms: expect.any(Number),
+  });
   expect(supported.requests.map((r) => r.body.tool_choice)).toEqual(["required"]);
   const provider = replay(unsupported, { body: toolStream });
-  expect(await checkProvider(config, provider)).toEqual({
-    ok: true,
-    model: "main-model",
-    toolCalls: true,
-  });
+  expect(await testModel(config, provider)).toMatchObject({ ok: true, toolCalls: true });
   expect(provider.requests.map((r) => r.body.tool_choice)).toEqual(["required", "auto"]);
   expect(provider.requests[0]?.body.tools).toMatchObject([
     { type: "function", function: { name: "ping" } },
   ]);
   const noTools = replay(unsupported);
-  expect(await checkProvider(config, noTools)).toMatchObject({ ok: true, toolCalls: false });
+  expect(await testModel(config, noTools)).toMatchObject({ ok: true, toolCalls: false });
   expect(noTools.requests).toHaveLength(2);
   const textOnly = replay(unsupported, { body: fixture("ollama-stream.sse") });
-  expect(await checkProvider(config, textOnly)).toMatchObject({ ok: true, toolCalls: false });
+  expect(await testModel(config, textOnly)).toMatchObject({ ok: true, toolCalls: false });
   const badModel = replay({ status: 400, body: '{"error":{"message":"no such model"}}' });
-  expect(await checkProvider(config, badModel)).toMatchObject({
+  expect(await testModel(config, badModel)).toMatchObject({
     ok: false,
     error: { kind: "bad-request" },
   });
   const auth = replay({ status: 401, body: errorBody(401) });
-  expect(await checkProvider(config, auth)).toMatchObject({ ok: false, error: { kind: "auth" } });
-  expect(auth.requests).toHaveLength(1);
-});
-
-test("checkProvider reports the model on success and the redacted error on failure", async () => {
-  expect(
-    await checkProvider(config, { fetch: replay({ body: fixture("ollama-stream.sse") }).fetch }),
-  ).toEqual({
-    ok: true,
-    model: "main-model",
-    toolCalls: false,
-  });
-  const failed = await checkProvider(config, {
-    fetch: replay({ status: 401, body: errorBody(401) }).fetch,
-  });
+  const failed = await testModel(config, auth);
   expect(failed).toMatchObject({ ok: false, error: { kind: "auth" } });
+  expect(auth.requests).toHaveLength(1);
   expect(JSON.stringify(failed)).not.toContain("UNIQUEkey9f3b2");
 });
 
-test("provider settings are checked at the boundary", () => {
-  expect(providerConfigSchema.safeParse(config).success).toBe(true);
-  for (const bad of [
-    { ...config, baseURL: "ftp://provider.test" },
-    { ...config, baseURL: "not a url" },
-    { ...config, mainModel: "  " },
-    { ...config, kind: "anthropic" },
-    { ...config, cheapModel: undefined },
-  ]) {
-    expect(providerConfigSchema.safeParse(bad).success).toBe(false);
-  }
+test("testModel sends the model's extra body and the provider's headers like a real call", async () => {
+  const replayed = replay({ body: toolStream });
+  const withExtras = target({
+    provider: { headers: [{ name: "X-Team", value: "secret-team-header" }] },
+    model: { ...config.model, prefs: { ...config.model.prefs, extraBody: '{"seed":7}' } },
+  });
+  await testModel(withExtras, replayed);
+  expect(replayed.requests[0]?.body).toMatchObject({ seed: 7 });
+  expect(new Headers(replayed.requests[0]?.init.headers).get("x-team")).toBe("secret-team-header");
 });

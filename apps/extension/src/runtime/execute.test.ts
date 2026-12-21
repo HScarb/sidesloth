@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { testTarget } from "../testing/models";
 import { execute } from "./execute";
 import type { Execution } from "./runtime";
 
@@ -31,13 +32,7 @@ function question(): Execution {
         },
       },
     ],
-    provider: {
-      kind: "openai-compatible",
-      baseURL: "https://model.test/v1",
-      mainModel: "test",
-      apiKey: "",
-      cheapModel: null,
-    },
+    target: testTarget(),
     signal: new AbortController().signal,
     onRead: vi.fn(),
     update: vi.fn(),

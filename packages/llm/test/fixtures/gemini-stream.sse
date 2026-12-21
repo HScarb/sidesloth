@@ -1,0 +1,4 @@
+data: {"candidates":[{"content":{"parts":[{"text":"The page explains"}],"role":"model"},"index":0}],"usageMetadata":{"promptTokenCount":1203,"candidatesTokenCount":3,"totalTokenCount":1206},"modelVersion":"gemini-test"}
+
+data: {"candidates":[{"content":{"parts":[{"text":" fetch [1]."}],"role":"model"},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":1203,"candidatesTokenCount":9,"totalTokenCount":1212,"cachedContentTokenCount":1024},"modelVersion":"gemini-test"}
+

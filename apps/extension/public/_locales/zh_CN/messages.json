@@ -22,37 +22,6 @@
   "outline_title": { "message": "章节" },
   "settings_open": { "message": "设置" },
   "settings_close": { "message": "返回" },
-  "settings_title": { "message": "模型服务商" },
-  "field_base_url": { "message": "接口地址（baseURL）" },
-  "field_api_key": { "message": "API key" },
-  "field_api_key_saved": { "message": "已保存 key，留空表示不改。" },
-  "field_main_model": { "message": "主模型" },
-  "field_cheap_model": { "message": "便宜模型（可选）" },
-  "settings_save": { "message": "保存" },
-  "settings_saved": { "message": "已保存。" },
-  "settings_key_cleared": { "message": "接口地址换了站点，旧 key 已清除，请填写新服务商的 key。" },
-  "settings_test": { "message": "测试连接" },
-  "settings_testing": { "message": "正在测试…" },
-  "settings_test_ok": {
-    "message": "连接成功，服务商以 $MODEL$ 应答。",
-    "placeholders": { "model": { "content": "$1" } }
-  },
-  "settings_clear_key": { "message": "清除 key" },
-  "settings_key_cleared_done": { "message": "key 已清除。" },
-  "settings_key_note": {
-    "message": "key 以明文保存在本机这个浏览器的扩展存储里，不同步，只发给上面的服务商。"
-  },
-  "settings_cheap_note": { "message": "不填便宜模型时，长文分组总结也用主模型，费用更高。" },
-  "settings_ollama_note": {
-    "message": "使用本地 Ollama 时，用 OLLAMA_ORIGINS=chrome-extension://* 启动它，才会接受扩展的请求。"
-  },
-  "settings_access_needed": {
-    "message": "sidesloth 还没有获准访问这个服务商。允许之前不会发出任何请求。"
-  },
-  "settings_access_grant": { "message": "允许访问服务商" },
-  "settings_unreadable": { "message": "已保存的设置读取失败。保存会覆盖它们。" },
-  "settings_invalid": { "message": "请填写 http(s) 接口地址和主模型名称。" },
-  "settings_save_first": { "message": "请先保存设置再测试。" },
   "error_auth": { "message": "服务商拒绝了这个 key。" },
   "error_rate_limit": { "message": "服务商在限流，请稍后再试。" },
   "error_timeout": { "message": "服务商响应超时。" },
@@ -62,8 +31,8 @@
   "error_network": { "message": "无法连接到服务商。" },
   "error_no_permission": { "message": "sidesloth 没有获准访问服务商，请在设置里允许。" },
   "error_unknown": { "message": "与服务商通信时出了问题。" },
-  "error_no_provider": { "message": "请先在设置里配置模型服务商。" },
-  "error_settings_unreadable": { "message": "设置读取失败，请打开设置检查。" },
+  "error_no_provider": { "message": "请先选择模型，或在设置里添加服务商。" },
+  "error_settings_unreadable": { "message": "模型设置读取失败，请打开设置检查。" },
   "summarize_page": { "message": "总结此页" },
   "send": { "message": "发送" },
   "stop": { "message": "停止" },
@@ -77,9 +46,6 @@
   "cite_ambiguous": { "message": "这段内容在页面上出现了多处，原文摘录如下：" },
   "cite_content_changed": { "message": "回答之后页面已经变了，这段原文摘录如下：" },
   "cite_other_page": { "message": "这段内容来自另一个页面，原文摘录如下：" },
-  "settings_clear_chats": { "message": "删除所有已保存的对话" },
-  "settings_chats_cleared": { "message": "已删除所有保存的对话。" },
-  "settings_test_no_tools": { "message": "连接成功，但此模型不支持工具调用。" },
   "chat_summary_title": {
     "message": "总结：$TITLE$",
     "placeholders": { "title": { "content": "$1" } }
@@ -114,7 +80,7 @@
     "message": "可以读这个窗口里的其他标签页。标签页的标题和网址可能会发给模型服务商。"
   },
   "no_tools": { "message": "当前模型不支持工具调用，用不了 Agent。" },
-  "change_model": { "message": "去设置换模型" },
+  "change_model": { "message": "换一个模型" },
   "history_title": { "message": "历史对话" },
   "new_chat": { "message": "新对话" },
   "history_back": { "message": "回到对话" },
@@ -207,5 +173,354 @@
     "placeholders": { "title": { "content": "$1" } }
   },
   "load_tab": { "message": "加载这个标签页" },
-  "skip_tab": { "message": "跳过这个页面" }
+  "skip_tab": { "message": "跳过这个页面" },
+  "menu_choose": { "message": "选择模型" },
+  "menu_label": { "message": "模型" },
+  "menu_trigger": { "message": "模型：$NAME$", "placeholders": { "name": { "content": "$1" } } },
+  "menu_trigger_effort": {
+    "message": "模型：$NAME$，推理强度 $EFFORT$",
+    "placeholders": { "name": { "content": "$1" }, "effort": { "content": "$2" } }
+  },
+  "menu_manage": { "message": "管理模型服务" },
+  "menu_qa_only": { "message": "只能问答" },
+  "menu_qa_only_hint": { "message": "不支持工具调用：选它只能用问答" },
+  "menu_test_failed": { "message": "测试失败" },
+  "menu_empty": { "message": "还没有启用的模型。" },
+  "menu_effort": { "message": "推理强度" },
+  "effort_default": { "message": "默认" },
+  "effort_default_hint": { "message": "不发送，由服务商决定" },
+  "effort_low": { "message": "Low" },
+  "effort_medium": { "message": "Medium" },
+  "effort_high": { "message": "High" },
+  "no_model": { "message": "还没有可用的模型。" },
+  "no_model_open": { "message": "打开设置添加服务商" },
+  "no_tools_named": {
+    "message": "$NAME$ 不支持工具调用，用不了 Agent。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "options_nav": { "message": "设置" },
+  "options_nav_models": { "message": "模型服务" },
+  "options_nav_data": { "message": "对话与数据" },
+  "options_version": {
+    "message": "版本 $VERSION$",
+    "placeholders": { "version": { "content": "$1" } }
+  },
+  "options_models_lead": {
+    "message": "sidesloth 只把请求发给你在这里配置的服务商，从浏览器直接发出，不经过其他服务器。"
+  },
+  "options_unreadable": {
+    "message": "保存的模型设置读取失败。没有改动任何设置；刷新页面再试一次。"
+  },
+  "options_choice": { "message": "使用的模型" },
+  "options_choice_none": { "message": "还没有选择" },
+  "options_choice_hint": {
+    "message": "问答、总结和 Agent 都用它，改了立即生效。侧边栏的模型菜单改的也是它。"
+  },
+  "options_choice_no_tools": {
+    "message": "这个模型不支持工具调用：能回答当前页，但 Agent 模式读不了其他标签页。"
+  },
+  "options_choice_failed": { "message": "模型选择没能保存。" },
+  "options_providers": { "message": "服务商" },
+  "options_add": { "message": "添加" },
+  "options_add_provider": { "message": "添加服务商" },
+  "options_no_providers": { "message": "还没有服务商。添加一个，填上接口地址和 key。" },
+  "options_unnamed_provider": { "message": "未命名服务商" },
+  "options_unsaved": { "message": "未保存" },
+  "options_disabled": { "message": "已停用" },
+  "options_enabled": { "message": "已启用" },
+  "options_bad_keys": {
+    "message": "$COUNT$ 个 API Key 不可用",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "options_bad_models": {
+    "message": "$COUNT$ 个模型测试失败",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "options_summary": {
+    "message": "$KEYS$ 个 API Key，$MODELS$ 个模型",
+    "placeholders": { "keys": { "content": "$1" }, "models": { "content": "$2" } }
+  },
+  "options_back": { "message": "返回服务商列表" },
+  "options_name": { "message": "服务商名称" },
+  "options_name_placeholder": { "message": "给服务商起个名字" },
+  "options_delete_provider": { "message": "删除服务商" },
+  "options_delete_confirm": {
+    "message": "删除“$NAME$”？它的 $KEYS$ 个 API Key 和 $MODELS$ 个模型设置会一起删除。",
+    "placeholders": {
+      "name": { "content": "$1" },
+      "keys": { "content": "$2" },
+      "models": { "content": "$3" }
+    }
+  },
+  "options_delete_used": { "message": "正在使用的模型属于它，删除后要重新选一个。" },
+  "options_delete": { "message": "删除" },
+  "options_cancel": { "message": "取消" },
+  "options_confirm": { "message": "确认删除" },
+  "options_provider_deleted": {
+    "message": "已删除“$NAME$”，保存后生效",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "options_connection": { "message": "连接" },
+  "options_manual": { "message": "手动填写各协议地址" },
+  "options_manual_done": { "message": "完成编辑" },
+  "options_url": { "message": "接口地址" },
+  "options_detect": { "message": "检测协议" },
+  "options_detecting": { "message": "检测中" },
+  "options_url_hint": {
+    "message": "填服务商文档里的接口地址（base URL）。检测会按四种协议各发一个最小请求（会产生很少的费用），看哪些有回应。请求跟随浏览器的代理设置。"
+  },
+  "options_probe": { "message": "试探用的模型" },
+  "options_probe_placeholder": { "message": "试探用的模型 ID（可选，留空自动挑一个）" },
+  "options_permission": {
+    "message": "sidesloth 还没有访问 $HOSTS$ 的权限。检测和使用前需要允许一次，浏览器会弹出确认。",
+    "placeholders": { "hosts": { "content": "$1" } }
+  },
+  "options_grant": { "message": "允许访问" },
+  "options_access_denied": {
+    "message": "没有获得 $HOSTS$ 的访问权限，请求没有发出。",
+    "placeholders": { "hosts": { "content": "$1" } }
+  },
+  "options_protocols": { "message": "协议" },
+  "options_protocol_chat": { "message": "Chat Completions" },
+  "options_protocol_chat_sub": { "message": "OpenAI 兼容" },
+  "options_protocol_responses": { "message": "Responses" },
+  "options_protocol_responses_sub": { "message": "OpenAI" },
+  "options_protocol_anthropic": { "message": "Anthropic" },
+  "options_protocol_anthropic_sub": { "message": "Messages" },
+  "options_protocol_gemini": { "message": "Gemini" },
+  "options_protocol_gemini_sub": { "message": "generateContent" },
+  "options_lane_url": {
+    "message": "$PROTOCOL$ 地址",
+    "placeholders": { "protocol": { "content": "$1" } }
+  },
+  "options_not_configured": { "message": "未配置" },
+  "options_probing": { "message": "正在探测" },
+  "options_default": { "message": "默认" },
+  "options_set_default": { "message": "设为默认" },
+  "options_detect_ok": {
+    "message": "$COUNT$ 种协议有回应。采用后，有回应的填入地址，没回应的清空。",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "options_detect_model": {
+    "message": "用 $MODEL$ 试探。",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_dismiss": { "message": "不采用" },
+  "options_adopt": { "message": "采用检测结果" },
+  "options_adopted": { "message": "已采用，保存后生效" },
+  "options_detect_none": {
+    "message": "没有协议回应。检查接口地址和 key，或在“试探用的模型”里填一个服务商肯定有的模型再检测。"
+  },
+  "options_detect_no_key": {
+    "message": "没有协议回应，也还没有 API Key：先在下面添加 API Key，再检测。"
+  },
+  "options_unreachable": {
+    "message": "连不上 $HOST$",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "options_unreachable_hint": {
+    "message": "连不上 $HOST$。如果它需要代理，在系统代理或代理扩展里给这个域名加规则；sidesloth 的请求跟着浏览器走，不单独设代理。",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "options_not_granted": {
+    "message": "没有访问 $HOST$ 的权限",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "options_no_probe_model": { "message": "没有可试探的模型：在“试探用的模型”里填一个。" },
+  "options_url_first": { "message": "先填 http:// 或 https:// 开头的接口地址。" },
+  "options_keys": { "message": "API Key" },
+  "options_test_all": { "message": "测试全部" },
+  "options_add_key": { "message": "添加 API Key" },
+  "options_key_label": { "message": "API Key 名称" },
+  "options_key_label_placeholder": { "message": "名称，例如：个人" },
+  "options_key": { "message": "API Key" },
+  "options_key_placeholder": { "message": "粘贴 API Key" },
+  "options_test_and_add": { "message": "测试并添加" },
+  "options_key_default": {
+    "message": "API Key $NUMBER$",
+    "placeholders": { "number": { "content": "$1" } }
+  },
+  "options_key_added_untested": { "message": "已添加。填好接口地址后再测试。" },
+  "options_no_keys": {
+    "message": "还没有 API Key。本机 Ollama 这类服务不需要；服务商要求时再添加。"
+  },
+  "options_keys_order": {
+    "message": "从上往下使用；一个 API Key 返回 401、403 或 429 时换下一个。"
+  },
+  "options_keys_hint": {
+    "message": "API Key 保存在这台电脑的浏览器里，明文、不同步；填进去之后不再显示全文。"
+  },
+  "options_use_key": { "message": "使用 $NAME$", "placeholders": { "name": { "content": "$1" } } },
+  "options_test_key": { "message": "测试这个 API Key" },
+  "options_delete_key": { "message": "删除这个 API Key" },
+  "options_test_named": {
+    "message": "测试 $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "options_delete_named": {
+    "message": "删除 $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "options_untested": { "message": "未测试" },
+  "options_testing": { "message": "正在测试" },
+  "options_key_ok": { "message": "可用，$TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "options_status_failed": { "message": "测试结果没能保存。" },
+  "options_models": { "message": "模型" },
+  "options_test_enabled": { "message": "测试已启用" },
+  "options_add_model": { "message": "添加模型" },
+  "options_fetch": { "message": "获取模型列表" },
+  "options_refetch": { "message": "重新获取" },
+  "options_fetching": { "message": "正在获取" },
+  "options_fetch_failed": {
+    "message": "没能获取模型列表：$ERROR$",
+    "placeholders": { "error": { "content": "$1" } }
+  },
+  "options_filter": { "message": "显示" },
+  "options_filter_on": { "message": "已启用" },
+  "options_filter_all": { "message": "全部" },
+  "options_filter_new": { "message": "新增" },
+  "options_search": { "message": "筛选模型" },
+  "options_models_meta": {
+    "message": "上次获取：$TIME$，服务商列表里共 $COUNT$ 个。勾选的模型会出现在侧边栏的模型选择里。",
+    "placeholders": { "time": { "content": "$1" }, "count": { "content": "$2" } }
+  },
+  "options_never_fetched": { "message": "还没有获取" },
+  "options_diff": {
+    "message": "列表已更新：新增 $ADDED$ 个，标记为“新”；$DROPPED$ 个已不在列表里，已启用的会保留，标记为“列表中已无”。",
+    "placeholders": { "added": { "content": "$1" }, "dropped": { "content": "$2" } }
+  },
+  "options_diff_none": { "message": "列表没有变化。" },
+  "options_close": { "message": "关闭" },
+  "options_no_models": {
+    "message": "还没有模型。填好接口地址和 API Key 后获取模型列表，勾选要用的；列表里没有的，可以直接添加模型 ID。"
+  },
+  "options_no_match": {
+    "message": "没有模型匹配“$QUERY$”。",
+    "placeholders": { "query": { "content": "$1" } }
+  },
+  "options_none_enabled": { "message": "还没有启用的模型。切到“全部”勾选要用的。" },
+  "options_none_new": { "message": "没有新模型。" },
+  "options_model_id": { "message": "模型 ID" },
+  "options_model_id_placeholder": { "message": "模型 ID，例如 qwen3-max" },
+  "options_model_exists": {
+    "message": "$MODEL$ 已经在列表里",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_enable_named": {
+    "message": "启用 $MODEL$",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_tag_new": { "message": "新" },
+  "options_tag_gone": { "message": "列表中已无" },
+  "options_tag_manual": { "message": "手动添加" },
+  "options_tag_tools": { "message": "工具" },
+  "options_tag_reasoning": { "message": "推理" },
+  "options_tools_yes": { "message": "支持工具调用" },
+  "options_tools_no": { "message": "不支持工具调用" },
+  "options_test_model": { "message": "测试这个模型" },
+  "options_params": { "message": "模型参数" },
+  "options_params_named": {
+    "message": "$MODEL$ 的参数",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_advanced": { "message": "高级" },
+  "options_headers": { "message": "请求头" },
+  "options_header_name": { "message": "请求头名称" },
+  "options_header_value": { "message": "值" },
+  "options_header_delete": { "message": "删除请求头" },
+  "options_header_add": { "message": "添加请求头" },
+  "options_headers_hint": {
+    "message": "随这个服务商的每个请求发送。API Key 填在上面的“API Key”里，不要放在这里。"
+  },
+  "options_unsaved_changes": { "message": "有未保存的更改。" },
+  "options_save_needs": { "message": "填写名称和接口地址后才能保存。" },
+  "options_external": { "message": "设置在另一个标签页里改过，保存会覆盖它们。" },
+  "options_save_bad_header": {
+    "message": "$PROVIDER$ 的请求头名称“$HEADER$”不合法。",
+    "placeholders": { "header": { "content": "$1" }, "provider": { "content": "$2" } }
+  },
+  "options_save_bad_extra": {
+    "message": "$MODEL$ 的额外请求体不是有效的 JSON 对象，改好再保存。",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_save_invalid": { "message": "有设置不合法，检查地址和各项填写。" },
+  "options_save_failed": { "message": "设置没能保存。" },
+  "options_saved": { "message": "已保存更改" },
+  "options_discard": { "message": "放弃更改" },
+  "options_save": { "message": "保存" },
+  "options_params_lead": {
+    "message": "$PROVIDER$。这里的设置只对这个模型生效。",
+    "placeholders": { "provider": { "content": "$1" } }
+  },
+  "options_copy_id": { "message": "复制模型 ID" },
+  "options_copied": { "message": "已复制模型 ID" },
+  "options_display_name": { "message": "显示名称" },
+  "options_display_name_hint": { "message": "侧边栏的模型选择里显示这个名字。留空用模型 ID。" },
+  "options_protocol": { "message": "协议" },
+  "options_protocol_auto": { "message": "跟随服务商" },
+  "options_protocol_hint": {
+    "message": "跟随服务商时用它的默认协议（$PROTOCOL$）。只列出已配置地址的协议。",
+    "placeholders": { "protocol": { "content": "$1" } }
+  },
+  "options_capabilities": { "message": "能力" },
+  "options_tools": { "message": "工具调用" },
+  "options_reasoning": { "message": "推理" },
+  "options_tri_auto": { "message": "自动" },
+  "options_tri_yes": { "message": "支持" },
+  "options_tri_no": { "message": "不支持" },
+  "options_unknown": { "message": "未知" },
+  "options_tools_auto": {
+    "message": "自动：以测试时的工具调用检测为准，结果是“$VALUE$”。",
+    "placeholders": { "value": { "content": "$1" } }
+  },
+  "options_reasoning_auto": {
+    "message": "自动：以服务商列表的说明为准，结果是“$VALUE$”。",
+    "placeholders": { "value": { "content": "$1" } }
+  },
+  "options_length": { "message": "长度" },
+  "options_context_window": { "message": "上下文窗口" },
+  "options_context_hint": { "message": "读长网页时按它切分内容。留空用列表的值。" },
+  "options_max_output": { "message": "最大输出" },
+  "options_max_output_placeholder": { "message": "由服务商决定" },
+  "options_max_output_hint": { "message": "作为输出 token 上限发送。留空时不发送。" },
+  "options_sampling": { "message": "采样与推理" },
+  "options_temperature": { "message": "温度" },
+  "options_top_p": { "message": "Top P" },
+  "options_send": { "message": "发送" },
+  "options_not_sent": { "message": "不发送" },
+  "options_effort": { "message": "推理强度" },
+  "options_effort_default": { "message": "默认" },
+  "options_effort_low": { "message": "Low" },
+  "options_effort_medium": { "message": "Medium" },
+  "options_effort_high": { "message": "High" },
+  "options_effort_hint": {
+    "message": "立即生效，和侧边栏的模型菜单是同一个设置。默认：不发送，由服务商决定。"
+  },
+  "options_effort_off": { "message": "上面把推理设成了不支持。" },
+  "options_extra_body": { "message": "额外请求体" },
+  "options_extra_hint": { "message": "合并进这个模型的每个请求。和上面的设置冲突时，以这里为准。" },
+  "options_extra_not_object": { "message": "要写成一个 JSON 对象，例如 {\"top_k\": 20}" },
+  "options_extra_invalid": {
+    "message": "不是有效的 JSON：$ERROR$",
+    "placeholders": { "error": { "content": "$1" } }
+  },
+  "options_params_saved_with": { "message": "和服务商一起保存。" },
+  "options_reset": { "message": "恢复默认" },
+  "options_done": { "message": "完成" },
+  "options_seconds": {
+    "message": "$SECONDS$ 秒",
+    "placeholders": { "seconds": { "content": "$1" } }
+  },
+  "options_milliseconds": { "message": "$MS$ 毫秒", "placeholders": { "ms": { "content": "$1" } } },
+  "options_data_lead": {
+    "message": "对话只保存在这台电脑的浏览器里，最多 300 段，超出时删除最久没更新的。"
+  },
+  "options_clear_title": { "message": "删除所有对话" },
+  "options_clear_hint": {
+    "message": "删除历史里的全部对话，包括 Agent 读到的页面内容。正在生成的回答会先停止。已经发给模型服务商的内容不能撤回。"
+  },
+  "options_clear_confirm": { "message": "删除全部对话？删除后不能恢复。" },
+  "options_clear_all": { "message": "删除全部" },
+  "options_cleared": { "message": "已删除所有对话" },
+  "options_clear_failed": { "message": "对话没能删除，再试一次。" }
 }

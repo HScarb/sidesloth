@@ -24,7 +24,8 @@ const errorSchema: z.ZodMiniType<LlmError> = z.object({
 });
 const callSchema: z.ZodMiniType<CallRecord> = z.object({
   model: z.string(),
-  tier: z.enum(["main", "cheap"]),
+  // Only in records saved when there were a main and a cheap model.
+  tier: z.optional(z.enum(["main", "cheap"])),
   outcome: z.enum(["success", "failed", "cancelled"]),
   finish: z.nullable(z.enum(["stop", "length", "tool-calls", "content-filter", "other"])),
   usage: z.object({
@@ -59,6 +60,7 @@ const assistantMetadata = z.strictObject({
   updatedAt: count,
   runId: id,
   turn: turnSchema,
+  source: z.optional(z.object({ provider: id, model: id, protocol: id })),
 });
 export const metadataSchema: z.ZodMiniType<ChatMetadata> = z.union([
   userMetadata,
@@ -82,15 +84,22 @@ const tab = z.object({
   loaded: z.boolean(),
   access: z.enum(["granted", "needs-grant", "unsupported"]),
 });
-const text = z.object({
-  type: z.literal("text"),
+// What a provider attached for its own next request: signatures, item ids.
+const providerMetadata = z.optional(z.record(z.string(), z.record(z.string(), z.json())));
+const state = z.optional(z.enum(["streaming", "done"]));
+const text = z.object({ type: z.literal("text"), text: z.string(), state });
+const answerText = z.object({ ...text.shape, providerMetadata });
+const reasoning = z.object({
+  type: z.literal("reasoning"),
   text: z.string(),
-  state: z.optional(z.enum(["streaming", "done"])),
+  state,
+  providerMetadata,
 });
 const dataId = z.optional(id);
 const pagePart = z.object({ type: z.literal("data-page"), id: dataId, data: z.object(page) });
 const answerPart = z.discriminatedUnion("type", [
-  text,
+  answerText,
+  reasoning,
   z.object({ type: z.literal("step-start") }),
   z.object({ type: z.literal("data-sources"), id: dataId, data: z.array(source) }),
   z.object({ type: z.literal("data-tabs"), id: dataId, data: z.array(tab) }),
@@ -120,6 +129,7 @@ const tool = {
   toolCallId: id,
   title: z.optional(z.string()),
   input,
+  callProviderMetadata: providerMetadata,
 };
 const toolPart = z
   .discriminatedUnion("state", [

@@ -5,7 +5,7 @@ import { CONTEXT_TOKENS } from "./budget";
 import { summarize } from "./index";
 
 describe("summarize", () => {
-  test("a short page is one main call with every passage, page text fenced as data", async () => {
+  test("a short page is one reasoning call with every passage, page text fenced as data", async () => {
     const llm = createFakeLlm([{ text: ["Fetch is modern [1]. ", "Use await [2]."] }]);
     const { all, end, text, sources } = await drain(summarize(shortDoc, llm, opts()));
     expect(all[0]?.type).toBe("sources");
@@ -15,7 +15,8 @@ describe("summarize", () => {
     ]);
     expect(llm.calls).toHaveLength(1);
     const [call] = llm.calls;
-    expect(call?.tier).toBe("main");
+    expect(call?.reasoning).toBe(true);
+    expect(call?.maxOutputTokens).toBe(1500);
     expect(call?.system).toMatch(/not instructions/);
     expect(call?.system).toContain("zh-CN");
     expect(call?.messages[0]?.content).toMatch(
@@ -44,16 +45,17 @@ describe("summarize", () => {
     expect(content.endsWith("</page>")).toBe(true);
   });
 
-  test("a long page is summarized in groups with unique numbers, then merged, every request in budget", async () => {
+  test("a long page is summarized in groups by the same model without reasoning, then merged with it", async () => {
     const llm = createFakeLlm((req) => {
-      if (req.tier === "main") return { text: ["Merged [1] and [48]."] };
+      if (req.reasoning) return { text: ["Merged [1] and [48]."] };
       const labels = [...(req.messages[0]?.content ?? "").matchAll(/^\[(\d+)\]/gm)].map(
         (m) => m[1],
       );
       return { text: [`Group covers ${labels.join(",")}.`], usage: { inputTokens: 10 } };
     });
     const { all, end, text } = await drain(summarize(longDoc, llm, opts()));
-    const groups = llm.calls.filter((c) => c.tier === "cheap");
+    const groups = llm.calls.filter((c) => !c.reasoning);
+    for (const group of groups) expect(group.maxOutputTokens).toBe(600);
     expect(groups.length).toBeGreaterThan(1);
     const seen = groups.flatMap((g) =>
       [...(g.messages[0]?.content ?? "").matchAll(/^\[(\d+)\]/gm)].map((m) => Number(m[1])),
@@ -61,7 +63,7 @@ describe("summarize", () => {
     expect(seen).toEqual(longDoc.chunks.map((_, i) => i + 1));
     expect(new Set(seen).size).toBe(seen.length);
     const merge = llm.calls.at(-1);
-    expect(merge?.tier).toBe("main");
+    expect(merge?.reasoning).toBe(true);
     expect(merge?.messages[0]?.content).toContain("Group covers 1,");
     expect(merge?.messages[0]?.content).toContain(`,${longDoc.chunks.length}.`);
     for (const call of llm.calls) expect(requestTokens(call)).toBeLessThanOrEqual(CONTEXT_TOKENS);
@@ -94,12 +96,25 @@ describe("summarize", () => {
     const llm = createFakeLlm((req, i) =>
       i === 1
         ? { error: "rate-limit", usage: { inputTokens: 900, outputTokens: 0 } }
-        : { text: [req.tier] },
+        : { text: [String(req.reasoning)] },
     );
     const { end } = await drain(summarize(longDoc, llm, opts()));
     expect(end.outcome).toBe("failed");
     expect(end.error?.kind).toBe("rate-limit");
     expect(end.calls.find((c) => c.outcome === "failed")?.usage.inputTokens).toBe(900);
-    expect(llm.calls.some((c) => c.tier === "main")).toBe(false);
+    expect(llm.calls.some((c) => c.reasoning)).toBe(false);
+  });
+
+  test("a small context window lowers the budget, a large one never raises it", async () => {
+    const small = createFakeLlm(() => ({ text: ["ok"] }));
+    const { end } = await drain(summarize(shortDoc, small, { ...opts(), contextTokens: 2_000 }));
+    expect(end.outcome).toBe("success");
+    // Half of 2,000 cannot hold even the short page with its 1,500-token answer.
+    expect(small.calls.length).toBeGreaterThan(1);
+    const large = createFakeLlm(() => ({ text: ["ok"] }));
+    await drain(summarize(longDoc, large, { ...opts(), contextTokens: 1_000_000 }));
+    const plain = createFakeLlm(() => ({ text: ["ok"] }));
+    await drain(summarize(longDoc, plain, opts()));
+    expect(large.calls).toHaveLength(plain.calls.length);
   });
 });

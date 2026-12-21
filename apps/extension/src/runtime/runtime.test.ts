@@ -3,6 +3,7 @@ import type { ChatMessage, TurnState } from "@sidesloth/core";
 import { afterEach, expect, test, vi } from "vitest";
 import { createChatStore } from "../platform/chat-store";
 import type { ChatEvent } from "../platform/protocol";
+import { testTarget } from "../testing/models";
 import { createRuntime, type Execution } from "./runtime";
 
 const send = (id: string, question = "Hello") => ({
@@ -26,19 +27,7 @@ function harness() {
     notify: vi.fn(),
     clearSelections: vi.fn(),
     summaryTitle: (title: string) => title,
-    provider: async () => ({
-      status: "ok" as const,
-      settings: {
-        version: 1 as const,
-        provider: {
-          kind: "openai-compatible" as const,
-          mainModel: "test",
-          cheapModel: null,
-          apiKey: "",
-          baseURL: "https://model.test/v1",
-        },
-      },
-    }),
+    target: async () => ({ status: "ok" as const, target: testTarget() }),
     execute: (job: Execution) => new Promise<TurnState>((finish) => jobs.push({ ...job, finish })),
   };
   const runtime = createRuntime(options);
@@ -236,5 +225,65 @@ test("one unreadable checkpoint cannot block recovery or deletion of other conve
   expect((await store.get(broken))?.status).toBe("running");
   expect((await store.get(broken === "a" ? "b" : "a"))?.status).toBe("interrupted");
   expect(await restarted.command({ type: "delete", id: broken })).toEqual({ ok: true });
+  await command({ type: "clear" });
+});
+
+test("an answer records the model's display name and who wrote its state; another model gets none of it", async () => {
+  const { command, jobs, store, attach, options, revoke } = harness();
+  const named = testTarget({
+    model: { ...testTarget().model, prefs: { ...testTarget().model.prefs, displayName: "Fast" } },
+  });
+  options.target = async () => ({ status: "ok", target: named });
+  const request = send("a");
+  await command({
+    ...request,
+    message: { ...request.message, metadata: { ...request.message.metadata, mode: "agent" } },
+  });
+  const first = jobs[0];
+  if (!first) throw Error("missing run");
+  expect(first.messages.at(-1)?.metadata).toMatchObject({
+    model: "Fast",
+    source: { provider: named.provider.id, model: "test", protocol: "chat" },
+  });
+  const done = Promise.withResolvers<void>();
+  await attach("a", (event) => {
+    if (event.type === "end") done.resolve();
+  });
+  await first.update(
+    [
+      { type: "reasoning", text: "thinking", state: "done", providerMetadata: { x: { sig: "s" } } },
+      {
+        type: "tool-read_tab",
+        input: { tabId: 1 },
+        toolCallId: "call-1",
+        state: "approval-requested",
+        approval: { id: "allow-1" },
+        callProviderMetadata: { x: { id: "item" } },
+      },
+    ],
+    [],
+    true,
+  );
+  first.finish({ status: "waiting" });
+  await done.promise;
+  const answer = (await store.get("a"))?.messages.at(-1);
+  if (!answer) throw Error("no answer");
+  const other = testTarget({ model: { ...named.model, id: "other" } });
+  options.target = async () => ({ status: "ok", target: other });
+  await command({
+    type: "decide",
+    id: "a",
+    answerId: answer.id,
+    approvalId: "allow-1",
+    approved: true,
+  });
+  const resumed = jobs[1]?.messages.at(-1);
+  expect(resumed?.parts).toEqual([
+    expect.not.objectContaining({ callProviderMetadata: expect.anything() }),
+  ]);
+  expect(resumed?.metadata).toMatchObject({ source: { model: "other" } });
+  // The run stops when the address its calls go to is revoked.
+  revoke("https://model.test");
+  expect(jobs[1]?.signal.aborted).toBe(true);
   await command({ type: "clear" });
 });

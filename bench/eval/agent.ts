@@ -6,20 +6,14 @@ import {
   type FlowOptions,
   runAgent,
 } from "@sidesloth/core";
-import { type CallRecord, createLlm, type Llm } from "@sidesloth/llm";
+import { type CallRecord, createLlm, type Llm, targetFor } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
 
 /** Script the provider, not the tools: the gateway still parses SSE, validates inputs and runs each call. */
 export function tabReplay(queries: string[]) {
   let step = 0;
   return createLlm(
-    {
-      kind: "openai-compatible",
-      baseURL: "https://replay.invalid/v1",
-      apiKey: "",
-      mainModel: "scripted-tabs",
-      cheapModel: null,
-    },
+    targetFor({ baseURL: "https://replay.invalid/v1", apiKey: "", model: "scripted-tabs" }),
     {
       fetch: async (_, init) => {
         const { messages } = JSON.parse(String(init?.body)) as {

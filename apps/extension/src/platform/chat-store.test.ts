@@ -250,10 +250,21 @@ test("tools, approvals, sources and calls survive a validated round trip", async
       createdAt: 1,
       updatedAt: 3,
       turn: { status: "waiting" },
+      source: { provider: "p", model: "test", protocol: "anthropic" },
       calls: [
         {
+          // Saved before there was a single model: still readable.
           model: "test",
           tier: "main",
+          outcome: "success",
+          finish: "tool-calls",
+          firstTokenMs: null,
+          totalMs: 2,
+          usage: { inputTokens: 1, outputTokens: 2, cachedInputTokens: null },
+          error: null,
+        },
+        {
+          model: "Provider / test",
           outcome: "success",
           finish: "tool-calls",
           firstTokenMs: null,
@@ -266,12 +277,20 @@ test("tools, approvals, sources and calls survive a validated round trip", async
     parts: [
       { type: "step-start" },
       {
+        type: "reasoning",
+        text: "Check the tabs.",
+        state: "done",
+        providerMetadata: { anthropic: { signature: "sig" } },
+      },
+      {
         type: "tool-list_tabs",
         toolCallId: "t",
         state: "output-available",
         input: {},
         output: "tabs",
+        callProviderMetadata: { google: { thoughtSignature: "ts" } },
       },
+      { type: "text", text: "Done.", providerMetadata: { openai: { itemId: "msg_1" } } },
       { type: "data-tabs", data: [{ ...page, loaded: true, access: "needs-grant" }] },
       {
         type: "tool-read_tab",

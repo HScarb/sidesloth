@@ -22,43 +22,6 @@
   "outline_title": { "message": "Sections" },
   "settings_open": { "message": "Settings" },
   "settings_close": { "message": "Back" },
-  "settings_title": { "message": "Model provider" },
-  "field_base_url": { "message": "API base URL" },
-  "field_api_key": { "message": "API key" },
-  "field_api_key_saved": { "message": "A key is saved. Leave this empty to keep it." },
-  "field_main_model": { "message": "Main model" },
-  "field_cheap_model": { "message": "Cheap model (optional)" },
-  "settings_save": { "message": "Save" },
-  "settings_saved": { "message": "Saved." },
-  "settings_key_cleared": {
-    "message": "The provider address changed, so the old key was removed. Enter the key for the new provider."
-  },
-  "settings_test": { "message": "Test connection" },
-  "settings_testing": { "message": "Testing…" },
-  "settings_test_ok": {
-    "message": "Connected. The provider answered as $MODEL$.",
-    "placeholders": { "model": { "content": "$1" } }
-  },
-  "settings_clear_key": { "message": "Clear key" },
-  "settings_key_cleared_done": { "message": "The key was removed." },
-  "settings_key_note": {
-    "message": "The key is stored unencrypted in this browser's extension storage on this device. It is never synced and is sent only to the provider above."
-  },
-  "settings_cheap_note": {
-    "message": "Without a cheap model, long pages are summarized with the main model, which costs more."
-  },
-  "settings_ollama_note": {
-    "message": "For a local Ollama, start it with OLLAMA_ORIGINS=chrome-extension://* so it accepts requests from the extension."
-  },
-  "settings_access_needed": {
-    "message": "sidesloth may not contact this provider yet. Nothing is sent until you allow it."
-  },
-  "settings_access_grant": { "message": "Allow access to the provider" },
-  "settings_unreadable": {
-    "message": "Your saved settings could not be read. Saving replaces them."
-  },
-  "settings_invalid": { "message": "Enter an http(s) address and a main model name." },
-  "settings_save_first": { "message": "Save the settings before testing." },
   "error_auth": { "message": "The provider rejected the key." },
   "error_rate_limit": { "message": "The provider is rate limiting requests. Try again later." },
   "error_timeout": { "message": "The provider timed out." },
@@ -70,9 +33,9 @@
     "message": "sidesloth is not allowed to contact the provider. Allow access in settings."
   },
   "error_unknown": { "message": "Something went wrong talking to the provider." },
-  "error_no_provider": { "message": "Set up a model provider in settings first." },
+  "error_no_provider": { "message": "Choose a model first, or add a provider in settings." },
   "error_settings_unreadable": {
-    "message": "Your settings could not be read. Open settings to fix them."
+    "message": "The saved model settings could not be read. Open settings to check them."
   },
   "summarize_page": { "message": "Summarize this page" },
   "send": { "message": "Send" },
@@ -93,9 +56,6 @@
     "message": "The page has changed since this answer. Here is what the passage said:"
   },
   "cite_other_page": { "message": "This passage is from another page. Here is what it said:" },
-  "settings_clear_chats": { "message": "Delete all saved conversations" },
-  "settings_chats_cleared": { "message": "All saved conversations were deleted." },
-  "settings_test_no_tools": { "message": "Connected, but this model does not support tool calls." },
   "chat_summary_title": {
     "message": "Summary: $TITLE$",
     "placeholders": { "title": { "content": "$1" } }
@@ -134,7 +94,7 @@
     "message": "Can read other tabs in this window. Their titles and URLs may be sent to your model provider."
   },
   "no_tools": { "message": "This model doesn’t support tool calls, so Agent is unavailable." },
-  "change_model": { "message": "Change model in settings" },
+  "change_model": { "message": "Choose another model" },
   "history_title": { "message": "Chat history" },
   "new_chat": { "message": "New chat" },
   "history_back": { "message": "Back to chat" },
@@ -238,5 +198,374 @@
     "placeholders": { "title": { "content": "$1" } }
   },
   "load_tab": { "message": "Load this tab" },
-  "skip_tab": { "message": "Skip this page" }
+  "skip_tab": { "message": "Skip this page" },
+  "menu_choose": { "message": "Choose a model" },
+  "menu_label": { "message": "Model" },
+  "menu_trigger": { "message": "Model: $NAME$", "placeholders": { "name": { "content": "$1" } } },
+  "menu_trigger_effort": {
+    "message": "Model: $NAME$, reasoning effort $EFFORT$",
+    "placeholders": { "name": { "content": "$1" }, "effort": { "content": "$2" } }
+  },
+  "menu_manage": { "message": "Manage model services" },
+  "menu_qa_only": { "message": "Q&A only" },
+  "menu_qa_only_hint": { "message": "No tool calls: with this model only Q&A works" },
+  "menu_test_failed": { "message": "Test failed" },
+  "menu_empty": { "message": "No models are enabled yet." },
+  "menu_effort": { "message": "Reasoning effort" },
+  "effort_default": { "message": "Default" },
+  "effort_default_hint": { "message": "Not sent; the provider decides" },
+  "effort_low": { "message": "Low" },
+  "effort_medium": { "message": "Medium" },
+  "effort_high": { "message": "High" },
+  "no_model": { "message": "No model is available yet." },
+  "no_model_open": { "message": "Open settings to add a provider" },
+  "no_tools_named": {
+    "message": "$NAME$ does not support tool calls, so Agent mode is unavailable.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "options_nav": { "message": "Settings" },
+  "options_nav_models": { "message": "Model services" },
+  "options_nav_data": { "message": "Conversations and data" },
+  "options_version": {
+    "message": "Version $VERSION$",
+    "placeholders": { "version": { "content": "$1" } }
+  },
+  "options_models_lead": {
+    "message": "sidesloth sends requests only to the providers you set up here, straight from your browser, through no other server."
+  },
+  "options_unreadable": {
+    "message": "The saved model settings could not be read. Nothing has been changed; reload the page to try again."
+  },
+  "options_choice": { "message": "Model in use" },
+  "options_choice_none": { "message": "Not chosen yet" },
+  "options_choice_hint": {
+    "message": "Questions, summaries and Agent mode all use it, and a change applies at once. The side panel's model menu changes the same setting."
+  },
+  "options_choice_no_tools": {
+    "message": "This model does not support tool calls: it can answer about the current page, but Agent mode cannot read other tabs."
+  },
+  "options_choice_failed": { "message": "The model choice could not be saved." },
+  "options_providers": { "message": "Providers" },
+  "options_add": { "message": "Add" },
+  "options_add_provider": { "message": "Add provider" },
+  "options_no_providers": {
+    "message": "No providers yet. Add one, then fill in its address and key."
+  },
+  "options_unnamed_provider": { "message": "Unnamed provider" },
+  "options_unsaved": { "message": "Not saved" },
+  "options_disabled": { "message": "Disabled" },
+  "options_enabled": { "message": "Enabled" },
+  "options_bad_keys": {
+    "message": "$COUNT$ API keys not working",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "options_bad_models": {
+    "message": "$COUNT$ models failed their test",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "options_summary": {
+    "message": "$KEYS$ API keys, $MODELS$ models",
+    "placeholders": { "keys": { "content": "$1" }, "models": { "content": "$2" } }
+  },
+  "options_back": { "message": "Back to providers" },
+  "options_name": { "message": "Provider name" },
+  "options_name_placeholder": { "message": "Name this provider" },
+  "options_delete_provider": { "message": "Delete provider" },
+  "options_delete_confirm": {
+    "message": "Delete “$NAME$”? Its $KEYS$ API keys and $MODELS$ model settings are deleted with it.",
+    "placeholders": {
+      "name": { "content": "$1" },
+      "keys": { "content": "$2" },
+      "models": { "content": "$3" }
+    }
+  },
+  "options_delete_used": {
+    "message": "The model in use belongs to it: choose another one after deleting."
+  },
+  "options_delete": { "message": "Delete" },
+  "options_cancel": { "message": "Cancel" },
+  "options_confirm": { "message": "Confirm deletion" },
+  "options_provider_deleted": {
+    "message": "Deleted “$NAME$”. It takes effect when you save.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "options_connection": { "message": "Connection" },
+  "options_manual": { "message": "Fill in each protocol's address" },
+  "options_manual_done": { "message": "Done editing" },
+  "options_url": { "message": "API address" },
+  "options_detect": { "message": "Detect protocols" },
+  "options_detecting": { "message": "Detecting" },
+  "options_url_hint": {
+    "message": "Use the API address (base URL) from the provider's documentation. Detection sends one tiny request per protocol (it costs a little) to see which answer. Requests follow the browser's proxy settings."
+  },
+  "options_probe": { "message": "Model to probe with" },
+  "options_probe_placeholder": {
+    "message": "Model ID to probe with (optional; one is picked if empty)"
+  },
+  "options_permission": {
+    "message": "sidesloth is not allowed to access $HOSTS$ yet. Allow it once before detecting and using it; the browser will ask you to confirm.",
+    "placeholders": { "hosts": { "content": "$1" } }
+  },
+  "options_grant": { "message": "Allow access" },
+  "options_access_denied": {
+    "message": "Access to $HOSTS$ was not granted, so nothing was sent.",
+    "placeholders": { "hosts": { "content": "$1" } }
+  },
+  "options_protocols": { "message": "Protocols" },
+  "options_protocol_chat": { "message": "Chat Completions" },
+  "options_protocol_chat_sub": { "message": "OpenAI-compatible" },
+  "options_protocol_responses": { "message": "Responses" },
+  "options_protocol_responses_sub": { "message": "OpenAI" },
+  "options_protocol_anthropic": { "message": "Anthropic" },
+  "options_protocol_anthropic_sub": { "message": "Messages" },
+  "options_protocol_gemini": { "message": "Gemini" },
+  "options_protocol_gemini_sub": { "message": "generateContent" },
+  "options_lane_url": {
+    "message": "$PROTOCOL$ address",
+    "placeholders": { "protocol": { "content": "$1" } }
+  },
+  "options_not_configured": { "message": "Not configured" },
+  "options_probing": { "message": "Probing" },
+  "options_default": { "message": "Default" },
+  "options_set_default": { "message": "Make default" },
+  "options_detect_ok": {
+    "message": "$COUNT$ protocols answered. Adopting fills in the addresses that answered and clears the others.",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "options_detect_model": {
+    "message": "Probed with $MODEL$.",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_dismiss": { "message": "Do not adopt" },
+  "options_adopt": { "message": "Adopt detection results" },
+  "options_adopted": { "message": "Adopted; takes effect when saved" },
+  "options_detect_none": {
+    "message": "No protocol answered. Check the address and key, or enter a model the provider surely has under “Model to probe with” and detect again."
+  },
+  "options_detect_no_key": {
+    "message": "No protocol answered, and there is no API key yet: add one below, then detect again."
+  },
+  "options_unreachable": {
+    "message": "Cannot reach $HOST$",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "options_unreachable_hint": {
+    "message": "Cannot reach $HOST$. If it needs a proxy, add a rule for this domain in your system proxy or proxy extension; sidesloth's requests follow the browser and have no proxy of their own.",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "options_not_granted": {
+    "message": "Not allowed to access $HOST$",
+    "placeholders": { "host": { "content": "$1" } }
+  },
+  "options_no_probe_model": {
+    "message": "No model to probe with: enter one under “Model to probe with”."
+  },
+  "options_url_first": { "message": "Fill in an address starting with http:// or https:// first." },
+  "options_keys": { "message": "API keys" },
+  "options_test_all": { "message": "Test all" },
+  "options_add_key": { "message": "Add API key" },
+  "options_key_label": { "message": "API key name" },
+  "options_key_label_placeholder": { "message": "Name, e.g. Personal" },
+  "options_key": { "message": "API key" },
+  "options_key_placeholder": { "message": "Paste the API key" },
+  "options_test_and_add": { "message": "Test and add" },
+  "options_key_default": {
+    "message": "API key $NUMBER$",
+    "placeholders": { "number": { "content": "$1" } }
+  },
+  "options_key_added_untested": { "message": "Added. Fill in the address to test it." },
+  "options_no_keys": {
+    "message": "No API key. Local models such as Ollama need none; add one when the provider asks for it."
+  },
+  "options_keys_order": {
+    "message": "Used from top to bottom; when one answers 401, 403 or 429, the next is tried."
+  },
+  "options_keys_hint": {
+    "message": "API keys are stored in plain text in this browser on this computer and never synced; once entered, they are never shown in full again."
+  },
+  "options_use_key": { "message": "Use $NAME$", "placeholders": { "name": { "content": "$1" } } },
+  "options_test_key": { "message": "Test this API key" },
+  "options_delete_key": { "message": "Delete this API key" },
+  "options_test_named": {
+    "message": "Test $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "options_delete_named": {
+    "message": "Delete $NAME$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "options_untested": { "message": "Not tested" },
+  "options_testing": { "message": "Testing" },
+  "options_key_ok": { "message": "Works, $TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "options_status_failed": { "message": "The test result could not be saved." },
+  "options_models": { "message": "Models" },
+  "options_test_enabled": { "message": "Test enabled" },
+  "options_add_model": { "message": "Add model" },
+  "options_fetch": { "message": "Fetch model list" },
+  "options_refetch": { "message": "Fetch again" },
+  "options_fetching": { "message": "Fetching" },
+  "options_fetch_failed": {
+    "message": "The model list could not be fetched: $ERROR$",
+    "placeholders": { "error": { "content": "$1" } }
+  },
+  "options_filter": { "message": "Show" },
+  "options_filter_on": { "message": "Enabled" },
+  "options_filter_all": { "message": "All" },
+  "options_filter_new": { "message": "New" },
+  "options_search": { "message": "Filter models" },
+  "options_models_meta": {
+    "message": "Last fetched: $TIME$; $COUNT$ in the provider's list. Checked models appear in the side panel's model menu.",
+    "placeholders": { "time": { "content": "$1" }, "count": { "content": "$2" } }
+  },
+  "options_never_fetched": { "message": "never" },
+  "options_diff": {
+    "message": "List updated: $ADDED$ new, marked “New”; $DROPPED$ no longer listed (enabled ones are kept and marked “No longer listed”).",
+    "placeholders": { "added": { "content": "$1" }, "dropped": { "content": "$2" } }
+  },
+  "options_diff_none": { "message": "The list has not changed." },
+  "options_close": { "message": "Close" },
+  "options_no_models": {
+    "message": "No models yet. With the address and API key filled in, fetch the model list and check the ones to use; models not in the list can be added by ID."
+  },
+  "options_no_match": {
+    "message": "No model matches “$QUERY$”.",
+    "placeholders": { "query": { "content": "$1" } }
+  },
+  "options_none_enabled": {
+    "message": "No model is enabled yet. Switch to “All” and check the ones to use."
+  },
+  "options_none_new": { "message": "No new models." },
+  "options_model_id": { "message": "Model ID" },
+  "options_model_id_placeholder": { "message": "Model ID, e.g. qwen3-max" },
+  "options_model_exists": {
+    "message": "$MODEL$ is already in the list.",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_enable_named": {
+    "message": "Enable $MODEL$",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_tag_new": { "message": "New" },
+  "options_tag_gone": { "message": "No longer listed" },
+  "options_tag_manual": { "message": "Added by hand" },
+  "options_tag_tools": { "message": "Tools" },
+  "options_tag_reasoning": { "message": "Reasoning" },
+  "options_tools_yes": { "message": "Supports tool calls" },
+  "options_tools_no": { "message": "No tool calls" },
+  "options_test_model": { "message": "Test this model" },
+  "options_params": { "message": "Model parameters" },
+  "options_params_named": {
+    "message": "Parameters of $MODEL$",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_advanced": { "message": "Advanced" },
+  "options_headers": { "message": "Request headers" },
+  "options_header_name": { "message": "Header name" },
+  "options_header_value": { "message": "Value" },
+  "options_header_delete": { "message": "Delete header" },
+  "options_header_add": { "message": "Add header" },
+  "options_headers_hint": {
+    "message": "Sent with every request to this provider. Put API keys under “API keys” above, not here."
+  },
+  "options_unsaved_changes": { "message": "You have unsaved changes." },
+  "options_save_needs": { "message": "Fill in a name and an address before saving." },
+  "options_external": {
+    "message": "Settings were changed in another tab; saving will overwrite them."
+  },
+  "options_save_bad_header": {
+    "message": "The request header name “$HEADER$” of $PROVIDER$ is not valid.",
+    "placeholders": { "header": { "content": "$1" }, "provider": { "content": "$2" } }
+  },
+  "options_save_bad_extra": {
+    "message": "The extra request body of $MODEL$ is not a valid JSON object; fix it before saving.",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "options_save_invalid": {
+    "message": "Some settings are not valid; check the addresses and fields."
+  },
+  "options_save_failed": { "message": "The settings could not be saved." },
+  "options_saved": { "message": "Changes saved" },
+  "options_discard": { "message": "Discard changes" },
+  "options_save": { "message": "Save" },
+  "options_params_lead": {
+    "message": "$PROVIDER$. These settings apply to this model only.",
+    "placeholders": { "provider": { "content": "$1" } }
+  },
+  "options_copy_id": { "message": "Copy model ID" },
+  "options_copied": { "message": "Model ID copied" },
+  "options_display_name": { "message": "Display name" },
+  "options_display_name_hint": {
+    "message": "Shown in the side panel's model menu. Empty uses the model ID."
+  },
+  "options_protocol": { "message": "Protocol" },
+  "options_protocol_auto": { "message": "Follow provider" },
+  "options_protocol_hint": {
+    "message": "Following the provider uses its default protocol ($PROTOCOL$). Only protocols with an address are listed.",
+    "placeholders": { "protocol": { "content": "$1" } }
+  },
+  "options_capabilities": { "message": "Capabilities" },
+  "options_tools": { "message": "Tool calls" },
+  "options_reasoning": { "message": "Reasoning" },
+  "options_tri_auto": { "message": "Auto" },
+  "options_tri_yes": { "message": "Supported" },
+  "options_tri_no": { "message": "Not supported" },
+  "options_unknown": { "message": "Unknown" },
+  "options_tools_auto": {
+    "message": "Auto follows the tool-call check of the last test: “$VALUE$”.",
+    "placeholders": { "value": { "content": "$1" } }
+  },
+  "options_reasoning_auto": {
+    "message": "Auto follows the provider's model list: “$VALUE$”.",
+    "placeholders": { "value": { "content": "$1" } }
+  },
+  "options_length": { "message": "Length" },
+  "options_context_window": { "message": "Context window" },
+  "options_context_hint": {
+    "message": "Long pages are split to fit it. Empty uses the value from the list."
+  },
+  "options_max_output": { "message": "Maximum output" },
+  "options_max_output_placeholder": { "message": "Left to the provider" },
+  "options_max_output_hint": { "message": "Sent as the output token limit. Empty sends nothing." },
+  "options_sampling": { "message": "Sampling and reasoning" },
+  "options_temperature": { "message": "Temperature" },
+  "options_top_p": { "message": "Top P" },
+  "options_send": { "message": "Send" },
+  "options_not_sent": { "message": "Not sent" },
+  "options_effort": { "message": "Reasoning effort" },
+  "options_effort_default": { "message": "Default" },
+  "options_effort_low": { "message": "Low" },
+  "options_effort_medium": { "message": "Medium" },
+  "options_effort_high": { "message": "High" },
+  "options_effort_hint": {
+    "message": "Applies at once; it is the same setting as in the side panel's model menu. Default sends nothing and leaves it to the provider."
+  },
+  "options_effort_off": { "message": "Reasoning is set to not supported above." },
+  "options_extra_body": { "message": "Extra request body" },
+  "options_extra_hint": {
+    "message": "Merged into every request for this model. Where it conflicts with the settings above, it wins."
+  },
+  "options_extra_not_object": { "message": "Write it as one JSON object, e.g. {\"top_k\": 20}" },
+  "options_extra_invalid": {
+    "message": "Not valid JSON: $ERROR$",
+    "placeholders": { "error": { "content": "$1" } }
+  },
+  "options_params_saved_with": { "message": "Saved with the provider." },
+  "options_reset": { "message": "Restore defaults" },
+  "options_done": { "message": "Done" },
+  "options_seconds": {
+    "message": "$SECONDS$ s",
+    "placeholders": { "seconds": { "content": "$1" } }
+  },
+  "options_milliseconds": { "message": "$MS$ ms", "placeholders": { "ms": { "content": "$1" } } },
+  "options_data_lead": {
+    "message": "Conversations are kept only in this browser on this computer, up to 300; beyond that the least recently updated are deleted."
+  },
+  "options_clear_title": { "message": "Delete all conversations" },
+  "options_clear_hint": {
+    "message": "Deletes every conversation in the history, including page content Agent mode read. Answers being written are stopped first. What was already sent to model providers cannot be taken back."
+  },
+  "options_clear_confirm": { "message": "Delete all conversations? This cannot be undone." },
+  "options_clear_all": { "message": "Delete all" },
+  "options_cleared": { "message": "All conversations deleted" },
+  "options_clear_failed": { "message": "The conversations could not be deleted. Try again." }
 }

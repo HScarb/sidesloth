@@ -1,0 +1,10 @@
+data: {"id":"ds-1","object":"chat.completion.chunk","created":1766300000,"model":"deepseek-reasoner","choices":[{"index":0,"delta":{"role":"assistant","content":null,"reasoning_content":"I should call ping"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"ds-1","object":"chat.completion.chunk","created":1766300000,"model":"deepseek-reasoner","choices":[{"index":0,"delta":{"content":null,"reasoning_content":" first."},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"ds-1","object":"chat.completion.chunk","created":1766300000,"model":"deepseek-reasoner","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_ds1","type":"function","function":{"name":"ping","arguments":"{}"}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"ds-1","object":"chat.completion.chunk","created":1766300000,"model":"deepseek-reasoner","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":300,"completion_tokens":30,"total_tokens":330,"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":300}}
+
+data: [DONE]
+

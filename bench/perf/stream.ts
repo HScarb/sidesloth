@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import type { ProviderConfig } from "@sidesloth/llm";
+import { type Target, targetFor } from "@sidesloth/llm/settings";
 import { launch, root } from "../lib/launch.ts";
 import { typeAndMeasure } from "../lib/metrics.ts";
 import { conversation, seed } from "../lib/seed.ts";
@@ -47,16 +47,11 @@ export async function streaming(markdown: string) {
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("missing loopback port");
-    const provider: ProviderConfig = {
-      kind: "openai-compatible",
-      baseURL: `http://127.0.0.1:${address.port}/v1`,
-      apiKey: "",
-      mainModel: "bench",
-      cheapModel: null,
-    };
+    const baseURL = `http://127.0.0.1:${address.port}/v1`;
+    const target: Target = targetFor({ baseURL, apiKey: "", model: "bench" });
     const x = await launch(
       join(root, "apps/extension/.output/chrome-mv3-e2e"),
-      `${provider.baseURL}/chat/completions`,
+      `${baseURL}/chat/completions`,
     );
     try {
       const panel = await x.context.newPage();
@@ -71,12 +66,16 @@ export async function streaming(markdown: string) {
       )
         throw new Error("missing full-size tool result");
       await seed(panel, replay);
+      // Without the new keys the cold start would read "no model" and the gate would pass empty.
       await panel.evaluate((provider) => {
         const chrome = Reflect.get(globalThis, "chrome") as {
           storage: { local: { set(data: unknown): Promise<void> } };
         };
-        return chrome.storage.local.set({ settings: { version: 1, provider } });
-      }, provider);
+        return chrome.storage.local.set({
+          providers: { version: 2, providers: [provider] },
+          "model-choice": { selected: { provider: provider.id, model: "bench" }, effort: {} },
+        });
+      }, target.provider);
       await panel.reload();
       await panel.locator("[data-steps]").waitFor();
       await panel.locator("[data-detach]").click();

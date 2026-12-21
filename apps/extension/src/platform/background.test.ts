@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import background, { fromPanel } from "../../entrypoints/background";
+import background, { accepts, fromOptions, fromPanel } from "../../entrypoints/background";
 
 test("a toolbar click opens the clicked tab's panel within the user gesture", async () => {
   const tab = await fakeBrowser.tabs.create({ url: "https://example.test/" });
@@ -24,4 +24,20 @@ test("only this extension's side panel can send commands or observe an answer", 
   expect(fromPanel({ ...sender, url: "https://fixture.test/sidepanel.html" })).toBe(false);
   expect(fromPanel({ ...sender, url: `${sender.url}.fake` })).toBe(false);
   expect(fromPanel(undefined)).toBe(false);
+});
+
+test("the options page may only clear conversations; its hash does not matter", () => {
+  const url = `${fakeBrowser.runtime.getURL("/options.html")}#/data`;
+  const options = { id: fakeBrowser.runtime.id, url };
+  expect(fromOptions(options)).toBe(true);
+  expect(fromPanel(options)).toBe(false);
+  expect(fromOptions({ ...options, url: url.replace("options.html", "options.html.fake") })).toBe(
+    false,
+  );
+  expect(fromOptions({ ...options, id: "another-extension" })).toBe(false);
+  expect(accepts(options, { type: "clear" })).toBe(true);
+  expect(accepts(options, { type: "running" })).toBe(false);
+  expect(accepts(options, { type: "delete", id: "a" })).toBe(false);
+  const panel = { id: fakeBrowser.runtime.id, url: fakeBrowser.runtime.getURL("/sidepanel.html") };
+  expect(accepts(panel, { type: "delete", id: "a" })).toBe(true);
 });

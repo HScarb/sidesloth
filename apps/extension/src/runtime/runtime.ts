@@ -1,13 +1,26 @@
-import type { ChatMessage, ChatMetadata, ChatPart, TurnState } from "@sidesloth/core";
-import type { CallRecord, ProviderConfig } from "@sidesloth/llm";
+import {
+  type ChatMessage,
+  type ChatMetadata,
+  type ChatPart,
+  type StateSource,
+  stripProviderState,
+  type TurnState,
+} from "@sidesloth/core";
+import { type CallRecord, displayName, endpointOf, type Target } from "@sidesloth/llm";
 import type { ChatStore, Conversation } from "../platform/chat-store";
 import type { ChangeNotice, ChatEvent, Command, Progress, Reply } from "../platform/protocol";
-import type { SettingsRead } from "../platform/settings";
+import type { TargetRead } from "../platform/settings";
 import { subscription } from "./subscription";
+
+export const sourceOf = (target: Target): StateSource => ({
+  provider: target.provider.id,
+  model: target.model.id,
+  protocol: target.protocol,
+});
 
 export type Execution = {
   messages: ChatMessage[];
-  provider: ProviderConfig;
+  target: Target;
   signal: AbortSignal;
   onRead(origin: string): void;
   progress(value: Progress): void;
@@ -16,7 +29,7 @@ export type Execution = {
 
 type Options = {
   store: ChatStore;
-  provider(): Promise<SettingsRead>;
+  target(): Promise<TargetRead>;
   execute(job: Execution): Promise<TurnState>;
   notify(change: ChangeNotice): void;
   clearSelections(): Promise<void>;
@@ -131,18 +144,15 @@ export function createRuntime(options: Options) {
     }
   }
 
-  async function start(
-    chat: Conversation,
-    answer: Answer,
-    provider: ProviderConfig,
-  ): Promise<Reply> {
+  async function start(chat: Conversation, answer: Answer, target: Target): Promise<Reply> {
     if (runs.size >= 3) return { ok: false, reason: "busy" };
     const { id } = chat;
     const run: Run = {
       chat,
       answer,
       stream: subscription(answer, answer.metadata.runId),
-      origins: new Set([new URL(provider.baseURL).origin]),
+      // The address this run's calls actually go to.
+      origins: new Set([new URL(endpointOf(target)).origin]),
       abort: new AbortController(),
     };
     for (const part of answer.parts) {
@@ -159,7 +169,7 @@ export function createRuntime(options: Options) {
     }
     const { signal } = run.abort;
     const job: Execution = {
-      provider,
+      target,
       messages: chat.messages,
       signal,
       onRead: (origin) => run.origins.add(origin),
@@ -279,17 +289,27 @@ export function createRuntime(options: Options) {
         metadata: { ...user.metadata, windowId: cmd.windowId },
       };
     }
-    const settings = await options.provider();
+    const settings = await options.target();
     if (settings.status !== "ok") return { ok: false, reason: "settings-unreadable" };
-    const provider = settings.settings.provider;
-    if (!provider) return { ok: false, reason: "no-provider" };
+    const { target } = settings;
+    if (!target) return { ok: false, reason: "no-provider" };
+    const source = sourceOf(target);
+    // Reasoning and provider state from another model would be rejected by this one.
+    const previous = last?.metadata.source;
+    const same =
+      previous?.provider === source.provider &&
+      previous.model === source.model &&
+      previous.protocol === source.protocol;
+    if (!same) parts = stripProviderState(parts);
     const answer: Answer = {
       id: cmd.type === "send" ? crypto.randomUUID() : cmd.answerId,
       role: "assistant",
       parts,
       metadata: {
         mode: user.metadata.mode,
-        model: provider.mainModel,
+        // The name at the time of answering; a later rename does not change old answers.
+        model: displayName(target.model),
+        source,
         calls,
         runId: crypto.randomUUID(),
         createdAt: cmd.type === "send" ? now : (last?.metadata.createdAt ?? now),
@@ -300,7 +320,7 @@ export function createRuntime(options: Options) {
     return start(
       { ...chat, status: "running", updatedAt: now, messages: [...chat.messages, answer] },
       answer,
-      provider,
+      target,
     );
   }
 

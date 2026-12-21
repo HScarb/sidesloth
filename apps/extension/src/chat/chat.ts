@@ -1,6 +1,14 @@
 // This panel selects and renders a conversation. Only the background executes
 // commands and writes messages; neither navigation nor disposal stops a run.
 import type { ChatMessage, ChatPart, Mode } from "@sidesloth/core";
+import {
+  type Effort,
+  effortKey,
+  findModel,
+  type ModelRef,
+  resolveTarget,
+  toolSupport,
+} from "@sidesloth/llm/settings";
 import { createEffect, createStore, onSettled } from "solid-js";
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
@@ -11,7 +19,7 @@ import {
   replySchema,
   sendMessage,
 } from "../platform/protocol";
-import { loadToolSupport } from "../platform/settings";
+import { type ModelsRead, updateChoice } from "../platform/settings";
 import { msg } from "../ui/i18n";
 import { allowPage, createPage } from "./page";
 import { subscribe } from "./stream-text";
@@ -29,6 +37,14 @@ async function command(request: Command): Promise<Reply> {
     // Never retry a send that might already have reached storage.
     return { ok: false, reason: "failed" };
   }
+}
+
+/** Unknown (undefined) is not a negative test: an untested model can still try Agent mode. */
+export function supportOf(read: ModelsRead): boolean | undefined {
+  if (read.status !== "ok") return undefined;
+  const found = findModel(read.settings, read.choice.selected);
+  if (!found) return undefined;
+  return toolSupport(found.model, read.results[found.provider.id]?.models[found.model.id]);
 }
 
 // Keep large tool results in the validated records, outside the reactive graph.
@@ -72,7 +88,6 @@ export function createChat(deps: ChatDeps) {
   let includePage = true;
   let mode: Mode = "qa";
   let support: boolean | undefined;
-  let capabilityRead = 0;
   let modeRead = 0;
   let historyOpen = false;
   let historyRead = 0;
@@ -87,19 +102,13 @@ export function createChat(deps: ChatDeps) {
     update({ mode: support === false ? "qa" : mode, toolSupport: support });
   }
 
-  async function checkSupport() {
-    const mine = ++capabilityRead;
-    const settings = deps.settings();
-    const provider = settings.status === "ok" && settings.settings.provider;
-    const value = provider ? await loadToolSupport(provider) : undefined;
-    if (disposed || mine !== capabilityRead) return;
-    support = value;
-    showMode(mode);
-  }
-
-  createEffect(deps.settings, () => {
-    void checkSupport();
-  });
+  createEffect(
+    () => supportOf(deps.models()),
+    (value) => {
+      support = value;
+      showMode(mode);
+    },
+  );
 
   function disconnect() {
     detach?.();
@@ -245,9 +254,9 @@ export function createChat(deps: ChatDeps) {
       if (attached && chosen === "qa" && !(await page.grant())) return false;
       await ready;
       if (mine.signal.aborted) return false;
-      const settings = deps.settings();
-      if (settings.status === "unreadable" || !settings.settings.provider) {
-        update({ error: settings.status === "unreadable" ? "settings-unreadable" : "no-provider" });
+      const models = deps.models();
+      if (models.status === "unreadable" || !resolveTarget(models.settings, models.choice)) {
+        update({ error: models.status === "unreadable" ? "settings-unreadable" : "no-provider" });
         return false;
       }
       if (windowId === undefined || (attached && !tab?.url)) {
@@ -370,7 +379,6 @@ export function createChat(deps: ChatDeps) {
       .catch(() => undefined);
     const onStorage = (changes: Record<string, { newValue?: unknown }>, area: string) => {
       if (area !== "local") return;
-      if ("capabilities" in changes) void checkSupport();
       if (MODE in changes) {
         modeRead++;
         const parsed = modeSchema.safeParse(changes[MODE]?.newValue);
@@ -393,6 +401,21 @@ export function createChat(deps: ChatDeps) {
   return {
     state,
     ...page,
+    models: deps.models,
+    /** Takes effect at once, for every window: the choice is global. */
+    async selectModel(ref: ModelRef) {
+      update({ error: null });
+      if (!(await updateChoice((choice) => ({ ...choice, selected: ref }))) && !disposed)
+        update({ error: "settings-unreadable" });
+    },
+    async setEffort(ref: ModelRef, effort: Effort | null) {
+      const key = effortKey(ref.provider, ref.model);
+      const saved = await updateChoice((choice) => {
+        const { [key]: _, ...rest } = choice.effort;
+        return { ...choice, effort: effort ? { ...rest, [key]: effort } : rest };
+      });
+      if (!saved && !disposed) update({ error: "settings-unreadable" });
+    },
     setIncludePage,
     setMode(next: Mode) {
       if (next === "agent" && support === false) return;

@@ -1,0 +1,2 @@
+data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"ping","args":{}},"thoughtSignature":"CiQBsig-gemini-1"}],"role":"model"},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":300,"candidatesTokenCount":5,"totalTokenCount":305},"modelVersion":"gemini-test"}
+

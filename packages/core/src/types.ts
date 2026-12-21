@@ -31,5 +31,5 @@ export type AnswerEvent =
     };
 
 export type Turn = { question: string; answer: string };
-/** outputLang is a BCP 47 tag. */
-export type FlowOptions = { signal: AbortSignal; outputLang: string };
+/** outputLang is a BCP 47 tag; contextTokens is the model's context window when known. */
+export type FlowOptions = { signal: AbortSignal; outputLang: string; contextTokens?: number };

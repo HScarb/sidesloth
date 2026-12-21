@@ -3,7 +3,8 @@
 // Not part of CI.
 //
 // Real model: set SIDESLOTH_EVAL_BASE_URL, SIDESLOTH_EVAL_API_KEY and
-// SIDESLOTH_EVAL_MODEL (optional SIDESLOTH_EVAL_CHEAP_MODEL); OPENAI_API_KEY or
+// SIDESLOTH_EVAL_MODEL (optional SIDESLOTH_EVAL_PROTOCOL: chat, responses, anthropic or
+// gemini; chat by default). OPENAI_API_KEY or
 // DEEPSEEK_API_KEY alone also work with their default endpoints. --record
 // saves the answers for replay. Without a key the run is a replay: recorded
 // answers when present, otherwise a scripted model that cites the passages
@@ -14,7 +15,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type AnswerEvent, ask, summarize, type Turn } from "@sidesloth/core";
-import { type CallRecord, createLlm, type Llm, type ProviderConfig } from "@sidesloth/llm";
+import {
+  type CallRecord,
+  createLlm,
+  endpointOf,
+  type Llm,
+  type Target,
+  targetFor,
+} from "@sidesloth/llm";
 import { createFakeLlm } from "@sidesloth/llm/testing";
 import { type PageDoc, readPage } from "@sidesloth/perception";
 import { Window } from "happy-dom";
@@ -38,35 +46,34 @@ type Case = {
   turns: CaseTurn[];
 };
 
-function providerFromEnv(): ProviderConfig | null {
+const PROTOCOLS = ["chat", "responses", "anthropic", "gemini"] as const;
+
+/** SIDESLOTH_EVAL_PROTOCOL picks the protocol (chat by default); there is a single model. */
+function providerFromEnv(): Target | null {
   if (args.includes("--replay")) return null;
   const env = process.env;
   if (env.SIDESLOTH_EVAL_API_KEY && env.SIDESLOTH_EVAL_BASE_URL && env.SIDESLOTH_EVAL_MODEL) {
-    return {
-      kind: "openai-compatible",
+    const protocol = PROTOCOLS.find((p) => p === env.SIDESLOTH_EVAL_PROTOCOL) ?? "chat";
+    return targetFor({
       baseURL: env.SIDESLOTH_EVAL_BASE_URL,
       apiKey: env.SIDESLOTH_EVAL_API_KEY,
-      mainModel: env.SIDESLOTH_EVAL_MODEL,
-      cheapModel: env.SIDESLOTH_EVAL_CHEAP_MODEL || null,
-    };
+      model: env.SIDESLOTH_EVAL_MODEL,
+      protocol,
+    });
   }
   if (env.DEEPSEEK_API_KEY) {
-    return {
-      kind: "openai-compatible",
+    return targetFor({
       baseURL: "https://api.deepseek.com/v1",
       apiKey: env.DEEPSEEK_API_KEY,
-      mainModel: "deepseek-chat",
-      cheapModel: null,
-    };
+      model: "deepseek-chat",
+    });
   }
   if (env.OPENAI_API_KEY) {
-    return {
-      kind: "openai-compatible",
+    return targetFor({
       baseURL: env.OPENAI_BASE_URL || "https://api.openai.com/v1",
       apiKey: env.OPENAI_API_KEY,
-      mainModel: "gpt-4o-mini",
-      cheapModel: null,
-    };
+      model: "gpt-4o-mini",
+    });
   }
   return null;
 }
@@ -75,12 +82,8 @@ function providerFromEnv(): ProviderConfig | null {
  * Every request goes through here; anything not bound for the provider fails the run.
  * `send` is the real fetch saved before the global one is replaced by the stub below.
  */
-function guardedFetch(
-  provider: ProviderConfig,
-  unexpected: string[],
-  send: typeof fetch,
-): typeof fetch {
-  const allowed = new URL(provider.baseURL).origin;
+function guardedFetch(provider: Target, unexpected: string[], send: typeof fetch): typeof fetch {
+  const allowed = new URL(endpointOf(provider)).origin;
   return (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.origin !== allowed) {
@@ -286,8 +289,8 @@ const successes = rows.filter((r) => r.success).length;
 const allTokens = rows.reduce((n, r) => n + (r.tokens ?? 0), 0);
 const summary = {
   mode,
-  model: provider ? provider.mainModel : "replay (no model)",
-  endpoint: provider ? new URL(provider.baseURL).origin : null,
+  model: provider ? provider.model.id : "replay (no model)",
+  endpoint: provider ? new URL(endpointOf(provider)).origin : null,
   turns: rows.length,
   successes,
   successRate: Math.round((successes / rows.length) * 100) / 100,

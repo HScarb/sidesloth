@@ -25,6 +25,13 @@ const paths = {
   trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
   back: "M15 18l-6-6 6-6",
   plus: "M12 5v14M5 12h14",
+  refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
+  play: "M8 5.5v13l10.5-6.5z",
+  sliders:
+    "M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
+  right: "m9 6 6 6-6 6",
+  models: "M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3ZM9 9h6v6H9z",
+  probe: "M3 12h3l2.5-6 4 12 2.5-6H21",
 };
 
 export const Icon: Component<{ name: keyof typeof paths; size?: number }> = (props) => (

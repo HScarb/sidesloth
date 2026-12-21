@@ -1,5 +1,12 @@
-import { type CallRecord, createLlm, type Llm, type StepRequest } from "@sidesloth/llm";
-import { expect, test, vi } from "vitest";
+import {
+  type CallRecord,
+  createLlm,
+  defaultPrefs,
+  type Llm,
+  type StepRequest,
+  type Target,
+} from "@sidesloth/llm";
+import { describe, expect, test, vi } from "vitest";
 import { longDoc, makeDoc, opts, shortDoc } from "../test/docs";
 import {
   type AgentTab,
@@ -8,8 +15,34 @@ import {
   type ChatPart,
   historyOf,
   runAgent,
+  type StateSource,
   type TurnState,
 } from "./index";
+
+const target: Target = {
+  provider: {
+    id: "p1",
+    name: "Script",
+    enabled: true,
+    protocol: "chat",
+    endpoints: { chat: "https://model.test/v1" },
+    keys: [],
+    headers: [],
+    models: [],
+    fetchedAt: null,
+  },
+  model: {
+    id: "script",
+    enabled: true,
+    source: "manual",
+    listed: false,
+    info: {},
+    prefs: defaultPrefs(),
+  },
+  protocol: "chat",
+  effort: "high",
+};
+const source: StateSource = { provider: "p1", model: "script", protocol: "chat" };
 
 const tab = (id: number, url = shortDoc.url): AgentTab => ({
   tabId: id,
@@ -57,45 +90,36 @@ type Step = string | (typeof list)[] | { status: number; message: string } | { f
 // Exercise the SDK's actual tool approval and UI streams, with no live provider.
 function provider(script: Step[]) {
   const requests: string[] = [];
-  const llm = createLlm(
-    {
-      kind: "openai-compatible",
-      baseURL: "https://model.test/v1",
-      apiKey: "",
-      mainModel: "script",
-      cheapModel: null,
+  const llm = createLlm(target, {
+    fetch: async (_, init) => {
+      requests.push(String(init?.body));
+      const step = script.shift() ?? "unexpected";
+      if (typeof step === "object" && "status" in step)
+        return Response.json({ error: { message: step.message } }, { status: step.status });
+      const chunk = (delta: unknown, finish_reason: string | null = null) =>
+        `data: ${JSON.stringify({ id: "replay", model: "script", created: 0, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+      const stream = Array.isArray(step)
+        ? step
+            .map((fn, index) =>
+              chunk({
+                tool_calls: [
+                  {
+                    type: "function",
+                    id: `call-${requests.length}-${index}`,
+                    index,
+                    function: fn,
+                  },
+                ],
+              }),
+            )
+            .join("")
+        : chunk({ content: typeof step === "string" ? step : "partial" });
+      return new Response(
+        `${stream}${chunk({}, Array.isArray(step) ? "tool_calls" : typeof step === "string" ? "stop" : step.finish)}data: [DONE]\n\n`,
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
     },
-    {
-      fetch: async (_, init) => {
-        requests.push(String(init?.body));
-        const step = script.shift() ?? "unexpected";
-        if (typeof step === "object" && "status" in step)
-          return Response.json({ error: { message: step.message } }, { status: step.status });
-        const chunk = (delta: unknown, finish_reason: string | null = null) =>
-          `data: ${JSON.stringify({ id: "replay", model: "script", created: 0, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
-        const stream = Array.isArray(step)
-          ? step
-              .map((fn, index) =>
-                chunk({
-                  tool_calls: [
-                    {
-                      type: "function",
-                      id: `call-${requests.length}-${index}`,
-                      index,
-                      function: fn,
-                    },
-                  ],
-                }),
-              )
-              .join("")
-          : chunk({ content: typeof step === "string" ? step : "partial" });
-        return new Response(
-          `${stream}${chunk({}, Array.isArray(step) ? "tool_calls" : typeof step === "string" ? "stop" : step.finish)}data: [DONE]\n\n`,
-          { headers: { "Content-Type": "text/event-stream" } },
-        );
-      },
-    },
-  );
+  });
   return { llm, requests };
 }
 
@@ -469,4 +493,115 @@ test("stop and deadline discard late text, and the step cap stops a looping mode
       vi.useRealTimers();
     }
   }
+});
+
+describe("reasoning and provider state", () => {
+  const sse = (...chunks: unknown[]) =>
+    `${chunks
+      .map(
+        (choice) =>
+          `data: ${JSON.stringify({ id: "r", model: "script", created: 0, object: "chat.completion.chunk", choices: [choice] })}\n\n`,
+      )
+      .join("")}data: [DONE]\n\n`;
+  const thinking = sse(
+    { index: 0, delta: { role: "assistant", reasoning_content: "Read the tabs first." } },
+    {
+      index: 0,
+      delta: {
+        tool_calls: [
+          {
+            index: 0,
+            id: "call-1",
+            type: "function",
+            function: { name: "list_tabs", arguments: "{}" },
+          },
+        ],
+      },
+    },
+    { index: 0, delta: {}, finish_reason: "tool_calls" },
+  );
+  const answer = sse(
+    { index: 0, delta: { content: "Done." } },
+    { index: 0, delta: {}, finish_reason: "stop" },
+  );
+
+  async function twoSteps(written: StateSource | undefined, calling: StateSource | undefined) {
+    const bodies: Record<string, unknown>[] = [];
+    const llm = createLlm(target, {
+      fetch: async (_, init) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response(bodies.length === 1 ? thinking : answer, {
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      },
+    });
+    const first = reply();
+    if ("turn" in first.metadata) first.metadata.source = written;
+    const saved: ChatPart[][] = [];
+    const turn = await runAgent({
+      messages: [user(), first],
+      llm,
+      tabs: { list: async () => [tab(1)], inspect: async () => tab(1), read: async () => "" },
+      ...opts(),
+      source: calling,
+      update: async (parts) => {
+        saved.push(parts);
+      },
+    });
+    const assistant = ((bodies[1]?.messages ?? []) as Record<string, unknown>[]).find(
+      (m) => m.role === "assistant",
+    );
+    return { turn, assistant, parts: saved.at(-1) ?? [] };
+  }
+
+  test("the model that reasoned gets its reasoning back on the next step of the same turn", async () => {
+    const { turn, assistant, parts } = await twoSteps(source, source);
+    expect(turn).toEqual({ status: "done" });
+    expect(parts).toContainEqual(
+      expect.objectContaining({ type: "reasoning", text: "Read the tabs first." }),
+    );
+    expect(assistant).toMatchObject({ reasoning_content: "Read the tabs first." });
+  });
+
+  test("another model, or an answer with no recorded writer, gets none of it", async () => {
+    const other = await twoSteps(source, { ...source, model: "other" });
+    expect(other.assistant).not.toHaveProperty("reasoning_content");
+    const unknown = await twoSteps(undefined, source);
+    expect(unknown.assistant).not.toHaveProperty("reasoning_content");
+  });
+
+  test("earlier turns never send reasoning, even from the same model", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const llm = createLlm(target, {
+      fetch: async (_, init) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response(answer, { headers: { "Content-Type": "text/event-stream" } });
+      },
+    });
+    const earlier = reply(
+      [{ type: "reasoning", text: "old thoughts", state: "done" }, text("old answer")],
+      { status: "done" },
+    );
+    if ("turn" in earlier.metadata) earlier.metadata.source = source;
+    await runAgent({
+      messages: [user(), earlier, user("again"), reply()],
+      llm,
+      tabs: { list: async () => [], inspect: async () => undefined, read: async () => "" },
+      ...opts(),
+      source,
+      update: async () => undefined,
+    });
+    expect(JSON.stringify(bodies[0])).not.toContain("old thoughts");
+  });
+
+  test("a small context window lowers the Agent budget", async () => {
+    const { input } = setup(["unused"]);
+    const big = text("x".repeat(40_000));
+    const turn = await runAgent({
+      ...input,
+      messages: [user(), reply([big], { status: "done" }), user("again"), reply()],
+      contextTokens: 8_000,
+    });
+    expect(turn).toEqual({ status: "failed", kind: "full" });
+  });
 });

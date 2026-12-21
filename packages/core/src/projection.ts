@@ -1,6 +1,6 @@
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart } from "ai";
-import { estimateTokens } from "./budget";
-import type { ChatMessage, ChatPart } from "./chat";
+import { budgetFor, estimateTokens } from "./budget";
+import type { ChatMessage, ChatPart, StateSource } from "./chat";
 import type { Turn } from "./types";
 
 export const AGENT_CONTEXT_TOKENS = 32_000;
@@ -59,11 +59,36 @@ export function completedParts(parts: ChatPart[], resume: boolean) {
   return last.some(answered) ? parts : parts.slice(0, start);
 }
 
-/** Project only the roles, text and tools we send. Local tab identities and source anchors stay local. */
+const sameSource = (a?: StateSource, b?: StateSource) =>
+  !!a && !!b && a.provider === b.provider && a.model === b.model && a.protocol === b.protocol;
+
+/** Removes reasoning and everything a provider attached for its own next request. */
+export function stripProviderState(parts: ChatPart[]): ChatPart[] {
+  return parts.flatMap((part): ChatPart[] => {
+    if (part.type === "reasoning") return [];
+    if (part.type === "text" && part.providerMetadata) {
+      const { providerMetadata: _, ...rest } = part;
+      return [rest];
+    }
+    if ("callProviderMetadata" in part && part.callProviderMetadata) {
+      const { callProviderMetadata: _, ...rest } = part;
+      return [rest as ChatPart];
+    }
+    return [part];
+  });
+}
+
+/**
+ * Project only the roles, text and tools we send. Local tab identities and
+ * source anchors stay local. Reasoning and provider state go back only within
+ * the current turn, and only to the model that wrote them: a partial set is
+ * rejected too (an OpenAI item id without its reasoning item).
+ */
 function project(
   messages: readonly ChatMessage[],
   parts: ChatPart[],
   keep: number,
+  source?: StateSource,
 ): ModelMessage[] {
   const result: ModelMessage[] = [];
   const outputs: { value: string }[] = [];
@@ -76,6 +101,8 @@ function project(
     }
     const current = index === messages.length - 1;
     const status = "turn" in message.metadata ? message.metadata.turn.status : undefined;
+    const state =
+      current && "turn" in message.metadata && sameSource(message.metadata.source, source);
     const visible = current
       ? parts
       : status === "done"
@@ -91,14 +118,24 @@ function project(
     }
     for (const p of visible) {
       if (p.type === "step-start") flush();
+      if (p.type === "reasoning" && state)
+        content.push({ type: "reasoning", text: p.text, providerOptions: p.providerMetadata });
       if (p.type === "text") {
         const text = current ? p.text.replace(/\]\(cite:\d+\)/g, "]") : plain(p.text);
-        if (text) content.push({ type: "text", text });
+        const providerOptions = state ? p.providerMetadata : undefined;
+        if (text) content.push({ type: "text", text, ...(providerOptions && { providerOptions }) });
       }
       if (!isCall(p) || !(answered(p) || (current && p.state === "approval-responded"))) continue;
       const toolCallId = p.toolCallId;
       const toolName = p.type.slice(5);
-      content.push({ type: "tool-call", toolCallId, toolName, input: p.input ?? {} });
+      const providerOptions = state ? p.callProviderMetadata : undefined;
+      content.push({
+        type: "tool-call",
+        toolCallId,
+        toolName,
+        input: p.input ?? {},
+        ...(providerOptions && { providerOptions }),
+      });
       if (p.state === "approval-responded") {
         const approvalId = p.approval.id;
         content.push({ type: "tool-approval-request", approvalId, toolCallId });
@@ -143,12 +180,14 @@ export function contextFor(
   parts: ChatPart[],
   system: string,
   retry: boolean,
+  opts: { contextTokens?: number; source?: StateSource } = {},
 ) {
+  const budget = budgetFor(opts.contextTokens, AGENT_CONTEXT_TOKENS);
   const fits = (context: ModelMessage[]) =>
-    estimateTokens(system) + estimateTokens(JSON.stringify(context)) <= AGENT_CONTEXT_TOKENS;
-  let context = project(messages, parts, retry ? 0 : Infinity);
+    estimateTokens(system) + estimateTokens(JSON.stringify(context)) <= budget;
+  let context = project(messages, parts, retry ? 0 : Infinity, opts.source);
   if (fits(context)) return context;
   if (retry) return null;
-  context = project(messages, parts, 2);
+  context = project(messages, parts, 2, opts.source);
   return fits(context) ? context : null;
 }

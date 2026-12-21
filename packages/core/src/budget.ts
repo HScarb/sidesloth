@@ -11,7 +11,16 @@ export function estimateTokens(text: string): number {
   return cjk + Math.ceil((text.length - cjk) / 4);
 }
 
+/**
+ * The budget for one request: never above the default, and at most half of
+ * the model's context window when it is known. A large window never raises it,
+ * so cost and speed stay as they are.
+ */
+export function budgetFor(contextWindow: number | undefined, base = CONTEXT_TOKENS): number {
+  return contextWindow ? Math.min(base, Math.floor(contextWindow / 2)) : base;
+}
+
 /** Tokens left for page content in one request after the fixed parts and the answer. */
-export function room(fixed: readonly string[], output = OUTPUT_TOKENS): number {
-  return CONTEXT_TOKENS - output - fixed.reduce((sum, part) => sum + estimateTokens(part), 0);
+export function room(fixed: readonly string[], output = OUTPUT_TOKENS, budget = CONTEXT_TOKENS) {
+  return budget - output - fixed.reduce((sum, part) => sum + estimateTokens(part), 0);
 }

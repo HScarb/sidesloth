@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { test } from "./fixtures";
+import { providerSettings, storeModels } from "./models";
 import { clickPanel, panelValues } from "./panel";
 
 declare const chrome: typeof browser;
@@ -56,21 +57,9 @@ test("with the provider not granted, a summary fails as no-permission and sends 
   });
   const logs: string[] = [];
   context.on("console", (m) => logs.push(m.text()));
-  await panelTab.evaluate(
-    (key) =>
-      chrome.storage.local.set({
-        settings: {
-          version: 1,
-          provider: {
-            kind: "openai-compatible",
-            baseURL: "https://provider.test/v1",
-            apiKey: key,
-            mainModel: "main-model",
-            cheapModel: null,
-          },
-        },
-      }),
-    KEY,
+  await storeModels(
+    panelTab,
+    providerSettings({ endpoints: { chat: "https://provider.test/v1" }, key: KEY }),
   );
   await summarize(fixture, panelTab, triggerAction);
   await expect
