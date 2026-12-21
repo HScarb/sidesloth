@@ -10,6 +10,7 @@
 | [M1 前的技术栈调整](2026-12-20-stack-review.md) | done | 2026-12-20 |
 | [M0 真实模型评测与 §5 的四个问题](2026-12-20-m0-eval-and-fixes.md) | done | 2026-12-20 |
 | [后台执行、历史对话与 Agent 模式](2026-12-21-background-agent-runtime.md) | in-progress | 2026-12-21 |
+| [多个模型服务商、设置页与侧边栏模型菜单](2026-12-21-multi-provider-settings.md) | in-progress | 2026-12-21 |
 
 ## 什么时候写计划
 
