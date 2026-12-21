@@ -41,7 +41,8 @@
 - 输出上限（[outputLimit](../../packages/llm/src/gateway.ts)）：带推理的调用上，若设了推理强度或模型声明会推理，
   Chat、Responses、Gemini 不传上限（推理 token 计入上限）；Anthropic 沿用调用方的上限（SDK 把推理预算加在上限之上）。
   `prefs.maxOutput` 不为空时总取较小的一个。
-- `stream` 读 SDK 的 `result.stream`，将非空 `text-delta` 作为文字增量发出。
+- `stream` 读 SDK 的 `result.stream`，将非空 `text-delta` 作为文字增量发出。仅在 `reasoning: true` 时把非空
+  `reasoning-delta` 作为独立的 `reasoning` 事件转出。`firstTokenMs` 仍计到第一个正文 token，不计思考。
 - `step` 接收 `system`、`ModelMessage[]`、工具定义、`toolApproval` 和 `signal`，`isStepCount(1)` 限制为一步，
   `toolCallConcurrency: 1`。`toUIMessageStream` 发送推理（`sendReasoning: true`），快照里保留 reasoning part、文字与工具 part
   上的服务商元数据（Anthropic 签名、Gemini thought signature、Responses item id），由 [Agent 循环](agent-runtime.md)决定是否回传。

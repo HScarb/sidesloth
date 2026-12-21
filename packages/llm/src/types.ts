@@ -43,7 +43,10 @@ export type CallRecord = {
   error: LlmError | null;
 };
 
-export type LlmEvent = { type: "text"; text: string } | { type: "end"; call: CallRecord };
+export type LlmEvent =
+  | { type: "reasoning"; text: string }
+  | { type: "text"; text: string }
+  | { type: "end"; call: CallRecord };
 
 export type StreamRequest = {
   /** Kept stable across calls so providers can reuse the prompt prefix cache. */

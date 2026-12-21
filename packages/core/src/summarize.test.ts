@@ -47,13 +47,16 @@ describe("summarize", () => {
 
   test("a long page is summarized in groups by the same model without reasoning, then merged with it", async () => {
     const llm = createFakeLlm((req) => {
-      if (req.reasoning) return { text: ["Merged [1] and [48]."] };
+      if (req.reasoning) return { reasoning: "Inspect [1].", text: ["Merged [1] and [48]."] };
       const labels = [...(req.messages[0]?.content ?? "").matchAll(/^\[(\d+)\]/gm)].map(
         (m) => m[1],
       );
       return { text: [`Group covers ${labels.join(",")}.`], usage: { inputTokens: 10 } };
     });
     const { all, end, text } = await drain(summarize(longDoc, llm, opts()));
+    expect(all.filter((event) => event.type === "reasoning")).toEqual([
+      { type: "reasoning", text: "Inspect [1]." },
+    ]);
     const groups = llm.calls.filter((c) => !c.reasoning);
     for (const group of groups) expect(group.maxOutputTokens).toBe(600);
     expect(groups.length).toBeGreaterThan(1);

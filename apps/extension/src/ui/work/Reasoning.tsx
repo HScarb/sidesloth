@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 import { Icon } from "../Icon";
 import { msg } from "../i18n";
-import { duration, enqueue, playback, preview } from "./work";
+import { enqueue, playback, preview } from "./work";
 
 export function createRolling<Item extends { key: number }>(
   read: () => Item,
@@ -181,7 +181,7 @@ export const Reasoning: Component<{
     const ms = props.active ? elapsed() : props.ms;
     return ms === undefined
       ? msg("thought_few")
-      : msg("thought_duration", duration(Math.ceil(ms / 1000) * 1000));
+      : msg("thought_duration", String(Math.max(1, Math.ceil(ms / 1000))));
   };
   return (
     <div class="min-w-0 text-[13px]">

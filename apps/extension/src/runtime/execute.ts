@@ -73,8 +73,14 @@ export async function execute(job: Execution): Promise<TurnState> {
           opts,
         );
   let sources: ChatPart[] = [];
+  let thought: Extract<ChatPart, { type: "reasoning" }> | undefined;
   let text = "";
-  const parts = (): ChatPart[] => (text ? [...sources, { type: "text", text }] : sources);
+  const parts = () => {
+    const result = [...sources];
+    if (thought) result.push(thought);
+    if (text) result.push({ type: "text", text });
+    return result;
+  };
   for await (const event of flow) {
     if (signal.aborted) return { status: "stopped" };
     switch (event.type) {
@@ -93,11 +99,21 @@ export async function execute(job: Execution): Promise<TurnState> {
         await update(sources, [], false);
         break;
       }
+      case "reasoning":
+        thought = {
+          type: "reasoning",
+          text: (thought?.text ?? "") + event.text,
+          state: text ? "done" : "streaming",
+        };
+        await update(parts(), [], false);
+        break;
       case "text":
+        if (thought?.state === "streaming") thought = { ...thought, state: "done" };
         text += event.text;
         await update(parts(), [], false);
         break;
       case "end":
+        if (thought?.state === "streaming") thought = { ...thought, state: "done" };
         await update(parts(), [...event.calls], false);
         if (event.outcome === "cancelled") return { status: "stopped" };
         if (event.outcome === "failed")

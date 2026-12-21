@@ -14,15 +14,16 @@
 - [summarize](../../packages/core/src/summarize.ts)：第一个事件是 `sources`（全部块）。整篇加系统提示和
   1500 token 输出预留在预算内（[budget](../../packages/core/src/budget.ts)：CJK 字符 1 token，其余 4 字符 1 token）
   就一次带推理的调用；超出时按顶层章节把块打包成组（当前组过半且换章节时另起），用同一个模型两组并发、不带推理、
-  每组最多 600 输出 token，出 `progress` 事件，再带推理合并。只有合并那次的文字流给读者。
+  每组最多 600 输出 token，出 `progress` 事件，再带推理合并。只有合并那次的文字与思考流给读者。
 - 预算：`budgetFor(contextTokens)` 取 24,000 与"模型上下文窗口的一半"中较小的一个（`FlowOptions.contextTokens`，
   来自模型的 `prefs.contextWindow` 或服务商列表的值）。只调低，不因窗口大而调高。问答的历史上限按同一预算的三分之一算。
 - 推理：问答回答与总结的最后一步发 `reasoning: true`，由[模型网关](model-gateway.md)决定是否带推理强度、是否放开输出上限；
-  分组总结不带。
+  分组总结不带。[answer](../../packages/core/src/stream.ts) 原样转发 `reasoning` 事件，不对思考做引用改写。
+  [execute](../../apps/extension/src/runtime/execute.ts) 按来源、思考、正文顺序保存非空内容，收到首段正文时结束思考。
 - [ask](../../packages/core/src/ask.ts)：`docs` 是数组（多个页面一起问，编号跨页面唯一；后台只传发送时带上的页面）。
   空数组表示用户没有附加页面；不读页、不发页面前缀，`sources` 为空，提示模型凭已有知识和历史回答、不给页面引用。
   [historyOf](../../packages/core/src/projection.ts) 只取已完成的问答、总结（问题记为“总结此页”）和 Agent 回答；
-  合并回答的所有 text part，去掉 `[n](cite:n)`，不带工具输出。
+  合并回答的所有 text part，去掉 `[n](cite:n)`，不带思考或工具输出。
   历史最多占预算的三分之一，超出时从最早的轮次丢起。页面放得下就整份放进第一条 user 消息，追问时这条消息不变，
   利于服务商复用前缀缓存；放不下就用 [retrieval](../../packages/core/src/retrieval.ts)：MiniSearch（BM25，标题加权 2）
   `addAllAsync` 分批建索引，用上一轮问题加本轮问题检索（省略主语的追问也能找到上一轮的主题），取前 6 个命中及其

@@ -17,6 +17,7 @@ import type { Chat } from "../chat/chat";
 import { errorMessage } from "./errors";
 import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
+import { Reasoning } from "./work/Reasoning";
 import { Copy } from "./work/Steps";
 import { Work } from "./work/Work.tsx";
 import { workOf } from "./work/work";
@@ -99,6 +100,16 @@ const Answer: Component<
   const failed = () => (props.turn.status === "failed" ? props.turn : null);
   const interrupted = () => props.turn.status === "interrupted";
   const progress = () => props.last && props.chat.state.streaming?.progress;
+  const thought = createMemo(() => {
+    const part = props.message.parts.find((part) => part.type === "reasoning");
+    return part && /\S/.test(part.text) ? part : undefined;
+  });
+  const thinking = () =>
+    props.last && props.turn.status === "running" && thought()?.state === "streaming";
+  const thoughtMs = () => {
+    const meta = props.message.metadata;
+    return "turn" in meta ? meta.work?.thoughts[0] : undefined;
+  };
   const sources = createMemo(() => {
     const lookup = new Map<number, Source>();
     for (const part of props.message.parts) {
@@ -136,7 +147,10 @@ const Answer: Component<
         when={agent()}
         fallback={
           <>
-            <Show when={props.turn.status === "running"}>
+            <Show when={thought()}>
+              {(part) => <Reasoning text={part().text} active={thinking()} ms={thoughtMs()} />}
+            </Show>
+            <Show when={props.turn.status === "running" && !thinking()}>
               <div class="flex items-center gap-2 text-[13px] text-muted">
                 <span class="run-dot" />
                 <Show when={progress()} fallback={msg("answer_running")}>

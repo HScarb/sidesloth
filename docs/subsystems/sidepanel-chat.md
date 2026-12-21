@@ -36,6 +36,7 @@
 - [MessageList](../../apps/extension/src/ui/MessageList.tsx)：用户消息上的页面和模式取自发送时的记录，不随标签页改变。
   回答按编号查本条消息的来源。其他标签页的引用用描边区分，点击按原标签页和文档定位；找不到或不唯一时显示摘录。
   具体授权、定位与退回规则见[页面读取](page-reading.md)。
+  问答和总结有非空思考时，在正文上方单独显示思考块，思考期间替代“正在回答”。不显示 Agent 过程标题。
 - [Work](../../apps/extension/src/ui/work/Work.tsx) 按 part 顺序显示过程与回答，结束时保留最后一段 Markdown 的节点，复制只取这段。
   运行与等待时强制展开，成功且有最终回答时收起。只有末条运行中的 Agent 回答显示工作时钟；等待、结束或离开时清理。
   [Steps](../../apps/extension/src/ui/work/Steps.tsx) 将连续的思考和工具分组，只在展开某一步时用 `toolOutput` 取正文。

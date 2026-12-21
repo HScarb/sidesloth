@@ -245,6 +245,8 @@ async function* invoke(
         for await (const part of result.stream) {
           if (req.signal.aborted) break;
           if (part.type === "text-delta" && part.text) yield { type: "text", text: part.text };
+          if (reasoning && part.type === "reasoning-delta" && part.text)
+            yield { type: "reasoning", text: part.text };
           if (part.type === "error") noteError(part.error);
         }
       }
