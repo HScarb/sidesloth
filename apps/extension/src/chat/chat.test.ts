@@ -163,6 +163,108 @@ async function streaming() {
   return { ...panel, port };
 }
 
+const other = { ...B, loaded: true, access: "granted" as const };
+
+test("the picker checks each origin once without probing and a refused grant never adds a tab", async () => {
+  const { chat } = await setup();
+  const tab = await fakeBrowser.tabs.create({ url: B.url, windowId });
+  vi.spyOn(fakeBrowser.tabs, "query").mockImplementation(async () => [
+    { ...tab, id: 2 },
+    { ...tab, id: 3, discarded: true },
+    { ...tab, id: 4, url: "chrome://settings/" },
+    { ...tab, id: 5, windowId: 999 },
+  ]);
+  const contains = vi
+    .spyOn(fakeBrowser.permissions, "contains")
+    .mockImplementation(async () => false);
+  const inject = vi.spyOn(fakeBrowser.scripting, "executeScript");
+  const grant = vi.spyOn(fakeBrowser.permissions, "request").mockImplementation(async () => false);
+  expect(await chat.listRefs(new AbortController().signal)).toMatchObject([
+    { tabId: 2, access: "needs-grant" },
+    { tabId: 3, loaded: false },
+    { tabId: 4, access: "unsupported" },
+  ]);
+  expect(contains).toHaveBeenCalledOnce();
+  expect(await chat.toggleRef({ ...other, access: "needs-grant" })).toBe(false);
+  expect(grant).toHaveBeenCalledWith({ origins: ["https://b.test/*"] });
+  expect(inject).not.toHaveBeenCalled();
+  expect(chat.state.refs).toEqual([]);
+});
+
+test("send follows navigated references, removes closed ones and keeps the rest until switching", async () => {
+  const { chat } = await setup();
+  const tab = await fakeBrowser.tabs.create({ url: "https://new.test/", windowId });
+  vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async (id) => {
+    if (id !== 2) throw Error("closed");
+    return { ...tab, id, title: "New" };
+  });
+  vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(async () => true);
+  for (const tabId of [2, 3, 4, 5]) expect(await chat.toggleRef({ ...other, tabId })).toBe(true);
+  expect(await chat.toggleRef({ ...other, tabId: 6 })).toBe(false);
+  expect(await chat.ask("Compare")).toBe(true);
+  flush();
+  const updated = { tabId: 2, title: "New", url: "https://new.test/" };
+  expect(chat.state.messages[0]?.parts).toEqual([
+    { type: "text", text: "Compare" },
+    { type: "data-page", data: A },
+    { type: "data-page", data: updated },
+  ]);
+  expect(chat.state.refs).toMatchObject([updated]);
+  expect(chat.state.error).toBe("tabs-closed");
+  await chat.newConversation();
+  flush();
+  expect(chat.state.refs).toEqual([]);
+});
+
+test("a pinned tab appears once while active and returns after switching back", async () => {
+  const { chat, page } = await setup();
+  const tab = await fakeBrowser.tabs.create({ url: B.url, windowId });
+  vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async () => ({
+    ...tab,
+    id: 2,
+    title: B.title,
+  }));
+  vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(async () => true);
+  await chat.toggleRef(other);
+  page.switchTo(2);
+  await tick();
+  await chat.ask("One");
+  flush();
+  expect(chat.state.messages[0]?.parts.slice(1)).toEqual([{ type: "data-page", data: B }]);
+  page.switchTo(1);
+  await tick();
+  await chat.ask("Two");
+  flush();
+  expect(chat.state.messages[0]?.parts.slice(1)).toEqual([
+    { type: "data-page", data: A },
+    { type: "data-page", data: B },
+  ]);
+});
+
+test("switching chats drops a late grant and a delayed reference refresh", async () => {
+  const { chat } = await setup();
+  const approval = Promise.withResolvers<boolean>();
+  vi.spyOn(fakeBrowser.permissions, "request").mockImplementation(() => approval.promise);
+  const pending = chat.toggleRef({ ...other, access: "needs-grant" });
+  await chat.newConversation();
+  approval.resolve(true);
+  expect(await pending).toBe(false);
+  flush();
+  expect(chat.state.refs).toEqual([]);
+  await chat.toggleRef(other);
+  const tab = await fakeBrowser.tabs.create({ url: B.url, windowId });
+  const held = Promise.withResolvers<typeof tab>();
+  vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(async () => true);
+  vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(() => held.promise);
+  const sending = chat.ask("Compare");
+  await tick();
+  await chat.newConversation();
+  held.resolve({ ...tab, id: 2 });
+  expect(await sending).toBe(false);
+  expect(handle).not.toHaveBeenCalled();
+  expect(chat.state.refs).toEqual([]);
+});
+
 test("changing the active tab leaves the current conversation on screen", async () => {
   const { chat, page } = await setup();
   await chat.ask("First?");

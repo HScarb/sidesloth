@@ -2,9 +2,20 @@ import type { LlmErrorKind } from "@sidesloth/llm";
 import type { MessageKey } from "./i18n";
 
 export type PanelErrorKind =
-  LlmErrorKind | "no-provider" | "settings-unreadable" | "not-sent" | "busy" | "history-error";
+  | LlmErrorKind
+  | "no-provider"
+  | "settings-unreadable"
+  | "not-sent"
+  | "busy"
+  | "history-error"
+  | "tabs-closed"
+  | "tabs-denied"
+  | "tabs-unavailable";
 
 export const errorMessage: Record<PanelErrorKind, MessageKey> = {
+  "tabs-closed": "tabs_closed",
+  "tabs-denied": "needs_grant",
+  "tabs-unavailable": "tabs_unavailable",
   "not-sent": "error_not_sent",
   busy: "error_busy",
   "history-error": "error_history",

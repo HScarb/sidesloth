@@ -60,7 +60,9 @@
   },
   "error_tab_timeout": { "message": "这个标签页没有响应。" },
   "empty_title": { "message": "想从这一页知道什么？" },
-  "empty_hint": { "message": "问答只读当前页，回答最快；Agent 还能去读这个窗口里的其他标签页。" },
+  "empty_hint": {
+    "message": "输入 @ 引用其他标签页。问答只读附带的页面，Agent 还能读这个窗口里的其他标签页。"
+  },
   "suggest_question": { "message": "这一页的要点是什么？" },
   "suggest_agent": { "message": "和其他标签页里的内容对比一下" },
   "page_ready": { "message": "已读取" },
@@ -68,7 +70,7 @@
   "page_permission": { "message": "需要授权" },
   "page_checking": { "message": "检查中…" },
   "page_unavailable": { "message": "不可读取" },
-  "page_detach": { "message": "这条消息不带上页面" },
+  "page_detach": { "message": "这条消息不带上当前页" },
   "page_attach": {
     "message": "带上当前页「$TITLE$」",
     "placeholders": { "title": { "content": "$1" } }
@@ -79,7 +81,19 @@
   "mode_label": { "message": "这条消息的模式" },
   "mode_qa": { "message": "问答" },
   "mode_agent": { "message": "Agent" },
-  "mode_qa_hint": { "message": "只读当前页，回答最快" },
+  "mode_qa_hint": { "message": "只读附带的页面" },
+  "tabs_question": { "message": "关于这些页面的问题" },
+  "tabs_add": { "message": "引用标签页（@）" },
+  "tabs_remove": { "message": "移除引用" },
+  "tabs_search": { "message": "搜索本窗口的标签页" },
+  "tabs_empty": { "message": "没有匹配的标签页" },
+  "tabs_limit": { "message": "已到上限" },
+  "tabs_unsupported": { "message": "不支持" },
+  "tabs_load": { "message": "发送时加载" },
+  "tabs_grant": { "message": "授权" },
+  "tabs_keys": { "message": "↑↓ 移动 · Enter 选择 · Esc 关闭" },
+  "tabs_closed": { "message": "已移除关闭或移到其他窗口的标签页。" },
+  "tabs_unavailable": { "message": "无法访问标签页，请检查引用的页面。" },
   "mode_agent_hint": {
     "message": "可以读这个窗口里的其他标签页。标签页的标题和网址可能会发给模型服务商。"
   },

@@ -73,7 +73,7 @@
   "error_tab_timeout": { "message": "This tab didn’t respond." },
   "empty_title": { "message": "What would you like to know about this page?" },
   "empty_hint": {
-    "message": "Q&A reads just this page for a quick answer. Agent can also read other tabs in this window."
+    "message": "Type @ to include other tabs. Q&A reads the attached pages. Agent can also read other tabs in this window."
   },
   "suggest_question": { "message": "What are the key points on this page?" },
   "suggest_agent": { "message": "Compare this with the content in my other tabs" },
@@ -93,7 +93,19 @@
   "mode_label": { "message": "Mode for this message" },
   "mode_qa": { "message": "Q&A" },
   "mode_agent": { "message": "Agent" },
-  "mode_qa_hint": { "message": "Only reads the current page for a quick answer" },
+  "mode_qa_hint": { "message": "Reads only the attached pages" },
+  "tabs_question": { "message": "Ask about these pages" },
+  "tabs_add": { "message": "Reference tabs (@)" },
+  "tabs_remove": { "message": "Remove reference" },
+  "tabs_search": { "message": "Search tabs in this window" },
+  "tabs_empty": { "message": "No matching tabs" },
+  "tabs_limit": { "message": "Limit reached" },
+  "tabs_unsupported": { "message": "Unsupported" },
+  "tabs_load": { "message": "Loads on send" },
+  "tabs_grant": { "message": "Allow" },
+  "tabs_keys": { "message": "↑↓ Move · Enter Select · Esc Close" },
+  "tabs_closed": { "message": "Removed tabs that were closed or moved to another window." },
+  "tabs_unavailable": { "message": "Couldn’t access a tab. Check the referenced pages." },
   "mode_agent_hint": {
     "message": "Can read other tabs in this window. Their titles and URLs may be sent to your model provider."
   },

@@ -1,4 +1,4 @@
-import type { ChatMessage, Mode } from "@sidesloth/core";
+import type { AgentTab, ChatMessage, Mode } from "@sidesloth/core";
 import type { ChatStore, ConversationRow } from "../platform/chat-store";
 import type { Access, PageAccess, ReadFailure, Snapshot, TargetTab } from "../platform/page-access";
 import type { Progress } from "../platform/protocol";
@@ -19,6 +19,7 @@ export type ChatState = {
   access: Access | "checking";
   doc: DocState;
   includePage: boolean;
+  refs: AgentTab[];
   mode: Mode;
   toolSupport: boolean | undefined;
   conversationId: string | null;

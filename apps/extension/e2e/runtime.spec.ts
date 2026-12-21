@@ -247,6 +247,55 @@ test("Agent sees the full URL and can read another site without prompting", asyn
     .toEqual([expect.stringContaining("Read the other site")]);
 });
 
+test("Q&A reads two attached tabs and follows a citation to the second document", async ({
+  panelTab,
+  provider,
+}) => {
+  const { tabId, tab } = await anotherTab(panelTab, "https://fixture.test/zh-long-article");
+  await clickPanel(panelTab, "[data-add-tab]");
+  const choice = `[data-tab='${tabId}']`;
+  await expect.poll(() => panelValues(panelTab, choice)).toHaveLength(1);
+  await clickPanel(panelTab, choice);
+  await expect.poll(() => panelValues(panelTab, choice, "aria-checked")).toEqual(["true"]);
+  await clickPanel(panelTab, "[data-add-tab]");
+  expect(await panelValues(panelTab, "[data-summarize]")).toEqual([]);
+  await clickPanel(panelTab, "[data-suggestion=qa]");
+  const call = await provider.next();
+  expect(call.body).toContain(FARE);
+  const content = JSON.parse(call.body).messages.at(-1).content as string;
+  const second = content.split(tab.url())[1] ?? "";
+  const label = second.match(/\[(\d+)\]/)?.[1];
+  expect(Number(label)).toBeGreaterThan(1);
+  call.finish(`From both pages [1] [${label}].`);
+  await expect.poll(() => panelValues(panelTab, "[data-message=done] [data-cite]")).toHaveLength(2);
+  expect(await panelValues(panelTab, "[data-ref]")).toHaveLength(1);
+  await clickPanel(panelTab, `[data-cite='${label}']`);
+  await expect.poll(() => panelValues(panelTab, "[data-page-title]")).toEqual([await tab.title()]);
+  await expect.poll(() => tab.evaluate(() => CSS.highlights.get("sidesloth-cite")?.size)).toBe(1);
+});
+
+test("Agent can read a referenced tab without listing or preloading the pages", async ({
+  panelTab,
+  provider,
+}) => {
+  const { tabId } = await anotherTab(panelTab, "https://fixture.test/zh-long-article");
+  await clickPanel(panelTab, "[data-add-tab]");
+  const choice = `[data-tab='${tabId}']`;
+  await expect.poll(() => panelValues(panelTab, choice)).toHaveLength(1);
+  await clickPanel(panelTab, choice);
+  await clickPanel(panelTab, "[data-add-tab]");
+  await clickPanel(panelTab, "[data-suggestion=agent]");
+  const first = await provider.next();
+  expect(first.body).toContain(`<page tabId=${tabId} `);
+  expect(first.body).not.toContain(FARE);
+  expect(first.body).not.toContain("二〇二三年四月");
+  first.tool("read_tab", { tabId });
+  const read = await provider.next();
+  expect(read.body).toContain("二〇二三年四月");
+  read.finish("Found it [1].");
+  await expect.poll(() => panelValues(panelTab, "[data-message=done] [data-cite]")).toHaveLength(1);
+});
+
 test("Agent reads a second tab, expands its tool result and switches to the cited passage", async ({
   panelTab,
   provider,

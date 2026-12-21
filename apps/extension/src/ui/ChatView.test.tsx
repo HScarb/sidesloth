@@ -16,6 +16,13 @@ vi.mock("../platform/chat-store", () => ({ createChatStore: () => ({}) }));
 vi.mock("../platform/page-access", () => ({ createChromePageAccess: () => ({}) }));
 
 const page = { tabId: 3, title: "Transaction isolation", url: "https://postgresql.org/docs/" };
+const other = {
+  tabId: 4,
+  title: "SQLite",
+  url: "https://sqlite.org/",
+  loaded: true,
+  access: "granted" as const,
+};
 function answer(
   turn: TurnState,
   mode: Mode = "agent",
@@ -64,6 +71,7 @@ function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRead = mod
     mode: "qa",
     toolSupport: undefined,
     includePage: true,
+    refs: [],
     sending: false,
     history: [],
     ...initial,
@@ -77,6 +85,11 @@ function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRead = mod
     summarize: vi.fn(),
     read: vi.fn(),
     grant: vi.fn(),
+    listRefs: vi.fn(async () => [other]),
+    toggleRef: vi.fn(async () => true),
+    removeRef: vi.fn(),
+    activateRef: vi.fn(),
+    grantRef: vi.fn(),
     stop: vi.fn(),
     clearAll: vi.fn(),
     openCitation: vi.fn(),
@@ -128,6 +141,77 @@ function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRead = mod
   };
   return { el, set, chat, click, input, type, updateModels };
 }
+
+test("mentions ignore email and composition, then select one tab without losing the suffix", async () => {
+  const { chat, input, type, el } = panel();
+  type("a@b");
+  input.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+  type("Compare ＠SQL");
+  expect(chat.listRefs).not.toHaveBeenCalled();
+  input.dispatchEvent(new Event("compositionend", { bubbles: true }));
+  await vi.waitFor(() => expect(el.querySelector('[role="menuitemcheckbox"]')).not.toBeNull());
+  input.value = "Compare ＠SQL with this";
+  input.setSelectionRange(12, 12);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  flush();
+  input.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+  );
+  await vi.waitFor(() => expect(input.value).toBe("Compare  with this"));
+  expect(chat.listRefs).toHaveBeenCalledOnce();
+  expect(chat.toggleRef).toHaveBeenCalledOnce();
+  expect(chat.ask).not.toHaveBeenCalled();
+  expect(el.querySelector('[role="menu"]')).toBeNull();
+});
+
+test("Backspace removes the last reference only in an empty draft and hides both summaries", () => {
+  const { chat, input, type, el } = panel({ refs: [other] });
+  expect(el.querySelector("[data-summarize],[data-suggestion=summary]")).toBeNull();
+  const back = () =>
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
+  type("text");
+  back();
+  expect(chat.removeRef).not.toHaveBeenCalled();
+  type("");
+  back();
+  expect(chat.removeRef).toHaveBeenCalledWith(4);
+});
+
+test("plus supports arrow selection, keeps the menu open, caps the rendered rows and returns focus", async () => {
+  const { chat, click, input, el, set } = panel();
+  const tabs = Array.from({ length: 60 }, (_, index) => ({ ...other, tabId: index + 10 }));
+  chat.listRefs.mockResolvedValueOnce(tabs);
+  click("[data-add-tab]");
+  await vi.waitFor(() => expect(el.querySelector("[data-tab]")).not.toBeNull());
+  expect(el.querySelectorAll("[data-tab]").length).toBeLessThan(20);
+  const search = el.querySelector("[data-picker] input");
+  expect(document.activeElement).toBe(search);
+  const press = (key: string) => {
+    search?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    flush();
+  };
+  press("ArrowDown");
+  press("Enter");
+  expect(chat.toggleRef).toHaveBeenCalledWith(tabs[1]);
+  set((draft) => {
+    draft.refs = tabs.slice(0, 4);
+  });
+  flush();
+  expect(el.querySelector("[data-tab='14']:disabled")).not.toBeNull();
+  expect(el.querySelector("[data-tab='11']")?.getAttribute("aria-checked")).toBe("true");
+  expect(el.textContent).toContain("tabs_limit");
+  press("Escape");
+  expect(el.querySelector("[data-picker]")).toBeNull();
+  expect(document.activeElement).toBe(input);
+});
+
+test("an unmatched mention still sends on Enter", async () => {
+  const { chat, input, type, el } = panel();
+  type("@unmatched");
+  await vi.waitFor(() => expect(el.textContent).toContain("tabs_empty"));
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(chat.ask).toHaveBeenCalledWith("@unmatched", "qa");
+});
 
 test("empty chat offers three local suggestions and a detachable current page, with no title bar", () => {
   const { el, click, chat, set } = panel();

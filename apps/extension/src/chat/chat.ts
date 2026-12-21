@@ -1,6 +1,12 @@
 // This panel selects and renders a conversation. Only the background executes
 // commands and writes messages; neither navigation nor disposal stops a run.
-import { type ChatMessage, type ChatPart, type Mode, toolFailed } from "@sidesloth/core";
+import {
+  type AgentTab,
+  type ChatMessage,
+  type ChatPart,
+  type Mode,
+  toolFailed,
+} from "@sidesloth/core";
 import {
   type Effort,
   effortKey,
@@ -12,6 +18,8 @@ import {
 import { createEffect, createStore, onSettled } from "solid-js";
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
+import { MAX_PAGES } from "../platform/chat-schema";
+import { site } from "../platform/page-access";
 import {
   type Command,
   changeSchema,
@@ -19,7 +27,8 @@ import {
   replySchema,
   sendMessage,
 } from "../platform/protocol";
-import { type ModelsRead, updateChoice } from "../platform/settings";
+import { type ModelsRead, requestOrigins, updateChoice } from "../platform/settings";
+import { referenceTabs } from "../platform/tab-references";
 import { msg } from "../ui/i18n";
 import { allowPage, createPage } from "./page";
 import { subscribe } from "./stream-text";
@@ -60,6 +69,7 @@ export function createChat(deps: ChatDeps) {
     access: "checking",
     doc: { status: "idle" },
     includePage: true,
+    refs: [],
     mode: "qa",
     toolSupport: undefined,
     conversationId: null,
@@ -90,6 +100,7 @@ export function createChat(deps: ChatDeps) {
   let detach: (() => void) | undefined;
   let sending = false;
   let includePage = true;
+  let refs: AgentTab[] = [];
   let mode: Mode = "qa";
   let support: boolean | undefined;
   let modeRead = 0;
@@ -97,8 +108,83 @@ export function createChat(deps: ChatDeps) {
   let historyRead = 0;
 
   function setIncludePage(include: boolean) {
+    if (include && refs.length >= MAX_PAGES) return;
     includePage = include;
     update({ includePage });
+  }
+
+  function setRefs(next: AgentTab[]) {
+    refs = next;
+    update({ refs });
+  }
+
+  function removeRef(tabId: number) {
+    if (sending) return;
+    setRefs(refs.filter((ref) => ref.tabId !== tabId));
+  }
+
+  async function listRefs(signal: AbortSignal) {
+    const mine = selection;
+    await ready;
+    if (mine.signal.aborted || signal.aborted || windowId === undefined) return [];
+    const tabs = await referenceTabs(windowId).catch(() => null);
+    if (mine.signal.aborted || signal.aborted) return [];
+    if (!tabs) {
+      update({ error: "tabs-unavailable" });
+      return [];
+    }
+    if (!sending && refs.length)
+      setRefs(refs.map((ref) => tabs.find((tab) => tab.tabId === ref.tabId) ?? ref));
+    return tabs;
+  }
+
+  async function grantRef(tab: AgentTab) {
+    const origin = site(tab.url);
+    if (!origin) return false;
+    const mine = selection;
+    const granted = await requestOrigins([origin]);
+    if (mine.signal.aborted || sending) return false;
+    update({ error: granted ? null : "tabs-denied" });
+    if (granted)
+      setRefs(refs.map((ref) => (site(ref.url) === origin ? { ...ref, access: "granted" } : ref)));
+    return granted;
+  }
+
+  async function toggleRef(tab: AgentTab) {
+    if (sending || tab.access === "unsupported") return false;
+    const current = tab.tabId === deps.page.current()?.tabId;
+    if (current ? includePage : refs.some((ref) => ref.tabId === tab.tabId)) {
+      if (current) setIncludePage(false);
+      removeRef(tab.tabId);
+      return true;
+    }
+    const mine = selection;
+    if (tab.access === "needs-grant" && !(await grantRef(tab))) return false;
+    if (mine.signal.aborted || sending) return false;
+    const active = deps.page.current()?.tabId;
+    const others = refs.filter((ref) => ref.tabId !== active);
+    if (others.length + Number(includePage) >= MAX_PAGES) return false;
+    if (tab.tabId === active) {
+      setRefs(others);
+      setIncludePage(true);
+    } else if (!others.some((ref) => ref.tabId === tab.tabId)) {
+      const kept = refs.length + Number(includePage) < MAX_PAGES ? refs : others;
+      setRefs([...kept, { ...tab, access: "granted" }]);
+    }
+    return true;
+  }
+
+  async function activateRef(tabId: number) {
+    const mine = selection;
+    const tab = await browser.tabs.get(tabId).catch(() => undefined);
+    if (mine.signal.aborted) return;
+    if (
+      tab &&
+      tab.windowId === windowId &&
+      (await browser.tabs.update(tabId, { active: true }).catch(() => null))
+    )
+      return;
+    if (!mine.signal.aborted) update({ error: "tabs-unavailable" });
   }
 
   function showMode(preference: Mode) {
@@ -129,6 +215,7 @@ export function createChat(deps: ChatDeps) {
     limit = PAGE_SIZE;
     sending = false;
     includePage = true;
+    refs = [];
     update({
       conversationId: id,
       messages: [],
@@ -137,6 +224,7 @@ export function createChat(deps: ChatDeps) {
       error: null,
       sending,
       includePage,
+      refs,
     });
   }
 
@@ -250,7 +338,9 @@ export function createChat(deps: ChatDeps) {
     const mine = selection;
     const chosen = kind === "summary" || support === false ? "qa" : (requested ?? mode);
     const attached = kind === "summary" || includePage;
-    const tab = attached ? deps.page.current() : null;
+    const active = deps.page.current();
+    const tab = attached ? active : null;
+    if (kind === "summary" && refs.some((ref) => ref.tabId !== active?.tabId)) return false;
     sending = true;
     update({ sending, error: null });
     try {
@@ -273,6 +363,24 @@ export function createChat(deps: ChatDeps) {
           type: "data-page",
           data: { tabId: tab.tabId, url: tab.url, title: tab.title ?? "" },
         });
+      if (refs.length && kind !== "summary") {
+        const refreshed = await referenceTabs(windowId, refs);
+        if (mine.signal.aborted) return false;
+        const removed = refreshed.length < refs.length;
+        setRefs(refreshed);
+        if (removed) {
+          update({ error: "tabs-closed" });
+          if (!tab && !refreshed.some((ref) => ref.tabId !== active?.tabId)) return false;
+        }
+        for (const { tabId, title, url, access } of refreshed) {
+          if (tabId === active?.tabId) continue;
+          if (access === "unsupported") {
+            update({ error: "tabs-unavailable" });
+            return false;
+          }
+          parts.push({ type: "data-page", data: { tabId, title, url } });
+        }
+      }
       const message: ChatMessage = {
         id: crypto.randomUUID(),
         role: "user",
@@ -421,6 +529,11 @@ export function createChat(deps: ChatDeps) {
       if (!saved && !disposed) update({ error: "settings-unreadable" });
     },
     setIncludePage,
+    listRefs,
+    toggleRef,
+    removeRef,
+    activateRef,
+    grantRef,
     setMode(next: Mode) {
       if (next === "agent" && support === false) return;
       modeRead++;

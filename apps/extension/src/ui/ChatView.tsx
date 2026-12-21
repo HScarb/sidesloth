@@ -3,7 +3,9 @@ import { displayName, findModel } from "@sidesloth/llm/settings";
 import type { Chunk } from "@sidesloth/perception";
 import {
   type Component,
+  createMemo,
   createSignal,
+  For,
   Loading,
   lazy,
   Match,
@@ -14,12 +16,14 @@ import {
 import { benchStall } from "../bench-faults";
 import type { Chat } from "../chat/chat";
 import type { CitationOutcome } from "../chat/types";
+import { MAX_PAGES } from "../platform/chat-schema";
 import { errorMessage } from "./errors";
 import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
 import { MessageList } from "./MessageList";
 import { type MenuControls, ModelMenu } from "./ModelMenu";
 import { PageOutline } from "./PageOutline";
+import { Initial, mention, type Picker, TabPicker } from "./TabPicker";
 
 const HistoryView = lazy(() => import("./HistoryView"));
 const docText: Record<string, MessageKey> = {
@@ -136,6 +140,11 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   const [history, setHistory] = createSignal(false);
   const [page, setPage] = createSignal(false);
   const [draft, setDraft] = createSignal("");
+  const [picker, setPicker] = createSignal<Picker | null>(null);
+  let composing = false;
+  const refs = createMemo(() => state().refs.filter((ref) => ref.tabId !== state().target?.tabId));
+  const count = () => refs().length + Number(state().includePage);
+  const single = () => state().includePage && !refs().length;
   const [fallback, setFallback] = createSignal<{ id: string | null; note: Fallback } | null>(null);
   let menu: MenuControls | undefined;
   const openMenu = () => menu?.open(false);
@@ -149,9 +158,24 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     revision++;
     setDraft(text);
   };
+  const detect = () => {
+    const next = mention(input);
+    if (next) setPage(false);
+    setPicker(next);
+  };
+  const closePicker = (selected = false) => {
+    const match = picker();
+    if (selected && match && match.start >= 0) {
+      input.setRangeText("", match.start, match.start + match.query.length + 1, "start");
+      edit(input.value);
+    }
+    setPicker(null);
+    input.focus();
+  };
   const select = (id?: string) => {
     setHistory(false);
     setPage(false);
+    setPicker(null);
     setFallback(null);
     citation++;
     edit("");
@@ -188,7 +212,13 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   const placeholder = () =>
     mode() === "agent"
       ? msg(state().includePage ? "agent_label" : "agent_general")
-      : msg(state().includePage ? "question_label" : "question_general");
+      : msg(
+          refs().length
+            ? "tabs_question"
+            : state().includePage
+              ? "question_label"
+              : "question_general",
+        );
   const status = () => {
     const last = state().messages.at(-1)?.metadata;
     return last && "turn" in last ? last.turn.status : null;
@@ -215,10 +245,11 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     return true;
   };
   const summarize = () => {
-    if (state().includePage && canSend("qa")) void props.chat.summarize();
+    if (single() && canSend("qa")) void props.chat.summarize();
   };
   const send = async (text: string, selection: Mode) => {
     if (!text || !canSend(selection)) return;
+    setPicker(null);
     const mine = revision;
     // A late receipt must not clear text typed since the click, even if identical.
     if ((await props.chat.ask(text, selection)) && mine === revision) edit("");
@@ -231,6 +262,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   };
   onSettled(() => {
     const outside = (event: PointerEvent) => {
+      if (
+        picker() &&
+        event.target instanceof Element &&
+        !event.target.closest("[data-picker],[data-add-tab]")
+      )
+        setPicker(null);
       if (
         page() &&
         event.target instanceof Element &&
@@ -272,16 +309,18 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
             <h2 class="mt-1 text-[17px] leading-snug font-semibold">{msg("empty_title")}</h2>
             <p class="text-[13px] text-muted">{msg("empty_hint")}</p>
             <div class="mt-1 grid gap-0.5">
-              <button
-                type="button"
-                data-suggestion="summary"
-                class="suggestion"
-                disabled={!state().includePage || state().sending}
-                onClick={summarize}
-              >
-                <Icon name="list" />
-                {msg("summarize_page")}
-              </button>
+              <Show when={single()}>
+                <button
+                  type="button"
+                  data-suggestion="summary"
+                  class="suggestion"
+                  disabled={!state().includePage || state().sending}
+                  onClick={summarize}
+                >
+                  <Icon name="list" />
+                  {msg("summarize_page")}
+                </button>
+              </Show>
               <button
                 type="button"
                 data-suggestion="qa"
@@ -376,57 +415,130 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
             </button>
           </div>
           <div class="grid grid-cols-1 gap-1 rounded-[14px] border border-input-border bg-input p-2 focus-within:border-focus focus-within:ring-1 focus-within:ring-focus">
-            <Show
-              when={state().includePage}
-              fallback={
-                <button
-                  type="button"
-                  data-attach
-                  class="page-chip gap-1 border-dashed px-2 text-muted hover:bg-hover"
-                  onClick={() => props.chat.setIncludePage(true)}
+            <div class="flex items-start gap-1">
+              <div class="flex max-h-14 min-w-0 flex-wrap gap-1 overflow-y-auto">
+                <Show
+                  when={state().includePage}
+                  fallback={
+                    <button
+                      type="button"
+                      data-attach
+                      disabled={state().refs.length >= MAX_PAGES || state().sending}
+                      class="page-chip gap-1 border-dashed px-2 text-muted hover:bg-hover"
+                      onClick={() => props.chat.setIncludePage(true)}
+                    >
+                      <Icon name="plus" size={12} />
+                      <span class="truncate">{msg("page_attach", title())}</span>
+                    </button>
+                  }
                 >
-                  <Icon name="plus" size={12} />
-                  <span class="truncate">{msg("page_attach", title())}</span>
-                </button>
-              }
-            >
-              <div class="page-chip bg-raised">
-                <button
-                  type="button"
-                  data-page
-                  class="flex h-full min-w-0 items-center gap-1.5 rounded-l-md pr-1 pl-2 hover:bg-hover"
-                  aria-expanded={page() ? "true" : "false"}
-                  title={title()}
-                  onClick={() => setPage(!page())}
-                >
-                  <Icon name="page" size={14} />
-                  <span data-page-title class="truncate">
-                    {title()}
-                  </span>
-                  <span
-                    data-access={state().access}
-                    class={["shrink-0 text-muted", { "font-medium text-link": needsGrant() }]}
-                  >
-                    {pageLabel()}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  data-detach
-                  class="grid h-full w-6 shrink-0 place-items-center rounded-r-md border-l border-divider text-muted hover:bg-hover"
-                  title={msg("page_detach")}
-                  aria-label={msg("page_detach")}
-                  onClick={() => {
-                    setPage(false);
-                    props.chat.setIncludePage(false);
-                  }}
-                >
-                  <Icon name="close" size={12} />
-                </button>
+                  <div class="page-chip bg-raised">
+                    <button
+                      type="button"
+                      data-page
+                      class="flex h-full min-w-0 items-center gap-1.5 rounded-l-md pr-1 pl-2 hover:bg-hover"
+                      aria-expanded={page() ? "true" : "false"}
+                      title={title()}
+                      onClick={() => setPage(!page())}
+                    >
+                      <Initial url={state().target?.url ?? ""} />
+                      <span data-page-title class="truncate">
+                        {title()}
+                      </span>
+                      <span
+                        data-access={state().access}
+                        class={["shrink-0 text-muted", { "font-medium text-link": needsGrant() }]}
+                      >
+                        {pageLabel()}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      data-detach
+                      disabled={state().sending}
+                      class="grid h-full w-6 shrink-0 place-items-center rounded-r-md border-l border-divider text-muted hover:bg-hover"
+                      title={msg("page_detach")}
+                      aria-label={msg("page_detach")}
+                      onClick={() => {
+                        setPage(false);
+                        props.chat.setIncludePage(false);
+                      }}
+                    >
+                      <Icon name="close" size={12} />
+                    </button>
+                  </div>
+                </Show>
+                <For each={refs()}>
+                  {(ref) => (
+                    <div data-ref={ref.tabId} class="page-chip max-w-[min(190px,100%)] bg-raised">
+                      <button
+                        type="button"
+                        class="flex h-full min-w-0 items-center gap-1.5 rounded-l-md pr-1 pl-2 hover:bg-hover"
+                        title={ref.url}
+                        onClick={() => props.chat.activateRef(ref.tabId)}
+                      >
+                        <Initial url={ref.url} />
+                        <span class="truncate">{ref.title || ref.url}</span>
+                        <Show when={!ref.loaded}>
+                          <span class="shrink-0 text-muted">{msg("tabs_load")}</span>
+                        </Show>
+                        <Show when={ref.access === "unsupported"}>
+                          <span class="shrink-0 text-muted">{msg("tabs_unsupported")}</span>
+                        </Show>
+                      </button>
+                      <Show when={ref.access === "needs-grant"}>
+                        <button
+                          type="button"
+                          class="shrink-0 px-1 text-link"
+                          onClick={() => props.chat.grantRef(ref)}
+                        >
+                          {msg("tabs_grant")}
+                        </button>
+                      </Show>
+                      <button
+                        type="button"
+                        class="grid h-full w-6 shrink-0 place-items-center rounded-r-md border-l border-divider text-muted hover:bg-hover"
+                        aria-label={msg("tabs_remove")}
+                        disabled={state().sending}
+                        onClick={() => props.chat.removeRef(ref.tabId)}
+                      >
+                        <Icon name="close" size={12} />
+                      </button>
+                    </div>
+                  )}
+                </For>
               </div>
-              <Show when={page()}>
-                <PageDetails chat={props.chat} onCite={cite} />
-              </Show>
+              <button
+                type="button"
+                data-add-tab
+                class="icon-btn size-[26px] shrink-0 rounded-md border border-dashed border-divider text-muted"
+                aria-haspopup="menu"
+                aria-expanded={picker() ? "true" : "false"}
+                title={msg("tabs_add")}
+                aria-label={msg("tabs_add")}
+                disabled={state().sending}
+                onClick={() => {
+                  setPage(false);
+                  if (picker()?.start === -1) closePicker();
+                  else setPicker({ start: -1, query: "" });
+                }}
+              >
+                <Icon name="plus" size={14} />
+              </button>
+            </div>
+            <Show when={page() && state().includePage}>
+              <PageDetails chat={props.chat} onCite={cite} />
+            </Show>
+            <Show when={picker()}>
+              {(value) => (
+                <TabPicker
+                  picker={value()}
+                  chat={props.chat}
+                  count={count()}
+                  input={input}
+                  close={closePicker}
+                />
+              )}
             </Show>
             <textarea
               ref={input}
@@ -435,17 +547,28 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               class="w-full resize-none border-0 bg-transparent px-1 pt-1 pb-0.5 leading-[1.55] outline-none placeholder:text-muted/85"
               placeholder={placeholder()}
               aria-label={placeholder()}
+              onCompositionStart={() => {
+                composing = true;
+                setPicker(null);
+              }}
+              onCompositionEnd={() => {
+                composing = false;
+                detect();
+              }}
               onInput={(event) => {
                 benchStall(70);
                 edit(event.currentTarget.value);
+                if (!composing && !event.isComposing) detect();
               }}
               onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  !event.shiftKey &&
-                  !event.isComposing &&
-                  event.keyCode !== 229
-                ) {
+                if (composing || event.isComposing || event.keyCode === 229) return;
+                if (event.key === "Backspace" && !event.currentTarget.value && !state().sending) {
+                  const last = refs().at(-1);
+                  if (last) props.chat.removeRef(last.tabId);
+                  else if (state().includePage) props.chat.setIncludePage(false);
+                  return;
+                }
+                if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
                   void send(event.currentTarget.value.trim(), mode());
                 }
@@ -508,7 +631,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   </button>
                 }
               >
-                <Show when={state().includePage}>
+                <Show when={single()}>
                   <button
                     type="button"
                     data-summarize
