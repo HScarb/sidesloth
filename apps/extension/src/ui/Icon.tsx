@@ -2,6 +2,7 @@ import type { Component } from "solid-js";
 
 // Local, monochrome paths in the prototype's 24px grid.
 const paths = {
+  thought: "M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8ZM10 21h4M12 17v-6l-2-2m2 2 2-2",
   new: "M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8 8 16l1.2-4Z",
   history: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2",
   settings:

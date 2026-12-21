@@ -83,7 +83,8 @@ export async function streaming(markdown: string) {
       await panel.locator("[data-send]").click();
       const live = await duringStream(panel, "background stream");
       await panel.reload();
-      await panel.locator("[data-steps]").click();
+      await panel.locator("[data-steps=work]").click();
+      await panel.locator("[data-steps=group]").click();
       await panel.locator("[data-step]").first().click();
       await panel.waitForFunction(
         (output) => document.querySelector("[data-step-detail]")?.textContent === output,

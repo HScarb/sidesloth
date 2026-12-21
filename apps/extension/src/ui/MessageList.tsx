@@ -14,10 +14,12 @@ import {
   Switch,
 } from "solid-js";
 import type { Chat } from "../chat/chat";
-import { AgentSteps } from "./AgentSteps";
 import { errorMessage } from "./errors";
 import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
+import { Copy } from "./work/Steps";
+import { Work } from "./work/Work.tsx";
+import { workOf } from "./work/work";
 
 const Markdown = lazy(() => import("./markdown"));
 
@@ -88,48 +90,12 @@ function failure(turn: Failed): MessageKey {
   }
 }
 
-const AnswerFooter: Component<{ text: string; model: string }> = (props) => {
-  const [result, setResult] = createSignal<MessageKey>("copy_answer");
-  let copied = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const copy = async () => {
-    const mine = ++copied;
-    clearTimeout(timer);
-    try {
-      await navigator.clipboard.writeText(props.text);
-      if (mine !== copied) return;
-      setResult("copied");
-    } catch {
-      if (mine !== copied) return;
-      setResult("copy_failed");
-    }
-    timer = setTimeout(() => setResult("copy_answer"), 1800);
-  };
-  onSettled(() => () => {
-    copied++;
-    clearTimeout(timer);
-  });
-  return (
-    <div class="-mt-1 flex items-center gap-1.5 text-xs text-muted">
-      <button
-        type="button"
-        class="icon-btn size-[26px]"
-        title={msg(result())}
-        aria-label={msg(result())}
-        onClick={copy}
-      >
-        <Icon name={result() === "copied" ? "check" : "copy"} size={14} />
-      </button>
-      <span>{result() === "copy_failed" ? msg("copy_failed") : props.model}</span>
-    </div>
-  );
-};
-
 const Answer: Component<
-  Actions & { message: ChatMessage; last: boolean; turn: TurnState; model: string }
+  Actions & { message: ChatMessage; last: boolean; turn: TurnState; model: string; now: number }
 > = (props) => {
-  const text = createMemo(() => textOf(props.message));
   const agent = () => props.message.metadata.mode === "agent";
+  const work = createMemo(() => workOf(props.message.parts, props.turn.status));
+  const text = createMemo(() => (agent() ? (work().final?.text ?? "") : textOf(props.message)));
   const failed = () => (props.turn.status === "failed" ? props.turn : null);
   const interrupted = () => props.turn.status === "interrupted";
   const progress = () => props.last && props.chat.state.streaming?.progress;
@@ -157,38 +123,46 @@ const Answer: Component<
       );
     },
   };
+  const Body: Component<{ text: string }> = (body) => (
+    <div class="min-w-0 [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+      <Loading fallback={<p class="whitespace-pre-wrap">{body.text}</p>}>
+        <Markdown text={body.text} ctx={ctx} />
+      </Loading>
+    </div>
+  );
   return (
     <div data-message={props.turn.status} class="flex flex-col gap-2.5">
       <Show
         when={agent()}
         fallback={
-          <Show when={props.turn.status === "running"}>
-            <div class="flex items-center gap-2 text-[13px] text-muted">
-              <span class="run-dot" />
-              <Show when={progress()} fallback={msg("answer_running")}>
-                {(p) => <>{msg("summary_progress", String(p().done), String(p().total))}</>}
-              </Show>
-            </div>
-          </Show>
+          <>
+            <Show when={props.turn.status === "running"}>
+              <div class="flex items-center gap-2 text-[13px] text-muted">
+                <span class="run-dot" />
+                <Show when={progress()} fallback={msg("answer_running")}>
+                  {(p) => <>{msg("summary_progress", String(p().done), String(p().total))}</>}
+                </Show>
+              </div>
+            </Show>
+            <Show when={text()}>
+              <Body text={text()} />
+            </Show>
+          </>
         }
       >
-        <AgentSteps
+        <Work
+          body={Body}
+          now={props.now}
+          work={work()}
           message={props.message}
           chat={props.chat}
           status={props.turn.status}
           last={props.last}
         />
       </Show>
-      <Show when={text()}>
-        <div class="min-w-0 [&>:first-child]:mt-0 [&>:last-child]:mb-0">
-          <Loading fallback={<p class="whitespace-pre-wrap">{text()}</p>}>
-            <Markdown text={text()} ctx={ctx} />
-          </Loading>
-        </div>
-      </Show>
       <Switch>
-        <Match when={props.turn.status === "done"}>
-          <AnswerFooter text={text()} model={props.model} />
+        <Match when={props.turn.status === "done" && text()}>
+          <Copy text={text()} model={props.model} />
         </Match>
         <Match when={props.turn.status === "stopped"}>
           <p class="flex items-center gap-1.5 text-[12.5px] text-muted">
@@ -259,6 +233,21 @@ export const MessageList: ParentComponent<Actions> = (props) => {
   let follow = true;
   const messages = () => props.chat.state.messages;
   const last = createMemo(() => messages().at(-1)?.id);
+  const [now, setNow] = createSignal(Date.now());
+  createEffect(
+    () => {
+      const meta = messages().at(-1)?.metadata;
+      return meta?.mode === "agent" && "turn" in meta && meta.turn.status === "running"
+        ? meta.runId
+        : null;
+    },
+    (run) => {
+      if (!run) return;
+      setNow(Date.now());
+      const timer = setInterval(() => setNow(Date.now()), 1000);
+      return () => clearInterval(timer);
+    },
+  );
   // Follow streamed text and deferred Markdown layout, but never pull a reader back down.
   createEffect(last, () => {
     follow = true;
@@ -308,6 +297,7 @@ export const MessageList: ParentComponent<Actions> = (props) => {
                 <Show when={answer()} fallback={<UserMessage message={message()} />}>
                   {(meta) => (
                     <Answer
+                      now={now()}
                       chat={props.chat}
                       onCite={props.onCite}
                       onNew={props.onNew}

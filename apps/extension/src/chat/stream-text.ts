@@ -77,7 +77,7 @@ export function subscribe(
           switch (change.type) {
             case "text": {
               const part = parts[change.index];
-              if (part?.type !== "text") return reconnect();
+              if (part?.type !== "text" && part?.type !== "reasoning") return reconnect();
               parts[change.index] = { ...part, text: part.text + change.text };
               break;
             }

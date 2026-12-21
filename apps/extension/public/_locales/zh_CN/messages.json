@@ -122,44 +122,48 @@
     "message": "引用 $NUMBER$，来自「$TITLE$」，点击会切换标签页",
     "placeholders": { "number": { "content": "$1" }, "title": { "content": "$2" } }
   },
-  "agent_start": { "message": "正在想先做什么" },
-  "step_number": { "message": "第 $NUMBER$ 步", "placeholders": { "number": { "content": "$1" } } },
-  "steps_summary": {
-    "message": "$COUNT$ 个步骤，读了 $PAGES$ 个页面",
-    "placeholders": { "count": { "content": "$1" }, "pages": { "content": "$2" } }
+  "work_running": {
+    "message": "工作中",
+    "description": "Work labels derived from ZCode i18n/locales/zh-CN.ts (Apache-2.0), modified."
   },
-  "step_list": { "message": "正在查看本窗口的标签页" },
-  "step_list_done": { "message": "列出了本窗口的标签页" },
-  "step_read": { "message": "正在读「$TITLE$」", "placeholders": { "title": { "content": "$1" } } },
-  "step_read_done": {
-    "message": "读了「$TITLE$」",
-    "placeholders": { "title": { "content": "$1" } }
+  "work_processed": { "message": "已处理" },
+  "work_done": { "message": "已工作 $TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "work_day": { "message": "天" },
+  "work_hour": { "message": "时" },
+  "work_minute": { "message": "分" },
+  "work_second": { "message": "秒" },
+  "work_thinking": { "message": "正在思考" },
+  "work_thought": { "message": "思考" },
+  "thought_few": { "message": "持续了几秒" },
+  "thought_duration": {
+    "message": "持续了 $TIME$",
+    "placeholders": { "time": { "content": "$1" } }
   },
-  "step_search": {
-    "message": "正在「$TITLE$」里搜索“$QUERY$”",
-    "placeholders": { "title": { "content": "$1" }, "query": { "content": "$2" } }
+  "steps_running": {
+    "message": "查阅 $COUNT$ 项",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "step_search_done": {
-    "message": "在「$TITLE$」里搜索了“$QUERY$”",
-    "placeholders": { "title": { "content": "$1" }, "query": { "content": "$2" } }
+  "steps_done": {
+    "message": "已查阅 $COUNT$ 项",
+    "placeholders": { "count": { "content": "$1" } }
   },
+  "step_list": { "message": "正在列出" },
+  "step_list_done": { "message": "已列出" },
+  "step_tabs": { "message": "本窗口的标签页" },
+  "step_read": { "message": "正在读取" },
+  "step_read_done": { "message": "已读取" },
+  "step_search": { "message": "正在查找" },
+  "step_search_done": { "message": "已查找" },
   "step_part": { "message": "第 $NUMBER$ 部分", "placeholders": { "number": { "content": "$1" } } },
-  "step_skipped": {
-    "message": "跳过了「$TITLE$」",
-    "placeholders": { "title": { "content": "$1" } }
-  },
-  "step_failed": { "message": "这一步未能完成。" },
-  "step_stopped": { "message": "这一步未完成" },
-  "step_waiting": {
-    "message": "等你允许访问 $SITE$",
-    "placeholders": { "site": { "content": "$1" } }
-  },
-  "step_loading": {
-    "message": "等你加载「$TITLE$」",
-    "placeholders": { "title": { "content": "$1" } }
-  },
+  "step_skipped": { "message": "已拒绝" },
+  "step_failed": { "message": "执行失败" },
+  "step_stopped": { "message": "已停止" },
+  "step_waiting": { "message": "等待中" },
+  "step_error": { "message": "错误" },
+  "step_result": { "message": "结果" },
+  "step_copy": { "message": "复制" },
   "step_tab": { "message": "标签页 $ID$", "placeholders": { "id": { "content": "$1" } } },
-  "step_no_result": { "message": "没有读到内容。" },
+  "step_no_result": { "message": "暂无结果" },
   "allow_title": {
     "message": "要读「$TITLE$」，需要你允许 sidesloth 访问 $SITE$。",
     "placeholders": { "title": { "content": "$1" }, "site": { "content": "$2" } }

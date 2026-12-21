@@ -1,3 +1,4 @@
+/* .shimmer and gradient-flow derived from ZCode styles.css (Apache-2.0), modified. */
 @import "tailwindcss";
 @import "./palette.css";
 
@@ -22,6 +23,35 @@
 }
 
 @layer components {
+  .work-row {
+    @apply flex w-full min-w-0 items-center gap-1.5 py-1 text-start text-[13px] text-muted hover:text-ink;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .shimmer {
+      background: linear-gradient(
+        90deg,
+        var(--color-ink) 34%,
+        color-mix(in srgb, var(--color-ink) 22%, transparent) 50%,
+        var(--color-ink) 66%
+      );
+      background-size: 300% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: gradient-flow 4s linear infinite;
+    }
+  }
+
+  @keyframes gradient-flow {
+    0%,
+    100% {
+      background-position: 100% 0;
+    }
+    50% {
+      background-position: 0 0;
+    }
+  }
+
   button:enabled {
     cursor: pointer;
   }

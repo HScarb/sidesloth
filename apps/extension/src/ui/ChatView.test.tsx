@@ -484,7 +484,9 @@ test("two pending reads can each be allowed or skipped without expanding the ste
   });
   flush();
   expect(el.querySelectorAll("[data-allow]")).toHaveLength(1);
-  expect(el.querySelector("[data-steps]")?.textContent).toContain("step_number 2");
+  expect(el.querySelector("[data-working]")).toBeNull();
+  click("[data-steps]");
+  expect(el.querySelectorAll("[data-step]")[1]?.textContent).toContain("step_waiting");
   click("[data-skip=load]");
   expect(chat.decide).toHaveBeenCalledWith("reply", "approval-load", false);
   click("[data-stop]");
@@ -500,6 +502,7 @@ test("tool output is fetched only for the expanded step and is inert text", () =
       input: { tabId: 3 },
       output: "",
     },
+    { type: "text", text: "done" },
   ]);
   const { el, click, chat } = panel({ messages: [reply] });
   chat.toolOutput.mockReturnValue("<img src=example>");
@@ -524,6 +527,7 @@ test("a long tool result paints in slices, exposes every character and cancels w
         input: { tabId: 3 },
         output: "",
       },
+      { type: "text", text: "done" },
     ]);
     const { el, click, chat } = panel({ messages: [reply] });
     const output = "只看到查询开始时已经提交的数据。\n".repeat(1000).slice(0, 16000);
@@ -546,6 +550,65 @@ test("a long tool result paints in slices, exposes every character and cancels w
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("the last Markdown stays mounted when work collapses; copy excludes intermediate text", () => {
+  const parts: ChatMessage["parts"] = [
+    { type: "text", text: "plan" },
+    { type: "reasoning", state: "done", text: "private" },
+    { type: "text", text: "result" },
+  ];
+  const { el, set, click } = panel({ messages: [answer({ status: "running" }, "agent", parts)] });
+  const final = el.querySelector('[data-part="2"]');
+  expect(final).not.toBeNull();
+  expect(el.querySelector("[data-steps]")).toBeNull();
+  expect(el.querySelector("[data-working]")).not.toBeNull();
+  set((draft) => {
+    draft.messages = [answer({ status: "done" }, "agent", parts)];
+  });
+  flush();
+  expect(el.querySelector('[data-part="2"]')).toBe(final);
+  expect(el.querySelector('[data-part="0"]')).toBeNull();
+  expect(el.querySelector("[data-steps]")?.textContent).toContain("work_processed");
+  expect(el.querySelector("[data-working]")).toBeNull();
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  click('[aria-label="copy_answer"]');
+  expect(copy).toHaveBeenCalledWith("result");
+});
+
+test("streaming preview follows the last line; a manually opened thought stays open on stop", () => {
+  const thought = { type: "reasoning", state: "streaming", text: "first\nlatest\n" } as const;
+  const { el, set, click } = panel({
+    messages: [answer({ status: "running" }, "agent", [thought])],
+  });
+  expect(el.querySelector("[data-thought]")?.textContent).toContain("latest");
+  expect(el.textContent).not.toContain("first");
+  click("[data-thought]");
+  set((draft) => {
+    draft.messages = [answer({ status: "stopped" }, "agent", [thought])];
+  });
+  flush();
+  expect(el.textContent).toContain("first");
+  expect(el.querySelector(".shimmer")).toBeNull();
+});
+
+test("a failed call without a final answer opens to an inert error detail", () => {
+  const { el, click } = panel({
+    messages: [
+      answer({ status: "failed", kind: "error" }, "agent", [
+        {
+          type: "tool-list_tabs",
+          input: {},
+          toolCallId: "bad",
+          state: "output-error",
+          errorText: "<b>problem</b>",
+        },
+      ]),
+    ],
+  });
+  expect(el.querySelector("[data-step]")?.textContent).toContain("step_failed");
+  click("[data-step]");
+  expect(el.querySelector("[data-step-detail]")?.textContent).toBe("<b>problem</b>");
 });
 
 test.each(["agent", "qa"] as const)(
