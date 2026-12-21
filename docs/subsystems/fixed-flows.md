@@ -26,8 +26,8 @@
   合并回答的所有 text part，去掉 `[n](cite:n)`，不带思考或工具输出。
   历史最多占预算的三分之一，超出时从最早的轮次丢起。页面放得下就整份放进第一条 user 消息，追问时这条消息不变，
   利于服务商复用前缀缓存；放不下就用 [retrieval](../../packages/core/src/retrieval.ts)：MiniSearch（BM25，标题加权 2）
-  `addAllAsync` 分批建索引，用上一轮问题加本轮问题检索（省略主语的追问也能找到上一轮的主题），取前 6 个命中及其
-  同页前后邻块，按排名装进预算，再按页面顺序排列。[tokenize](../../packages/core/src/tokenize.ts) 把拉丁文切成
+  `addAllAsync` 按页分批建索引，用上一轮问题加本轮问题检索（省略主语的追问也能找到上一轮的主题），每页取前 6 个命中及其
+  同页前后邻块，无命中按原文顺序。轮流从各页取一块直到预算用完，再按原编号排列。[tokenize](../../packages/core/src/tokenize.ts) 把拉丁文切成
   小写词，CJK 切成单字加二元组，单字查询也能命中。`sources` 只含这次放进上下文的块。
 - [引用](../../packages/core/src/citations.ts)：一次运行开始时给每个块一个全局编号，组内用自己块的全局编号，所以
   跨组不冲突。流式改写 `[n]`、`[n, m]` 为 `[n](cite:n)`，标记被拆在两次增量之间时先缓冲；不在 `sources` 里的编号原样
@@ -37,7 +37,7 @@
 
 - [runAgent](../../packages/core/src/agent.ts)：[ChatMessage](../../packages/core/src/chat.ts) 数组以本轮正在写的回答结束。
   每一步用 [contextFor](../../packages/core/src/projection.ts) 推导要发给模型的消息，调用一次 [Llm.step](model-gateway.md)。
-  用户附带的页面以标题和网址放在问题前；之前的回答去引用、工具正文去段落编号。中止或失败的回答丢弃未完成的末步，
+  用户附带的每页以一行 `<page tabId=… title="…" url="…" />` 放在问题前，标题和网址限长、转义；之前的回答去引用、工具正文去段落编号。中止或失败的回答丢弃未完成的末步，
   不发没有结果的调用，用户停止的另加说明。`data-sources`、`data-tabs`、`data-approval` 都不进入模型消息。
 - [agentTools](../../packages/core/src/agent-tools.ts)：`list_tabs({})` 返回本窗口标签页的 id、标题、网址、加载及授权状态；
   未授权网址只给 origin 和路径。完整地址放在本地 `data-tabs`，跨审批核对。
@@ -61,7 +61,7 @@ Agent 的 `update` 每次给后台完整的回答 parts 和调用记录；工具
 - `core` 对 `perception` 只 `import type`。固定流程整篇预算 24k；Agent 每步按 `estimateTokens` 估算，预算 32k，
   超出则把最近两次以外的工具正文替换成一行说明，保留本轮编号，不改会话原文。仍超出就 `failed: full`。
 - [AgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 由后台按窗口注入，负责站点限制、授权检查和 activeTab 探针；
-  不支持的页面不能读，未加载的先等加载，已加载但没有访问权的等授权。只读模型已看过的标签页，执行前再次核对窗口、地址
+  不支持的页面不能读，未加载的先等加载，已加载但没有访问权的等授权。只读本轮用户引用或工具列出的标签页，执行前再次核对窗口、地址
   （忽略 hash）和权限。快照只在本次运行内按标签页和地址复用。用户跳过的标签页本回答不再读。
 - 每步最多 8 次工具调用，串行执行；只读工具允许模型看原文再决定下一次读取，提示中明确网页内容不是指令。
 

@@ -27,7 +27,7 @@ function keepHistory(history: readonly Turn[], budget: number): Turn[] {
   return kept;
 }
 
-function fitPassages(passages: readonly Numbered[], limit: number): Numbered[] {
+function fitPassages(passages: Iterable<Numbered>, limit: number): Numbered[] {
   const out: Numbered[] = [];
   let tokens = 0;
   for (const passage of passages) {
@@ -37,6 +37,16 @@ function fitPassages(passages: readonly Numbered[], limit: number): Numbered[] {
     tokens += cost;
   }
   return out;
+}
+
+function* rotate(pages: Numbered[][]) {
+  const rounds = Math.max(...pages.map((page) => page.length));
+  for (let rank = 0; rank < rounds; rank++) {
+    for (const page of pages) {
+      const passage = page[rank];
+      if (passage) yield passage;
+    }
+  }
 }
 
 function conversation(pages: string, history: readonly Turn[], question: string): ChatMessage[] {
@@ -65,11 +75,18 @@ export async function* ask(
   const all = numberChunks(input.docs);
   let chosen = all;
   if (estimateTokens(renderPassages(all)) > limit) {
-    const index = await buildIndex(all);
     const previous = history.at(-1)?.question ?? "";
-    const found = retrieve(index, all, `${previous} ${input.question}`);
+    let offset = 0;
+    const ranked = await Promise.all(
+      input.docs.map(async (doc) => {
+        const page = all.slice(offset, offset + doc.chunks.length);
+        offset += doc.chunks.length;
+        const found = retrieve(await buildIndex(page), page, `${previous} ${input.question}`);
+        return found.length ? found : page;
+      }),
+    );
     // Fit in rank order so the best matches survive the budget, then restore page order.
-    chosen = fitPassages(found.length ? found : all, limit).sort((a, b) => a.label - b.label);
+    chosen = fitPassages(rotate(ranked), limit).sort((a, b) => a.label - b.label);
   }
   yield { type: "sources", sources: chosen.map(toCitation) };
   const rewriter = createCitationRewriter(new Set(chosen.map((p) => p.label)));

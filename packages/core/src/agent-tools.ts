@@ -1,7 +1,7 @@
 import type { StepRequest } from "@sidesloth/llm";
 import { type ToolUIPart, tool } from "ai";
 import * as z from "zod/mini";
-import type { AgentTab, AgentTabs, ChatPart, Source } from "./chat";
+import type { AgentTab, AgentTabs, ChatPart, PageRef, Source } from "./chat";
 import { numberChunks, toCitation } from "./citations";
 import { isCall } from "./projection";
 import { fence } from "./prompts";
@@ -97,7 +97,12 @@ async function passages(
 }
 
 /** One run only: re-inspect before every read, even if its snapshot is cached. */
-export function agentTools(tabs: AgentTabs, parts: ChatPart[], signal: AbortSignal) {
+export function agentTools(
+  tabs: AgentTabs,
+  parts: ChatPart[],
+  signal: AbortSignal,
+  refs: PageRef[],
+) {
   const cache = new Map<number, Snapshot>();
   let sourcePart = parts.find((p) => p.type === "data-sources");
   const sources = [...(sourcePart?.data ?? [])];
@@ -126,7 +131,9 @@ export function agentTools(tabs: AgentTabs, parts: ChatPart[], signal: AbortSign
     expected.delete(id);
     const parsed = readInput.safeParse(input);
     if (!parsed.success) return false;
-    const seen = tabPart?.data.find((t) => t.tabId === parsed.data.tabId);
+    const seen =
+      tabPart?.data.find((tab) => tab.tabId === parsed.data.tabId) ??
+      refs.find((tab) => tab.tabId === parsed.data.tabId);
     const requested = approvals.get(id)?.data;
     if (!seen || (requested && address(requested.url) !== address(seen.url))) return false;
     expected.set(id, seen.url);
@@ -192,7 +199,7 @@ export function agentTools(tabs: AgentTabs, parts: ChatPart[], signal: AbortSign
     }),
     read_tab: tool({
       description:
-        "Read a listed tab. Use a 1-based part (default 1) or query for relevant passages. Cite only the [numbers] returned.",
+        "Read a referenced or listed tab. Use a 1-based part (default 1) or query for relevant passages. Cite only the [numbers] returned.",
       inputSchema: readInput,
       execute: async (input, { toolCallId }) => {
         const tab = await inspect(toolCallId, input.tabId);

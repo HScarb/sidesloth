@@ -78,9 +78,15 @@ export function stripProviderState(parts: ChatPart[]): ChatPart[] {
   });
 }
 
+function attribute(value: string, limit: number) {
+  return JSON.stringify(value.slice(0, limit).replace(/\s+/g, " "))
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e");
+}
+
 /**
- * Project only the roles, text and tools we send. Local tab identities and
- * source anchors stay local. Reasoning and provider state go back only within
+ * Project only the roles, text and tools we send. Source anchors stay local.
+ * Reasoning and provider state go back only within
  * the current turn, and only to the model that wrote them: a partial set is
  * rejected too (an OpenAI item id without its reasoning item).
  */
@@ -94,9 +100,13 @@ function project(
   const outputs: { value: string }[] = [];
   for (const [index, message] of messages.entries()) {
     if (message.role === "user") {
-      const page = message.parts.find((p) => p.type === "data-page")?.data;
-      const prefix = page ? `发送时所在的页面：${page.title}，${page.url}\n` : "";
-      result.push({ role: "user", content: prefix + messageText(message) });
+      const tags = message.parts
+        .filter((part) => part.type === "data-page")
+        .map(
+          ({ data }) =>
+            `<page tabId=${data.tabId} title=${attribute(data.title, 256)} url=${attribute(data.url, 2048)} />`,
+        );
+      result.push({ role: "user", content: [...tags, messageText(message)].join("\n") });
       continue;
     }
     const current = index === messages.length - 1;

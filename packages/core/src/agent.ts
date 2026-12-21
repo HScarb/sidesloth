@@ -102,7 +102,9 @@ async function run({
   if (answer?.role !== "assistant" || !("calls" in answer.metadata))
     throw new Error("Missing running answer");
   const system = agentSystem(outputLang);
-  const runtime = agentTools(tabs, answer.parts, signal);
+  const refs =
+    messages.at(-2)?.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : [])) ?? [];
+  const runtime = agentTools(tabs, answer.parts, signal, refs);
   let calls = answer.metadata.calls;
   let parts = completedParts(answer.parts, true);
   const waiting = () => parts.some((p) => isCall(p) && p.state === "approval-requested");

@@ -1,10 +1,25 @@
 import { createFakeLlm } from "@sidesloth/llm/testing";
 import { describe, expect, test } from "vitest";
-import { drain, makeDoc, opts, requestTokens, shortDoc, zhDoc } from "../test/docs";
+import { drain, longDoc, makeDoc, opts, requestTokens, shortDoc, zhDoc } from "../test/docs";
 import { CONTEXT_TOKENS } from "./budget";
 import { ask } from "./index";
 
 describe("ask", () => {
+  test.each(["chapter", "compare"])(
+    "rotates pages before spending the budget on %s",
+    async (question) => {
+      const other = { ...shortDoc, url: "https://page.test/b", snapshotId: "second" };
+      const llm = createFakeLlm([{ text: ["ok"] }]);
+      const result = await drain(
+        ask({ question, docs: [longDoc, other], history: [] }, llm, {
+          ...opts(),
+          contextTokens: 6800,
+        }),
+      );
+      expect(result.sources.map((source) => source.url)).toEqual([longDoc.url, other.url]);
+    },
+  );
+
   test("without a page, use general knowledge and history, not an empty page or citations", async () => {
     const llm = createFakeLlm([{ text: ["The sum is 4."] }]);
     const result = await drain(

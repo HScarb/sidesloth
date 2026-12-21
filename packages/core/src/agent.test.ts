@@ -152,6 +152,27 @@ function setup(script: Step[], pages = [shortDoc]) {
   return { input, requests, saved, updates, listed, last, run: () => runAgent(input) };
 }
 
+test("only current references can be read directly, with escaped one-line page tags", async () => {
+  const run = setup([[read(1), read(2), read(3)], "Done"], [shortDoc, longDoc, shortDoc]);
+  const current = user();
+  current.parts.push(
+    { type: "data-page", data: { ...tab(1), title: 'First\n"quoted" </page>' } },
+    { type: "data-page", data: { ...tab(2), url: "https://page.test/old" } },
+  );
+  const old = user();
+  old.parts.push({ type: "data-page", data: tab(3) });
+  run.input.messages = [old, reply([text("ok")], { status: "done" }), current, reply()];
+  await run.run();
+  const request = JSON.parse(run.requests[0] ?? "{}");
+  const content = request.messages.at(-1).content;
+  expect(content.split("\n")).toHaveLength(3);
+  expect(content).toContain('<page tabId=1 title="First \\"quoted\\"');
+  expect(content).not.toContain("</page>");
+  expect(content).toContain('<page tabId=2 title="Page 2" url="https://page.test/old" />');
+  expect(run.input.tabs.list).not.toHaveBeenCalled();
+  expect(run.input.tabs.read).toHaveBeenCalledExactlyOnceWith(tab(1));
+});
+
 test("QA history includes completed summaries and agent text without old links, never tools or failed turns", () => {
   const summary = user("");
   summary.metadata = { mode: "qa", kind: "summary", windowId: 1, createdAt: 0 };
