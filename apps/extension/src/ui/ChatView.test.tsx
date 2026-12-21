@@ -448,6 +448,32 @@ test("300 chats are navigable in bounded pages, even after the last page is dele
   expect(rows()[0]?.getAttribute("data-conversation")).toBe("id-150");
 });
 
+test("pending reads show the default part and are not stopped until their turn stops", () => {
+  const calls = [1, 2].map((tabId) => ({
+    type: "tool-read_tab" as const,
+    toolCallId: `read-${tabId}`,
+    state: "input-available" as const,
+    input: { tabId },
+  }));
+  const { el, click, set } = panel({ messages: [answer({ status: "running" }, "agent", calls)] });
+  click("[data-steps=group]");
+  const rows = () => [...el.querySelectorAll("[data-step]")];
+  expect(rows()).toHaveLength(2);
+  for (const row of rows()) {
+    expect(row.textContent).not.toContain("step_stopped");
+    expect(row.textContent).toContain("step_read");
+    expect(row.textContent).not.toContain("step_read_done");
+    expect(row.textContent).toContain("step_part 1");
+  }
+  expect(el.querySelectorAll("[data-step] .shimmer")).toHaveLength(1);
+  set((draft) => {
+    draft.messages = [answer({ status: "stopped" }, "agent", calls)];
+  });
+  flush();
+  expect(rows()).toHaveLength(2);
+  for (const row of rows()) expect(row.textContent).toContain("step_stopped");
+});
+
 test("two pending reads can each be allowed or skipped without expanding the steps", () => {
   const reply = answer({ status: "waiting" }, "agent", []);
   for (const reason of ["grant", "load"] as const) {
