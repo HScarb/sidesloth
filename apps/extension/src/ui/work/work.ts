@@ -52,16 +52,17 @@ export function workOf(parts: ChatPart[], status: Status) {
   };
 }
 
+export function pending(part: Step["part"]) {
+  return (
+    part.state === "streaming" ||
+    part.state === "input-streaming" ||
+    part.state === "input-available" ||
+    (part.state === "approval-responded" && part.approval.approved)
+  );
+}
+
 export function activeStep(steps: Step[], running: boolean) {
-  return running
-    ? steps.findLast(
-        ({ part }) =>
-          part.state === "streaming" ||
-          part.state === "input-streaming" ||
-          part.state === "input-available" ||
-          (part.state === "approval-responded" && part.approval.approved),
-      )
-    : undefined;
+  return running ? steps.findLast(({ part }) => pending(part)) : undefined;
 }
 
 export function statistics(steps: Step[], running: boolean) {

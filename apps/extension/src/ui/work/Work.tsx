@@ -152,7 +152,7 @@ export const Work: Component<{
                       steps={group()}
                       message={props.message}
                       chat={props.chat}
-                      waiting={props.status === "waiting"}
+                      live={props.work.live}
                       running={running() && index() === props.work.rows.length - 1}
                     />
                   )}

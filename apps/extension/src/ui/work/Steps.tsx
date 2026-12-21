@@ -5,7 +5,7 @@ import type { Chat } from "../../chat/chat";
 import { Icon } from "../Icon";
 import { type MessageKey, msg } from "../i18n";
 import { Arrow, createRolling, Following, Preview, Reasoning, ToolText } from "./Reasoning";
-import { activeStep, type Step, statistics, type Tool } from "./work";
+import { activeStep, pending, type Step, statistics, type Tool } from "./work";
 
 export const Copy: Component<{ text: string; model?: string }> = (props) => {
   const label = () => (props.model === undefined ? "step_copy" : "copy_answer");
@@ -71,7 +71,7 @@ function detail(output: unknown, list: boolean) {
     .join("\n\n");
 }
 
-type Context = { chat: Chat; message: ChatMessage; waiting: boolean };
+type Context = { chat: Chat; message: ChatMessage; live: boolean; running: boolean };
 type CallProps = Context & { call: Tool; active: boolean };
 
 function describe(call: Tool, active: boolean, context: Context) {
@@ -93,7 +93,9 @@ function describe(call: Tool, active: boolean, context: Context) {
   const part =
     input && typeof input === "object" && "part" in input && typeof input.part === "number"
       ? msg("step_part", String(input.part))
-      : "";
+      : tabId === undefined
+        ? ""
+        : msg("step_part", "1");
   let title = "";
   if (tabId !== undefined) {
     for (const record of context.message.parts) {
@@ -121,15 +123,14 @@ function describe(call: Tool, active: boolean, context: Context) {
 }
 
 const Summary: Component<CallProps> = (props) => {
-  const row = createMemo(() => describe(props.call, props.active, props));
+  const row = createMemo(() => describe(props.call, props.running && pending(props.call), props));
   const status = () => {
     const call = props.call;
     if (failed(props)) return msg("step_failed");
     if (call.state === "output-denied" || call.approval?.approved === false)
       return msg("step_skipped");
     if (call.state === "approval-requested") return msg("step_waiting");
-    if (call.state !== "output-available" && !props.active && !props.waiting)
-      return msg("step_stopped");
+    if (!props.live && pending(call)) return msg("step_stopped");
     return "";
   };
   return (
@@ -200,7 +201,7 @@ const ToolRow: Component<CallProps> = (props) => {
   );
 };
 
-type GroupProps = Context & { steps: Step[]; running: boolean };
+type GroupProps = Context & { steps: Step[] };
 
 const Current: Component<GroupProps> = (props) => {
   let line!: HTMLSpanElement;
