@@ -45,13 +45,14 @@ test("summarizing without a provider asks for one and sends nothing", async ({
   expect(await panelValues(panelTab, "[data-message]")).toEqual([]);
 });
 
-test("with the provider not granted, a summary fails as no-permission and sends nothing", async ({
+test("a summary reaches only the configured provider without a grant and keeps its key private", async ({
   context,
   page: fixture,
   panelTab,
   triggerAction,
 }) => {
   const provider: string[] = [];
+  await context.route("https://provider.test/**", (route) => route.fulfill({ status: 401 }));
   context.on("request", (r) => {
     if (r.url().includes("provider.test")) provider.push(r.url());
   });
@@ -62,10 +63,8 @@ test("with the provider not granted, a summary fails as no-permission and sends 
     providerSettings({ endpoints: { chat: "https://provider.test/v1" }, key: KEY }),
   );
   await summarize(fixture, panelTab, triggerAction);
-  await expect
-    .poll(() => panelValues(panelTab, "[data-message=failed]"))
-    .toEqual([expect.stringMatching(/allow|允许/i)]);
-  expect(provider).toEqual([]);
+  await expect.poll(() => panelValues(panelTab, "[data-message=failed]")).toHaveLength(1);
+  expect(provider).toEqual(["https://provider.test/v1/chat/completions"]);
   const html = await panelTab.evaluate(() => {
     const view = chrome.extension.getViews().find((candidate) => candidate !== window);
     if (!view || !("document" in view)) throw new Error("Missing panel");

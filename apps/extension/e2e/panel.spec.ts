@@ -70,9 +70,9 @@ test("the panel offers history and new chat without a duplicate title bar and fo
   }
 });
 
-const locked = (title: string) => ({ title, access: "needs-grant" });
+const readable = (title: string) => ({ title, access: "granted" });
 
-test("opening the side panel without an action does not grant activeTab", async ({
+test("opening the side panel without an action can read a site without a prompt", async ({
   page: fixture,
   panelTab,
 }) => {
@@ -84,14 +84,14 @@ test("opening the side panel without an action does not grant activeTab", async 
     .poll(() => panels(panelTab))
     .toEqual({
       contexts: 1,
-      views: [locked("one.test")],
+      views: [readable("one.test")],
     });
   expect(await panelValues(panelTab, "[data-doc]")).toEqual([]);
   await clickPanel(panelTab, "[data-page]");
-  await expect.poll(() => panelValues(panelTab, "[data-grant]")).toHaveLength(1);
+  expect(await panelValues(panelTab, "[data-grant]")).toEqual([]);
 });
 
-test("the extension action grants only the selected page and each panel follows its own window", async ({
+test("each panel follows its own window across sites without additional grants", async ({
   context,
   page: first,
   panelTab,
@@ -106,10 +106,9 @@ test("the extension action grants only the selected page and each panel follows 
       () => false,
     );
   }, tab.tabId);
-  expect(injected).toBe(false);
+  expect(injected).toBe(true);
   expect(tab.url).toBe(first.url());
   await triggerAction(first);
-  const readable = (title: string) => ({ title, access: "granted" });
   const one = readable("one.test");
   const two = readable("two.test");
   const three = readable("three.test");
@@ -129,7 +128,7 @@ test("the extension action grants only the selected page and each panel follows 
     .poll(() => panels(panelTab))
     .toEqual({
       contexts: 1,
-      views: [locked("two.test")],
+      views: [two],
     });
   await triggerAction(second);
   await expect.poll(() => panels(panelTab)).toEqual({ contexts: 1, views: [two] });

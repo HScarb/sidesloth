@@ -226,7 +226,7 @@ test("deleting a running chat requires confirmation and stops the request in the
   expect(await panelValues(panelTab, "[data-role]")).toEqual([]);
 });
 
-test("Agent waits for an ungranted tab and continues after skip without reading it", async ({
+test("Agent sees the full URL and can read another site without prompting", async ({
   panelTab,
   provider,
 }) => {
@@ -237,24 +237,14 @@ test("Agent waits for an ungranted tab and continues after skip without reading 
   first.tool("list_tabs", {});
   const list = await provider.next();
   expect(list.body).toContain("https://one.test/");
-  expect(list.body).not.toContain("private-fragment");
+  expect(list.body).toContain("private-fragment");
   list.tool("read_tab", { tabId });
-  await expect
-    .poll(() => panelValues(panelTab, "[data-message=waiting] [data-allow]"))
-    .toEqual([expect.stringContaining("one.test")]);
-  await panelTab.locator("[data-history]").click();
-  await expect(panelTab.locator("[data-status=waiting]")).toBeVisible();
-  expect(provider.calls).toHaveLength(2);
-  await clickPanel(panelTab, "[data-skip]");
-  const skipped = await provider.next();
-  expect(skipped.body).toMatch(/denied this call/i);
-  expect(skipped.body).not.toContain("Local page");
-  skipped.finish("Skipped the ungranted tab");
+  const read = await provider.next();
+  expect(read.body).toContain("Local page");
+  read.finish("Read the other site");
   await expect
     .poll(() => panelValues(panelTab, "[data-message=done]"))
-    .toEqual([expect.stringContaining("Skipped the ungranted tab")]);
-  await expect(panelTab.locator("[data-status=waiting]")).toHaveCount(0);
-  await expect(panelTab.locator("[data-open-chat]")).toHaveCount(1);
+    .toEqual([expect.stringContaining("Read the other site")]);
 });
 
 test("Agent reads a second tab, expands its tool result and switches to the cited passage", async ({

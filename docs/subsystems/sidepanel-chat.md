@@ -86,6 +86,6 @@
   [Markdown 流式更新](../../apps/extension/src/ui/markdown.test.tsx)、
   [控制器与断线重连](../../apps/extension/src/chat/chat.test.ts)；`pnpm check` 检查 Solid 规则与 WXT 类型。
 - `pnpm build`、`pnpm test:e2e`：[面板](../../apps/extension/e2e/panel.spec.ts)、[历史与摘录](../../apps/extension/e2e/restore.spec.ts)、
-  [设置页与模型菜单](../../apps/extension/e2e/settings.spec.ts)、[无授权时不外发](../../apps/extension/e2e/chat.spec.ts)、
+  [设置页与模型菜单](../../apps/extension/e2e/settings.spec.ts)、[服务商请求范围](../../apps/extension/e2e/chat.spec.ts)、
   [本地服务商与后台运行](../../apps/extension/e2e/runtime.spec.ts)。真实浏览器权限框需在 Chrome / Edge 手动确认。
 - `pnpm size`、`pnpm bench`、`pnpm bench:memory`：首屏依赖、输入延迟、恢复和长任务见[性能 bench](perf-bench.md)。

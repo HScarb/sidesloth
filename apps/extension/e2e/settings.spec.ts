@@ -9,8 +9,7 @@ declare const chrome: typeof browser;
 
 const KEY = "sk-test-E2Eunique7c41";
 
-// Keep the ungranted path on the production build: the browser prompt cannot be automated.
-test("the options page saves a provider and its key, never shows the key again and sends nothing", async ({
+test("adding a key before its endpoint saves it without testing or showing it again", async ({
   context,
   extensionId,
 }) => {
@@ -24,10 +23,10 @@ test("the options page saves a provider and its key, never shows the key again a
   await options.goto(`chrome-extension://${extensionId}/options.html#/models`);
   await options.locator("[data-add-provider]").first().click();
   await options.getByLabel("Provider name").fill("One");
-  await options.getByLabel("API address").fill("https://one.provider.test/v1");
   await options.getByRole("button", { name: "Add API key" }).click();
   await options.locator('input[type="password"]').fill(KEY);
   await options.locator("[data-add-key]").click();
+  await options.getByLabel("API address").fill("https://one.provider.test/v1");
   await options.locator("[data-save]").click();
   await expect(options.locator("[data-savebar]")).toHaveCount(0);
 

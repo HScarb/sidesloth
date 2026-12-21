@@ -7,7 +7,7 @@
 
 浏览器决定能看到的标签页字段和能否注入。[WXT 配置](../../apps/extension/wxt.config.ts) 只产生一份生产包
 `chrome-mv3`，声明 `tabs`（owner 于 2026-12-17 选定方案 A），所以切页后能直接看到网址和标题。
-站点访问权来自用户按 origin 授予的可选主机权限，或点击工具栏图标得到的 `activeTab`。面板使用
+安装时声明 HTTP 和 HTTPS 全站主机权限。用户限制站点访问后可单站申请，或点击工具栏图标得到 `activeTab`。面板使用
 [createChromePageAccess](../../apps/extension/src/platform/page-access.ts)；后台通过 [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts)
 把浏览器的标签页状态提供给只读工具。`tabId` 标识标签页，注入结果中的 `documentId` 标识当时的具体文档，重载同一网址也会改变。
 
@@ -75,7 +75,7 @@
 引用与工具结果；Agent 列标签页时发给模型的未授权网址去掉查询参数与 hash，详见[隐私说明](../privacy.md)。
 后台每次启动尝试将 `storage.local` 限制在 `TRUSTED_CONTEXTS`。
 注入脚本不导入设置、存储和 UI；`packages/*` 不导入 `wxt`、`@webext-core/*`、`idb`、`solid-js`（Biome 守住）。
-生产包无默认主机权限。读页不发任何网络请求。`reader.js` 预算 16 kB gz（size-limit 卡住），
+提取正文不发任何网络请求。`reader.js` 预算 16 kB gz（size-limit 卡住），
 1 万字中文页的注入加解析加分块 P95 门槛 150ms（实测见[计划变更记录](../plans/2026-12-16-m0-code-structure.md#变更记录)）。
 
 ## 失败与兼容
@@ -96,7 +96,7 @@ perception 的测试在 happy-dom 里读 [5 个夹具页](../../bench/fixtures/p
 `node bench/extract-compare/run.ts [--runs 30] [--extension]` 在 Playwright Chromium 里对比提取器的要点覆盖、
 噪声、体积、耗时与长任务（[cases](../../bench/extract-compare/cases.ts)），`--extension` 再经扩展测生产 `reader.js`。`pnpm build` 在 `apps/extension/.output/chrome-mv3` 生成生产包。
 [verifyDist](../../scripts/verify-dist.ts) 核对[四类权限快照](../../apps/extension/manifest.permissions.json)，
-拒绝常驻脚本、必选主机权限、公开资源和 `debugger`。它扫描打包后的脚本、页面、样式和 JSON，
+拒绝常驻脚本、快照以外的主机权限、公开资源和 `debugger`。它扫描打包后的脚本、页面、样式和 JSON，
 拦截动态执行、远程脚本地址与网关地址。依赖里人工核对过的命中登记在 `knownHits`（文件、命中串、来源），
 登记了却不再出现也算失败。登记内容包括面板与后台中 zod 的 `new Function` 探测（每个用到 zod 的入口先导入
 [zod-jitless](../../apps/extension/src/platform/zod-jitless.ts) 关掉它），以及 `ai` 打包进来的 `@ai-sdk/gateway`
@@ -105,11 +105,11 @@ Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页�
 仅适合检查界面。`runtime.getContexts` 中的 `SIDE_PANEL` 用来确认真实上下文。
 
 首次运行 `pnpm exec playwright install --no-shell chromium`。先 `pnpm build`，再 `pnpm test:e2e`。用例默认加载生产包 `chrome-mv3`；
-只有使用 [provider](../../apps/extension/e2e/provider.ts) 的用例加载单独构建的 `chrome-mv3-e2e`，其本地假服务商与夹具站点的主机权限不进入生产包。
+使用 [provider](../../apps/extension/e2e/provider.ts) 的用例加载单独构建的 `chrome-mv3-e2e`，权限与生产包一致。
 [fixtures](../../apps/extension/e2e/fixtures.ts) 为每个测试新建临时配置，通过路由在本机返回测试页面，
 拦截未知请求，记录请求列表并关闭上下文。调试开关只传给测试 Chromium，扩展没有 `debugger` 权限。
 [panel.spec.ts](../../apps/extension/e2e/panel.spec.ts) 在独立窗口打开辅助标签页，检查输入和打点。
-另用 `sidePanel.open` 测无授权状态，用 CDP `Extensions.triggerAction` 触发扩展动作并观察真实侧栏，
+另用 `sidePanel.open` 测无需额外授权即可读页，用 CDP `Extensions.triggerAction` 触发扩展动作并观察真实侧栏，
 验证换页、重复触发、双窗口和注入结果。[read.spec.ts](../../apps/extension/e2e/read.spec.ts) 读长中文夹具，
 断言读取期间只有夹具站点的请求、隔离环境里没有含正文的全局值、主环境全局键不变；改标题保留快照，导航后快照作废。
 [highlight.spec.ts](../../apps/extension/e2e/highlight.spec.ts) 断言点击章节后主环境的 `CSS.highlights` 里恰有一段、
@@ -122,11 +122,12 @@ Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页�
 每轮用全新的浏览器配置，只加载这一个包并固定图标。记录版本、系统、实际提示与偏差；无法测试的版本单独注明。
 
 1. 打开两个不同站点的普通网页，记为甲、乙。回到甲，从浏览器侧栏菜单选择 sidesloth。
-   若菜单没有入口则注明。预期不可读，点开“当前页”后显示网址与“授权此站点”按钮。
+   若菜单没有入口则注明。预期甲、乙均可读，无“授权此站点”按钮。然后将站点访问改为“点击时”。
 2. 关闭面板，在甲真实点击工具栏图标。预期打开面板并显示甲可读。再点两次，面板保持打开，
    不应切成不可读。在扩展管理页打开 SW 控制台，执行
    `await chrome.runtime.getContexts({contextTypes:["SIDE_PANEL"]})`，预期有一个面板。
-3. 保持面板打开，切至乙。点开“当前页”应显示乙的网址和站点按钮。先拒绝请求，预期仍不可读，
+3. 保持面板打开，切至乙。记录 `chrome.permissions.contains({origins:[locationOrigin + '/*']})`（`locationOrigin` 为乙的 origin）的结果。
+   点开“当前页”应显示乙的网址和站点按钮。先拒绝请求，预期仍不可读，
    再允许，预期可读，另一个同站点标签页也可读，其他站点不受影响。撤销站点权限，预期恢复无权限。
 4. 第二个窗口打开第三个站点，点击其工具栏图标。重复查询 `getContexts`，预期有两个面板。
    在第一个窗口切页、重载、点图标，第二个窗口标题和权限不变。关闭两个面板后预期面板数为零。

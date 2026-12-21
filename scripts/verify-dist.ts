@@ -58,7 +58,7 @@ export function verifyDist(
   allowed: readonly KnownHit[] = [],
 ) {
   const expected: Record<string, string[]> = snapshot;
-  for (const field of ["content_scripts", "host_permissions", "web_accessible_resources"]) {
+  for (const field of ["content_scripts", "web_accessible_resources"]) {
     if (Object.hasOwn(manifest, field)) throw new Error(`manifest.json forbids ${field}`);
   }
   for (const field of permissions) {

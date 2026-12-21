@@ -988,6 +988,7 @@ owner 已确认浏览器下限、大部分依赖和授权方案（见 §1.2）�
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
+| 2026-12-21 | [标签页引用计划](2026-12-21-tab-references.md)以安装时声明 HTTP(S) 全站权限取代方案 A 的按站申请；保留 `activeTab` 和单站授权兜底 | owner |
 | 2026-12-21 | §3.2 上下文表对照 M0 与[后台执行计划](2026-12-21-background-agent-runtime.md)：回答执行和会话写入转到后台，面板发起高亮连接 | owner |
 | 2026-12-20 | 真实模型评测完成（[M0 评测计划](2026-12-20-m0-eval-and-fixes.md) §3）：先修了评测脚本把模型请求交给拒绝一切的桩的错误；DashScope 的 `deepseek-v4.1-flash-1214`，8 轮通过 7 轮，每次成功约 7301 token，意外请求 0，[报告](../../bench/eval/reports/2026-12-20-real.md)与录制的回答进仓库。长中文页总结失败：思考内容耗掉 1500 token 的回答预算，结束原因 `length`。商店未公开安装与手动清单仍未完成，状态保持 `in-progress` | owner（评测计划 §1） |
 | 2026-12-17 | 阶段 4 第 17 步（claude 决定，owner 已授权）。补 `THIRD_PARTY_NOTICES.md`（由 `scripts/third-party-notices.mjs` 从扩展的生产依赖树生成，CI 用 `--check` 守住）、`release.yml`（版本 tag 触发，核对 tag 与版本号后跑全部检查与 bench，生成 `sidesloth-<版本>-chrome.zip` 并挂到草稿 release）、`pnpm zip`（`wxt zip` 后对同一目录再跑一次 `verify-dist`）；隐私说明已在第 13 步按 M0 重写。本地 zip 解压后在干净配置里能加载、面板可输入。M0 的 17 个提交都已完成，但完成标准里"可在商店以未公开方式安装"按规则 7 不在本次范围，"真实模型评测"按规则 6 待 key，所以计划状态保持 `in-progress`；AGENTS 的"当前阶段"改为 M0 收尾 | claude（owner 授权） |

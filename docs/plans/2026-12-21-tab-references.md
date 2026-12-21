@@ -1,11 +1,11 @@
 ---
 title: 安装时的站点访问权限与多标签页引用
-status: draft
+status: in-progress
 date: 2026-12-21
 updated: 2026-12-21
 owner: sidesloth owner
 authors: [claude]
-decided:
+decided: 2026-12-21
 supersedes: none
 superseded-by: none
 ---
@@ -178,5 +178,6 @@ flowchart LR
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
+| 2026-12-21 | 在 `sidepanel/tab-references` 开始实施；未决问题不改变现有行为，Agent 加载休眠页仍需确认 | owner 指示开工 |
 | 2026-12-21 | 初稿：owner 选定原型的方案一、选中时授权、发送后保留引用，以及安装时声明全站主机权限（方案 B）；Agent 读取未引用的标签页不确认，`list_tabs` 发完整网址 | owner |
-| 2026-12-21 | 检视后简化：去掉 Agent 预读，改为 `<page>` 行带 `tabId`；去掉 `data-page.current`、关闭与导航监听、并发上限、浮层按需加载、Tab 键选择；按页保底改为按页轮流；`pageErrors` 改为保留 `pageError` 加 `skippedPages`；补 E2E 改写、文案、无障碍、许可证说明；三个阶段合为两个 | 待 owner 确认 |
+| 2026-12-21 | 检视后简化：去掉 Agent 预读，改为 `<page>` 行带 `tabId`；去掉 `data-page.current`、关闭与导航监听、并发上限、浮层按需加载、Tab 键选择；按页保底改为按页轮流；`pageErrors` 改为保留 `pageError` 加 `skippedPages`；补 E2E 改写、文案、无障碍、许可证说明；三个阶段合为两个 | owner 指示按本计划开始实施 |
