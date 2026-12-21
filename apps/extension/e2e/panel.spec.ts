@@ -56,8 +56,8 @@ test("the panel offers history and new chat without a duplicate title bar and fo
   ).toBeVisible();
   const mark = panelTab.getByRole("img", { name: "sidesloth" });
   for (const [colorScheme, background, file] of [
-    ["light", "rgb(242, 242, 244)", "mark.svg"],
-    ["dark", "rgb(32, 32, 35)", "mark-dark.svg"],
+    ["light", "rgb(255, 255, 255)", "mark.svg"],
+    ["dark", "rgb(30, 30, 29)", "mark-dark.svg"],
   ] as const) {
     await panelTab.emulateMedia({ colorScheme });
     await expect(panelTab.locator("body")).toHaveCSS("background-color", background);

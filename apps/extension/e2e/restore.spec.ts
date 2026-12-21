@@ -112,7 +112,7 @@ test("only the selected window restores the interrupted answer, its excerpt and 
     const style = element && doc?.defaultView?.getComputedStyle(element);
     return style && { background: style.backgroundColor, text: style.color };
   });
-  expect(bubble).toEqual({ background: "rgb(130, 114, 105)", text: "rgb(255, 255, 255)" });
+  expect(bubble).toEqual({ background: "rgb(239, 238, 235)", text: "rgb(34, 34, 33)" });
   await expect.poll(() => panelValues(panelTab, "[data-cite='1']")).toHaveLength(1);
   await clickPanel(panelTab, "[data-cite='1']");
   await expect
