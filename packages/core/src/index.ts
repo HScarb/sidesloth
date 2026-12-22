@@ -4,7 +4,7 @@ export { toolFailed } from "./agent-tools";
 export { ask } from "./ask";
 export { budgetFor, CONTEXT_TOKENS, estimateTokens } from "./budget";
 export type * from "./chat";
-export { historyOf, stripProviderState } from "./projection";
+export { excerptsOf, historyOf, stripProviderState } from "./projection";
 export { summaryRequest } from "./prompts";
 export { summarize } from "./summarize";
 export type { AnswerEvent, Citation, FlowOptions, OutputLang, Turn } from "./types";

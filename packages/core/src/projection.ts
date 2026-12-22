@@ -1,7 +1,7 @@
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart } from "ai";
 import { estimateTokens } from "./budget";
-import type { ChatMessage, ChatPart, Source, StateSource } from "./chat";
-import { summaryRequest } from "./prompts";
+import type { ChatMessage, ChatPart, Excerpt, Source, StateSource } from "./chat";
+import { attribute, summaryRequest, withExcerpts } from "./prompts";
 import type { Turn } from "./types";
 
 function plain(text: string) {
@@ -13,6 +13,10 @@ const isSummary = ({ metadata }: ChatMessage) => "kind" in metadata && metadata.
 function messageText(message: ChatMessage) {
   if (isSummary(message)) return "总结此页";
   return message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
+}
+
+export function excerptsOf(message: ChatMessage): Excerpt[] {
+  return message.parts.flatMap((part) => (part.type === "data-excerpt" ? [part.data] : []));
 }
 
 /** lang is the tag summaries are written in, so that a summary reads as it was asked for. */
@@ -27,7 +31,11 @@ export function historyOf(messages: readonly ChatMessage[], lang: string): Turn[
       answer.metadata.turn.status === "done"
     ) {
       const asked = isSummary(question) ? summaryRequest(lang) : messageText(question);
-      history.push({ question: asked, answer: plain(messageText(answer)) });
+      history.push({
+        question: asked,
+        excerpts: excerptsOf(question),
+        answer: plain(messageText(answer)),
+      });
     }
   }
   return history;
@@ -98,12 +106,6 @@ export function stripProviderState(parts: ChatPart[]): ChatPart[] {
   });
 }
 
-function attribute(value: string, limit: number) {
-  return JSON.stringify(value.slice(0, limit).replace(/\s+/g, " "))
-    .replaceAll("<", "\\u003c")
-    .replaceAll(">", "\\u003e");
-}
-
 /**
  * Project only the roles, text and tools we send. Source anchors stay local.
  * Earlier Agent answers go back as they were sent, so a provider's cache serves them.
@@ -131,7 +133,10 @@ function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: S
           ({ data }) =>
             `<page tabId=${data.tabId} title=${attribute(data.title, 256)} url=${attribute(data.url, 2048)} />`,
         );
-      result.push({ role: "user", content: [...tags, messageText(message)].join("\n") });
+      result.push({
+        role: "user",
+        content: [...tags, withExcerpts(messageText(message), excerptsOf(message))].join("\n"),
+      });
       continue;
     }
     const current = index === messages.length - 1;

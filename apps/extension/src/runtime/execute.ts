@@ -1,6 +1,7 @@
 import {
   ask,
   type ChatPart,
+  excerptsOf,
   historyOf,
   type PageError,
   type PageRef,
@@ -86,7 +87,8 @@ export async function execute(job: Execution): Promise<TurnState> {
       for (const _chunk of result.doc.chunks) origins.push(origin);
     }
   }
-  if (!docs.length && skippedPages[0])
+  const excerpts = excerptsOf(user);
+  if (!docs.length && !excerpts.length && skippedPages[0])
     return { status: "failed", kind: "error", pageError: skippedPages[0].error };
   const partial = skippedPages.length ? { skippedPages } : {};
   const flow =
@@ -95,6 +97,7 @@ export async function execute(job: Execution): Promise<TurnState> {
       : ask(
           {
             question,
+            excerpts,
             docs,
             history: historyOf(messages.slice(0, -2), opts.outputLang.tag),
           },

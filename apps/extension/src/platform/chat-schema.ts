@@ -6,11 +6,14 @@ import * as z from "zod/mini";
 const id = z.string().check(z.minLength(1));
 const count = z.int().check(z.nonnegative());
 export const MAX_PAGES = 5;
+export const MAX_EXCERPTS = 10;
+/** For all excerpts of a message together, so that a follow-up usually still carries them. */
+export const EXCERPT_CHARS = 6_000;
 const pageError = z.enum(["ad", "changed", "timeout", "no-access", "empty", "injection-failed"]);
 const skippedPages = z.optional(
   z
     .array(z.object({ tabId: count, title: z.string(), error: pageError }))
-    .check(z.maxLength(MAX_PAGES - 1)),
+    .check(z.maxLength(MAX_PAGES)),
 );
 const duration = z.number().check(z.nonnegative());
 const errorSchema: z.ZodMiniType<LlmError> = z.object({
@@ -111,6 +114,16 @@ const reasoning = z.object({
 });
 const dataId = z.optional(id);
 const pagePart = z.object({ type: z.literal("data-page"), id: dataId, data: z.object(page) });
+const excerptPart = z.object({
+  type: z.literal("data-excerpt"),
+  id: dataId,
+  data: z.object({
+    ...page,
+    n: z.int().check(z.positive()),
+    text: z.string().check(z.minLength(1)),
+    documentId: z.nullable(id),
+  }),
+});
 const answerPart = z.discriminatedUnion("type", [
   answerText,
   reasoning,
@@ -194,10 +207,24 @@ const toolPart = z
     }),
   );
 
-export const partSchema: z.ZodMiniType<ChatPart> = z.union([answerPart, pagePart, toolPart]);
-const userParts = z.array(z.discriminatedUnion("type", [text, pagePart])).check(
-  z.maxLength(1 + MAX_PAGES),
-  z.refine((parts) => parts.filter((part) => part.type === "text").length === 1),
+export const partSchema: z.ZodMiniType<ChatPart> = z.union([
+  answerPart,
+  pagePart,
+  excerptPart,
+  toolPart,
+]);
+const userParts = z.array(z.discriminatedUnion("type", [text, pagePart, excerptPart])).check(
+  z.refine((parts) => {
+    const pages = parts.filter((part) => part.type === "data-page").length;
+    const excerpts = parts.flatMap((part) => (part.type === "data-excerpt" ? [part.data] : []));
+    return (
+      parts.length - pages - excerpts.length === 1 &&
+      pages <= MAX_PAGES &&
+      excerpts.length <= MAX_EXCERPTS &&
+      new Set(excerpts.map(({ n }) => n)).size === excerpts.length &&
+      excerpts.reduce((sum, { text }) => sum + text.length, 0) <= EXCERPT_CHARS
+    );
+  }),
 );
 export const messageSchema: z.ZodMiniType<ChatMessage> = z.discriminatedUnion("role", [
   z
@@ -205,7 +232,10 @@ export const messageSchema: z.ZodMiniType<ChatMessage> = z.discriminatedUnion("r
     .check(
       z.refine(
         ({ metadata, parts }) =>
-          metadata.kind !== "summary" || (metadata.mode === "qa" && parts.length === 2),
+          metadata.kind !== "summary" ||
+          (metadata.mode === "qa" &&
+            parts.length === 2 &&
+            parts.some((part) => part.type === "data-page")),
       ),
     ),
   z.object({

@@ -1,5 +1,6 @@
 import type { CallRecord, LlmError } from "@sidesloth/llm";
 import type { TextAnchor } from "@sidesloth/perception";
+import type { Excerpt } from "./chat";
 
 /** A clickable citation. label is the number shown in the answer, meaningful only within it. */
 export type Citation = {
@@ -33,7 +34,7 @@ export type AnswerEvent =
       invalidCitations: number;
     };
 
-export type Turn = { question: string; answer: string };
+export type Turn = { question: string; excerpts?: readonly Excerpt[]; answer: string };
 /** tag is BCP 47. With followQuestion it only covers summaries and questions of unclear language. */
 export type OutputLang = { tag: string; followQuestion: boolean };
 export type FlowOptions = {

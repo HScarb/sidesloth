@@ -32,10 +32,11 @@ export function retrieve(
   index: MiniSearch<Entry>,
   passages: readonly Numbered[],
   query: string,
+  top = TOP,
 ): Numbered[] {
   const byLabel = new Map(passages.map((p) => [p.label, p]));
   const chosen = new Map<number, Numbered>();
-  for (const hit of index.search(query).slice(0, TOP)) {
+  for (const hit of index.search(query).slice(0, top)) {
     const passage = byLabel.get(Number(hit.id));
     if (!passage) continue;
     for (const label of [passage.label, passage.label - 1, passage.label + 1]) {

@@ -5,8 +5,15 @@
 import type { CallRecord, ChatMessage, Llm } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
 import { budgetFor, estimateTokens, OUTPUT_TOKENS, room } from "./budget";
+import type { Excerpt } from "./chat";
 import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
-import { askSystem, generalSystem, renderPassages, withInstructions } from "./prompts";
+import {
+  askSystem,
+  generalSystem,
+  renderPassages,
+  withExcerpts,
+  withInstructions,
+} from "./prompts";
 import { buildIndex, retrieve } from "./retrieval";
 import { answer, endFrom } from "./stream";
 import type { AnswerEvent, FlowOptions, Turn } from "./types";
@@ -19,7 +26,8 @@ function keepHistory(history: readonly Turn[], budget: number): Turn[] {
   let tokens = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const turn = history[i] as Turn;
-    const cost = estimateTokens(turn.question) + estimateTokens(turn.answer);
+    const cost =
+      estimateTokens(withExcerpts(turn.question, turn.excerpts)) + estimateTokens(turn.answer);
     if (tokens + cost > budget * HISTORY_SHARE) break;
     kept.unshift(turn);
     tokens += cost;
@@ -49,10 +57,26 @@ function* rotate(pages: Numbered[][]) {
   }
 }
 
-function conversation(pages: string, history: readonly Turn[], question: string): ChatMessage[] {
-  const turns = [...history, { question, answer: "" }];
+/**
+ * The question's passages, taking turns with the best one for each excerpt from this page and
+ * its neighbours. Searching for both in one query buries the question's own matches.
+ */
+async function search(page: Numbered[], query: string, excerpts: readonly Excerpt[]) {
+  const index = await buildIndex(page);
+  const own = excerpts.filter(({ url }) => withoutHash(url) === withoutHash(page[0]?.doc.url));
+  const found = rotate([
+    retrieve(index, page, query),
+    ...own.map(({ text }) => retrieve(index, page, text, 1)),
+  ]);
+  return [...new Set(found)];
+}
+
+const withoutHash = (url = "") => url.split("#", 1)[0];
+
+function conversation(pages: string, turns: readonly Turn[]): ChatMessage[] {
   return turns.flatMap((turn, i) => {
-    const user = i === 0 && pages ? `${pages}\n\n${turn.question}` : turn.question;
+    const question = withExcerpts(turn.question, turn.excerpts);
+    const user = i === 0 && pages ? `${pages}\n\n${question}` : question;
     return i === turns.length - 1
       ? [{ role: "user" as const, content: user }]
       : [
@@ -63,28 +87,36 @@ function conversation(pages: string, history: readonly Turn[], question: string)
 }
 
 export async function* ask(
-  input: { question: string; docs: readonly PageDoc[]; history: readonly Turn[] },
+  input: {
+    question: string;
+    excerpts?: readonly Excerpt[];
+    docs: readonly PageDoc[];
+    history: readonly Turn[];
+  },
   llm: Llm,
   opts: FlowOptions,
 ): AsyncGenerator<AnswerEvent> {
+  const budget = budgetFor(opts.contextTokens);
+  const history = keepHistory(input.history, budget);
+  const turns = [...history, { question: input.question, excerpts: input.excerpts, answer: "" }];
   const system = withInstructions(
     (input.docs.length ? askSystem : generalSystem)(opts.outputLang),
     opts.instructions,
   );
-  const budget = budgetFor(opts.contextTokens);
-  const history = keepHistory(input.history, budget);
-  const fixed = [system, input.question, ...history.flatMap((t) => [t.question, t.answer])];
+  const fixed = [system, ...turns.flatMap((t) => [withExcerpts(t.question, t.excerpts), t.answer])];
   const limit = room(fixed, OUTPUT_TOKENS, budget);
   const all = numberChunks(input.docs);
   let chosen = all;
   if (estimateTokens(renderPassages(all)) > limit) {
-    const previous = history.at(-1)?.question ?? "";
+    const previous = history.at(-1);
+    const query = `${previous?.question ?? ""} ${input.question}`;
+    const excerpts = [...(input.excerpts ?? []), ...(previous?.excerpts ?? [])];
     let offset = 0;
     const ranked = await Promise.all(
       input.docs.map(async (doc) => {
         const page = all.slice(offset, offset + doc.chunks.length);
         offset += doc.chunks.length;
-        const found = retrieve(await buildIndex(page), page, `${previous} ${input.question}`);
+        const found = await search(page, query, excerpts);
         return found.length ? found : page;
       }),
     );
@@ -99,7 +131,7 @@ export async function* ask(
     {
       reasoning: true,
       system,
-      messages: conversation(renderPassages(chosen), history, input.question),
+      messages: conversation(renderPassages(chosen), turns),
       maxOutputTokens: OUTPUT_TOKENS,
       signal: opts.signal,
     },

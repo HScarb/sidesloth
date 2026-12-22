@@ -108,6 +108,33 @@ test("a closed page does not prevent citing a second tab, even when discarded", 
   );
 });
 
+test("when no page can be read, the excerpts are enough to answer from", async () => {
+  const job = question();
+  job.messages[0]?.parts.push({
+    type: "data-excerpt",
+    data: { ...page, n: 1, text: "Selected words", documentId: null },
+  });
+  vi.spyOn(fakeBrowser.tabs, "get").mockRejectedValue(new Error("closed"));
+  vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("en");
+  vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(async () => true);
+  await fakeBrowser.storage.local.set({
+    providers: { version: 2, providers: [job.target.provider] },
+  });
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      new Response(
+        'data: {"id":"test","object":"chat.completion.chunk","created":1,"model":"test","choices":[{"index":0,"delta":{"content":"Text"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        { headers: { "Content-Type": "text/event-stream" } },
+      ),
+    );
+  expect(await execute(job)).toEqual({
+    status: "done",
+    skippedPages: [{ tabId: 1, title: page.title, error: "changed" }],
+  });
+  expect(String(request.mock.calls[0]?.[1]?.body)).toContain("Selected words");
+});
+
 test.each(["closed", "navigated", "moved"])("regeneration never reads a %s tab", async (change) => {
   const tab = await fakeBrowser.tabs.create({ url: page.url });
   const get = vi.spyOn(fakeBrowser.tabs, "get");

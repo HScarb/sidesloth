@@ -4,6 +4,8 @@ import type { UIMessage } from "ai";
 import type { Citation } from "./types";
 
 export type PageRef = { tabId: number; url: string; title: string };
+/** Text the reader selected on a page and attached to a question. n is unique within the message. */
+export type Excerpt = PageRef & { n: number; text: string; documentId: string | null };
 export type Source = Citation & PageRef & { documentId: string };
 export type AgentTab = PageRef & {
   loaded: boolean;
@@ -46,6 +48,7 @@ export type ChatMetadata = { mode: Mode; createdAt: number } & (
 export type ChatDataParts = {
   trimmed: null;
   page: PageRef;
+  excerpt: Excerpt;
   sources: Source[];
   // Keep full tab identities local for navigation checks across approvals.
   tabs: AgentTab[];

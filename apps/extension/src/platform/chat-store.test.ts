@@ -218,6 +218,28 @@ test("old records and five-page questions round trip, summaries require exactly 
   expect(turnSchema.parse(turn)).toEqual(turn);
 });
 
+test("a question takes ten excerpts of 6,000 characters in all; a summary takes none", () => {
+  const send = (sizes: number[], change: object = {}) => {
+    const excerpts = sizes.map((size, i) => ({
+      type: "data-excerpt",
+      data: { ...page, n: i + 1, text: "x".repeat(size), documentId: null, ...change },
+    }));
+    return messageSchema.safeParse({ ...question, parts: [question.parts[0], ...excerpts] });
+  };
+  expect(send(Array(10).fill(600)).data?.parts).toHaveLength(11);
+  expect(send([5999, 1], { documentId: "doc" }).success).toBe(true);
+  expect(send(Array(11).fill(1)).success).toBe(false);
+  expect(send([6000, 1]).success).toBe(false);
+  expect(send([0]).success).toBe(false);
+  expect(send([1, 1], { n: 1 }).success).toBe(false);
+  const summary = {
+    ...question,
+    metadata: { ...question.metadata, kind: "summary" },
+    parts: [question.parts[0], ...(send([1]).data?.parts.slice(1) ?? [])],
+  };
+  expect(messageSchema.safeParse(summary).success).toBe(false);
+});
+
 test("the message boundary checks roles, metadata, and which parts a user can send", () => {
   for (const invalid of [
     { ...question, metadata: answer.metadata },
