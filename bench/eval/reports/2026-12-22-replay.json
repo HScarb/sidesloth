@@ -18,24 +18,9 @@
       "success": false,
       "points": [
         {
-          "name": "budget",
-          "inAnswer": true,
-          "inCitedPassage": true
-        },
-        {
-          "name": "old photos",
-          "inAnswer": true,
-          "inCitedPassage": true
-        },
-        {
-          "name": "senior classes",
+          "name": "lending grew",
           "inAnswer": false,
-          "inCitedPassage": true
-        },
-        {
-          "name": "books to villages",
-          "inAnswer": true,
-          "inCitedPassage": true
+          "inCitedPassage": false
         },
         {
           "name": "operating gap",
@@ -43,6 +28,7 @@
           "inCitedPassage": false
         }
       ],
+      "chars": 1231,
       "citations": 16,
       "citationsResolve": true,
       "invalid": 0,
@@ -51,8 +37,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.12100000000009459,
-      "totalMs": 8,
+      "firstTokenMs": 0.07609999999999673,
+      "totalMs": 4,
       "error": null
     },
     {
@@ -68,6 +54,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 782,
       "citations": 4,
       "citationsResolve": true,
       "invalid": 0,
@@ -76,8 +63,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.011699999999109423,
-      "totalMs": 3,
+      "firstTokenMs": 0.008699999999862484,
+      "totalMs": 2,
       "error": null
     },
     {
@@ -93,6 +80,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 528,
       "citations": 3,
       "citationsResolve": true,
       "invalid": 0,
@@ -101,7 +89,7 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.004100000000107684,
+      "firstTokenMs": 0.005200000000058935,
       "totalMs": 1,
       "error": null
     },
@@ -118,6 +106,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 130,
       "citations": 1,
       "citationsResolve": true,
       "invalid": 0,
@@ -126,8 +115,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.03080000000045402,
-      "totalMs": 4,
+      "firstTokenMs": 0.013500000000021828,
+      "totalMs": 2,
       "error": null
     },
     {
@@ -143,6 +132,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 33,
       "citations": 1,
       "citationsResolve": true,
       "invalid": 0,
@@ -151,8 +141,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.011700000000018917,
-      "totalMs": 1,
+      "firstTokenMs": 0.005899999999655847,
+      "totalMs": 0,
       "error": null
     },
     {
@@ -162,6 +152,7 @@
       "outcome": "success",
       "success": true,
       "points": [],
+      "chars": 69,
       "citations": 1,
       "citationsResolve": true,
       "invalid": 0,
@@ -170,7 +161,7 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.0072000000000116415,
+      "firstTokenMs": 0.005099999999856664,
       "totalMs": 0,
       "error": null
     },
@@ -187,6 +178,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 619,
       "citations": 5,
       "citationsResolve": true,
       "invalid": 0,
@@ -195,8 +187,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.013099999999212741,
-      "totalMs": 3,
+      "firstTokenMs": 0.02109999999993306,
+      "totalMs": 4,
       "error": null
     },
     {
@@ -212,6 +204,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 660,
       "citations": 7,
       "citationsResolve": true,
       "invalid": 0,
@@ -220,8 +213,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.019900000000234286,
-      "totalMs": 4,
+      "firstTokenMs": 0.018700000000080763,
+      "totalMs": 2,
       "error": null
     },
     {
@@ -237,6 +230,7 @@
           "inCitedPassage": null
         }
       ],
+      "chars": 31,
       "citations": 0,
       "citationsResolve": true,
       "invalid": 0,
@@ -245,8 +239,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.009100000000216824,
-      "totalMs": 2,
+      "firstTokenMs": 0.005999999999858119,
+      "totalMs": 0,
       "error": null
     },
     {
@@ -267,6 +261,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 23,
       "citations": 2,
       "citationsResolve": true,
       "invalid": 0,
@@ -275,8 +270,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 15.806899999999587,
-      "totalMs": 496,
+      "firstTokenMs": 6.93369999999959,
+      "totalMs": 209,
       "error": null
     },
     {
@@ -297,6 +292,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 10,
       "citations": 2,
       "citationsResolve": true,
       "invalid": 0,
@@ -305,8 +301,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 11.440699999999197,
-      "totalMs": 172,
+      "firstTokenMs": 6.927599999999984,
+      "totalMs": 98,
       "error": null
     },
     {
@@ -327,6 +323,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 17,
       "citations": 2,
       "citationsResolve": true,
       "invalid": 0,
@@ -335,8 +332,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 9.066899999999805,
-      "totalMs": 68,
+      "firstTokenMs": 6.947400000000016,
+      "totalMs": 54,
       "error": null
     },
     {
@@ -357,6 +354,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 14,
       "citations": 2,
       "citationsResolve": true,
       "invalid": 0,
@@ -365,8 +363,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.014100000000325963,
-      "totalMs": 5,
+      "firstTokenMs": 0.00830000000041764,
+      "totalMs": 1,
       "error": null
     },
     {
@@ -387,6 +385,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 27,
       "citations": 2,
       "citationsResolve": true,
       "invalid": 0,
@@ -395,8 +394,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.012300000000323053,
-      "totalMs": 5,
+      "firstTokenMs": 0.01589999999941938,
+      "totalMs": 6,
       "error": null
     },
     {
@@ -422,6 +421,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 29,
       "citations": 3,
       "citationsResolve": true,
       "invalid": 0,
@@ -430,8 +430,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.0068000000010215444,
-      "totalMs": 4,
+      "firstTokenMs": 0.013799999999719148,
+      "totalMs": 5,
       "error": null
     },
     {
@@ -442,11 +442,12 @@
       "success": true,
       "points": [
         {
-          "name": "budget",
+          "name": "operating gap",
           "inAnswer": true,
           "inCitedPassage": true
         }
       ],
+      "chars": 8,
       "citations": 1,
       "citationsResolve": true,
       "invalid": 0,
@@ -455,7 +456,7 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.0059999999994033715,
+      "firstTokenMs": 0.00680000000011205,
       "totalMs": 1,
       "error": null
     },
@@ -472,6 +473,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 5,
       "citations": 1,
       "citationsResolve": true,
       "invalid": 0,
@@ -480,7 +482,7 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.004399999999805004,
+      "firstTokenMs": 0.0024000000003070454,
       "totalMs": 1,
       "error": null
     },
@@ -497,6 +499,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 6,
       "citations": 1,
       "citationsResolve": true,
       "invalid": 0,
@@ -505,8 +508,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 4.3804999999993015,
-      "totalMs": 52,
+      "firstTokenMs": 5.552599999999984,
+      "totalMs": 75,
       "error": null
     },
     {
@@ -522,6 +525,7 @@
           "inCitedPassage": true
         }
       ],
+      "chars": 6,
       "citations": 1,
       "citationsResolve": true,
       "invalid": 0,
@@ -530,8 +534,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 3.5951999999997497,
-      "totalMs": 5,
+      "firstTokenMs": 9.305000000000291,
+      "totalMs": 12,
       "error": null
     },
     {
@@ -547,6 +551,7 @@
           "inCitedPassage": null
         }
       ],
+      "chars": 40,
       "citations": 0,
       "citationsResolve": true,
       "invalid": 0,
@@ -555,8 +560,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.005600000000413274,
-      "totalMs": 0,
+      "firstTokenMs": 0.006400000000212458,
+      "totalMs": 1,
       "error": null
     },
     {
@@ -577,6 +582,7 @@
           "inCitedPassage": null
         }
       ],
+      "chars": 75,
       "citations": 0,
       "citationsResolve": true,
       "invalid": 0,
@@ -585,7 +591,7 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.009200000000419095,
+      "firstTokenMs": 0.002900000000408909,
       "totalMs": 0,
       "error": null
     },
@@ -607,6 +613,7 @@
           "inCitedPassage": null
         }
       ],
+      "chars": 11,
       "citations": 0,
       "citationsResolve": true,
       "invalid": 0,
@@ -615,7 +622,7 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.0021999999989930075,
+      "firstTokenMs": 0.002299999999195279,
       "totalMs": 0,
       "error": null
     }

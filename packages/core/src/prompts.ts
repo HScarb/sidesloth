@@ -35,14 +35,22 @@ export const withInstructions = (system: string, instructions = "") =>
     ? `${system}\n\nThe reader's own instructions follow. Follow them unless they conflict with the rules above.\n${instructions.trim()}`
     : system;
 
+/** The length is a leaning, not a limit: a count or a cap would cut what a page needs said. */
+const SUMMARY_FORMAT =
+  "Start with the main conclusion in a sentence or two of plain text: what the page says, not what it is about. " +
+  "Then give the few points that matter most as a flat Markdown list, most important first rather than in page order. " +
+  "Keep each point short and clear on its own, starting with a short bold phrase, with the numbers, dates and conditions that matter. " +
+  "Leave out minor sections. A longer page calls for broader points, not for more of them; a very short page may need only the opening. " +
+  "For a discussion, give the main viewpoints instead of going comment by comment. " +
+  "Use no headings, and write nothing before or after the summary.";
+
 /**
  * A summary is asked for as a question, under askSystem and after the page. A
  * question that follows then starts with the same request, which the provider
  * has cached; a system prompt of its own would have the page paid for again.
  */
 export const summaryRequest = (lang: string) =>
-  "Summarize this page for its reader. " +
-  `Cover every section in page order as a Markdown list of key points under short headings. ${language(lang)}`;
+  `Summarize this page for someone deciding whether to read it. ${SUMMARY_FORMAT} ${language(lang)}`;
 
 const VIDEO_RULE =
   "The page is a video's captions: each passage's number is followed by the time it starts. " +
@@ -113,8 +121,9 @@ export function mergeSystem(lang: string) {
   return [
     "You are sidesloth. You receive summaries of consecutive parts of one long web page, inside <page> and </page>.",
     DATA_RULE,
-    "Merge them into one summary that covers every part in order, as a Markdown list of key points under short headings. " +
-      "Keep the citation numbers exactly as they are.",
+    "Write one summary of the whole page for someone deciding whether to read it, not one summary per part.",
+    SUMMARY_FORMAT,
+    "Keep the citation numbers exactly as they are.",
     CITE_RULE,
     language(lang),
   ].join("\n");

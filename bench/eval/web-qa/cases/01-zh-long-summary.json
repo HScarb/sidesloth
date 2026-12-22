@@ -2,16 +2,21 @@
   "id": "zh-long-summary",
   "fixture": "zh-long-article",
   "lang": "zh-CN",
-  "description": "Long Chinese article (about 10,000 characters): a summary that covers the start, middle and end.",
+  "description": "Long Chinese article (about 10,000 characters): a short summary that gives the main result and the main open problem, not every section.",
   "turns": [
     {
       "task": "summarize",
       "points": [
-        { "name": "budget", "keywords": ["六百八十万"], "in": "start" },
-        { "name": "old photos", "keywords": ["老照片"], "in": "middle" },
-        { "name": "senior classes", "keywords": ["银发数字课堂"], "in": "middle" },
-        { "name": "books to villages", "keywords": ["送书到村"], "in": "middle" },
-        { "name": "operating gap", "keywords": ["一百一十万", "运营经费"], "in": "end" }
+        {
+          "name": "lending grew",
+          "keywords": ["167%", "61,500", "61500", "六万一千五百", "6.15万", "6.15 万"],
+          "in": "middle"
+        },
+        {
+          "name": "operating gap",
+          "keywords": ["一百一十万", "110万", "110 万", "运营经费"],
+          "in": "end"
+        }
       ]
     }
   ]

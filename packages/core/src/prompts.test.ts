@@ -32,6 +32,18 @@ test("a page summary has no question to follow, so it names the language", async
   expect(llm.calls[0]?.messages.at(-1)?.content).toMatch(/Summarize this page.*tag "zh-CN"\.$/);
 });
 
+test("a short page and the merge of a long one ask for the conclusion first, then only what matters", async () => {
+  const short = createFakeLlm(() => ({ text: ["ok"] }));
+  await drain(summarize(shortDoc, short, opts()));
+  const long = createFakeLlm(() => ({ text: ["ok"] }));
+  await drain(summarize(longDoc, long, opts()));
+  for (const request of [short.calls[0]?.messages.at(-1)?.content, long.calls.at(-1)?.system]) {
+    expect(request).toMatch(/Start with the main conclusion.*most important first/);
+    expect(request).not.toMatch(/every section|covers every part|page order as/);
+  }
+  expect(long.calls.at(-1)?.system).toContain("Keep the citation numbers exactly as they are");
+});
+
 test("the reader's prompt goes after the built-in rules, and only to the call that writes the answer", async () => {
   const own = { ...opts(), instructions: `  ${RULE}\n` };
   const [answer] = await systems((llm) => ask(question, llm, own));

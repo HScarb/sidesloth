@@ -198,6 +198,8 @@ function check(turn: CaseTurn, docs: PageDoc[], result: Awaited<ReturnType<typeo
   return {
     success,
     points,
+    // Reported for the reviewer to judge, never a reason to fail.
+    chars: result.text.replace(/\[\d+\]\(cite:\d+\)/g, "").length,
     citations: labels.length,
     citationsResolve,
     invalid: result.end.invalidCitations,
@@ -350,11 +352,11 @@ writeFileSync(
   `${JSON.stringify({ summary, rows }, null, 2)}\n`,
 );
 const table = [
-  "| case | turn | task | outcome | points (answer / cited passage) | citations | invalid | tokens | input at full price | input from cache | first token ms | total ms | pass |",
-  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  "| case | turn | task | outcome | points (answer / cited passage) | chars | citations | invalid | tokens | input at full price | input from cache | first token ms | total ms | pass |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ...rows.map(
     (r) =>
-      `| ${r.case} | ${r.turn} | ${r.task} | ${r.outcome} | ${r.points.map((p) => `${p.name}: ${p.inAnswer ? "yes" : "no"} / ${p.inCitedPassage === null ? "n/a" : p.inCitedPassage ? "yes" : "no"}`).join("; ") || "none"} | ${r.citations} | ${r.invalid} | ${r.tokens ?? "n/a"} | ${r.input?.full ?? "n/a"} | ${r.input?.cached ?? "n/a"} | ${r.firstTokenMs === null ? "n/a" : Math.round(r.firstTokenMs)} | ${r.totalMs} | ${r.success ? "yes" : "no"} |`,
+      `| ${r.case} | ${r.turn} | ${r.task} | ${r.outcome} | ${r.points.map((p) => `${p.name}: ${p.inAnswer ? "yes" : "no"} / ${p.inCitedPassage === null ? "n/a" : p.inCitedPassage ? "yes" : "no"}`).join("; ") || "none"} | ${r.chars} | ${r.citations} | ${r.invalid} | ${r.tokens ?? "n/a"} | ${r.input?.full ?? "n/a"} | ${r.input?.cached ?? "n/a"} | ${r.firstTokenMs === null ? "n/a" : Math.round(r.firstTokenMs)} | ${r.totalMs} | ${r.success ? "yes" : "no"} |`,
   ),
 ];
 writeFileSync(
