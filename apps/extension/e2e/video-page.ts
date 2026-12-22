@@ -6,7 +6,7 @@ export const VIDEO_A = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
 export const VIDEO_SILENT = "https://www.youtube.com/watch?v=sssssssssss";
 export const VIDEO_B = "https://www.youtube.com/watch?v=bbbbbbbbbbb";
 
-const html = `<!doctype html><title>Video</title>
+export const html = `<!doctype html><title>Video</title>
 <style>
   html { background: #fff; font-size: 10px } html.night { background: #0f0f0f }
   body { margin: 0 } #columns { display: flex } #primary { flex: 1 } #secondary { width: 400px }

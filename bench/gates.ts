@@ -12,6 +12,8 @@ export const GATES = {
   highlightInjectMs: 50,
   /** Long tasks on the page while highlighting (reading itself is reported only). */
   pageLongTasksOutsideRead: 0,
+  /** Long tasks on a video page from its load until the summary box shows a saved summary. */
+  videoLongTasks: 0,
   /** Inject + parse + chunk of the 10,000-character Chinese fixture, P95 (decision rule 3). */
   readMs: 150,
 } as const;

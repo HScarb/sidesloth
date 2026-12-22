@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { html as videoPage } from "../../apps/extension/e2e/video-page.ts";
 import { GATES, RUNS, WARMUP } from "../gates.ts";
 import { type Launched, launch, root } from "../lib/launch.ts";
 import {
@@ -133,6 +134,45 @@ async function inject(x: Launched, fixture: string, file: "/reader.js" | "/highl
   };
 }
 
+/** A YouTube stand-in whose summary is already saved, so nothing is asked of the site or a model. */
+async function video(x: Launched) {
+  await x.context.route("https://www.youtube.com/watch?*", (route) =>
+    route.fulfill({ contentType: "text/html", body: videoPage }),
+  );
+  const chapter = (i: number) =>
+    `### Chapter ${i} [${i}:00](time:${i * 60})\n${`- **Point**: what is said here [${i}:30](time:${i * 60 + 30})\n`.repeat(4)}`;
+  const text = `An overview.\n\n- **Point**: a takeaway\n\n${Array.from({ length: 10 }, (_, i) => chapter(i)).join("\n")}`;
+  const panel = await x.context.newPage();
+  await panel.goto(x.panelUrl);
+  await panel.evaluate(async (text) => {
+    const chrome = Reflect.get(globalThis, "chrome") as {
+      storage: { local: { set(items: object): Promise<void> } };
+    };
+    const summary = { key: "youtube:aaaaaaaaaaa:1", text, model: "bench" };
+    await chrome.storage.local.set({ "video-summaries": [summary] });
+  }, text);
+  const page = await x.context.newPage();
+  const times: number[] = [];
+  let tasks = 0;
+  for (let i = 0; i < WARMUP + runs; i++) {
+    await page.goto("https://www.youtube.com/watch?v=aaaaaaaaaaa");
+    await observe(page);
+    await page.waitForFunction(() =>
+      document
+        .querySelector("[data-sidesloth-video]")
+        ?.shadowRoot?.querySelector("[role=tabpanel] li"),
+    );
+    const shown = await page.evaluate(() => performance.now());
+    await page.waitForTimeout(60);
+    if (i < WARMUP) continue;
+    times.push(shown);
+    tasks += longTasks((await collected(page)).tasks).length;
+  }
+  await page.close();
+  await panel.close();
+  return { p95Ms: round(p95(times)), medianMs: round(median(times)), longTasks: tasks };
+}
+
 async function measure(build: string) {
   const x = await launch(build);
   try {
@@ -151,7 +191,8 @@ async function measure(build: string) {
       await inject(x, "en-mdn-array", "/reader.js"),
     ];
     const highlight = await inject(x, "zh-long-article", "/highlight.js");
-    return { cold, input, expanded, read, highlight, background, outside: x.outside.slice() };
+    const box = await video(x);
+    return { cold, input, expanded, read, highlight, box, background, outside: x.outside.slice() };
   } finally {
     await x.close();
   }
@@ -193,6 +234,12 @@ function verdicts(r: Result) {
       value: r.highlight.longTasks,
       limit: GATES.pageLongTasksOutsideRead,
       ok: r.highlight.longTasks <= GATES.pageLongTasksOutsideRead,
+    },
+    {
+      gate: "video page long tasks",
+      value: r.box.longTasks,
+      limit: GATES.videoLongTasks,
+      ok: r.box.longTasks <= GATES.videoLongTasks,
     },
     {
       gate: "read P95 (zh-long-article)",
