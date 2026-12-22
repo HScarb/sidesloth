@@ -235,8 +235,10 @@ async function* invoke(
         abortSignal: req.signal,
         stopWhen: sdk.ai.isStepCount(1),
         tools: steps && probe !== "text" ? req.tools : undefined,
-        toolApproval: steps ? req.toolApproval : undefined,
-        toolCallConcurrency: 1,
+        repairToolCall: async ({ toolCall }) => {
+          const input = steps ? req.repairInput?.(toolCall.toolName, toolCall.input) : null;
+          return input ? { ...toolCall, input } : null;
+        },
         toolChoice: probe === "text" ? undefined : probe,
         onError: ({ error }) => noteError(error),
         onChunk: ({ chunk }) => {
@@ -249,13 +251,10 @@ async function* invoke(
         },
       });
       if (steps) {
-        // The SDK updates the supplied message in place when previously
-        // approved tools finish. Keep the caller's stored parts untouched.
         const stream = result.toUIMessageStream({
           // Reasoning and its provider metadata go back to the same model next step.
           sendReasoning: true,
           sendStart: false,
-          redactToolErrors: true,
           // HTTP errors may arrive only as stream parts. Capture them before
           // the SDK replaces them with a generic UI error string.
           messageMetadata: ({ part }) => {
@@ -265,9 +264,6 @@ async function* invoke(
         });
         for await (const message of sdk.ai.readUIMessageStream({
           stream,
-          message: req.initialParts
-            ? { id: "", role: "assistant", parts: structuredClone(req.initialParts) }
-            : undefined,
           onError: noteError,
         })) {
           if (req.signal.aborted) break;
@@ -329,7 +325,6 @@ export async function probeText(
     system: "Reply with OK.",
     messages: [{ role: "user", content: "ping" }],
     tools: {},
-    toolApproval: {},
     signal: opts.signal ?? new AbortController().signal,
   };
   for await (const event of invoke(target, opts.fetch, request, "text")) {
@@ -353,7 +348,6 @@ export async function testModel(
     system: "Call the ping tool once.",
     messages: [{ role: "user", content: "ping" }],
     tools: { ping: { inputSchema: z.object({}) } },
-    toolApproval: {},
     signal: opts.signal ?? new AbortController().signal,
   };
   const { protocol } = target;

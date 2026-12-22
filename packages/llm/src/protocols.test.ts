@@ -30,8 +30,7 @@ async function step(t: Target, fetch: typeof globalThis.fetch, over: Partial<Ste
   for await (const event of createLlm(t, { fetch }).step({
     system: "system prompt",
     messages: [{ role: "user", content: "question" }],
-    tools: { ping: { inputSchema: z.object({}), execute: async () => "pong" } },
-    toolApproval: () => undefined,
+    tools: { ping: { inputSchema: z.object({}) } },
     signal: new AbortController().signal,
     ...over,
   }))
@@ -92,7 +91,7 @@ describe("one tool step per protocol", () => {
     );
     expect(call).toMatchObject({ outcome: "success" });
     expect(parts).toContainEqual(
-      expect.objectContaining({ type: "tool-ping", state: "output-available", output: "pong" }),
+      expect.objectContaining({ type: "tool-ping", state: "input-available", input: {} }),
     );
   });
 });
@@ -398,7 +397,7 @@ describe("provider state goes back to the same model", () => {
       const replayed = replay({ body: fixture("deepseek-stream.sse") });
       const llm = createLlm(target({ model: model(id) }), { fetch: replayed.fetch });
       const signal = new AbortController().signal;
-      const step = llm.step({ system: "s", messages, tools: {}, toolApproval: {}, signal });
+      const step = llm.step({ system: "s", messages, tools: {}, signal });
       for await (const _ of step);
       return replayed.requests[0]?.body.messages as Record<string, unknown>[];
     };

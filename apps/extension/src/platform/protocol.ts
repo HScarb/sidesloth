@@ -8,7 +8,14 @@ const answer = { id, answerId: id };
 export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("send"), id, message: messageSchema }),
   z.object({ type: z.literal("stop"), ...answer, runId: id }),
-  z.object({ type: z.literal("decide"), ...answer, approvalId: id, approved: z.boolean() }),
+  z.object({
+    type: z.literal("decide"),
+    ...answer,
+    approvalId: id,
+    approved: z.boolean(),
+    /** Not approved, because the reader has done it by hand. */
+    self: z.optional(z.boolean()),
+  }),
   z.object({ type: z.literal("resume"), ...answer, windowId: z.int() }),
   z.object({ type: z.literal("delete"), id }),
   z.object({ type: z.literal("clear") }),

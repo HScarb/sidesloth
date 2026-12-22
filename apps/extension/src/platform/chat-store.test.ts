@@ -492,3 +492,73 @@ test("tool states require matching input, approval and bounded output", () => {
   ])
     expect(partSchema.safeParse(invalid).success).toBe(false);
 });
+
+test("what the page tools remember and what is being asked survive storage; half an answer to it does not", () => {
+  const page = { tabId: 4, url: "https://hr.test/new", title: "HR" };
+  const action = {
+    do: "click",
+    kind: "submit",
+    mine: null,
+    role: "button",
+    name: "Submit",
+    row: "",
+    to: "https://hr.test/save",
+    fields: [["Phone", "139"]],
+    text: "",
+  };
+  const kept = [
+    {
+      type: "data-context",
+      data: {
+        docs: [{ ...page, letter: "a", documentId: "d" }],
+        sites: ["https://crm.test"],
+        opened: [9],
+      },
+    },
+    {
+      type: "data-act",
+      data: {
+        toolCallId: "t",
+        total: 2,
+        started: true,
+        steps: [
+          { do: "fill", ref: "a1", name: "Phone", value: "139", status: "done", confirmed: true },
+        ],
+        changes: ["+ x"],
+      },
+    },
+    { type: "data-approval", data: { ...page, toolCallId: "t", reason: "write", action } },
+    {
+      type: "data-approval",
+      data: { ...page, toolCallId: "t", reason: "site", sites: ["https://crm.test"] },
+    },
+    {
+      type: "data-approval",
+      data: { ...page, tabId: 0, toolCallId: "t", reason: "url", to: "https://x.test/?q=1" },
+    },
+    {
+      type: "tool-act",
+      toolCallId: "t",
+      state: "input-available",
+      input: { steps: [{ do: "click", ref: "a2" }] },
+    },
+    { type: "tool-open_page", toolCallId: "t", state: "input-available", input: { to: "back" } },
+    { type: "tool-snapshot", toolCallId: "t", state: "output-available", input: {}, output: "x" },
+  ];
+  for (const part of kept) expect(partSchema.parse(part)).toEqual(part);
+  for (const broken of [
+    { type: "data-approval", data: { ...page, toolCallId: "t", reason: "write" } },
+    {
+      type: "data-approval",
+      data: { ...page, toolCallId: "t", reason: "write", action: { ...action, mine: "anything" } },
+    },
+    { type: "tool-act", toolCallId: "t", state: "input-available", input: { steps: [] } },
+    {
+      type: "tool-act",
+      toolCallId: "t",
+      state: "input-available",
+      input: { steps: [{ do: "click", ref: "[a2]" }] },
+    },
+  ])
+    expect(partSchema.safeParse(broken).success).toBe(false);
+});

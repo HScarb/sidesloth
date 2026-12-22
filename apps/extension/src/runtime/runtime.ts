@@ -60,11 +60,15 @@ function lastAnswer(chat?: Conversation): Answer | undefined {
     return { ...last, metadata: last.metadata };
 }
 
-function decide(answer: Answer, approved: boolean, approvalId?: string): Answer {
+type Decision = { approved: boolean; self?: boolean };
+function decide(answer: Answer, { approved, self }: Decision, approvalId?: string): Answer {
   const parts = answer.parts.map((part): ChatPart => {
     if (!("state" in part) || part.state !== "approval-requested") return part;
     if (approvalId && part.approval.id !== approvalId) return part;
-    return { ...part, state: "approval-responded", approval: { ...part.approval, approved } };
+    // Kept as not approved, so that nothing can take it for leave to go ahead.
+    const reason = !approved && self ? { reason: "self" } : {};
+    const approval = { ...part.approval, approved, ...reason };
+    return { ...part, state: "approval-responded", approval };
   });
   return { ...answer, parts };
 }
@@ -155,7 +159,7 @@ export function createRuntime(options: Options) {
   async function finish(run: Run, turn: TurnState) {
     if (runs.get(run.chat.id) !== run) return;
     const final = transition(
-      turn.status === "stopped" ? decide(run.answer, false) : run.answer,
+      turn.status === "stopped" ? decide(run.answer, { approved: false }) : run.answer,
       turn,
       run.starts,
     );
@@ -180,8 +184,14 @@ export function createRuntime(options: Options) {
       abort: new AbortController(),
     };
     for (const part of answer.parts) {
-      if (part.type === "data-sources")
-        for (const source of part.data) run.origins.add(new URL(source.url).origin);
+      // Pages that were only looked at or operated have no passages to cite.
+      const pages =
+        part.type === "data-sources"
+          ? part.data
+          : part.type === "data-context"
+            ? part.data.docs
+            : [];
+      for (const { url } of pages) run.origins.add(new URL(url).origin);
     }
     runs.set(id, run);
     timer ??= setInterval(options.ping, 20_000);
@@ -269,7 +279,7 @@ export function createRuntime(options: Options) {
       if (!text || (user.metadata.kind === "summary" && (!page || user.metadata.mode !== "qa")))
         return failure;
       if (chat && last?.metadata.turn.status === "waiting")
-        chat = replace(chat, transition(decide(last, false), stopped));
+        chat = replace(chat, transition(decide(last, { approved: false }), stopped));
       chat ??= {
         id,
         version: 2,
@@ -289,7 +299,7 @@ export function createRuntime(options: Options) {
       if (!chat || !last || !turn || cmd.answerId !== last.id) return ok(turn);
       if (cmd.type === "stop") {
         if (turn.status !== "waiting" || cmd.runId !== last.metadata.runId) return ok(turn);
-        await save(replace(chat, transition(decide(last, false), stopped)));
+        await save(replace(chat, transition(decide(last, { approved: false }), stopped)));
         return ok(stopped);
       }
       if (cmd.type === "decide") {
@@ -301,7 +311,7 @@ export function createRuntime(options: Options) {
           )
         )
           return ok(turn);
-        const next = decide(last, cmd.approved, cmd.approvalId);
+        const next = decide(last, cmd, cmd.approvalId);
         if (next.parts.some((p) => "state" in p && p.state === "approval-requested")) {
           await save(replace(chat, transition(next, turn)));
           return ok(turn);

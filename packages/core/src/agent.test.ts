@@ -1,13 +1,7 @@
-import {
-  type CallRecord,
-  createLlm,
-  defaultPrefs,
-  type Llm,
-  type StepRequest,
-  type Target,
-} from "@sidesloth/llm";
+import { type CallRecord, createLlm, type Llm, type StepRequest } from "@sidesloth/llm";
 import { describe, expect, test, vi } from "vitest";
 import { expectOnlyAppends, longDoc, makeDoc, opts, shortDoc } from "../test/docs";
+import { provider, reply, type Step, target, user } from "../test/script";
 import { estimateTokens } from "./budget";
 import {
   type AgentTab,
@@ -17,33 +11,9 @@ import {
   historyOf,
   runAgent,
   type StateSource,
-  type TurnState,
   toolFailed,
 } from "./index";
 
-const target: Target = {
-  provider: {
-    id: "p1",
-    name: "Script",
-    enabled: true,
-    protocol: "chat",
-    endpoints: { chat: "https://model.test/v1" },
-    keys: [],
-    headers: [],
-    models: [],
-    fetchedAt: null,
-  },
-  model: {
-    id: "script",
-    enabled: true,
-    source: "manual",
-    listed: false,
-    info: {},
-    prefs: defaultPrefs(),
-  },
-  protocol: "chat",
-  effort: "high",
-};
 const source: StateSource = { provider: "p1", model: "script", protocol: "chat" };
 
 const tab = (id: number, url = shortDoc.url): AgentTab => ({
@@ -53,84 +23,16 @@ const tab = (id: number, url = shortDoc.url): AgentTab => ({
   loaded: true,
   access: "granted",
 });
-function user(text = "Compare"): ChatMessage {
-  return {
-    id: "q",
-    role: "user",
-    metadata: { mode: "agent", createdAt: 0, windowId: 1 },
-    parts: [{ type: "text", text }],
-  };
-}
-function reply(
-  parts: ChatPart[] = [],
-  turn: TurnState = { status: "running" },
-  calls: CallRecord[] = [],
-): ChatMessage {
-  return {
-    id: "a",
-    role: "assistant",
-    metadata: {
-      mode: "agent",
-      createdAt: 0,
-      updatedAt: 0,
-      model: "test",
-      runId: "run",
-      calls,
-      turn,
-    },
-    parts,
-  };
-}
+const noPages = {
+  attach: async () => "Cannot use this page.",
+  open: async () => "Cannot open this page.",
+};
 const text = (text: string): ChatPart => ({ type: "text", text });
 const list = { name: "list_tabs", arguments: "{}" };
 const read = (tabId: number, extra = {}) => ({
   name: "read_tab",
   arguments: JSON.stringify({ tabId, ...extra }),
 });
-
-type Step =
-  | { think: string; say: string | (typeof list)[] }
-  | string
-  | (typeof list)[]
-  | { status: number; message: string }
-  | { finish: string };
-// Exercise the SDK's actual tool approval and UI streams, with no live provider.
-function provider(script: Step[]) {
-  const requests: string[] = [];
-  const llm = createLlm(target, {
-    fetch: async (_, init) => {
-      requests.push(String(init?.body));
-      const next = script.shift() ?? "unexpected";
-      const thinks = typeof next === "object" && "think" in next;
-      const step = thinks ? next.say : next;
-      if (typeof step === "object" && "status" in step)
-        return Response.json({ error: { message: step.message } }, { status: step.status });
-      const chunk = (delta: unknown, finish_reason: string | null = null) =>
-        `data: ${JSON.stringify({ id: "replay", model: "script", created: 0, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
-      const stream = Array.isArray(step)
-        ? step
-            .map((fn, index) =>
-              chunk({
-                tool_calls: [
-                  {
-                    type: "function",
-                    id: `call-${requests.length}-${index}`,
-                    index,
-                    function: fn,
-                  },
-                ],
-              }),
-            )
-            .join("")
-        : chunk({ content: typeof step === "string" ? step : "partial" });
-      return new Response(
-        `${thinks ? chunk({ reasoning_content: next.think }) : ""}${stream}${chunk({}, Array.isArray(step) ? "tool_calls" : typeof step === "string" ? "stop" : step.finish)}data: [DONE]\n\n`,
-        { headers: { "Content-Type": "text/event-stream" } },
-      );
-    },
-  });
-  return { llm, requests };
-}
 
 function setup(script: Step[], pages = [shortDoc]) {
   const { llm, requests } = provider(script);
@@ -142,6 +44,7 @@ function setup(script: Step[], pages = [shortDoc]) {
       doc: pages[t.tabId - 1] ?? shortDoc,
       documentId: `document-${t.tabId}`,
     })),
+    ...noPages,
   };
   const saved: ChatMessage[] = [];
   const updates: ChatMessage[] = [];
@@ -731,7 +634,12 @@ describe("reasoning and provider state", () => {
     const turn = await runAgent({
       messages: [user(), first],
       llm,
-      tabs: { list: async () => [tab(1)], inspect: async () => tab(1), read: async () => "" },
+      tabs: {
+        list: async () => [tab(1)],
+        inspect: async () => tab(1),
+        read: async () => "",
+        ...noPages,
+      },
       ...opts(),
       source: calling,
       update: async (parts) => {

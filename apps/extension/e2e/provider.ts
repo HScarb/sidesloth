@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { expect } from "@playwright/test";
+import type { ToolName } from "@sidesloth/core/tools";
 import { test as base } from "./fixtures";
 import { providerSettings, storeModels } from "./models";
 
@@ -11,6 +12,7 @@ const recordings = {
   anthropic: fixture("anthropic-stream.sse"),
 };
 
+let toolCalls = 0;
 /** No headers until the test writes. Keep one real HTTP connection open across panel lifetimes. */
 function reply(path: string, body: string, response: ServerResponse) {
   const protocol = path.endsWith("/messages") ? "anthropic" : "chat";
@@ -51,13 +53,13 @@ function reply(path: string, body: string, response: ServerResponse) {
       end("stop");
     },
     cutOff: () => end("length"),
-    tool(name: "list_tabs" | "read_tab", input: object) {
+    tool(name: ToolName, input: object) {
       chunk({
         role: "assistant",
         tool_calls: [
           {
             index: 0,
-            id: `call_${name}`,
+            id: `call_${name}_${++toolCalls}`,
             type: "function",
             function: { name, arguments: JSON.stringify(input) },
           },

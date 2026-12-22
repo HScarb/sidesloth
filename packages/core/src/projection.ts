@@ -1,8 +1,10 @@
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart } from "ai";
 import { estimateTokens, MEDIA_TOKENS } from "./budget";
-import type { ChatMessage, ChatPart, Excerpt, Source, StateSource } from "./chat";
+import type { ChatMessage, ChatPart, Excerpt, PageContext, Source, StateSource } from "./chat";
 import { type Files, filesOf, withFiles } from "./files";
 import { attribute, summaryRequest, withExcerpts } from "./prompts";
+import { actOutput, withoutPage } from "./tools/record";
+import { changesPages, isToolType } from "./tools/table";
 import type { Turn } from "./types";
 
 function plain(text: string) {
@@ -43,8 +45,8 @@ export function historyOf(messages: readonly ChatMessage[], lang: string): Turn[
   return history;
 }
 
-export function isCall(part: ChatPart): part is ToolUIPart {
-  return part.type === "tool-list_tabs" || part.type === "tool-read_tab";
+export function isCall(part: { type: string }): part is ToolUIPart {
+  return isToolType(part.type);
 }
 
 export function answered(part: ChatPart): boolean {
@@ -72,6 +74,38 @@ export function completedParts(parts: ChatPart[], resume: boolean) {
   return last.some(answered) ? parts : parts.slice(0, start);
 }
 
+/**
+ * The parts of an answer that is over. When it was stopped in the middle of an
+ * action, that step stays: the model must know what was done to the page, and
+ * that what was begun may have been done too.
+ */
+function closedParts(parts: ChatPart[]): ChatPart[] {
+  const start = parts.findLastIndex((p) => p.type === "step-start");
+  const last = parts.slice(Math.max(0, start));
+  const records = new Map(
+    last.flatMap((p) => (p.type === "data-act" ? [[p.data.toolCallId, p.data]] : [])),
+  );
+  if (!last.some((p) => isCall(p) && !answered(p) && records.has(p.toolCallId)))
+    return completedParts(parts, false);
+  return parts.flatMap((p): ChatPart[] => {
+    if (!isCall(p) || answered(p)) return [p];
+    if (p.state === "input-streaming") return [];
+    const { type, toolCallId, input, callProviderMetadata } = p;
+    const record = records.get(toolCallId);
+    const output = record ? actOutput(record) : "Not run: the user stopped this answer.";
+    return [
+      {
+        type,
+        toolCallId,
+        input,
+        state: "output-available",
+        output,
+        ...(callProviderMetadata && { callProviderMetadata }),
+      },
+    ];
+  });
+}
+
 const CLEARED = "Tool result cleared to save room. Read again if you need it.";
 const isMark = (part: ChatPart) => part.type === "data-trimmed";
 
@@ -87,6 +121,33 @@ export function numbered(messages: readonly ChatMessage[]): Source[] {
     ({ metadata, parts }) => metadata.mode === "agent" && sourcesOf(parts).length,
   );
   return sourcesOf(last?.parts ?? []);
+}
+
+/** What the page tools remember, carried from answer to answer. */
+export function pageContext(messages: readonly ChatMessage[]): PageContext {
+  const all = messages.flatMap(({ parts }) =>
+    parts.flatMap((p) => (p.type === "data-context" ? [p.data] : [])),
+  );
+  return all.at(-1) ?? { docs: [], sites: [], opened: [] };
+}
+
+const ADDRESS =
+  /(?:https?:\/\/|\b(?:[a-z\d-]+\.)+[a-z]{2,}(?=[/:?#]|\b))[^\s<>"'`，。、；：！？（）()【】「」]*/gi;
+
+/** Addresses in the reader's own words. Titles, selections and files are not theirs. */
+export function typedAddresses(messages: readonly ChatMessage[]): Set<string> {
+  const texts = messages.flatMap((m) =>
+    m.role === "user" && !isSummary(m) ? [messageText(m)] : [],
+  );
+  return new Set(
+    texts.flatMap((text) =>
+      [...text.matchAll(ADDRESS)].flatMap(([found]) => {
+        const address = found.replace(/[.,;:!?]+$/, "");
+        const url = /^https?:/i.test(address) ? address : `https://${address}`;
+        return URL.canParse(url) ? [new URL(url).href] : [];
+      }),
+    ),
+  );
 }
 
 const sameSource = (a?: StateSource, b?: StateSource) =>
@@ -168,7 +229,7 @@ function project(
       ? parts
       : status === "done"
         ? message.parts
-        : completedParts(message.parts, false);
+        : closedParts(message.parts);
     let content: Exclude<AssistantModelMessage["content"], string> = [];
     let results: ToolModelMessage["content"] = [];
     function flush() {
@@ -193,7 +254,7 @@ function project(
         const providerOptions = state ? p.providerMetadata : undefined;
         if (text) content.push({ type: "text", text, ...(providerOptions && { providerOptions }) });
       }
-      if (!isCall(p) || !(answered(p) || (current && p.state === "approval-responded"))) continue;
+      if (!isCall(p) || !answered(p)) continue;
       const toolCallId = p.toolCallId;
       const toolName = p.type.slice(5);
       const providerOptions = state ? p.callProviderMetadata : undefined;
@@ -204,16 +265,7 @@ function project(
         input: p.input ?? {},
         ...(providerOptions && { providerOptions }),
       });
-      if (p.state === "approval-responded") {
-        const approvalId = p.approval.id;
-        content.push({ type: "tool-approval-request", approvalId, toolCallId });
-        results.push({
-          type: "tool-approval-response",
-          approvalId,
-          approved: p.approval.approved,
-          reason: p.approval.approved ? undefined : "User denied this call. Do not retry.",
-        });
-      } else if (p.state === "output-denied") {
+      if (p.state === "output-denied") {
         results.push({
           type: "tool-result",
           toolCallId,
@@ -224,9 +276,14 @@ function project(
           },
         });
       } else {
-        const raw = p.state === "output-available" ? String(p.output) : "Tool failed.";
+        const raw =
+          p.state === "output-available"
+            ? String(p.output)
+            : (p.state === "output-error" && p.errorText) || "Tool failed.";
         const value = cleared
-          ? `${CLEARED} ${raw.match(/^\[\d+\]/gm)?.join(" ") ?? ""}`
+          ? changesPages(p)
+            ? withoutPage(raw)
+            : `${CLEARED} ${raw.match(/^\[\d+\]/gm)?.join(" ") ?? ""}`
           : isNumbered
             ? raw
             : raw.replace(/^\[\d+\] */gm, "");

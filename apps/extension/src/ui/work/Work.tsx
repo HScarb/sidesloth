@@ -1,82 +1,12 @@
 // Modified from ZCode v4/ConversationTurnGroup.tsx and components/ai-elements/chat-loading.tsx (Apache-2.0).
-import type { ChatDataParts, ChatMessage, TurnState } from "@sidesloth/core";
-import { type Component, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import type { ChatMessage, TurnState } from "@sidesloth/core";
+import { type Component, createMemo, createSignal, For, Show } from "solid-js";
 import type { Chat } from "../../chat/chat";
 import { Icon } from "../Icon";
 import { msg } from "../i18n";
+import { ApprovalCard, type Request } from "./Approval";
 import { Steps } from "./Steps";
-import { duration, title, type workOf } from "./work";
-
-type Approval = ChatDataParts["approval"];
-type Request = { id: string; page: Approval };
-
-function site(page: Approval) {
-  try {
-    return new URL(page.url).host;
-  } catch {
-    return page.url;
-  }
-}
-
-const ApprovalCard: Component<{
-  request: Request;
-  onDecide: (id: string, allow: boolean) => Promise<void>;
-}> = (props) => {
-  const page = () => props.request.page;
-  const title = () => page().title || site(page());
-  const grant = () => page().reason === "grant";
-  const [busy, setBusy] = createSignal(false);
-  let active = true;
-  onSettled(() => () => {
-    active = false;
-  });
-  const choose = async (allow: boolean) => {
-    setBusy(true);
-    try {
-      await props.onDecide(props.request.id, allow);
-    } finally {
-      if (active) setBusy(false);
-    }
-  };
-  return (
-    <fieldset
-      aria-label={msg("history_waiting")}
-      class="grid grid-cols-[16px_minmax(0,1fr)] gap-2.5 rounded-xl border border-action-border bg-input p-3"
-    >
-      <span class="mt-0.5 text-link">
-        <Icon name={grant() ? "lock" : "tabs"} />
-      </span>
-      <div>
-        <p class="font-medium">
-          {grant() ? msg("allow_title", title(), site(page())) : msg("load_title", title())}
-        </p>
-        <Show when={grant()}>
-          <p class="mt-0.5 text-[0.78125rem] text-muted">{msg("allow_hint")}</p>
-        </Show>
-        <div class="mt-2.5 flex flex-wrap gap-2 text-[0.8125rem]">
-          <button
-            type="button"
-            data-allow={page().reason}
-            class="btn-primary py-1.5"
-            disabled={busy()}
-            onClick={() => choose(true)}
-          >
-            {grant() ? msg("allow_site", site(page())) : msg("load_tab")}
-          </button>
-          <button
-            type="button"
-            data-skip={page().reason}
-            class="btn-ghost"
-            disabled={busy()}
-            onClick={() => choose(false)}
-          >
-            {msg("skip_tab")}
-          </button>
-        </div>
-      </div>
-    </fieldset>
-  );
-};
+import { actionText, confirmedActions, duration, title, type workOf } from "./work";
 
 export const Work: Component<{
   message: ChatMessage;
@@ -108,6 +38,10 @@ export const Work: Component<{
     }
     return result;
   });
+  /** Whether anything was sent is told from the record: models say "saved" when nothing was. */
+  const confirmed = createMemo(() =>
+    props.work.live ? null : confirmedActions(props.message.parts),
+  );
   return (
     <>
       <Show when={!props.work.live && props.work.hasWork}>
@@ -172,11 +106,21 @@ export const Work: Component<{
           <span class="shimmer">{msg("work_running")}</span> · {duration(elapsed(), true)}
         </div>
       </Show>
+      <Show when={confirmed()}>
+        {(actions) => (
+          <p data-confirmed={String(actions().length)} class="text-[0.78125rem] text-muted">
+            {actions().length
+              ? msg("act_confirmed", actions().map(actionText).join(" · "))
+              : msg("act_none")}
+          </p>
+        )}
+      </Show>
       <For each={requests()} keyed={(request) => request.id}>
         {(request) => (
           <ApprovalCard
             request={request()}
-            onDecide={(id, allow) => props.chat.decide(props.message.id, id, allow)}
+            chat={props.chat}
+            onDecide={(...choice) => props.chat.decide(props.message.id, ...choice)}
           />
         )}
       </For>

@@ -1,6 +1,16 @@
 // Shared by IndexedDB and the wire protocol. Keep the SDK out of the panel's startup bundle.
-import type { Attachment, ChatMessage, ChatMetadata, ChatPart, TurnState } from "@sidesloth/core";
+import type {
+  ActRecord,
+  Attachment,
+  ChatMessage,
+  ChatMetadata,
+  ChatPart,
+  PageAction,
+  PageContext,
+  TurnState,
+} from "@sidesloth/core";
 import { MAX_FILE_BYTES, MAX_FILES } from "@sidesloth/core/budget";
+import { TOOL_TYPES, type ToolType, validInput } from "@sidesloth/core/tools";
 import type { CallRecord, LlmError } from "@sidesloth/llm";
 import * as z from "zod/mini";
 import { EXCERPT_CHARS, MAX_EXCERPTS } from "./excerpt-limits";
@@ -53,7 +63,7 @@ export const turnSchema: z.ZodMiniType<TurnState> = z.discriminatedUnion("status
   }),
   z.object({
     status: z.literal("failed"),
-    kind: z.enum(["error", "cut-off", "full", "steps", "no-tools"]),
+    kind: z.enum(["error", "cut-off", "full", "steps", "no-tools", "stuck"]),
     error: z.optional(errorSchema),
     pageError: z.optional(pageError),
     skippedPages,
@@ -132,6 +142,54 @@ const attachment: z.ZodMiniType<Attachment> = z.object({
   kept: z.optional(z.int().check(z.minimum(1), z.maximum(99))),
 });
 const filePart = z.object({ type: z.literal("data-file"), id: dataId, data: attachment });
+const pageAction: z.ZodMiniType<PageAction> = z.object({
+  do: z.string(),
+  kind: z.nullable(z.enum(["submit", "delete", "write", "enter", "click"])),
+  mine: z.nullable(z.enum(["secret", "pay", "grant", "upload", "bank"])),
+  role: z.string(),
+  name: z.string(),
+  row: z.string(),
+  to: z.string(),
+  fields: z.array(z.tuple([z.string(), z.string()])),
+  text: z.string(),
+});
+const asked = { ...page, toolCallId: id };
+const approvalPart = z.object({
+  type: z.literal("data-approval"),
+  id: dataId,
+  data: z.discriminatedUnion("reason", [
+    z.object({ ...asked, reason: z.enum(["grant", "load"]) }),
+    z.object({ ...asked, reason: z.literal("site"), sites: z.array(z.string()) }),
+    z.object({ ...asked, reason: z.literal("url"), to: z.url() }),
+    z.object({ ...asked, reason: z.literal("write"), action: pageAction }),
+  ]),
+});
+const context: z.ZodMiniType<PageContext> = z.object({
+  docs: z.array(
+    z.object({ ...page, letter: z.string().check(z.regex(/^[a-z]{1,2}$/)), documentId: id }),
+  ),
+  sites: z.array(z.string()),
+  opened: z.array(count),
+});
+const act: z.ZodMiniType<ActRecord> = z.object({
+  toolCallId: id,
+  total: count,
+  started: z.boolean(),
+  steps: z.array(
+    z.object({
+      do: z.string(),
+      ref: z.optional(z.string()),
+      role: z.optional(z.string()),
+      name: z.optional(z.string()),
+      value: z.optional(z.string()),
+      status: z.enum(["done", "failed", "unknown", "denied", "user"]),
+      note: z.optional(z.string()),
+      submitted: z.optional(z.literal(true)),
+      confirmed: z.optional(z.literal(true)),
+    }),
+  ),
+  changes: z.array(z.string()),
+});
 const answerPart = z.discriminatedUnion("type", [
   answerText,
   reasoning,
@@ -139,11 +197,9 @@ const answerPart = z.discriminatedUnion("type", [
   z.object({ type: z.literal("data-trimmed"), data: z.null() }),
   z.object({ type: z.literal("data-sources"), id: dataId, data: z.array(source) }),
   z.object({ type: z.literal("data-tabs"), id: dataId, data: z.array(tab) }),
-  z.object({
-    type: z.literal("data-approval"),
-    id: dataId,
-    data: z.object({ ...page, toolCallId: id, reason: z.enum(["grant", "load"]) }),
-  }),
+  z.object({ type: z.literal("data-context"), id: dataId, data: context }),
+  z.object({ type: z.literal("data-act"), id: dataId, data: act }),
+  approvalPart,
 ]);
 
 const approval = {
@@ -155,16 +211,12 @@ const approval = {
 };
 const decision = { ...approval, reason: z.optional(z.string()) };
 const approved = z.optional(z.object({ ...decision, approved: z.literal(true) }));
-const input = z.strictObject({
-  tabId: z.optional(z.int().check(z.positive())),
-  part: z.optional(z.int().check(z.positive())),
-  query: z.optional(z.string().check(z.minLength(1))),
-});
 const tool = {
-  type: z.enum(["tool-list_tabs", "tool-read_tab"]),
+  type: z.enum(TOOL_TYPES as [ToolType, ...ToolType[]]),
   toolCallId: id,
   title: z.optional(z.string()),
-  input,
+  // What each tool takes is in the one table; see the refinement below.
+  input: z.json(),
   callProviderMetadata: providerMetadata,
 };
 const toolPart = z
@@ -210,8 +262,7 @@ const toolPart = z
     z.refine((part) => {
       // Partial and rejected arguments are display-only; neither is eligible for recovery.
       if (part.state === "input-streaming" || part.state === "output-error") return true;
-      if (part.type === "tool-list_tabs") return Object.keys(part.input).length === 0;
-      return part.input.tabId !== undefined;
+      return validInput(part);
     }),
   );
 

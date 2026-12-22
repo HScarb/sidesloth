@@ -1,12 +1,13 @@
 import type { CallRecord, Llm } from "@sidesloth/llm";
-import type { UIMessage } from "ai";
-import { agentTools, validCall } from "./agent-tools";
+import type { ToolUIPart, UIMessage } from "ai";
+import { agentTools, TOOL_SET, usageError } from "./agent-tools";
 import { agentBudget } from "./budget";
 import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState } from "./chat";
 import { createCitationRewriter } from "./citations";
 import type { Files } from "./files";
-import { answered, completedParts, contextFor, isCall, numbered } from "./projection";
+import { completedParts, contextFor, isCall } from "./projection";
 import { agentSystem, withInstructions } from "./prompts";
+import { repairInput, TOOLS, type ToolType, validInput } from "./tools/table";
 import type { OutputLang } from "./types";
 
 const MAX_STEPS = 20;
@@ -27,6 +28,50 @@ type AgentRequest = {
   files?: Files;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
+
+/** Asking for the same thing and getting the same answer this often leads nowhere. */
+const SAME_RESULT = 3;
+
+/** A call whose arguments cannot be used still gets an answer, so that the model can correct it. */
+function checked(p: UIMessage["parts"][number]): ToolUIPart | undefined {
+  const { type: name } = p;
+  if (!isCall(p)) {
+    if (!("toolCallId" in p) || p.state !== "output-error") return undefined;
+    return {
+      type: "tool-list_tabs",
+      toolCallId: p.toolCallId,
+      state: "output-error",
+      input: {},
+      errorText: `There is no tool called ${"toolName" in p ? p.toolName : name.slice(5)}. The tools are ${Object.keys(TOOLS).join(", ")}.`,
+    };
+  }
+  if (p.state === "input-streaming" || validInput(p)) return p;
+  const { type, toolCallId, callProviderMetadata } = p;
+  const given = p.input ?? ("rawInput" in p ? p.rawInput : undefined);
+  return {
+    type,
+    toolCallId,
+    state: "output-error",
+    input: given && typeof given === "object" ? given : {},
+    errorText: usageError(type as ToolType, given),
+    ...(callProviderMetadata && { callProviderMetadata }),
+  };
+}
+
+/** list_tabs and read_tab do no harm by being repeated, and the step limit ends them. */
+const COUNTED = ["tool-snapshot", "tool-act", "tool-open_page"];
+/** The last calls all asked for the same and got the same. */
+function isStuck(parts: ChatPart[]) {
+  const calls = parts.filter(isCall).slice(-SAME_RESULT);
+  const results = calls.map((p) =>
+    JSON.stringify([p.type, p.input, "output" in p ? p.output : p.state]),
+  );
+  return (
+    calls.length === SAME_RESULT &&
+    new Set(results).size === 1 &&
+    COUNTED.includes(calls[0]?.type ?? "")
+  );
+}
 
 // SDK snapshots repeat the entire text. Rewrite only its new suffix.
 function stepReader(sources: Source[]) {
@@ -60,12 +105,15 @@ function stepReader(sources: Source[]) {
       } else if (p.type === "reasoning") {
         if (p.state !== "streaming") stable.set(i, p);
         written.push(p);
-      } else if (
-        p.type === "step-start" ||
-        ((p.type === "tool-list_tabs" || p.type === "tool-read_tab") && validCall(p))
-      ) {
-        if (p.type === "step-start" || answered(p)) stable.set(i, p);
+      } else if (p.type === "step-start") {
+        stable.set(i, p);
         written.push(p);
+      } else {
+        const call = checked(p);
+        // Arguments still on their way would show as a call that is not one yet.
+        if (!call || call.state === "input-streaming") continue;
+        stable.set(i, call);
+        written.push(call);
       }
     }
     return written;
@@ -110,9 +158,7 @@ async function run({
   if (answer?.role !== "assistant" || !("calls" in answer.metadata))
     throw new Error("Missing running answer");
   const system = withInstructions(agentSystem(outputLang), instructions);
-  const refs =
-    messages.at(-2)?.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : [])) ?? [];
-  const runtime = agentTools(tabs, answer.parts, signal, refs, numbered(messages));
+  const runtime = agentTools({ tabs, messages, signal });
   let calls = answer.metadata.calls;
   let parts = completedParts(answer.parts, true);
   const waiting = () => parts.some((p) => isCall(p) && p.state === "approval-requested");
@@ -122,12 +168,16 @@ async function run({
     call?: CallRecord,
   ): TurnState => ({ status: "failed", kind, ...(call?.error && { error: call.error }) });
   const stopped: TurnState = { status: "stopped" };
-  parts = runtime.annotate(await runtime.recover(parts));
+  /** Runs what the model asked for, and what a stopped run left open. */
+  const settle = () =>
+    runtime.settle(parts, async (next) => {
+      if (signal.aborted) return;
+      parts = runtime.annotate(next);
+      await update(parts, calls, true);
+    });
+  await settle();
   if (signal.aborted) return stopped;
-  if (waiting()) {
-    await update(parts, calls, true);
-    return { status: "waiting" };
-  }
+  if (waiting()) return { status: "waiting" };
   const view = (shown = parts) => contextFor(messages, shown, system, source, files);
   /** Clears all that was read so far for good; false when that frees nothing. */
   const clear = async () => {
@@ -147,19 +197,16 @@ async function run({
     if (signal.aborted) return stopped;
     const context = view();
     runtime.setRoom(budget - context.size);
-    const initialParts = parts.filter(isCall).filter((p) => p.state === "approval-responded");
     const read = stepReader(runtime.sources);
-    let base = parts;
+    const base = parts;
     let written: ChatPart[] = [];
-    let results = 0;
     let call: CallRecord | undefined;
     for await (const event of llm.step({
       system,
       messages: context.messages,
       signal,
-      initialParts,
-      tools: runtime.tools,
-      toolApproval: runtime.policy(initialParts),
+      tools: TOOL_SET,
+      repairInput,
     })) {
       if (event.type === "end") {
         call = event.call;
@@ -167,20 +214,8 @@ async function run({
         break;
       }
       if (signal.aborted) continue;
-      const snapshot = read(event.parts);
-      // The SDK settles previously approved tools before opening this model step.
-      if (initialParts.length) {
-        const prefix = snapshot.slice(0, initialParts.length).filter(isCall);
-        base = parts.map((p) =>
-          isCall(p) && p.state === "approval-responded"
-            ? (prefix.find((r) => r.toolCallId === p.toolCallId) ?? p)
-            : p,
-        );
-      }
-      written = snapshot.slice(initialParts.length);
-      const count = snapshot.filter(answered).length;
-      await update(runtime.annotate([...base, ...written]), calls, count > results);
-      results = count;
+      written = read(event.parts);
+      await update(runtime.annotate([...base, ...written]), calls, false);
     }
     if (signal.aborted || call?.outcome === "cancelled") return stopped;
     if (!call) return failed("error");
@@ -199,12 +234,14 @@ async function run({
       return failed(unsupported ? "no-tools" : "error", call);
     }
     if (call.finish === "length" || call.finish === "content-filter") return failed("cut-off");
-    if (waiting()) return { status: "waiting" };
     if (!written.some(isCall)) {
       const text = written.some((p) => p.type === "text" && p.text.trim());
       return text && call.finish === "stop" ? { status: "done" } : failed("error");
     }
-    if (written.some((p) => isCall(p) && !answered(p))) return failed("error");
+    await settle();
+    if (signal.aborted) return stopped;
+    if (waiting()) return { status: "waiting" };
+    if (isStuck(parts)) return failed("stuck");
     step++;
   }
   return failed("steps");

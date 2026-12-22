@@ -519,17 +519,18 @@ export function createChat(deps: ChatDeps) {
     return part?.type === "data-approval" ? part.data : undefined;
   }
 
-  async function decide(answerId: string, approvalId: string, approved: boolean) {
+  /** self: not approved, because the reader has done it on the page. */
+  async function decide(answerId: string, approvalId: string, approved: boolean, self = false) {
     const page = pending(answerId, approvalId);
     if (!id || !page) return;
     const { signal } = selection;
-    if (approved) {
+    if (approved && (page.reason === "grant" || page.reason === "load")) {
       const user = messages.at(-2)?.metadata;
       if (!user || !("windowId" in user)) return;
       const allowed = await allowPage(page, user.windowId, signal).catch(() => false);
       if (!allowed || signal.aborted || !pending(answerId, approvalId)) return;
     }
-    await act({ type: "decide", id, answerId, approvalId, approved });
+    await act({ type: "decide", id, answerId, approvalId, approved, ...(self && { self }) });
   }
 
   async function refreshHistory() {

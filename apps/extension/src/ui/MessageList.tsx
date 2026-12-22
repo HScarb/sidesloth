@@ -119,6 +119,8 @@ function failure(turn: Failed, call: Finish): MessageKey {
       return "answer_full";
     case "steps":
       return "answer_steps";
+    case "stuck":
+      return "answer_stuck";
     case "no-tools":
       return "no_tools";
     case "error":

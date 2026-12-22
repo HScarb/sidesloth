@@ -2,6 +2,7 @@ import type { ChatPart } from "@sidesloth/core";
 import { expect, test, vi } from "vitest";
 import {
   activeStep,
+  confirmedActions,
   duration,
   enqueue,
   playback,
@@ -72,4 +73,20 @@ test("preview skips blank lines; queue preserves next and newest unless late", (
     { key: 1, text: "updated" },
     { key: 3 },
   ]);
+});
+
+test("what was done with approval is told from the record, and nothing is claimed without one", () => {
+  const record = (steps: { status: "done" | "denied"; confirmed?: true }[]): ChatPart => ({
+    type: "data-act",
+    data: {
+      toolCallId: "t",
+      total: 2,
+      started: false,
+      changes: [],
+      steps: steps.map((step) => ({ do: "click", name: "Submit", ...step })),
+    },
+  });
+  expect(confirmedActions([{ type: "text", text: "I saved it!" }])).toBeNull();
+  expect(confirmedActions([record([{ status: "done" }, { status: "denied" }])])).toEqual([]);
+  expect(confirmedActions([record([{ status: "done", confirmed: true }])])).toHaveLength(1);
 });

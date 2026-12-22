@@ -88,7 +88,7 @@
     "placeholders": { "title": { "content": "$1" } }
   },
   "question_general": { "message": "Ask a question" },
-  "agent_label": { "message": "What should Agent do? It can read other tabs in this window." },
+  "agent_label": { "message": "What should Agent do? It can read your tabs and operate pages." },
   "agent_general": { "message": "What should Agent do?" },
   "mode_label": { "message": "Mode for this message" },
   "mode_qa": { "message": "Q&A" },
@@ -194,7 +194,7 @@
   "tabs_closed": { "message": "Removed tabs that were closed or moved to another window." },
   "tabs_unavailable": { "message": "Couldn’t access a tab. Check the referenced pages." },
   "mode_agent_hint": {
-    "message": "Can read other tabs in this window. Their titles and URLs may be sent to your model provider."
+    "message": "Can read other tabs in this window and operate pages, asking you before it submits anything. Tab titles and URLs may be sent to your model provider."
   },
   "no_tools": { "message": "This model doesn’t support tool calls, so Agent is unavailable." },
   "change_model": { "message": "Choose another model" },
@@ -763,5 +763,89 @@
   "prefs_prompt_hint": {
     "message": "Added after the built-in prompt, whose rules on page content and citations come first. It is sent to your model provider with every question, Agent run and page summary, but not with video summaries."
   },
-  "prefs_failed": { "message": "The preference could not be read or saved. Try again." }
+  "prefs_failed": { "message": "The preference could not be read or saved. Try again." },
+  "answer_stuck": {
+    "message": "The Agent kept repeating the same step without getting anywhere. Take a look at the page."
+  },
+  "step_look": { "message": "Looking at" },
+  "step_look_done": { "message": "Looked at" },
+  "step_act": { "message": "Operating" },
+  "step_act_done": { "message": "Operated" },
+  "step_open": { "message": "Opening" },
+  "step_open_done": { "message": "Opened" },
+  "act_click": { "message": "Click" },
+  "act_fill": { "message": "Fill in" },
+  "act_press": { "message": "Press" },
+  "act_hover": { "message": "Point at" },
+  "act_scroll": { "message": "Scroll" },
+  "act_wait": { "message": "Wait for" },
+  "act_open": { "message": "Open" },
+  "act_done": { "message": "Done" },
+  "act_failed": { "message": "Failed" },
+  "act_unknown": { "message": "Not known whether it was done" },
+  "act_denied": { "message": "Not allowed" },
+  "act_user": { "message": "You did it" },
+  "act_sent": { "message": "Submitted" },
+  "act_none": {
+    "message": "Nothing was submitted, and nothing else that needs your approval was done."
+  },
+  "act_confirmed": {
+    "message": "Done with your approval: $LIST$",
+    "placeholders": { "list": { "content": "$1" } }
+  },
+  "confirm_submit": {
+    "message": "Submit a form on $SITE$?",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_delete": {
+    "message": "Do this on $SITE$?",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_write": {
+    "message": "Write this text on $SITE$?",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_enter": {
+    "message": "Press Enter in this box on $SITE$? It may send the text.",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_click": {
+    "message": "Click this on $SITE$?",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_control": { "message": "Control" },
+  "confirm_unnamed": { "message": "No name" },
+  "confirm_to": { "message": "Goes to" },
+  "confirm_row": { "message": "In" },
+  "confirm_empty": { "message": "empty" },
+  "confirm_allow": { "message": "Allow" },
+  "confirm_self": { "message": "I'll do it" },
+  "confirm_deny": { "message": "Don't allow" },
+  "confirm_continue": { "message": "Continue" },
+  "confirm_self_hint": { "message": "Do it on the page, where it is outlined, then continue." },
+  "confirm_switch": { "message": "Go to that tab" },
+  "mine_secret": { "message": "Passwords, codes and card numbers are for you to fill in." },
+  "mine_pay": { "message": "Payments are for you to make." },
+  "mine_grant": { "message": "Giving access to an account is for you to do." },
+  "mine_upload": { "message": "Uploading files is for you to do." },
+  "mine_bank": {
+    "message": "On the sites of banks and payment services, you do everything yourself."
+  },
+  "site_title": {
+    "message": "Let the Agent operate $SITE$?",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "site_hint": {
+    "message": "This conversation has read the sites below. What was read there may end up on the page it operates."
+  },
+  "url_title": { "message": "Open this address?" },
+  "url_hint": {
+    "message": "It is neither a link on a page nor something you typed. Check that it contains nothing of yours."
+  },
+  "url_open": { "message": "Open" },
+  "steps_acting": { "message": "$COUNT$ steps", "placeholders": { "count": { "content": "$1" } } },
+  "steps_acted": {
+    "message": "$COUNT$ steps done",
+    "placeholders": { "count": { "content": "$1" } }
+  }
 }

@@ -76,7 +76,7 @@
     "placeholders": { "title": { "content": "$1" } }
   },
   "question_general": { "message": "问点什么" },
-  "agent_label": { "message": "要 Agent 做什么？它可以读这个窗口里的其他标签页" },
+  "agent_label": { "message": "要 Agent 做什么？它可以读其他标签页，也能操作网页" },
   "agent_general": { "message": "要 Agent 做什么？" },
   "mode_label": { "message": "这条消息的模式" },
   "mode_qa": { "message": "问答" },
@@ -176,7 +176,7 @@
   "tabs_closed": { "message": "已移除关闭或移到其他窗口的标签页。" },
   "tabs_unavailable": { "message": "无法访问标签页，请检查引用的页面。" },
   "mode_agent_hint": {
-    "message": "可以读这个窗口里的其他标签页。标签页的标题和网址可能会发给模型服务商。"
+    "message": "可以读这个窗口里的其他标签页，也能操作网页，提交前会问你。标签页的标题和网址可能会发给模型服务商。"
   },
   "no_tools": { "message": "当前模型不支持工具调用，用不了 Agent。" },
   "change_model": { "message": "换一个模型" },
@@ -707,5 +707,82 @@
   "prefs_prompt_hint": {
     "message": "追加在内置提示词之后；与内置的网页内容和引用规则冲突时，以内置规则为准。每次提问、运行 Agent 和总结网页时都会发给模型服务商，视频总结不用它。"
   },
-  "prefs_failed": { "message": "偏好设置没能读取或保存，再试一次。" }
+  "prefs_failed": { "message": "偏好设置没能读取或保存，再试一次。" },
+  "answer_stuck": { "message": "Agent 一直在重复同一个操作，没有进展。请看一下页面。" },
+  "step_look": { "message": "正在查看" },
+  "step_look_done": { "message": "已查看" },
+  "step_act": { "message": "正在操作" },
+  "step_act_done": { "message": "已操作" },
+  "step_open": { "message": "正在打开" },
+  "step_open_done": { "message": "已打开" },
+  "act_click": { "message": "点击" },
+  "act_fill": { "message": "填写" },
+  "act_press": { "message": "按键" },
+  "act_hover": { "message": "悬停" },
+  "act_scroll": { "message": "滚动" },
+  "act_wait": { "message": "等待" },
+  "act_open": { "message": "打开" },
+  "act_done": { "message": "已完成" },
+  "act_failed": { "message": "失败" },
+  "act_unknown": { "message": "不知道是否完成" },
+  "act_denied": { "message": "未允许" },
+  "act_user": { "message": "你已处理" },
+  "act_sent": { "message": "已提交" },
+  "act_none": { "message": "没有提交表单，也没有做其他需要你同意的操作。" },
+  "act_confirmed": {
+    "message": "经你同意后执行：$LIST$",
+    "placeholders": { "list": { "content": "$1" } }
+  },
+  "confirm_submit": {
+    "message": "在 $SITE$ 提交表单？",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_delete": {
+    "message": "在 $SITE$ 执行这个操作？",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_write": {
+    "message": "在 $SITE$ 写入这段文字？",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_enter": {
+    "message": "在 $SITE$ 的这个输入框里按回车？这可能会把内容发出去。",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_click": {
+    "message": "在 $SITE$ 点击它？",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "confirm_control": { "message": "控件" },
+  "confirm_unnamed": { "message": "没有名称" },
+  "confirm_to": { "message": "发往" },
+  "confirm_row": { "message": "所在行" },
+  "confirm_empty": { "message": "空" },
+  "confirm_allow": { "message": "允许" },
+  "confirm_self": { "message": "我自己来" },
+  "confirm_deny": { "message": "不允许" },
+  "confirm_continue": { "message": "继续" },
+  "confirm_self_hint": { "message": "请在页面上完成（已标出位置），再点“继续”。" },
+  "confirm_switch": { "message": "切到该页" },
+  "mine_secret": { "message": "密码、验证码和卡号需要你自己填写。" },
+  "mine_pay": { "message": "付款需要你自己操作。" },
+  "mine_grant": { "message": "账号授权需要你自己操作。" },
+  "mine_upload": { "message": "上传文件需要你自己操作。" },
+  "mine_bank": { "message": "银行和支付网站上的操作都需要你自己完成。" },
+  "site_title": {
+    "message": "让 Agent 操作 $SITE$？",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "site_hint": { "message": "这段对话读过下面这些网站，读到的内容可能会被填进它操作的页面。" },
+  "url_title": { "message": "打开这个网址？" },
+  "url_hint": { "message": "它不是页面上的链接，也不是你输入的。请确认里面没有你的资料。" },
+  "url_open": { "message": "打开" },
+  "steps_acting": {
+    "message": "执行 $COUNT$ 步",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "steps_acted": {
+    "message": "已执行 $COUNT$ 步",
+    "placeholders": { "count": { "content": "$1" } }
+  }
 }

@@ -1,11 +1,4 @@
-import type {
-  FilePart,
-  ModelMessage,
-  TextPart,
-  ToolApprovalConfiguration,
-  ToolSet,
-  UIMessage,
-} from "ai";
+import type { FilePart, ModelMessage, TextPart, ToolSet, UIMessage } from "ai";
 
 /** Kept only to read call records saved before there was a single model. */
 export type Tier = "main" | "cheap";
@@ -71,10 +64,10 @@ export type StreamRequest = {
 export type StepRequest = {
   system: string;
   messages: ModelMessage[];
+  /** Schemas only. The caller runs the calls itself, in order, after the step. */
   tools: ToolSet;
-  toolApproval: ToolApprovalConfiguration<ToolSet, unknown>;
-  /** Only the approval-responded tools whose results will precede the new step. */
-  initialParts?: UIMessage["parts"];
+  /** Mends arguments that do not fit the schema; null leaves them as they are. */
+  repairInput?: (toolName: string, input: string) => string | null;
   signal: AbortSignal;
 };
 

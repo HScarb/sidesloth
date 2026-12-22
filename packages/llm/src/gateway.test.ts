@@ -199,8 +199,7 @@ async function step(fetch: typeof globalThis.fetch, over: Partial<StepRequest> =
     system: "system prompt",
     messages: [{ role: "user", content: "question" }],
     signal: new AbortController().signal,
-    tools: { ping: { inputSchema: z.object({}), execute: async () => "pong" } },
-    toolApproval: () => undefined,
+    tools: { ping: { inputSchema: z.object({}) } },
     ...over,
   }))
     events.push(event);
@@ -231,91 +230,31 @@ describe("one Agent step", () => {
     expect((await step(replay({ body: filtered }).fetch)).call.finish).toBe("content-filter");
   });
 
-  test("executes a tool once without starting another model call, or waits for approval", async () => {
-    const exec = vi.fn(async () => "pong");
-    const tools = { ping: { inputSchema: z.object({}), execute: exec } };
+  test("hands a call over with its arguments checked, and never starts another model call", async () => {
     const provider = replay({ body: toolStream });
-    const waiting = await step(provider.fetch, {
-      tools,
-      toolApproval: async () => ({ type: "user-approval" as const, reason: "permission" }),
-    });
-    expect(waiting.parts).toMatchObject([
-      { type: "step-start" },
-      {
-        type: "tool-ping",
-        state: "approval-requested",
-        toolCallId: "call_1",
-        approval: { requestReason: "permission" },
-      },
-    ]);
-    expect(exec).not.toHaveBeenCalled();
-    const result = await step(provider.fetch, { tools });
-    expect(exec).toHaveBeenCalledTimes(1);
+    const result = await step(provider.fetch);
     expect(result.parts).toMatchObject([
       { type: "step-start" },
-      { type: "tool-ping", state: "output-available", output: "pong" },
+      { type: "tool-ping", state: "input-available", toolCallId: "call_1", input: {} },
     ]);
     expect(result.call).toMatchObject({ outcome: "success", finish: "tool-calls" });
-    expect(provider.requests).toHaveLength(2);
+    expect(provider.requests).toHaveLength(1);
   });
 
-  test.each([true, false])(
-    "resumes a pending tool (approved: %s) before the new step",
-    async (approved) => {
-      const approval = { id: "approval1", approved };
-      const call = { toolCallId: "call_1", toolName: "ping", input: {} };
-      const pending = {
-        type: "tool-ping",
-        toolCallId: call.toolCallId,
-        input: {},
-        state: "approval-responded",
-        approval,
-      } as const;
-      const result = await step(replay({ body: fixture("ollama-stream.sse") }).fetch, {
-        messages: [
-          { role: "user", content: "ping" },
-          {
-            role: "assistant",
-            content: [
-              { type: "tool-call", ...call },
-              {
-                type: "tool-approval-request",
-                approvalId: approval.id,
-                toolCallId: call.toolCallId,
-              },
-            ],
-          },
-          {
-            role: "tool",
-            content: [{ type: "tool-approval-response", approvalId: approval.id, approved }],
-          },
-        ],
-        initialParts: [pending],
-      });
-      expect(result.call.outcome).toBe("success");
-      expect(result.parts).toMatchObject([
-        approved ? { state: "output-available", output: "pong" } : { state: "output-denied" },
-        { type: "step-start" },
-        { text: "Local answer." },
-      ]);
-      expect(pending.state).toBe("approval-responded");
-    },
-  );
-
-  test("a tool error is redacted in the snapshot without losing the model result", async () => {
-    const result = await step(replay({ body: toolStream }).fetch, {
-      tools: {
-        ping: {
-          inputSchema: z.object({}),
-          execute: async () => {
-            throw new Error(KEY);
-          },
-        },
-      },
+  test("arguments that do not fit can be mended, and are kept when they cannot", async () => {
+    const tools = { ping: { inputSchema: z.strictObject({ to: z.string() }) } };
+    const mended = await step(replay({ body: toolStream }).fetch, {
+      tools,
+      repairInput: (name, input) => (name === "ping" && input === "{}" ? '{"to":"you"}' : null),
     });
-    expect(result.parts?.at(-1)).toMatchObject({ state: "output-error" });
-    expect(result.call.outcome).toBe("success");
-    expect(JSON.stringify(result)).not.toContain("UNIQUEkey9f3b2");
+    expect(mended.parts?.at(-1)).toMatchObject({ state: "input-available", input: { to: "you" } });
+    const kept = await step(replay({ body: toolStream }).fetch, { tools, repairInput: () => null });
+    expect(kept.parts?.at(-1)).toMatchObject({
+      type: "tool-ping",
+      state: "output-error",
+      toolCallId: "call_1",
+    });
+    expect(kept.call.outcome).toBe("success");
   });
 
   test("aborting an in-flight step suppresses all later snapshots", async () => {
@@ -325,7 +264,6 @@ describe("one Agent step", () => {
       system: "s",
       messages: [{ role: "user", content: "q" }],
       tools: {},
-      toolApproval: {},
       signal: controller.signal,
     });
     const received: StepEvent[] = [];

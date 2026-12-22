@@ -342,3 +342,57 @@ test("an answer records the model's display name and who wrote its state; anothe
   expect(jobs[1]?.signal.aborted).toBe(true);
   await command({ type: "clear" });
 });
+
+/** A run that stopped to ask, with the page it was looking at. */
+async function asking() {
+  const h = harness();
+  const request = send("a");
+  await h.command({
+    ...request,
+    message: { ...request.message, metadata: { ...request.message.metadata, mode: "agent" } },
+  });
+  const done = Promise.withResolvers<void>();
+  await h.attach("a", (event) => {
+    if (event.type === "end") done.resolve();
+  });
+  const doc = { tabId: 4, url: "https://hr.test/new", title: "", letter: "a", documentId: "d" };
+  await h.jobs[0]?.update(
+    [
+      { type: "data-context", data: { docs: [doc], sites: [], opened: [] } },
+      {
+        type: "tool-act",
+        toolCallId: "t",
+        input: { steps: [{ do: "click", ref: "a1" }] },
+        state: "approval-requested",
+        approval: { id: "ask" },
+      },
+    ],
+    [],
+    true,
+  );
+  h.jobs[0]?.finish({ status: "waiting" });
+  await done.promise;
+  const answer = (await h.store.get("a"))?.messages.at(-1);
+  if (!answer) throw Error("no pending answer");
+  const decision = { type: "decide" as const, id: "a", answerId: answer.id, approvalId: "ask" };
+  return { ...h, decision };
+}
+
+test("a step the reader did by hand is never kept as approved", async () => {
+  const { command, jobs, decision } = await asking();
+  await command({ ...decision, approved: false, self: true });
+  expect(jobs[1]?.messages.at(-1)?.parts[1]).toMatchObject({
+    state: "approval-responded",
+    approval: { approved: false, reason: "self" },
+  });
+  await command({ type: "clear" });
+});
+
+test("a run that goes on still ends when a page it only looked at is revoked", async () => {
+  const { command, jobs, decision, revoke } = await asking();
+  await command({ ...decision, approved: true });
+  expect(jobs[1]?.signal.aborted).toBe(false);
+  revoke("https://hr.test");
+  expect(jobs[1]?.signal.aborted).toBe(true);
+  await command({ type: "clear" });
+});

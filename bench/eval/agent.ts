@@ -112,6 +112,9 @@ export async function evaluateAgent(
         const doc = docs[tabId - 1];
         return doc ? { doc, documentId: `fixture-${tabId}` } : "Tab missing";
       },
+      // These questions are about what pages say; operating them is bench/actions.
+      attach: async () => "This page cannot be operated.",
+      open: async () => "No page can be opened.",
     },
     update: async (next, records) => {
       parts = next;

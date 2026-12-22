@@ -1,11 +1,11 @@
 // Modified from ZCode ToolCallBlocks/{ToolSummaryRow,ToolLayout,renderers/fallback,QueuedSummaryContent}.tsx (Apache-2.0).
-import type { ChatMessage } from "@sidesloth/core";
+import type { ActStep, ChatMessage } from "@sidesloth/core";
 import { type Component, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { Chat } from "../../chat/chat";
 import { Icon } from "../Icon";
 import { type MessageKey, msg } from "../i18n";
 import { Arrow, createRolling, Following, Preview, Reasoning, ToolText } from "./Reasoning";
-import { activeStep, pending, type Step, statistics, type Tool } from "./work";
+import { actionText, activeStep, pending, type Step, statistics, type Tool } from "./work";
 
 export const Copy: Component<{ text: string; model?: string }> = (props) => {
   const label = () => (props.model === undefined ? "step_copy" : "copy_answer");
@@ -74,6 +74,40 @@ function detail(output: unknown, list: boolean) {
 type Context = { chat: Chat; message: ChatMessage; live: boolean; running: boolean };
 type CallProps = Context & { call: Tool; active: boolean };
 
+const recordOf = (message: ChatMessage, { toolCallId }: Tool) =>
+  message.parts.flatMap((part) =>
+    part.type === "data-act" && part.data.toolCallId === toolCallId ? [part.data] : [],
+  )[0];
+
+/** The tools that see and change a page as it is now. */
+function describeAction(call: Tool, active: boolean, { chat, message }: Context) {
+  const input = (call.input ?? {}) as { to?: unknown; find?: unknown; tabId?: unknown };
+  const textOf = (value: unknown) => (typeof value === "string" ? value : "");
+  if (call.type === "tool-act")
+    return {
+      icon: "agent" as const,
+      verb: msg(active ? "step_act" : "step_act_done"),
+      main: (recordOf(message, call)?.steps ?? []).map(actionText).join(" · "),
+    };
+  if (call.type === "tool-open_page") {
+    const to = textOf(input.to);
+    // A ref means nothing to the reader.
+    const main = /^[a-z]{1,2}\d+$/.test(to) ? "" : to;
+    return { icon: "tabs" as const, verb: msg(active ? "step_open" : "step_open_done"), main };
+  }
+  if (call.type !== "tool-snapshot") return undefined;
+  const docs = message.parts.flatMap((p) => (p.type === "data-context" ? p.data.docs : []));
+  const { tabId } = input;
+  const title = typeof tabId === "number" ? chat.tabTitle(message.id, tabId) : undefined;
+  const seen = docs.findLast((doc) => tabId === undefined || doc.tabId === tabId);
+  return {
+    icon: "page" as const,
+    verb: msg(active ? "step_look" : "step_look_done"),
+    main: title || seen?.title || seen?.url || "",
+    secondary: textOf(input.find),
+  };
+}
+
 function describe(call: Tool, active: boolean, context: Context) {
   if (call.type === "tool-list_tabs")
     return {
@@ -81,6 +115,8 @@ function describe(call: Tool, active: boolean, context: Context) {
       verb: msg(active ? "step_list" : "step_list_done"),
       main: msg("step_tabs"),
     };
+  const action = describeAction(call, active, context);
+  if (action) return action;
   const input = call.input;
   const tabId =
     input && typeof input === "object" && "tabId" in input && typeof input.tabId === "number"
@@ -161,6 +197,31 @@ function failed(context: CallProps) {
   );
 }
 
+const statusKeys: Record<ActStep["status"], MessageKey> = {
+  done: "act_done",
+  failed: "act_failed",
+  unknown: "act_unknown",
+  denied: "act_denied",
+  user: "act_user",
+};
+const ActSteps: Component<{ steps: ActStep[] }> = (props) => (
+  <ol data-act-steps class="mb-1.5 grid gap-0.5">
+    <For each={props.steps} keyed={false}>
+      {(step) => (
+        <li class="flex gap-1.5">
+          <span class="min-w-0 text-ink wrap-anywhere">
+            {actionText(step())}
+            {step().do === "fill" && step().value ? `: ${step().value}` : ""}
+          </span>
+          <span class="shrink-0">
+            {msg(step().submitted ? "act_sent" : statusKeys[step().status])}
+          </span>
+        </li>
+      )}
+    </For>
+  </ol>
+);
+
 const ToolRow: Component<CallProps> = (props) => {
   const [open, setOpen] = createSignal(false);
   const output = createMemo(() => {
@@ -194,7 +255,12 @@ const ToolRow: Component<CallProps> = (props) => {
             <Copy text={output()} />
           </div>
           <div data-step-detail class="max-h-60 overflow-auto whitespace-pre-wrap">
-            <ToolText text={output()} />
+            <Show when={recordOf(props.message, props.call)?.steps}>
+              {(steps) => <ActSteps steps={steps()} />}
+            </Show>
+            <Show when={props.call.state !== "approval-requested"}>
+              <ToolText text={output()} />
+            </Show>
           </div>
         </div>
       </Show>

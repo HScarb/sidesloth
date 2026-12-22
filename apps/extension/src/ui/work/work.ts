@@ -1,7 +1,8 @@
 // Modified from ZCode v4/{conversationTurnWorkSegments,conversationAssistantWorkItems,conversationWorkDuration,chatLoadingVisibility}.ts,
 // lib/workDuration.ts and ToolCallBlocks/QueuedSummaryContent.tsx (Apache-2.0).
-import type { ChatPart, TurnState } from "@sidesloth/core";
-import { language, msg } from "../i18n";
+import type { ActStep, ChatPart, TurnState } from "@sidesloth/core";
+import { changesPages, isToolType } from "@sidesloth/core/tools";
+import { language, type MessageKey, msg } from "../i18n";
 
 export type Tool = Extract<ChatPart, { type: `tool-${string}` }>;
 export type Step = {
@@ -14,6 +15,7 @@ type Row =
   | { index: number; steps: Step[] }
   | { index: number; trimmed: true };
 type Status = TurnState["status"];
+const isTool = (part: ChatPart): part is Tool => isToolType(part.type);
 
 export function workOf(parts: ChatPart[], status: Status) {
   const rows: Row[] = [];
@@ -27,12 +29,7 @@ export function workOf(parts: ChatPart[], status: Status) {
       if (/\S/.test(part.text)) rows.push({ index, text: part.text });
       continue;
     }
-    if (
-      part.type !== "reasoning" &&
-      part.type !== "tool-list_tabs" &&
-      part.type !== "tool-read_tab"
-    )
-      continue;
+    if (part.type !== "reasoning" && !isTool(part)) continue;
     const thought = part.type === "reasoning" ? thoughts++ : undefined;
     if (part.type === "reasoning" && !/\S/.test(part.text)) continue;
     const step = { index, part, thought };
@@ -67,7 +64,36 @@ export function activeStep(steps: Step[], running: boolean) {
 
 export function statistics(steps: Step[], running: boolean) {
   const count = steps.filter((step) => step.part.type !== "reasoning").length;
-  return count ? msg(running ? "steps_running" : "steps_done", String(count)) : msg("work_thought");
+  if (!count) return msg("work_thought");
+  if (steps.some(({ part }) => changesPages(part)))
+    return msg(running ? "steps_acting" : "steps_acted", String(count));
+  return msg(running ? "steps_running" : "steps_done", String(count));
+}
+
+const VERBS: Record<string, MessageKey> = {
+  click: "act_click",
+  fill: "act_fill",
+  press: "act_press",
+  hover: "act_hover",
+  scroll: "act_scroll",
+  wait: "act_wait",
+  open: "act_open",
+};
+
+/** One step in the reader's words, from the record and never from what the model says. */
+export function actionText({ do: verb, name, value }: Pick<ActStep, "do" | "name" | "value">) {
+  const key = VERBS[verb];
+  const what = verb === "press" || verb === "wait" || (verb === "scroll" && !name) ? value : name;
+  return key ? `${msg(key)}${what ? ` ${what}` : ""}` : (what ?? "");
+}
+
+/** What was done after the reader agreed to it, over the whole answer; null when no page was operated. */
+export function confirmedActions(parts: ChatPart[]) {
+  const records = parts.flatMap((part) => (part.type === "data-act" ? [part.data] : []));
+  if (!records.length) return null;
+  return records.flatMap(({ steps }) =>
+    steps.filter(({ confirmed, status }) => confirmed && status === "done"),
+  );
 }
 
 export function preview(text: string) {

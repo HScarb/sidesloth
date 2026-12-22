@@ -50,11 +50,14 @@ export interface PageAccess {
   onAccessRevoked(callback: (origin: string) => void): () => void;
 }
 
-const timedOut = Symbol("page timeout");
+export const timedOut = Symbol("page timeout");
 
 // Chrome can't cancel executeScript. Stop waiting, and guard any subsequent
 // injection or connection with the same deadline as the first call.
-async function withDeadline<T>(task: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal) {
+export async function withDeadline<T>(
+  task: (signal: AbortSignal) => Promise<T>,
+  parent?: AbortSignal,
+) {
   parent?.throwIfAborted();
   const controller = new AbortController();
   const abort = () => controller.abort();
