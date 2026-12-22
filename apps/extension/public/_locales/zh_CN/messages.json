@@ -130,7 +130,8 @@
   "answer_full": { "message": "这段对话太长了，模型放不下更多内容。" },
   "answer_full_hint": { "message": "开始一段新对话接着问。这段对话会留在历史里。" },
   "answer_steps": { "message": "Agent 已到步数或时长上限，可以从这里继续。" },
-  "answer_cut_off": { "message": "回答已达到输出上限，或被服务商过滤。" },
+  "answer_cut_off": { "message": "回答达到输出上限，被截断了。" },
+  "answer_filtered": { "message": "回答被服务商的内容过滤拦下了。" },
   "answer_empty": { "message": "模型没有返回文字，请再问一次。" },
   "cite_page": {
     "message": "引用 $NUMBER$，来自「$TITLE$」",

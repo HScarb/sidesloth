@@ -171,16 +171,29 @@ describe("reasoning effort and output limits", () => {
     expect(responses).not.toHaveProperty("max_output_tokens");
   });
 
-  test("other calls send no effort and keep the limit", async () => {
-    const body = await sent(target({ effort: "high" }));
-    expect(body).not.toHaveProperty("reasoning_effort");
-    expect(body.max_tokens).toBe(1500);
+  test("other calls send no effort", async () => {
+    expect(await sent(target({ effort: "high" }))).not.toHaveProperty("reasoning_effort");
   });
 
-  test("no effort keeps the limit unless the model is known to reason", async () => {
-    expect((await sent(target(), { reasoning: true })).max_tokens).toBe(1500);
-    const thinker = target({ model: model("main-model", { reasoning: "yes" }) });
-    expect(await sent(thinker, { reasoning: true })).not.toHaveProperty("max_tokens");
+  test("only a model known not to reason gets the limit: others may think unasked", async () => {
+    for (const reasoning of [true, false]) {
+      expect(await sent(target(), { reasoning })).not.toHaveProperty("max_tokens");
+      const plain = target({ model: model("main-model", { reasoning: "no" }) });
+      expect((await sent(plain, { reasoning })).max_tokens).toBe(1500);
+    }
+  });
+
+  test("DeepSeek models think by default, so calls without reasoning switch it off", async () => {
+    const flash = (prefs = {}) => model("deepseek-v4-flash", prefs);
+    const off = { thinking: { type: "disabled" } };
+    expect(await sent(target({ model: flash() }))).toMatchObject(off);
+    expect(await sent(target({ model: flash(), protocol: "anthropic" }))).toMatchObject(off);
+    expect(await sent(target({ model: flash() }), { reasoning: true })).not.toHaveProperty(
+      "thinking",
+    );
+    expect(await sent(target())).not.toHaveProperty("thinking");
+    const own = flash({ extraBody: '{"thinking":{"type":"enabled"}}' });
+    expect(await sent(target({ model: own }))).toMatchObject({ thinking: { type: "enabled" } });
   });
 
   test("Anthropic keeps the limit: the SDK adds the thinking budget on top", async () => {

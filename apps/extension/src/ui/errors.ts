@@ -1,4 +1,4 @@
-import type { LlmErrorKind } from "@sidesloth/llm";
+import type { CallRecord, LlmError, LlmErrorKind } from "@sidesloth/llm";
 import type { MessageKey } from "./i18n";
 
 export type PanelErrorKind =
@@ -31,3 +31,14 @@ export const errorMessage: Record<PanelErrorKind, MessageKey> = {
   "no-provider": "error_no_provider",
   "settings-unreadable": "error_settings_unreadable",
 };
+
+/** The provider's own words, already redacted by the gateway. */
+export function errorDetail({ status, message }: LlmError): string {
+  return status && !message.includes(String(status)) ? `${status} ${message}` : message;
+}
+
+/** Why the provider ended an answer that is not usable. */
+export function finishDetail({ finish, usage }: Pick<CallRecord, "finish" | "usage">): string {
+  const tokens = usage.outputTokens;
+  return [finish, tokens !== null && `${tokens} output tokens`].filter(Boolean).join(", ");
+}

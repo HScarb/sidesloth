@@ -9,7 +9,7 @@ export type FakeTurn = {
   /** Fail after the text with this kind. */
   error?: LlmErrorKind;
   usage?: Partial<Usage>;
-  finish?: "stop" | "length";
+  finish?: "stop" | "length" | "content-filter";
   /** Awaited before each chunk, so a test can hold a stream open and abort it. */
   gate?: () => Promise<void>;
 };

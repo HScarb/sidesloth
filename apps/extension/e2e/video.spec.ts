@@ -188,6 +188,20 @@ test("without readable captions the box is one line, and a failed read can be tr
   expect(provider.calls).toHaveLength(1);
 });
 
+test("a cut-off answer says why under the message, and can be tried again", async ({
+  page,
+  provider,
+}) => {
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  (await provider.next()).cutOff();
+  await expect(box(page).getByText("reached the output limit")).toBeVisible();
+  await expect(box(page).getByText("length", { exact: true })).toBeVisible();
+  await box(page).getByRole("button", { name: "Try again" }).click();
+  (await provider.next()).finish(ANSWER.join(""));
+  await expect(box(page).getByText("main-model")).toBeVisible();
+});
+
 test("the menu turns automatic summaries off and hides the box", async ({
   page,
   panelTab,

@@ -8,6 +8,7 @@ import { type Browser, browser } from "wxt/browser";
 import * as z from "zod/mini";
 import type { readCaptions } from "../platform/captions";
 import type { TargetRead } from "../platform/settings";
+import { errorDetail, finishDetail } from "../ui/errors";
 import type { VideoEvent, VideoRequest } from "./protocol";
 import { findSummary, loadVideoSettings, saveSummary, updateVideoSettings } from "./storage";
 
@@ -112,10 +113,17 @@ async function write(
       post({ type: "text", text: part });
     } else if (event.type === "end") {
       if (event.outcome !== "success")
-        return post({ type: "failed", reason: event.error?.kind ?? "unknown" });
-      if (event.finish === "length" || event.finish === "content-filter")
-        return post({ type: "failed", reason: "cut-off" });
-      if (!text.trim()) return post({ type: "failed", reason: "unknown" });
+        return post({
+          type: "failed",
+          reason: event.error?.kind ?? "unknown",
+          detail: event.error ? errorDetail(event.error) : undefined,
+        });
+      const last = event.calls.at(-1);
+      const detail = last && finishDetail(last);
+      if (event.finish === "length") return post({ type: "failed", reason: "cut-off", detail });
+      if (event.finish === "content-filter")
+        return post({ type: "failed", reason: "filtered", detail });
+      if (!text.trim()) return post({ type: "failed", reason: "empty", detail });
       await saveSummary({ key: videoKey(video), text, model });
       post({ type: "done", model, cached: false });
     }
@@ -173,7 +181,13 @@ export function serveVideo(port: Browser.runtime.Port, services: Services) {
       ? handle(request.data, tabId, abort.signal, post, services)
       : Promise.resolve();
     void work
-      .catch(() => post({ type: "failed", reason: "unknown" }))
+      .catch((error) =>
+        post({
+          type: "failed",
+          reason: "unknown",
+          detail: error instanceof Error ? error.message : String(error),
+        }),
+      )
       .finally(() => {
         if (!abort.signal.aborted) port.disconnect();
         stop();

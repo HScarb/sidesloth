@@ -362,6 +362,32 @@ test.each([
   }
 });
 
+test("a failed answer shows the provider's own words, and why it was cut off", () => {
+  const call = {
+    model: "Test / main-model",
+    outcome: "success" as const,
+    usage: { inputTokens: 10, outputTokens: 1500, cachedInputTokens: null },
+    firstTokenMs: null,
+    totalMs: 1,
+    error: null,
+  };
+  const shown = (turn: TurnState, finish: "length" | "content-filter") => {
+    const message = answer(turn, "qa");
+    const { el } = panel({
+      messages: [{ ...message, metadata: { ...message.metadata, calls: [{ ...call, finish }] } }],
+    });
+    const text = el.querySelector("[data-message=failed]")?.textContent;
+    dispose();
+    return text;
+  };
+  const error = { kind: "bad-request", status: 400, retryAfterMs: null, message: "no such model" };
+  const failed = { status: "failed", kind: "error", error } as TurnState;
+  expect(shown(failed, "length")).toContain("error_bad_request400 no such model");
+  const cut = { status: "failed", kind: "cut-off" } as const;
+  expect(shown(cut, "length")).toContain("answer_cut_offlength, 1500 output tokens");
+  expect(shown(cut, "content-filter")).toContain("answer_filteredcontent-filter, 1500");
+});
+
 test("unsupported tools disable Agent and the Agent suggestion, not Q&A or settings", () => {
   const { el, click, chat } = panel({ mode: "agent", toolSupport: false });
   click("[data-mode-menu]");

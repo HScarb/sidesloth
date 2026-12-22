@@ -91,16 +91,25 @@ function providerOptions(target: Target): Record<string, Record<string, never>> 
 
 /**
  * The output limit sent. Chat Completions, Responses and Gemini count
- * reasoning tokens in it, so a reasoning answer gets the provider's default.
+ * reasoning tokens in it, and a model may reason without being asked, so only
+ * one known not to reason gets the limit; others get the provider's default.
  * Anthropic adds its thinking budget on top of it, so its limit stays.
  */
-export function outputLimit(target: Target, base: number | undefined, reasoning: boolean) {
+export function outputLimit(target: Target, base: number | undefined) {
   let limit = base;
-  const thinks = target.effort !== null || reasoningSupport(target.model) === true;
-  if (reasoning && thinks && target.protocol !== "anthropic") limit = undefined;
+  if (target.protocol !== "anthropic" && reasoningSupport(target.model) !== false)
+    limit = undefined;
   const cap = target.model.prefs.maxOutput;
   if (cap !== null) limit = limit === undefined ? cap : Math.min(limit, cap);
   return limit;
+}
+
+/** DeepSeek's V4 models think unless told not to; saying nothing is not enough. */
+function withoutThinking({ model, protocol }: Target) {
+  const isOn = /deepseek-(?:flash|v[4-9])/i.test(model.id) && reasoningSupport(model) !== false;
+  return isOn && (protocol === "chat" || protocol === "anthropic")
+    ? { thinking: { type: "disabled" } }
+    : undefined;
 }
 
 const NO_USAGE: Usage = { inputTokens: null, outputTokens: null, cachedInputTokens: null };
@@ -179,7 +188,7 @@ async function* invoke(
   const steps = "tools" in req;
   // Probes, group summaries and tests never think; answers the reader sees do.
   const reasoning = !probe && (steps || req.reasoning === true);
-  const base = steps ? (probe ? 16 : undefined) : req.maxOutputTokens;
+  const limit = probe ? 16 : outputLimit(target, steps ? undefined : req.maxOutputTokens);
   if (!req.signal.aborted) {
     try {
       const sdk = await loadSdk();
@@ -188,13 +197,16 @@ async function* invoke(
         protocol,
         endpoint: endpointOf(target),
         send,
-        extraBody: parseExtraBody(model.prefs.extraBody) ?? undefined,
+        extraBody: {
+          ...(!reasoning && !probe && withoutThinking(target)),
+          ...parseExtraBody(model.prefs.extraBody),
+        },
       });
       const result = sdk.ai.streamText({
         model: languageModel(sdk, target, fetch),
         system: req.system,
         messages: [...req.messages],
-        maxOutputTokens: outputLimit(target, base, reasoning),
+        maxOutputTokens: limit,
         temperature: model.prefs.temperature ?? undefined,
         topP: model.prefs.topP ?? undefined,
         reasoning: reasoning && target.effort ? target.effort : undefined,

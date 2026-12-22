@@ -27,7 +27,7 @@ const manual = (reason: ManualReason): BoxState => ({
   action: { name: "start", label: msg("video_start") },
 });
 
-function failure(reason: VideoFailure): BoxState {
+function failure(reason: VideoFailure): Extract<BoxState, { at: "note" }> {
   const retry = { name: "retry" as const, label: msg("video_retry") };
   const settings = { name: "settings" as const, label: msg("video_settings") };
   switch (reason) {
@@ -46,6 +46,10 @@ function failure(reason: VideoFailure): BoxState {
       return { at: "note", warn: true, text: msg("video_unavailable"), action: retry };
     case "cut-off":
       return { at: "note", warn: true, text: msg("answer_cut_off"), action: retry };
+    case "filtered":
+      return { at: "note", warn: true, text: msg("answer_filtered"), action: retry };
+    case "empty":
+      return { at: "note", warn: true, text: msg("answer_empty"), action: retry };
     case "no-provider":
     case "settings-unreadable":
     case "no-permission":
@@ -130,7 +134,7 @@ function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
       case "failed":
         if (event.reason === "ad") return void afterAd(++run);
         run++;
-        return box.set(failure(event.reason));
+        return box.set({ ...failure(event.reason), detail: event.detail });
     }
   }
 

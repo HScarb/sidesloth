@@ -1,4 +1,4 @@
-import { createFakeLlm } from "@sidesloth/llm/testing";
+import { createFakeLlm, type FakeTurn } from "@sidesloth/llm/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type Browser, browser } from "wxt/browser";
 import { fakeBrowser } from "wxt/testing/fake-browser";
@@ -16,7 +16,8 @@ function setup() {
   let end = 90;
   let isPrivate = false;
   let gate = Promise.resolve();
-  const llm = createFakeLlm(() => ({ text: [answer], gate: () => gate }));
+  let turn: FakeTurn = {};
+  const llm = createFakeLlm(() => ({ text: [answer], gate: () => gate, ...turn }));
   const captions = vi.fn(async () => ({
     result: {
       ok: true as const,
@@ -73,6 +74,9 @@ function setup() {
     services,
     hold: (until: Promise<void>) => {
       gate = until;
+    },
+    reply: (next: FakeTurn) => {
+      turn = next;
     },
     set: (over: { url?: string; end?: number; isPrivate?: boolean }) => {
       url = over.url ?? url;
@@ -165,6 +169,29 @@ test("captions that arrive after the tab moved on are not sent to the model", as
   });
   expect((await run()).at(-1)).toEqual({ type: "failed", reason: "changed" });
   expect(llm.calls).toHaveLength(0);
+});
+
+test.each([
+  [{ finish: "length", usage: { outputTokens: 3000 } }, "cut-off", "length, 3000 output tokens"],
+  [{ finish: "content-filter" }, "filtered", "content-filter"],
+  [{ text: [] }, "empty", "stop"],
+  [{ error: "rate-limit" }, "rate-limit", "fake rate-limit"],
+] as const)("a failed answer says what exactly went wrong: %o", async (turn, reason, detail) => {
+  const { run, reply } = setup();
+  reply(turn);
+  expect((await run()).at(-1)).toEqual({ type: "failed", reason, detail });
+  reply({});
+  expect((await run()).at(-1)).toMatchObject({ type: "done", cached: false });
+});
+
+test("an unexpected error is shown with its message", async () => {
+  const { run, services } = setup();
+  services.target.mockRejectedValue(new Error("storage is gone"));
+  expect((await run()).at(-1)).toEqual({
+    type: "failed",
+    reason: "unknown",
+    detail: "storage is gone",
+  });
 });
 
 test("only the main frame of a tab in this extension is served", () => {

@@ -1,5 +1,6 @@
 import type { ChatMessage, Source, TurnState } from "@sidesloth/core";
 import { clock } from "@sidesloth/core/video";
+import type { CallRecord } from "@sidesloth/llm";
 import {
   type Component,
   createEffect,
@@ -15,7 +16,7 @@ import {
   Switch,
 } from "solid-js";
 import type { Chat } from "../chat/chat";
-import { errorMessage } from "./errors";
+import { errorDetail, errorMessage, finishDetail } from "./errors";
 import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
 import { Reasoning } from "./work/Reasoning";
@@ -79,10 +80,11 @@ const pageErrors: Record<NonNullable<Failed["pageError"]>, MessageKey> = {
   empty: "read_empty",
   "injection-failed": "read_failed",
 };
-function failure(turn: Failed): MessageKey {
+type Finish = Pick<CallRecord, "finish" | "usage"> | undefined;
+function failure(turn: Failed, call: Finish): MessageKey {
   switch (turn.kind) {
     case "cut-off":
-      return "answer_cut_off";
+      return call?.finish === "content-filter" ? "answer_filtered" : "answer_cut_off";
     case "full":
       return "answer_full";
     case "steps":
@@ -95,6 +97,11 @@ function failure(turn: Failed): MessageKey {
   }
 }
 
+function detailOf(turn: Failed, call: Finish): string {
+  if (turn.kind === "cut-off") return call ? finishDetail(call) : "";
+  return turn.kind === "error" && !turn.pageError && turn.error ? errorDetail(turn.error) : "";
+}
+
 const Answer: Component<
   Actions & { message: ChatMessage; last: boolean; turn: TurnState; model: string; now: number }
 > = (props) => {
@@ -102,6 +109,10 @@ const Answer: Component<
   const work = createMemo(() => workOf(props.message.parts, props.turn.status));
   const text = createMemo(() => (agent() ? (work().final?.text ?? "") : textOf(props.message)));
   const failed = () => (props.turn.status === "failed" ? props.turn : null);
+  const lastCall = () => {
+    const meta = props.message.metadata;
+    return "calls" in meta ? meta.calls.at(-1) : undefined;
+  };
   const interrupted = () => props.turn.status === "interrupted";
   const progress = () => props.last && props.chat.state.streaming?.progress;
   const thought = createMemo(() => {
@@ -208,9 +219,14 @@ const Answer: Component<
             <div class="grid gap-1">
               <Show when={failed()} fallback={<p>{msg("answer_interrupted")}</p>}>
                 {(turn) => (
-                  <p data-error={turn().pageError ?? turn().error?.kind ?? turn().kind}>
-                    {msg(failure(turn()))}
-                  </p>
+                  <>
+                    <p data-error={turn().pageError ?? turn().error?.kind ?? turn().kind}>
+                      {msg(failure(turn(), lastCall()))}
+                    </p>
+                    <Show when={detailOf(turn(), lastCall())}>
+                      {(detail) => <p class="text-[12.5px] break-words text-muted">{detail()}</p>}
+                    </Show>
+                  </>
                 )}
               </Show>
               <Show when={interrupted() && agent()}>

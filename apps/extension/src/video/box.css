@@ -284,9 +284,20 @@ b {
   gap: 12px;
   padding: 0 12px 12px 14px;
 }
-.note p {
+.words {
   flex: 1;
+  min-width: 0;
+}
+.note p {
   margin: 0;
+}
+.note small {
+  display: block;
+  max-height: 80px;
+  overflow-y: auto;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .note.warn p {
   color: var(--warn);

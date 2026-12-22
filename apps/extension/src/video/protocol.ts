@@ -28,6 +28,8 @@ export type VideoFailure =
   | "no-provider"
   | "settings-unreadable"
   | "cut-off"
+  | "filtered"
+  | "empty"
   | LlmErrorKind;
 
 export type VideoEvent =
@@ -39,4 +41,5 @@ export type VideoEvent =
   /** An increment of the answer; times are already links like [2:15](time:135). */
   | { type: "text"; text: string }
   | { type: "done"; model: string; cached: boolean }
-  | { type: "failed"; reason: VideoFailure };
+  /** detail: the exact error, shown under the message. */
+  | { type: "failed"; reason: VideoFailure; detail?: string };

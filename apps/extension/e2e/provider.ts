@@ -50,6 +50,7 @@ function reply(path: string, body: string, response: ServerResponse) {
       chunk({ content });
       end("stop");
     },
+    cutOff: () => end("length"),
     tool(name: "list_tabs" | "read_tab", input: object) {
       chunk({
         role: "assistant",

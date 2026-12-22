@@ -150,7 +150,8 @@
   "answer_steps": {
     "message": "Agent reached its time or step limit. You can continue from here."
   },
-  "answer_cut_off": { "message": "The provider cut off the answer or filtered it." },
+  "answer_cut_off": { "message": "The answer reached the output limit and was cut off." },
+  "answer_filtered": { "message": "The provider’s content filter stopped the answer." },
   "answer_empty": { "message": "The model didn’t return any text. Try asking again." },
   "cite_page": {
     "message": "Citation $NUMBER$ from “$TITLE$”",

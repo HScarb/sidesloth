@@ -38,9 +38,11 @@
      下次从它开始。每次尝试单独计 25 秒。全部失败时以最后一次的响应分类；SDK 的 `maxRetries: 1` 仍在外层。
 - 参数：`temperature`、`topP` 不为空才发送。推理强度只在读者看到的回答上发送（问答回答、总结的最后一步、Agent 每一步，
   即 `StreamRequest.reasoning` 为真或 `step`），作为 `streamText` 的 `reasoning`，由 provider 包换成各协议的字段。
-- 输出上限（[outputLimit](../../packages/llm/src/gateway.ts)）：带推理的调用上，若设了推理强度或模型声明会推理，
-  Chat、Responses、Gemini 不传上限（推理 token 计入上限）；Anthropic 沿用调用方的上限（SDK 把推理预算加在上限之上）。
+- 输出上限（[outputLimit](../../packages/llm/src/gateway.ts)）：Chat、Responses、Gemini 把推理 token 计入上限，
+  模型又可能不经要求就推理，所以只对推理能力是"不支持"的模型传上限；探测固定为 16；Anthropic 沿用调用方的上限（SDK 把推理预算加在上限之上）。
   `prefs.maxOutput` 不为空时总取较小的一个。
+- 关闭思考：不带推理的调用上，DeepSeek V4 起的模型（按模型 ID 判断，Chat 与 Anthropic 协议）发送
+  `thinking: { type: "disabled" }`，因为它们默认思考。模型的 `extraBody` 优先。
 - `stream` 读 SDK 的 `result.stream`，将非空 `text-delta` 作为文字增量发出。仅在 `reasoning: true` 时把非空
   `reasoning-delta` 作为独立的 `reasoning` 事件转出。`firstTokenMs` 仍计到第一个正文 token，不计思考。
 - `step` 接收 `system`、`ModelMessage[]`、工具定义、`toolApproval` 和 `signal`，`isStepCount(1)` 限制为一步，

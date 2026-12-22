@@ -14,7 +14,14 @@ export type BoxState =
   | { at: "writing" }
   /** Finished or stopped; label says by which model, or that it was stopped. */
   | { at: "done"; label: string }
-  | { at: "note"; text: string; warn?: boolean; action?: { name: BoxAction; label: string } };
+  | {
+      at: "note";
+      text: string;
+      /** The exact error, in small print. */
+      detail?: string;
+      warn?: boolean;
+      action?: { name: BoxAction; label: string };
+    };
 
 export type Box = ReturnType<typeof createBox>;
 type Handlers = { act(name: BoxAction): void; seek(seconds: number): void };
@@ -46,6 +53,7 @@ function createParts() {
     copy: button(msg("video_copy"), { class: "btn" }),
     ask: button(msg("video_ask"), { class: "btn main" }),
     noteText: el("p"),
+    noteDetail: el("small"),
     noteAction: button("", { class: "btn" }),
     auto: button(msg("video_auto"), { role: "menuitemcheckbox" }),
     hide: button(msg("video_hide"), { role: "menuitem" }),
@@ -56,7 +64,8 @@ function createParts() {
   const head = el("div", { class: "head" }, mark(), name, dot, status, stop, again, more, fold);
   const tabs = el("div", { class: "tabs", role: "tablist" }, parts.summaryTab, parts.chaptersTab);
   const foot = el("div", { class: "foot" }, parts.source, parts.copy, parts.ask);
-  const note = el("div", { class: "note" }, parts.noteText, parts.noteAction);
+  const words = el("div", { class: "words" }, parts.noteText, parts.noteDetail);
+  const note = el("div", { class: "note" }, words, parts.noteAction);
   const menu = el("div", { class: "menu", role: "menu" }, parts.auto, parts.hide);
   const card = el(
     "section",
@@ -90,6 +99,8 @@ function paint(ui: Parts, { state, tab, isFolded, auto }: View, isMenuOpen: bool
   if (state.at === "note") {
     ui.note.classList.toggle("warn", !!state.warn);
     ui.noteText.textContent = state.text;
+    ui.noteDetail.textContent = state.detail ?? "";
+    ui.noteDetail.hidden = !state.detail;
     ui.noteAction.hidden = !state.action;
     ui.noteAction.textContent = state.action?.label ?? "";
     ui.noteAction.classList.toggle("main", state.action?.name === "start");
