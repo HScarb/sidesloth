@@ -6,6 +6,15 @@ export const OUTPUT_TOKENS = 1_500;
 /** A video summary has two parts; small context windows get a quarter of their budget. */
 export const VIDEO_OUTPUT_TOKENS = 3_000;
 
+/** For one message, and again for all a follow-up sends with it. */
+export const MAX_FILES = 5;
+/** Images and PDFs. The provider must answer within 25 s, the upload included (llm's request.ts). */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** Text files, on top of the budget for pages. */
+export const MAX_FILE_TOKENS = CONTEXT_TOKENS;
+/** About what providers count for an image of 1568 px; a PDF's pages are not known here. */
+export const MEDIA_TOKENS = 1_600;
+
 const CJK = /[぀-ヿ㐀-䶿一-鿿가-힯豈-﫿]/gu;
 
 export function estimateTokens(text: string): number {

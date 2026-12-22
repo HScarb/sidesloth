@@ -212,9 +212,10 @@ test("QA history includes completed summaries and agent text without old links, 
     {
       question: expect.stringMatching(/^Summarize this page.*"zh-CN"/),
       excerpts: [],
+      attachments: [],
       answer: "first",
     },
-    { question: "Compare", excerpts: [], answer: "two parts" },
+    { question: "Compare", excerpts: [], attachments: [], answer: "two parts" },
   ]);
 });
 

@@ -4,6 +4,7 @@ import { agentTools, validCall } from "./agent-tools";
 import { agentBudget } from "./budget";
 import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState } from "./chat";
 import { createCitationRewriter } from "./citations";
+import type { Files } from "./files";
 import { answered, completedParts, contextFor, isCall, numbered } from "./projection";
 import { agentSystem, withInstructions } from "./prompts";
 import type { OutputLang } from "./types";
@@ -22,6 +23,8 @@ type AgentRequest = {
   contextTokens?: number;
   /** The model this run calls; its own reasoning and provider state go back to it. */
   source?: StateSource;
+  /** What is in the attached files. */
+  files?: Files;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
 
@@ -100,6 +103,7 @@ async function run({
   instructions,
   contextTokens,
   source,
+  files,
   update,
 }: AgentRequest): Promise<TurnState> {
   const answer = messages.at(-1);
@@ -124,7 +128,7 @@ async function run({
     await update(parts, calls, true);
     return { status: "waiting" };
   }
-  const view = (shown = parts) => contextFor(messages, shown, system, source);
+  const view = (shown = parts) => contextFor(messages, shown, system, source, files);
   /** Clears all that was read so far for good; false when that frees nothing. */
   const clear = async () => {
     const marked: ChatPart[] = [...parts, { type: "data-trimmed", data: null }];

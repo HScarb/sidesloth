@@ -1,6 +1,7 @@
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart } from "ai";
-import { estimateTokens } from "./budget";
+import { estimateTokens, MEDIA_TOKENS } from "./budget";
 import type { ChatMessage, ChatPart, Excerpt, Source, StateSource } from "./chat";
+import { type Files, filesOf, withFiles } from "./files";
 import { attribute, summaryRequest, withExcerpts } from "./prompts";
 import type { Turn } from "./types";
 
@@ -34,6 +35,7 @@ export function historyOf(messages: readonly ChatMessage[], lang: string): Turn[
       history.push({
         question: asked,
         excerpts: excerptsOf(question),
+        attachments: filesOf(question),
         answer: plain(messageText(answer)),
       });
     }
@@ -117,7 +119,12 @@ export function stripProviderState(parts: ChatPart[]): ChatPart[] {
  * it. Only its place counts, so every later request clears the same and the
  * provider's cache holds until the next one is written.
  */
-function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: StateSource) {
+function project(
+  messages: readonly ChatMessage[],
+  parts: ChatPart[],
+  source: StateSource | undefined,
+  files: Files,
+) {
   const result: ModelMessage[] = [];
   const logs = messages.map((message, i) => (i === messages.length - 1 ? parts : message.parts));
   const marked = logs.findLastIndex((log) => log.some(isMark));
@@ -131,11 +138,16 @@ function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: S
         .filter((part) => part.type === "data-page")
         .map(
           ({ data }) =>
-            `<page tabId=${data.tabId} title=${attribute(data.title, 256)} url=${attribute(data.url, 2048)} />`,
+            `<page tabId=${data.tabId} title=${attribute(data.title, 256)} url=${attribute(data.url, 2048)} />\n`,
         );
       result.push({
         role: "user",
-        content: [...tags, withExcerpts(messageText(message), excerptsOf(message))].join("\n"),
+        content: withFiles(
+          tags.join(""),
+          filesOf(message),
+          files,
+          withExcerpts(messageText(message), excerptsOf(message)),
+        ),
       });
       continue;
     }
@@ -239,8 +251,15 @@ export function contextFor(
   parts: ChatPart[],
   system: string,
   source?: StateSource,
+  files: Files = new Map(),
 ) {
-  const context = project(messages, parts, source);
-  const size = estimateTokens(system) + estimateTokens(JSON.stringify(context.messages));
+  const context = project(messages, parts, source, files);
+  let media = 0;
+  const text = JSON.stringify(context.messages, (_, value) => {
+    if (value?.type !== "file") return value;
+    media++;
+    return undefined;
+  });
+  const size = estimateTokens(system) + estimateTokens(text) + media * MEDIA_TOKENS;
   return { ...context, size };
 }

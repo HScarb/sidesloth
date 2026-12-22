@@ -5,8 +5,9 @@
 import type { CallRecord, ChatMessage, Llm } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
 import { budgetFor, estimateTokens, OUTPUT_TOKENS, room } from "./budget";
-import type { Excerpt } from "./chat";
+import type { Attachment, Excerpt } from "./chat";
 import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
+import { type Files, withFiles } from "./files";
 import {
   askSystem,
   generalSystem,
@@ -73,10 +74,11 @@ async function search(page: Numbered[], query: string, excerpts: readonly Excerp
 
 const withoutHash = (url = "") => url.split("#", 1)[0];
 
-function conversation(pages: string, turns: readonly Turn[]): ChatMessage[] {
+function conversation(pages: string, turns: readonly Turn[], files: Files): ChatMessage[] {
   return turns.flatMap((turn, i) => {
     const question = withExcerpts(turn.question, turn.excerpts);
-    const user = i === 0 && pages ? `${pages}\n\n${question}` : question;
+    const before = i === 0 && pages ? `${pages}\n\n` : "";
+    const user = withFiles(before, turn.attachments ?? [], files, question);
     return i === turns.length - 1
       ? [{ role: "user" as const, content: user }]
       : [
@@ -92,13 +94,17 @@ export async function* ask(
     excerpts?: readonly Excerpt[];
     docs: readonly PageDoc[];
     history: readonly Turn[];
+    attachments?: readonly Attachment[];
+    /** What is in the attachments, of the history as well. */
+    files?: Files;
   },
   llm: Llm,
   opts: FlowOptions,
 ): AsyncGenerator<AnswerEvent> {
   const budget = budgetFor(opts.contextTokens);
   const history = keepHistory(input.history, budget);
-  const turns = [...history, { question: input.question, excerpts: input.excerpts, answer: "" }];
+  const { question, excerpts, attachments } = input;
+  const turns = [...history, { question, excerpts, attachments, answer: "" }];
   const system = withInstructions(
     (input.docs.length ? askSystem : generalSystem)(opts.outputLang),
     opts.instructions,
@@ -131,7 +137,7 @@ export async function* ask(
     {
       reasoning: true,
       system,
-      messages: conversation(renderPassages(chosen), turns),
+      messages: conversation(renderPassages(chosen), turns, input.files ?? new Map()),
       maxOutputTokens: OUTPUT_TOKENS,
       signal: opts.signal,
     },
