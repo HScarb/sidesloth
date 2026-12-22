@@ -102,9 +102,13 @@ export function createPage(page: PageAccess, setState: StoreSetter<ChatState>) {
   }
 
   async function openCitation(citation: Citation | Source): Promise<CitationOutcome> {
-    const { excerpt, anchor } = citation;
+    const { excerpt, anchor, time } = citation;
     // Answer sources name the exact tab and document. Outline links refer to our current snapshot.
     const tab = "tabId" in citation ? citation : page.current();
+    if (tab && time) {
+      const result = await page.seek(tab, citation.url, time.start);
+      return result === "shown" ? result : { fallback: "other-page", excerpt };
+    }
     if (!tab?.url || conversationKey(tab.url) !== conversationKey(citation.url)) {
       return { fallback: "other-page", excerpt };
     }

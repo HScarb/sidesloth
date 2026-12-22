@@ -30,6 +30,7 @@ const HistoryView = lazy(() => import("./HistoryView"));
 const docText: Record<string, MessageKey> = {
   empty: "read_empty",
   navigated: "read_navigated",
+  ad: "read_ad",
   "injection-failed": "read_failed",
   timeout: "error_tab_timeout",
   unsupported: "unsupported",

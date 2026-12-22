@@ -1,4 +1,5 @@
 import type { ChatMessage, Source, TurnState } from "@sidesloth/core";
+import { clock } from "@sidesloth/core/video";
 import {
   type Component,
   createEffect,
@@ -71,6 +72,7 @@ const UserMessage: Component<{ message: ChatMessage }> = (props) => {
 
 type Failed = Extract<TurnState, { status: "failed" }>;
 const pageErrors: Record<NonNullable<Failed["pageError"]>, MessageKey> = {
+  ad: "read_ad",
   changed: "error_page_changed",
   timeout: "error_tab_timeout",
   "no-access": "needs_grant",
@@ -127,11 +129,16 @@ const Answer: Component<
       if (source) props.onCite(source);
     },
     other: (label: number) => sources().get(label)?.tabId !== props.chat.state.target?.tabId,
+    /** What the button shows: a number, or the moment in a video. */
+    text: (label: number) => {
+      const time = sources().get(label)?.time;
+      return time ? clock(time.start) : String(label);
+    },
     title: (label: number) => {
       const source = sources().get(label);
       return msg(
         ctx.other(label) ? "cite_switch" : "cite_page",
-        String(label),
+        ctx.text(label),
         source?.title || source?.url || "",
       );
     },

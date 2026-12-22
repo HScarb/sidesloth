@@ -573,6 +573,8 @@
   "video_chapters_later": { "message": "整体总结写完后开始写章节。" },
   "video_chapters_none": { "message": "这次没有生成章节，可以重新生成。" },
   "video_seek": { "message": "跳到 $TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "video_ask": { "message": "继续提问" },
+  "read_ad": { "message": "正在播放广告，广告结束后才能读取字幕。" },
   "video_copy": { "message": "复制" },
   "video_saved": {
     "message": "上次的总结 · $MODEL$",

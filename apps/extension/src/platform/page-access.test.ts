@@ -321,3 +321,65 @@ test("a highlight port is released on a bad reply or timeout", async () => {
   expect(await stalled).toBe("gone");
   expect(port.disconnect).toHaveBeenCalledTimes(2);
 });
+
+const video = {
+  tabId: 8,
+  title: "Cold rooms",
+  url: "https://www.bilibili.com/video/BV1234567890?p=2",
+};
+const readVideo = (captions: object) => {
+  const inject = vi
+    .spyOn(fakeBrowser.scripting, "executeScript")
+    .mockImplementation(async (options) => {
+      const [file] = "files" in options ? (options.files ?? []) : [];
+      const page = { ...snapshot, doc: { ...snapshot.doc, url: video.url } };
+      return [{ frameId: 0, documentId: "d", result: file === "/captions.js" ? captions : page }];
+    });
+  return { inject, read: () => createChromePageAccess().read(video, new AbortController().signal) };
+};
+
+test("a video page is read from its captions, with times and the tab's title", async () => {
+  const cues = [{ start: 61, end: 64, text: "Seal the frames" }];
+  const { inject, read } = readVideo({
+    ok: true,
+    captions: { title: "", lang: "en", isPrivate: false, cues },
+  });
+  expect(await read()).toMatchObject({
+    ok: true,
+    snapshot: {
+      documentId: "d",
+      doc: {
+        url: video.url,
+        title: "Cold rooms",
+        chunks: [{ text: "Seal the frames", time: { start: 61, end: 64 } }],
+      },
+    },
+  });
+  expect(inject).toHaveBeenCalledTimes(1);
+  expect(inject.mock.calls[0]?.[0]).toMatchObject({ world: "MAIN" });
+});
+
+test("without captions the page's text is read; during an ad the reader is told", async () => {
+  for (const reason of ["no-captions", "login-required", "unavailable"])
+    expect(await readVideo({ ok: false, reason }).read()).toMatchObject({
+      ok: true,
+      snapshot: { doc: { chunks: snapshot.doc.chunks } },
+    });
+  expect(await readVideo({ ok: false, reason: "ad" }).read()).toEqual({ ok: false, reason: "ad" });
+});
+
+test("a time citation moves playback only while its tab still plays that video", async () => {
+  const { adapter, get, update, source, inject } = await highlighting();
+  inject.mockImplementation(async () => [{ frameId: 0, documentId: "d", result: true }]);
+  const tab = { ...source, active: false, url: `${video.url}&t=9` };
+  get.mockImplementation(async () => tab);
+  expect(await adapter.seek(video, video.url, 61)).toBe("shown");
+  expect(update).toHaveBeenCalled();
+  expect(inject.mock.calls[0]?.[0]).toMatchObject({ args: [expect.any(String), 61] });
+  inject.mockClear();
+  get.mockImplementation(async () => ({ ...tab, url: video.url.replace("p=2", "p=3") }));
+  expect(await adapter.seek(video, video.url, 61)).toBe("gone");
+  get.mockImplementation(async () => ({ ...tab, windowId: 99 }));
+  expect(await adapter.seek(video, video.url, 61)).toBe("gone");
+  expect(inject).not.toHaveBeenCalled();
+});

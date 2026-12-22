@@ -619,6 +619,8 @@
     "message": "No chapters were written this time. You can summarize again."
   },
   "video_seek": { "message": "Jump to $TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "video_ask": { "message": "Ask more" },
+  "read_ad": { "message": "An ad is playing. The captions can be read when it ends." },
   "video_copy": { "message": "Copy" },
   "video_saved": {
     "message": "Saved summary · $MODEL$",

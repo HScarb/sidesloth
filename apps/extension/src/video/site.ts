@@ -1,6 +1,6 @@
 // Where the box goes on each site and what the page is doing. Selectors were
 // checked on 2026-12-22; when a site changes them the box stays away.
-import type { VideoSite } from "@sidesloth/adapters";
+import { PLAYING_VIDEO, type VideoSite } from "@sidesloth/adapters";
 
 const find = (selector: string) => document.querySelector<HTMLElement>(selector);
 const isShown = (node: HTMLElement | null) => !!node && getComputedStyle(node).display !== "none";
@@ -58,8 +58,7 @@ export function isDark(box: HTMLElement): boolean {
   return false;
 }
 
-export const mainVideo = () =>
-  document.querySelector<HTMLVideoElement>("#movie_player video, #bilibili-player video");
+export const mainVideo = () => document.querySelector<HTMLVideoElement>(PLAYING_VIDEO);
 
 const AD_MS = 40_000;
 

@@ -43,6 +43,7 @@ export function createFakePageAccess() {
     access: [] as TargetTab[],
     requestAccess: [] as TargetTab[],
     read: [] as { tab: TargetTab; signal: AbortSignal }[],
+    seek: [] as { tab: TargetTab; seconds: number }[],
     highlight: [] as { tab: TargetTab; documentId: string | null; anchor: TextAnchor }[],
   };
   /** Set to hold reads open until the test resolves them. */
@@ -78,6 +79,10 @@ export function createFakePageAccess() {
       if (page.access !== "granted") return { ok: false, reason: "no-access" };
       if (!page.doc) return { ok: false, reason: "empty" };
       return { ok: true, snapshot: { doc: page.doc, documentId: page.documentId } };
+    },
+    async seek(tab, videoUrl, seconds) {
+      calls.seek.push({ tab, seconds });
+      return pages.get(tab.tabId)?.tab.url === videoUrl ? "shown" : "gone";
     },
     async highlight(tab, documentId, anchor) {
       calls.highlight.push({ tab, documentId, anchor });

@@ -7,6 +7,7 @@ import { isCall } from "./projection";
 import { fence } from "./prompts";
 import { buildIndex, retrieve } from "./retrieval";
 import { packGroups } from "./summarize";
+import { clock } from "./video";
 
 const MAX_RESULT = 16_000;
 const TRUNCATED = "\n[truncated]";
@@ -86,7 +87,7 @@ async function passages(
     }
     if (!source)
       sources.push({ ...toCitation({ ...passage, label }), tabId, documentId, title: doc.title });
-    const content = fence(chunk.text);
+    const content = (chunk.time ? `(${clock(chunk.time.start)}) ` : "") + fence(chunk.text);
     output += prefix + content.slice(0, room);
     if (content.length > room) {
       output += TRUNCATED;

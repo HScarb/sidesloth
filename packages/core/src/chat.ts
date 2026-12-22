@@ -15,7 +15,8 @@ export interface AgentTabs {
   read(tab: AgentTab): Promise<{ doc: PageDoc; documentId: string } | string>;
 }
 
-export type PageError = "changed" | "timeout" | "no-access" | "empty" | "injection-failed";
+/** ad: a video page is playing an ad, so its captions cannot be read yet. */
+export type PageError = "ad" | "changed" | "timeout" | "no-access" | "empty" | "injection-failed";
 export type SkippedPage = Pick<PageRef, "tabId" | "title"> & { error: PageError };
 export type TurnState = { skippedPages?: SkippedPage[] } & (
   | { status: "running" | "waiting" | "done" | "stopped" | "interrupted" }

@@ -19,6 +19,7 @@ type Ctx = {
   known: (label: number) => boolean;
   other?: (label: number) => boolean;
   title?: (label: number) => string;
+  text?: (label: number) => string;
 };
 
 const safeHref = (href: string) => {
@@ -60,7 +61,7 @@ const Link: Component<{ href: string; nodes: readonly Inline[]; ctx: Ctx }> = (p
           ]}
           onClick={() => props.ctx.cite(label() ?? 0)}
         >
-          {label()}
+          {props.ctx.text?.(label() ?? 0) ?? label()}
         </button>
       </Match>
       <Match when={label() === null && safeHref(props.href)}>

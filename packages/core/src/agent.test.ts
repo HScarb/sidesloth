@@ -234,6 +234,18 @@ test("list and read two tabs; checkpoint each result, cite across tabs, reuse th
   }
 });
 
+test("a video's passages show their time to the model and keep it in the sources", async () => {
+  const timed = {
+    ...shortDoc,
+    chunks: shortDoc.chunks.map((chunk, i) => ({ ...chunk, time: { start: i * 45, end: 90 } })),
+  };
+  const s = setup([[list], [read(1)], "Said [2]"], [timed]);
+  await s.run();
+  expect(s.requests.at(-1)).toContain("[2] (0:45) ");
+  const sources = s.last().flatMap((p) => (p.type === "data-sources" ? p.data : []));
+  expect(sources[1]?.time).toEqual({ start: 45, end: 90 });
+});
+
 test("a list issued alongside a read cannot authorize a URL not yet seen by the model", async () => {
   const s = setup([[list, read(1)], "ok"]);
   await s.run();

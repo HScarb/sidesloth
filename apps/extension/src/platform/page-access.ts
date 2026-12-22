@@ -1,7 +1,9 @@
+import { matchVideo, PLAYING_VIDEO, toVideoDoc, videoKey } from "@sidesloth/adapters";
 import type { PageDoc, TextAnchor } from "@sidesloth/perception";
 import { readResultSchema } from "@sidesloth/perception/schema";
 import { type Browser, browser } from "wxt/browser";
 import * as schema from "zod/mini";
+import { readCaptions } from "./captions";
 import { HIGHLIGHT_PORT, PAGE_TIMEOUT_MS } from "./highlight-handler";
 import { onMessage } from "./protocol";
 
@@ -10,7 +12,7 @@ export type Access = "granted" | "needs-grant" | "denied" | "unsupported";
 /** The documentId pins a citation to the exact document the snapshot came from. */
 export type Snapshot = { doc: PageDoc; documentId: string };
 export type ReadFailure =
-  "empty" | "navigated" | "no-access" | "injection-failed" | "cancelled" | "timeout";
+  "ad" | "empty" | "navigated" | "no-access" | "injection-failed" | "cancelled" | "timeout";
 export type ReadOutcome = { ok: true; snapshot: Snapshot } | { ok: false; reason: ReadFailure };
 export type HighlightOutcome = "shown" | "not-found" | "ambiguous" | "gone";
 
@@ -32,6 +34,8 @@ export interface PageAccess {
     documentId: string | null,
     anchor: TextAnchor,
   ): Promise<HighlightOutcome>;
+  /** Activates the tab if it still plays the citation's video and moves playback there. */
+  seek(tab: TargetTab, videoUrl: string, seconds: number): Promise<"shown" | "gone">;
   /** A site grant was revoked (permissions.onRemoved); the callback gets each removed origin. */
   onAccessRevoked(callback: (origin: string) => void): () => void;
 }
@@ -134,9 +138,20 @@ export async function loadTab(
   });
 }
 
+/** A video page's own text is its description and comments, so its captions come first. */
+async function readVideo(tab: TargetTab, url: string): Promise<Snapshot | "ad" | null> {
+  const { result, documentId } = await readCaptions(tab.tabId);
+  if (!result.ok) return result.reason === "ad" ? "ad" : null;
+  if (!documentId) return null;
+  const { captions } = result;
+  const doc = toVideoDoc({ ...captions, title: captions.title || (tab.title ?? "") }, url);
+  return { doc, documentId };
+}
+
 export async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome> {
   if (signal.aborted) return { ok: false, reason: "cancelled" };
-  if (!tab.url || !site(tab.url)) return { ok: false, reason: "no-access" };
+  const { url } = tab;
+  if (!url || !site(url)) return { ok: false, reason: "no-access" };
   let navigated = false;
   const updated = (tabId: number, change: { url?: string; status?: string }) => {
     if (tabId === tab.tabId && (change.url !== undefined || change.status === "loading")) {
@@ -146,6 +161,11 @@ export async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOut
   browser.tabs.onUpdated.addListener(updated);
   try {
     const result = await withDeadline(async (deadline) => {
+      if (matchVideo(url)) {
+        const video = await readVideo(tab, url);
+        deadline.throwIfAborted();
+        if (video) return video;
+      }
       try {
         return await browser.scripting.executeScript({
           target: { tabId: tab.tabId },
@@ -162,11 +182,12 @@ export async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOut
     if (signal.aborted) return { ok: false, reason: "cancelled" };
     if (navigated) return { ok: false, reason: "navigated" };
     if (typeof result === "string") return { ok: false, reason: result };
+    if ("doc" in result) return { ok: true, snapshot: result };
     const [main] = result;
     const parsed = readResultSchema.safeParse(main?.result);
     if (!main?.documentId || !parsed.success) return { ok: false, reason: "injection-failed" };
     if (!parsed.data.ok) return { ok: false, reason: "empty" };
-    if (withoutHash(parsed.data.doc.url) !== withoutHash(tab.url)) {
+    if (withoutHash(parsed.data.doc.url) !== withoutHash(url)) {
       return { ok: false, reason: "navigated" };
     }
     return { ok: true, snapshot: { doc: parsed.data.doc, documentId: main.documentId } };
@@ -250,6 +271,30 @@ async function highlight(
   }
 }
 
+async function seek({ tabId }: TargetTab, videoUrl: string, seconds: number) {
+  const video = matchVideo(videoUrl);
+  try {
+    const [active] = await browser.tabs.query({ active: true, currentWindow: true });
+    const tab = await browser.tabs.get(tabId);
+    const now = matchVideo(tab.url ?? "");
+    if (!video || !now || videoKey(now) !== videoKey(video) || tab.windowId !== active?.windowId)
+      return "gone";
+    if (!tab.active) await browser.tabs.update(tabId, { active: true });
+    const [main] = await browser.scripting.executeScript({
+      target: { tabId },
+      args: [PLAYING_VIDEO, seconds],
+      func: (selector: string, seconds: number) => {
+        const player = document.querySelector<HTMLVideoElement>(selector);
+        if (player) player.currentTime = seconds;
+        return !!player;
+      },
+    });
+    return main?.result ? "shown" : "gone";
+  } catch {
+    return "gone";
+  }
+}
+
 function onAccessRevoked(callback: (origin: string) => void) {
   const removed = (permissions: { origins?: string[] }) => {
     for (const pattern of permissions.origins ?? []) {
@@ -330,6 +375,7 @@ export function createChromePageAccess(): PageAccess {
     access,
     requestAccess,
     read,
+    seek,
     highlight(tab, documentId, anchor) {
       showing?.controller.abort();
       showing = { origin: originOf(tab.url), controller: new AbortController() };

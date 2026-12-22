@@ -4,6 +4,7 @@ import { access, matchesPage, type ReadFailure, read, site } from "./page-access
 
 const failure: Record<ReadFailure, string> = {
   navigated: "This tab has changed.",
+  ad: "The video is playing an ad. Its captions can be read when the ad ends.",
   timeout: "This tab did not respond.",
   empty: "This page has no readable content.",
   "no-access": "Access to this page was denied.",

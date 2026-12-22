@@ -23,4 +23,7 @@ export function matchVideo(address: string): VideoRef | null {
   return null;
 }
 
+/** The video element the reader watches, never a preview. */
+export const PLAYING_VIDEO = "#movie_player video, #bilibili-player video";
+
 export const videoKey = ({ site, id, part }: VideoRef) => `${site}:${id}:${part}`;

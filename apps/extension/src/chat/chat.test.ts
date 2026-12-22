@@ -648,6 +648,13 @@ test("a source activates its own tab and exact document, falling back to an exce
   });
   page.onHighlight(() => "ambiguous");
   expect(await chat.openCitation(citation)).toEqual({ fallback: "ambiguous", excerpt: "Intro" });
+  const moment = { ...citation, time: { start: 80, end: 120 } };
+  expect(await chat.openCitation(moment)).toBe("shown");
+  expect(page.calls.seek[0]?.seconds).toBe(80);
+  expect(await chat.openCitation({ ...moment, url: "https://b.test/other" })).toEqual({
+    fallback: "other-page",
+    excerpt: "Intro",
+  });
 });
 
 async function waiting(reason: "grant" | "load", tabId = B.tabId) {

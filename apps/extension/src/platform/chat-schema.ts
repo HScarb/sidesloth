@@ -6,7 +6,7 @@ import * as z from "zod/mini";
 const id = z.string().check(z.minLength(1));
 const count = z.int().check(z.nonnegative());
 export const MAX_PAGES = 5;
-const pageError = z.enum(["changed", "timeout", "no-access", "empty", "injection-failed"]);
+const pageError = z.enum(["ad", "changed", "timeout", "no-access", "empty", "injection-failed"]);
 const skippedPages = z.optional(
   z
     .array(z.object({ tabId: count, title: z.string(), error: pageError }))
@@ -88,6 +88,8 @@ const source = z.object({
   chunkId: id,
   anchor: z.object({ start: z.string(), end: z.string() }),
   excerpt: z.string(),
+  // Absent in sources that are not a video's captions, and in older chats.
+  time: z.optional(z.object({ start: duration, end: duration })),
 });
 const tab = z.object({
   ...page,
