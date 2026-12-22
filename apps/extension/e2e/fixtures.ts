@@ -6,6 +6,8 @@ declare const chrome: typeof browser;
 
 type Fixtures = {
   build: "chrome-mv3" | "chrome-mv3-e2e";
+  /** The window's real size, for what the browser itself photographs. */
+  ownViewport: boolean;
   unexpected: string[];
   extensionId: string;
   panelTab: Page;
@@ -14,21 +16,24 @@ type Fixtures = {
 
 export const test = base.extend<Fixtures>({
   build: "chrome-mv3",
+  ownViewport: false,
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads fixture dependencies from the destructuring pattern.
   unexpected: async ({}, use) => {
     const urls: string[] = [];
     await use(urls);
     expect(urls).toEqual([]);
   },
-  context: async ({ build, unexpected }, use, info) => {
+  context: async ({ build, ownViewport, unexpected }, use, info) => {
     const path = `${info.config.rootDir}/apps/extension/.output/${build}`;
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
+      ...(ownViewport && { viewport: null }),
       args: [
         `--disable-extensions-except=${path}`,
         `--load-extension=${path}`,
         "--enable-unsafe-extension-debugging",
         "--no-proxy-server",
+        ...(ownViewport ? ["--window-size=1280,900"] : []),
         "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
       ],
     });

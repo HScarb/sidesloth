@@ -8,7 +8,9 @@ const PNG_BYTES = 1024 * 1024;
 
 async function encode(source: Blob, crop?: Crop): Promise<Blob> {
   const image = await createImageBitmap(source);
-  const { x, y, width, height } = crop ?? { x: 0, y: 0, width: image.width, height: image.height };
+  const part = crop ?? { x: 0, y: 0, width: 1, height: 1 };
+  const [x, y] = [part.x * image.width, part.y * image.height];
+  const [width, height] = [part.width * image.width, part.height * image.height];
   const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
   const side = (length: number) => Math.max(1, Math.round(length * scale));
   const canvas = new OffscreenCanvas(side(width), side(height));

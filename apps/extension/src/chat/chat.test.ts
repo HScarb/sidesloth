@@ -941,3 +941,21 @@ test("files are stored before the message is sent, kept while the outcome is unk
   });
   expect(add.mock.lastCall?.[0]).toBe(sent && "id" in sent && sent.id);
 });
+
+test("a page that cannot be captured says so; switching the conversation calls a capture off", async () => {
+  const { chat } = await setup();
+  const inject = vi.spyOn(fakeBrowser.scripting, "executeScript");
+  inject.mockRejectedValueOnce(new Error("blocked"));
+  await chat.capture();
+  flush();
+  expect(chat.state).toMatchObject({ error: "capture-failed", capturing: false, files: [] });
+  inject.mockImplementationOnce(() => new Promise<never>(() => undefined));
+  const waiting = chat.capture();
+  await tick();
+  flush();
+  expect(chat.state.capturing).toBe(true);
+  await chat.newConversation();
+  await waiting;
+  flush();
+  expect(chat.state).toMatchObject({ error: null, capturing: false });
+});

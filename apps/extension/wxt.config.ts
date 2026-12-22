@@ -22,6 +22,6 @@ export default defineConfig({
       "contextMenus",
       "favicon",
     ],
-    host_permissions: ["https://*/*", "http://*/*"],
+    host_permissions: ["<all_urls>"],
   },
 });

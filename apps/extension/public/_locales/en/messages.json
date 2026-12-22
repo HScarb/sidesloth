@@ -73,7 +73,7 @@
   "error_tab_timeout": { "message": "This tab didn’t respond." },
   "empty_title": { "message": "What would you like to know about this page?" },
   "empty_hint": {
-    "message": "Type @ to include other tabs. Q&A reads the attached pages. Agent can also read other tabs in this window."
+    "message": "Use + to add tabs, a screenshot or files. Q&A reads the attached pages. Agent can also read other tabs in this window."
   },
   "suggest_question": { "message": "What are the key points on this page?" },
   "suggest_agent": { "message": "Compare this with the content in my other tabs" },
@@ -117,6 +117,20 @@
   "tabs_full": { "message": "5 at most" },
   "add_open": { "message": "Add tabs, a screenshot or files" },
   "files_upload": { "message": "Upload files" },
+  "capture_page": { "message": "Take a screenshot" },
+  "capture_unsupported": { "message": "Not on this page" },
+  "capture_no_images": { "message": "Model cannot read images" },
+  "capture_waiting": { "message": "Drag on the page to choose an area…" },
+  "capture_hint": { "message": "Drag to choose an area" },
+  "capture_whole": { "message": "Whole view" },
+  "capture_cancel": { "message": "Cancel" },
+  "capture_name": {
+    "message": "Screenshot $WIDTH$ × $HEIGHT$",
+    "placeholders": { "width": { "content": "$1" }, "height": { "content": "$2" } }
+  },
+  "capture_failed": {
+    "message": "This page could not be captured. Click the sidesloth icon in the toolbar, then try again."
+  },
   "files_question": { "message": "Question about these files" },
   "files_adding": { "message": "Adding…" },
   "files_drop": { "message": "Drop to add" },

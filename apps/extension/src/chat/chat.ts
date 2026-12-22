@@ -34,6 +34,7 @@ import {
 import { type ModelsRead, requestOrigins, updateChoice } from "../platform/settings";
 import { referenceTabs } from "../platform/tab-references";
 import { msg } from "../ui/i18n";
+import { createCapture } from "./capture";
 import { createFiles } from "./files";
 import { allowPage, createPage } from "./page";
 import { subscribe } from "./stream-text";
@@ -80,6 +81,7 @@ export function createChat(deps: ChatDeps) {
     files: [],
     addingFiles: false,
     fileNotes: [],
+    capturing: false,
     mode: "qa",
     toolSupport: undefined,
     conversationId: null,
@@ -97,6 +99,13 @@ export function createChat(deps: ChatDeps) {
     });
   const files = createFiles(update);
   let windowId: number | undefined;
+  const capture = createCapture({
+    current: deps.page.current,
+    windowId: () => windowId,
+    grant: page.grant,
+    files,
+    update,
+  });
   let ready: Promise<void> = Promise.resolve();
   let disposed = false;
   let id: string | null = null;
@@ -265,6 +274,7 @@ export function createChat(deps: ChatDeps) {
     includePage = true;
     refs = [];
     excerpts = [];
+    capture.stop();
     files.clear();
     update({
       conversationId: id,
@@ -573,6 +583,7 @@ export function createChat(deps: ChatDeps) {
     browser.storage.onChanged.addListener(onStorage);
     return () => {
       disposed = true;
+      capture.stop();
       files.clear();
       selection.abort();
       readNumber++;
@@ -627,6 +638,9 @@ export function createChat(deps: ChatDeps) {
     removeFiles(ids: readonly string[]) {
       if (!sending) files.remove(ids);
     },
+    capture: capture.start,
+    captureAll: capture.whole,
+    cancelCapture: capture.stop,
     file: deps.store.file,
     setMode(next: Mode) {
       if (next === "agent" && support === false) return;

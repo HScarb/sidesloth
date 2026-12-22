@@ -61,7 +61,7 @@
   "error_tab_timeout": { "message": "这个标签页没有响应。" },
   "empty_title": { "message": "想从这一页知道什么？" },
   "empty_hint": {
-    "message": "输入 @ 引用其他标签页。问答只读附带的页面，Agent 还能读这个窗口里的其他标签页。"
+    "message": "点加号可以带上其他网页、截图或文件。问答只读附带的页面，Agent 还能读这个窗口里的其他标签页。"
   },
   "suggest_question": { "message": "这一页的要点是什么？" },
   "suggest_agent": { "message": "和其他标签页里的内容对比一下" },
@@ -103,6 +103,18 @@
   "tabs_full": { "message": "已满 5 个" },
   "add_open": { "message": "添加网页、截图或文件" },
   "files_upload": { "message": "上传文件" },
+  "capture_page": { "message": "截取网页" },
+  "capture_unsupported": { "message": "此页不支持" },
+  "capture_no_images": { "message": "模型读不了图片" },
+  "capture_waiting": { "message": "在网页上拖动选择区域…" },
+  "capture_hint": { "message": "拖动选择要截取的区域" },
+  "capture_whole": { "message": "整个画面" },
+  "capture_cancel": { "message": "取消" },
+  "capture_name": {
+    "message": "截图 $WIDTH$ × $HEIGHT$",
+    "placeholders": { "width": { "content": "$1" }, "height": { "content": "$2" } }
+  },
+  "capture_failed": { "message": "没能截取这个页面。点一下工具栏上的 sidesloth 图标，再试一次。" },
   "files_question": { "message": "关于这些附件的问题" },
   "files_adding": { "message": "正在添加…" },
   "files_drop": { "message": "松开就添加" },

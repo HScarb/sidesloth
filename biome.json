@@ -45,7 +45,9 @@
       "css": { "parser": { "tailwindDirectives": true } }
     },
     {
-      "includes": ["apps/extension/entrypoints/{reader,highlight,selection,captions,video-box}.ts"],
+      "includes": [
+        "apps/extension/entrypoints/{reader,highlight,selection,capture,captions,video-box}.ts"
+      ],
       "linter": {
         "rules": {
           "style": {

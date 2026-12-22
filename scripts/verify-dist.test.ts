@@ -4,7 +4,7 @@ import { verifyDist } from "./verify-dist";
 
 test("the build keeps exactly the approved permissions, including tabs", () => {
   verifyDist(base, {});
-  expect(base).toMatchObject({ host_permissions: ["https://*/*", "http://*/*"] });
+  expect(base).toMatchObject({ host_permissions: ["<all_urls>"] });
   expect(base).not.toHaveProperty("optional_host_permissions");
   const withoutTabs = base.permissions.filter((permission) => permission !== "tabs");
   expect(() => verifyDist({ ...base, permissions: withoutTabs }, {})).toThrow(/permissions/);

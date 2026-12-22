@@ -196,3 +196,32 @@ test("a sent image is read back from storage, and says so when it is no longer t
     expect(el.querySelector("[data-sent-file]")?.textContent).toContain("files_gone"),
   );
 });
+
+test("a screenshot is offered with the reason when it is not possible, and can be called off", async () => {
+  const { chat, click, el, input, set, updateModels } = panel();
+  const action = () => el.querySelector<HTMLButtonElement>("[data-action=capture]");
+  const change = (fields: object) => {
+    set((s) => {
+      Object.assign(s, fields);
+    });
+    flush();
+  };
+  click("[data-add]");
+  await vi.waitFor(() => expect(action()?.disabled).toBe(false));
+  change({ access: "unsupported" });
+  expect(action()?.textContent).toContain("capture_unsupported");
+  updateModels(blind);
+  change({ access: "granted" });
+  expect(action()?.textContent).toContain("capture_no_images");
+  updateModels(modelsRead());
+  click("[data-action=capture]");
+  expect(chat.capture).toHaveBeenCalledOnce();
+  expect(el.querySelector("[data-picker]")).toBeNull();
+  change({ capturing: true });
+  expect(input.placeholder).toBe("capture_waiting");
+  for (const key of ["Enter", "Escape"])
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  expect(chat.captureAll).toHaveBeenCalledOnce();
+  expect(chat.cancelCapture).toHaveBeenCalledOnce();
+  expect(chat.ask).not.toHaveBeenCalled();
+});

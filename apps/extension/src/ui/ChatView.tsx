@@ -99,7 +99,21 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   };
   const actions = (): PickerAction[] => {
     const full = state().files.length >= MAX_FILES ? msg("tabs_full") : "";
+    const found = model()?.model;
+    const blind = found && imageSupport(found) === false ? msg("capture_no_images") : "";
+    const closed = state().access === "unsupported" ? msg("capture_unsupported") : "";
     return [
+      {
+        id: "capture",
+        icon: "crop",
+        label: msg("capture_page"),
+        reason: full || closed || blind,
+        run: () => {
+          setPicker(null);
+          input.focus();
+          void props.chat.capture();
+        },
+      },
       {
         id: "files",
         icon: "clip",
@@ -146,6 +160,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   const unsupported = () => state().toolSupport === false;
   const mode = () => (unsupported() ? "qa" : state().mode);
   const placeholder = () => {
+    if (state().capturing) return msg("capture_waiting");
     if (state().files.length) return msg("files_question");
     if (state().excerpts.length) return msg("excerpt_question");
     if (mode() === "agent") return msg(state().includePage ? "agent_label" : "agent_general");
@@ -205,6 +220,29 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     edit(text);
     void send(text, selection);
   };
+  // After the menu click the keyboard is here, not on the page.
+  createEffect(
+    () => state().capturing,
+    (capturing, before) => {
+      if (before) {
+        window.focus();
+        input.focus();
+      }
+      if (!capturing) return;
+      const key = (event: KeyboardEvent) => {
+        const whole = event.key === "Enter";
+        if ((!whole && event.key !== "Escape") || event.isComposing) return;
+        const { target } = event;
+        if (whole && target instanceof Element && target.closest("[data-cancel-capture]")) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (whole) props.chat.captureAll();
+        else props.chat.cancelCapture();
+      };
+      document.addEventListener("keydown", key, true);
+      return () => document.removeEventListener("keydown", key, true);
+    },
+  );
   // An excerpt can also arrive from the page's context menu, over the open history.
   createEffect(
     () => state().excerpts.length,
@@ -495,7 +533,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   ref={plus}
                   type="button"
                   data-add
-                  class="icon-btn size-8 rounded-full aria-expanded:bg-hover"
+                  class="icon-btn size-8 rounded-full aria-expanded:bg-hover motion-safe:[&>svg]:transition-transform aria-expanded:[&>svg]:rotate-45"
                   aria-haspopup="menu"
                   aria-expanded={picker()?.start === -1 ? "true" : "false"}
                   title={msg("add_open")}
@@ -536,6 +574,16 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   }}
                 />
               </div>
+              <Show when={state().capturing}>
+                <button
+                  type="button"
+                  data-cancel-capture
+                  class="btn-ghost shrink-0"
+                  onClick={() => props.chat.cancelCapture()}
+                >
+                  {msg("capture_cancel")}
+                </button>
+              </Show>
               <Show
                 when={!stop()}
                 fallback={

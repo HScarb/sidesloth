@@ -45,6 +45,7 @@ export function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRea
     files: [],
     addingFiles: false,
     fileNotes: [],
+    capturing: false,
     sending: false,
     history: [],
     ...initial,
@@ -71,6 +72,9 @@ export function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRea
     removeExcerpt: vi.fn<Anything>(),
     addFiles: vi.fn(async () => undefined),
     removeFiles: vi.fn<Anything>(),
+    capture: vi.fn<Anything>(),
+    captureAll: vi.fn<Anything>(),
+    cancelCapture: vi.fn<Anything>(),
     file: vi.fn(async (): Promise<Blob | undefined> => undefined),
     setMode: vi.fn((mode: Mode) =>
       set((s) => {

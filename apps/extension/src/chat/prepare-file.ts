@@ -7,6 +7,7 @@ export type FileProblem = "type" | "size" | "text-full" | "empty" | "unreadable"
 export type Prepared = { file: Omit<Attachment, "id">; blob: Blob; tokens: number };
 /** What the message still has room for. */
 export type Room = { bytes: number; tokens: number };
+/** Shares of the image, from 0 to 1. */
 export type Crop = { x: number; y: number; width: number; height: number };
 
 /** Enough for 24,000 tokens in any script: at most 12 bytes make one. */
@@ -30,8 +31,14 @@ async function encode(source: Blob, crop?: Crop): Promise<Blob> {
 }
 
 /** Always encoded again, which leaves out where and when a photo was taken. */
-export async function prepareImage(source: Blob, name: string, crop?: Crop): Promise<Prepared> {
+export async function prepareImage(
+  source: Blob,
+  name: string,
+  room: Room,
+  crop?: Crop,
+): Promise<Prepared | FileProblem> {
   const blob = await encode(source, crop);
+  if (blob.size > room.bytes) return "size";
   const file = {
     kind: "image",
     name: nameOf(name),
@@ -73,10 +80,8 @@ async function prepareText(source: File, room: number): Promise<Prepared | FileP
 
 export async function prepareFile(source: File, room: Room): Promise<Prepared | FileProblem> {
   if (!source.size) return "empty";
-  if (/^image\/(png|jpeg|webp|gif)$/.test(source.type)) {
-    const image = await prepareImage(source, source.name);
-    return image.blob.size > room.bytes ? "size" : image;
-  }
+  if (/^image\/(png|jpeg|webp|gif)$/.test(source.type))
+    return prepareImage(source, source.name, room);
   if (source.type === "application/pdf" || /\.pdf$/i.test(source.name)) {
     if (!(await source.slice(0, 1024).text()).includes("%PDF-")) return "unreadable";
     if (source.size > room.bytes) return "size";

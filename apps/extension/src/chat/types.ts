@@ -36,6 +36,8 @@ export type ChatState = {
   addingFiles: boolean;
   /** Why files the reader just picked were not added. */
   fileNotes: FileNote[];
+  /** The reader is picking an area on the page. */
+  capturing: boolean;
   mode: Mode;
   toolSupport: boolean | undefined;
   conversationId: string | null;
