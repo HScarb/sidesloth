@@ -2,6 +2,7 @@
 // page reports; the page is only ever told to do one thing at a time.
 import type { Facts, PageStep, View } from "@sidesloth/actions";
 import { type Change, changesBetween, merge, NEAR } from "@sidesloth/actions/diff";
+import { parseUrl } from "@sidesloth/actions/url";
 import type {
   ActRecord,
   ActStep,
@@ -46,7 +47,7 @@ type Deps = {
 };
 
 const MAX_CHANGES = 300;
-const originOf = (url: string) => (URL.canParse(url) ? new URL(url).origin : "");
+const originOf = (url: string) => parseUrl(url)?.origin ?? "";
 const letters = "abcdefghijklmnopqrstuvwxyz";
 const letterAt = (n: number) =>
   n < 26 ? (letters[n] ?? "") : (letters[Math.floor(n / 26) - 1] ?? "") + (letters[n % 26] ?? "");
@@ -446,9 +447,10 @@ export function pageTools(deps: Deps) {
       url = found.url;
     } else {
       const address = /^[a-z][a-z\d+.-]*:/i.test(to) ? to : `https://${to}`;
-      if (!URL.canParse(address) || !/^https?:$/.test(new URL(address).protocol))
+      const parsed = parseUrl(address);
+      if (!parsed || !/^https?:$/.test(parsed.protocol))
         return { output: "to must be the ref of a link, an http or https address, or back." };
-      url = new URL(address).href;
+      url = parsed.href;
       if (!deps.typed.has(url) && !choice)
         return { ask: { ...pageRef(url), toolCallId: id, reason: "url", to: url } };
     }

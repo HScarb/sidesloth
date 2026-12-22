@@ -1,5 +1,6 @@
 // What the reader is asked before the Agent goes on. Everything shown is read
 // from the page or the address by code; nothing the model wrote is repeated.
+import { parseUrl } from "@sidesloth/actions/url";
 import type { ChatDataParts, PageAction } from "@sidesloth/core";
 import { type Component, createSignal, For, onSettled, type ParentComponent, Show } from "solid-js";
 import type { Chat } from "../../chat/chat";
@@ -11,7 +12,7 @@ export type Request = { id: string; page: Approval };
 type Reason<T extends Approval["reason"]> = Extract<Approval, { reason: T }>;
 type Decide = (id: string, allow: boolean, self?: boolean) => Promise<void>;
 
-const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host || url : url);
+const hostOf = (url: string) => parseUrl(url)?.host || url;
 
 const Card: ParentComponent<{ icon: "lock" | "tabs" | "agent" }> = (props) => (
   <fieldset
@@ -130,7 +131,8 @@ const Write: Component<{
   const elsewhere = () => props.chat.state.target?.tabId !== props.page.tabId;
   const address = () => {
     const { to } = action();
-    return URL.canParse(to) ? `${new URL(to).host}${new URL(to).pathname}` : to;
+    const url = parseUrl(to);
+    return url ? `${url.host}${url.pathname}` : to;
   };
   const title = () => {
     const { mine: why, kind } = action();

@@ -5,6 +5,7 @@ import { closest, closestTo, collapse, cut, isInput, isRendered, isTextarea, tag
 import { isEditor, nameOf, roleOf, subjectOf, textOf } from "./names";
 import { asksForCard, isSecret } from "./secrets";
 import type { Facts, FormFacts } from "./types";
+import { parseUrl } from "./url";
 
 const MAX_FIELDS = 40;
 const FIELD_CHARS = 500;
@@ -89,7 +90,7 @@ function formFacts(form: HTMLFormElement, submitter?: Element): FormFacts {
   const method = from?.getAttribute("formmethod") ?? attributeOf(form, "method") ?? "get";
   return {
     method: method.toLowerCase(),
-    action: URL.canParse(target || page, baseURI) ? new URL(target || page, baseURI).href : page,
+    action: parseUrl(target || page, baseURI)?.href ?? page,
     search: isSearch(form),
     enter: enterSubmits(form),
     button: button ? cut(nameOf(button), 100) : "",

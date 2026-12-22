@@ -71,7 +71,7 @@ export function createActor(doc: Document) {
       return { element, at: [0, 0] };
     }
     const box = element.getBoundingClientRect();
-    if (!isRendered(element, { visibilityProperty: true }) || !box.width || !box.height)
+    if (!isRendered(element, { visibility: true }) || !box.width || !box.height)
       return fail("hidden");
     const { innerHeight, innerWidth } = element.ownerDocument.defaultView ?? window;
     const inside =
@@ -129,7 +129,7 @@ export function createActor(doc: Document) {
     let at: Element | null = element.ownerDocument.getElementById(id);
     for (; at && at !== body && !at.contains(element); at = at.parentElement) {
       const box = boxOf(at);
-      const seen = isRendered(at, { visibilityProperty: true, opacityProperty: true });
+      const seen = isRendered(at, { visibility: true, opacity: true });
       if (seen && box.width > 1 && box.height > 1 && !isAway(box)) return false;
     }
     return true;

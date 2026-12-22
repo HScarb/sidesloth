@@ -8,6 +8,7 @@
  * Changed: words only ever make a step stricter, never prove that it is safe.
  */
 import type { Facts, PageStep } from "@sidesloth/actions";
+import { parseUrl } from "@sidesloth/actions/url";
 import { isBank } from "./banks";
 
 export type AskKind = "submit" | "delete" | "write" | "enter" | "click";
@@ -38,8 +39,19 @@ const DELETE = words(
   "delete, remove, discard, deactivate, destroy, erase, purge, trash, unsubscribe, cancel subscription, cancel my subscription, cancel account, cancel membership, cancel order, close account, log out, logout, log off, sign out, signout",
   "删除 移除 清空 注销 退订 取消订阅 退出 登出 解绑 解除绑定",
 );
-const DELETE_ADDRESS =
-  /(?:^|[/_.=?&-])(?:log-?_?out|sign-?_?out|unsubscribe|delete|remove|destroy|deactivate)(?:$|[/_.=?&-])/i;
+/** Links that act when they are followed: votes, sign-outs, one-click unsubscribing. */
+const ACTING_PATH =
+  /(?:^|[/_.-])(?:log-?_?out|sign-?_?out|unsubscribe|delete|remove|destroy|deactivate|vote|upvote|downvote|like|unfollow|add-?_?to-?_?cart|buy|approve|confirm)(?:$|[/_.-])/i;
+/** A page only needs proof of who is asking for something that has an effect. */
+const PROOF =
+  /^(?:auth|ck|csrf.*|xsrf.*|.*_token|token|nonce|_method|formhash|sesskey|action|do)$/i;
+function acts(link: string) {
+  const url = parseUrl(link);
+  if (!url) return false;
+  // Some sites write their parameters into the path.
+  const keys = [...`${url.pathname}${url.search}`.matchAll(/[?&/;]([\w-]+)=/g)];
+  return ACTING_PATH.test(url.pathname) || keys.some(([, key = ""]) => PROOF.test(key));
+}
 const AFFIRMATIVE = /^(?:allow|continue|accept|approve|agree|yes)\b|^(?:允许|继续|接受|同意|批准)/i;
 const CONFIRM =
   /^(?:confirm|ok|okay|continue|next|proceed|agree|submit|yes)\b|^(?:确认|确定|继续|下一步|提交)/i;
@@ -59,8 +71,7 @@ const FIELDS = new Set(
 );
 const TOGGLES = new Set(["checkbox", "radio", "switch"]);
 
-const onConsentPage = (url: string) =>
-  URL.canParse(url) && CONSENT_PATH.test(new URL(url).pathname);
+const onConsentPage = (url: string) => CONSENT_PATH.test(parseUrl(url)?.pathname ?? "");
 
 /** Steps the reader keeps for themselves, by what the control is called. */
 function reserved(name: string, money: string, url: string): Verdict | null {
@@ -78,7 +89,8 @@ function click(facts: Facts, url: string): Verdict {
     if (kept) return kept;
   }
   if (facts.submitter) return form?.search ? { do: "act", search: true } : ask("submit");
-  if (DELETE.test(name) || (link && DELETE_ADDRESS.test(link))) return ask("delete");
+  if (DELETE.test(name)) return ask("delete");
+  if (link && acts(link)) return ask("click");
   if (link || facts.text || facts.expands) return act;
   if (["tab", "option", "gridcell", "combobox", "listbox"].includes(role)) return act;
   if (TOGGLES.has(role) && form) return act;

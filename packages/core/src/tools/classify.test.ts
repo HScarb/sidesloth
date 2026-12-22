@@ -79,8 +79,15 @@ describe("only what is structurally safe is done without asking", () => {
       expect(judge(facts(name, { expands: true }))).toBe("ask delete");
     },
   );
-  test("a link's address can say what its name does not", () => {
-    expect(judge(link("Bye", "https://hr.test/logout?next=/"))).toBe("ask delete");
+  test.each([
+    ["https://hr.test/logout?next=/", "ask click"],
+    ["https://hr.test/vote?id=5&how=up", "ask click"],
+    ["https://hr.test/topic/5?ck=", "ask click"],
+    ["https://hr.test/items/5?_method=put", "ask click"],
+    ["https://hr.test/blog/removed-features?page=2", "do"],
+    ["https://hr.test/likes-and-dislikes", "do"],
+  ])("a link's address can say what its name does not: %s", (to, verdict) => {
+    expect(judge(link("Bye", to))).toBe(verdict);
   });
 });
 

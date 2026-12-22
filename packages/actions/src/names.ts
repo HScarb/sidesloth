@@ -104,7 +104,7 @@ function alternative(element: Element, seen: Set<Element>, referenced: boolean):
   seen.add(element);
   if (!referenced) {
     if (element.getAttribute("aria-hidden") === "true") return "";
-    if (!isRendered(element, { visibilityProperty: true })) return "";
+    if (!isRendered(element, { visibility: true })) return "";
   }
   const label = element.getAttribute("aria-label");
   if (label?.trim()) return ` ${label} `;

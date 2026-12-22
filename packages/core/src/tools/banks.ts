@@ -1,3 +1,5 @@
+import { parseUrl } from "@sidesloth/actions/url";
+
 // Sites of banks and payment services, where the reader does everything
 // themselves. It can never be complete, which the privacy notes say; a form
 // that asks for a card number is treated the same wherever it is.
@@ -30,7 +32,6 @@ const DOMAINS = new Set(
 );
 
 export function isBank(url: string) {
-  if (!URL.canParse(url)) return false;
-  const labels = new URL(url).hostname.split(".");
+  const labels = parseUrl(url)?.hostname.split(".") ?? [];
   return labels.some((_, i) => DOMAINS.has(labels.slice(i).join(".")));
 }

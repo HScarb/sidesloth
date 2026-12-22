@@ -1,3 +1,4 @@
+import { parseUrl } from "@sidesloth/actions/url";
 import type { ToolSet, ToolUIPart } from "ai";
 import { estimateTokens } from "./budget";
 import type {
@@ -153,7 +154,7 @@ export function agentTools({ tabs, messages, signal }: Options) {
     seen,
     readSites: () =>
       [...earlier, ...sources.map(({ url }) => url), ...context.docs.map(({ url }) => url)].flatMap(
-        (url) => (URL.canParse(url) ? [new URL(url).origin] : []),
+        (url) => parseUrl(url)?.origin ?? [],
       ),
     room: () => room,
     save: () => save(),

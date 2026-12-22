@@ -1,3 +1,4 @@
+import { parseUrl } from "@sidesloth/actions/url";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart } from "ai";
 import { estimateTokens, MEDIA_TOKENS } from "./budget";
 import type { ChatMessage, ChatPart, Excerpt, PageContext, Source, StateSource } from "./chat";
@@ -144,7 +145,7 @@ export function typedAddresses(messages: readonly ChatMessage[]): Set<string> {
       [...text.matchAll(ADDRESS)].flatMap(([found]) => {
         const address = found.replace(/[.,;:!?]+$/, "");
         const url = /^https?:/i.test(address) ? address : `https://${address}`;
-        return URL.canParse(url) ? [new URL(url).href] : [];
+        return parseUrl(url)?.href ?? [];
       }),
     ),
   );

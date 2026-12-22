@@ -19,6 +19,7 @@ import {
 import { isEditor, roleOf, textOf } from "./names";
 import type { Refs } from "./refs";
 import type { View, ViewLine } from "./types";
+import { parseUrl } from "./url";
 
 const SLICE_MS = 4;
 const LINE_CHARS = 400;
@@ -84,7 +85,7 @@ function createWalker({ letter, refs, find, within, reach = 1 }: Options) {
     const found = element.matches(HEADINGS) ? [element] : element.querySelectorAll(HEADINGS);
     for (const heading of found) {
       if (headings >= MAX_HEADINGS) return;
-      const text = isRendered(heading, { visibilityProperty: true }) && textOf(heading);
+      const text = isRendered(heading, { visibility: true }) && textOf(heading);
       if (!text) continue;
       headings++;
       flush();
@@ -102,7 +103,7 @@ function createWalker({ letter, refs, find, within, reach = 1 }: Options) {
       if (node.data) line += " ";
       return;
     }
-    if (!isRendered(parent, { visibilityProperty: true, opacityProperty: true })) return;
+    if (!isRendered(parent, { visibility: true, opacity: true })) return;
     const room = LINE_CHARS - (scope.joined ? 0 : line.length);
     if (room > 0) add(plain(cut(node.data.replace(/\s+/g, " "), room)), at);
   }
@@ -159,7 +160,7 @@ function createWalker({ letter, refs, find, within, reach = 1 }: Options) {
     if (inner?.body) return yield* block(inner.body, at, { ...scope, joined: false });
     flush();
     const source = (element as HTMLIFrameElement).src;
-    const origin = URL.canParse(source) ? new URL(source).origin : "another site";
+    const origin = parseUrl(source)?.origin ?? "another site";
     add(`frame from ${origin} (its content cannot be read or used)`, at);
     flush();
   }

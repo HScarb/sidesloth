@@ -78,10 +78,16 @@ export const styleOf = (element: Element) =>
 export const isAlive = (element: Element) =>
   element.isConnected && element.ownerDocument.defaultView !== null;
 
-type Check = { visibilityProperty?: boolean; opacityProperty?: boolean };
+type Check = { visibility?: boolean; opacity?: boolean };
 /** display: contents has no box of its own, but what is in it is shown. */
-export const isRendered = (element: Element, check?: Check) =>
-  Element.prototype.checkVisibility.call(element, check) || styleOf(element).display === "contents";
+export const isRendered = (element: Element, { visibility = false, opacity = false }: Check = {}) =>
+  Element.prototype.checkVisibility.call(element, {
+    visibilityProperty: visibility,
+    opacityProperty: opacity,
+    // What Chrome called them before 121. Without these it would let hidden text through.
+    checkVisibilityCSS: visibility,
+    checkOpacity: opacity,
+  }) || styleOf(element).display === "contents";
 
 /** An element's box in the top window's coordinates. */
 export function boxOf(element: Element) {

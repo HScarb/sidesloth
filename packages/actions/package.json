@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./diff": "./src/diff.ts",
-    "./schema": "./src/schema.ts"
+    "./schema": "./src/schema.ts",
+    "./url": "./src/url.ts"
   },
   "scripts": {
     "test": "vitest run"
