@@ -18,6 +18,7 @@
 | [省 token：让发过的内容按缓存价计费](2026-12-22-prompt-cache.md) | in-progress | 2026-12-22 |
 | [选中文字提问](2026-12-22-selection-excerpts.md) | in-progress | 2026-12-22 |
 | [加号菜单：网页、截图与文件](2026-12-22-composer-attachments.md) | in-progress | 2026-12-22 |
+| [Agent 操作网页（M2）](2026-12-22-page-actions.md) | in-progress | 2026-12-22 |
 
 ## 什么时候写计划
 
