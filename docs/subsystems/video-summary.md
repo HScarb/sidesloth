@@ -1,0 +1,56 @@
+# 视频总结框
+
+打开 YouTube 播放页或 B 站视频页时，右栏自动出现总结框：一块总结整个视频，一块按时间列出章节，点时间就跳转。
+内容只来自字幕。侧边栏的总结、问答和 Agent 读到同样的页面时也先用字幕。原因与取舍见
+[计划](../plans/2026-12-22-video-captions.md)。
+
+## 事实来源
+
+- 哪个视频：标签页当前网址，由 [matchVideo](../../packages/adapters/src/match.ts) 判断。后台不信消息里的视频编号，只用它等浏览器的网址更新。
+- 设置与结果都在 `chrome.storage.local`（[storage](../../apps/extension/src/video/storage.ts)）：`video-settings` 三个开关，
+  后台与设置页都写；`video-summaries` 最多 100 个写完的总结，只有后台写，最久未看的先删。键是站点、视频和分 P，不分模型。
+- 模型是侧边栏当前选中的模型，请求经同一个受限的 fetch（[guardedLlm](../../apps/extension/src/runtime/execute.ts)）。
+
+## 运行路径
+
+- **注册**：[syncVideoScripts](../../apps/extension/src/video/register.ts) 按开关用 `scripting.registerContentScripts` 注册
+  [video-box](../../apps/extension/entrypoints/video-box.ts)，匹配 YouTube 整站和 B 站 `/video/`。安装、更新、浏览器启动和开关变化时都同步。
+- **跟随页面**：[watchVideos](../../apps/extension/src/video/watch.ts) 监听 `navigation` 的 `currententrychange`。不是视频页时没有 DOM、端口和轮询。
+  视频变了就断开上一个端口、移除框，再等标签页可见、右栏出现（最多 15 秒），然后请求。
+- **框**：[createBox](../../apps/extension/src/video/box.ts) 是 Shadow DOM 里一组固定元素；[render](../../apps/extension/src/video/render.ts) 复用侧边栏的
+  Markdown 解析器，只生成文字和几种固定元素，流式时只替换变了的块。
+- **请求**：一个端口一次请求（[协议](../../apps/extension/src/video/protocol.ts)）。[serveVideo](../../apps/extension/src/video/serve.ts) 核对发送者和网址，
+  先查缓存，再读字幕、调用 [summarize](fixed-flows.md)，把引用编号换成 `[2:15](time:135)` 发回。[splitVideo](../../packages/core/src/video.ts) 以第一个带时间的标题分成两块。
+- **字幕**：[readCaptions](../../packages/adapters/src/read.ts) 打包成 `captions.js`，由后台注入页面主世界，读完即结束，最多 14 秒。
+  - [YouTube](../../packages/adapters/src/youtube.ts)：依次用播放器内存里的凭证、播放器自己的字幕请求、开关一次字幕（之后恢复开关和偏好）。放广告时立即返回 `ad`，框等广告结束再试。
+  - [B 站](../../packages/adapters/src/bilibili.ts)：重发播放器已签名的 `x/player/wbi/v2` 请求，找不到就失败，不发未签名的。
+- **侧边栏**：[read](../../apps/extension/src/platform/page-access.ts) 遇到视频页先读字幕，没有字幕或读取失败退回网页正文；放广告时返回 `ad`。
+  来源带 `time`，引用显示为时间，`seek` 核对标签页仍是那个视频后切过去并设置播放位置。
+
+## 状态与生命周期
+
+框的状态：读取中、等广告、分组进度、写作中、完成（含停止）、一行说明。换视频、离开或停止都会断开端口，后台随即中止请求；切标签页不中止。
+运行期间后台每 20 秒保活一次。只有正常写完的结果进缓存。扩展更新后旧页面里的脚本失去后台，点按钮会提示刷新页面。
+
+## 约束
+
+- **B 站在 `#app` 去掉 `data-server-rendered` 之后才能插入。** 更早插入会打断页面接管服务端内容，合集列表从此点不动。
+- 资源记录默认只留 250 条，满了就找不到播放器的请求。框的脚本先调到 1,000，满时再加。
+- 会请求模型、改设置的按钮只接受 `event.isTrusted` 的点击；框内按键不传给网页。
+- 自动模式下，关掉了自动总结、私享视频、超过 2 小时的视频都要点击才请求模型。
+- 凭证和签名地址只发回原网站，不存、不记日志、不进夹具。字幕当作不可信数据过 [schema](../../packages/adapters/src/schema.ts)，放在 `<page>` 围栏里。
+- B 站切换视频后页面标题更新较晚，所以不把标题交给模型。
+- `video-box.js` 上限 15 kB gz，`captions.js` 上限 5 kB gz。
+
+## 失败与兼容
+
+两站的接口都没有公开契约。失效时框显示“没能读取这个视频的字幕”和重试，侧边栏退回网页正文；右栏的选择器失效时框不出现。
+旧对话的来源没有 `time`，仍然有效。设置损坏时关掉自动总结，不当作默认值。
+
+## 验证
+
+[adapters 单测](../../packages/adapters/src)覆盖凭证顺序、恢复字幕、广告、预览播放器、分 P、错视频和时限；
+[video 单测](../../apps/extension/src/video)覆盖后台流程、缓存、注册和插入时机。[video.spec.ts](../../apps/extension/e2e/video.spec.ts)
+在本地 YouTube 替身页上跑整条流程。`pnpm bench` 检查框出现时没有长任务。
+
+改动选择器、取字幕或插入时机后，在真实的两站各看一遍：字幕能取到、换视频后更新、B 站合集列表仍可点击、窄窗口下框仍可见。

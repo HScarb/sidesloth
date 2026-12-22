@@ -15,6 +15,8 @@
   1500 token 输出预留在预算内（[budget](../../packages/core/src/budget.ts)：CJK 字符 1 token，其余 4 字符 1 token）
   就一次带推理的调用；超出时按顶层章节把块打包成组（当前组过半且换章节时另起），用同一个模型两组并发、不带推理、
   每组最多 600 输出 token，出 `progress` 事件，再带推理合并。只有合并那次的文字与思考流给读者。
+- 块带 `time`（视频字幕）时用另一组提示词：先整体总结，后带编号的章节；不带推理，输出上限 3,000 token，
+  小窗口模型取预算的四分之一。见[视频总结框](video-summary.md)。
 - 预算：`budgetFor(contextTokens)` 取 24,000 与"模型上下文窗口的一半"中较小的一个（`FlowOptions.contextTokens`，
   来自模型的 `prefs.contextWindow` 或服务商列表的值）。只调低，不因窗口大而调高。问答的历史上限按同一预算的三分之一算。
 - 推理：问答回答与总结的最后一步发 `reasoning: true`，由[模型网关](model-gateway.md)决定是否带推理强度、是否放开输出上限；

@@ -29,6 +29,7 @@
 - 面板的“读取此页”和后台读页都通过 `read` 注入 [reader](../../apps/extension/entrypoints/reader.ts)，结果经
   `executeScript` 带回，在调用端用 [readResultSchema](../../packages/perception/src/schema.ts) 校验，连同 `documentId` 组成快照。
   读取期间该标签页导航、结果里的 URL 与目标不同（忽略 hash），都作废为 `navigated`；注入失败时重做轻量检查，区分 `no-access` 与 `injection-failed`。
+- YouTube 与 B 站的视频页先读字幕，见[视频总结框](video-summary.md)；没有字幕时才注入 `reader.js`。
 - [readPage](../../packages/perception/src/read.ts) 先用元素数和 `body.textContent` 长度限定范围
   （[scope](../../packages/perception/src/scope.ts)，1.5 万元素或 30 万字符）：页面不大时整页交给提取器（`full`）；
   超过时有 `main`、`[role=main]` 或 `article` 且这棵子树不超限，就只把它导入一份分离的文档再提取（`main-subtree`）；
@@ -97,7 +98,7 @@ perception 的测试在 happy-dom 里读 [5 个夹具页](../../bench/fixtures/p
 `node bench/extract-compare/run.ts [--runs 30] [--extension]` 在 Playwright Chromium 里对比提取器的要点覆盖、
 噪声、体积、耗时与长任务（[cases](../../bench/extract-compare/cases.ts)），`--extension` 再经扩展测生产 `reader.js`。`pnpm build` 在 `apps/extension/.output/chrome-mv3` 生成生产包。
 [verifyDist](../../scripts/verify-dist.ts) 核对[四类权限快照](../../apps/extension/manifest.permissions.json)，
-拒绝常驻脚本、快照以外的主机权限、公开资源和 `debugger`。它扫描打包后的脚本、页面、样式和 JSON，
+拒绝 manifest 里的常驻脚本、快照以外的主机权限、公开资源和 `debugger`。它扫描打包后的脚本、页面、样式和 JSON，
 拦截动态执行、远程脚本地址与网关地址。依赖里人工核对过的命中登记在 `knownHits`（文件、命中串、来源），
 登记了却不再出现也算失败。登记内容包括面板与后台中 zod 的 `new Function` 探测（每个用到 zod 的入口先导入
 [zod-jitless](../../apps/extension/src/platform/zod-jitless.ts) 关掉它），以及 `ai` 打包进来的 `@ai-sdk/gateway`

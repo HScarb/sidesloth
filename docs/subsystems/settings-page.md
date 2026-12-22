@@ -38,6 +38,7 @@
 - 测试结果经 `updateStatus` 的串行队列写入，三个一组并发，每个只改自己那一项。错误文字写入前再按这个服务商的秘密值脱敏，
   网络错误写成"连不上 {域名}"，并提示在代理工具里给这个域名加规则。
 - API Key 保存后只显示末四位，输入框不回填。
+- "对话与数据"上方是[视频总结](video-summary.md)的三个开关（[VideoSwitches](../../apps/extension/src/options/VideoSwitches.tsx)），立即生效，不经过保存栏。
 - "对话与数据"（[DataPage](../../apps/extension/src/options/DataPage.tsx)）先确认，再向后台发 `clear`；后台只接受设置页的 `clear`，
   其他命令仍只接受侧边栏（[background](../../apps/extension/entrypoints/background.ts) 的 `accepts`，按 origin 加 pathname 核对，
   忽略 hash）。
