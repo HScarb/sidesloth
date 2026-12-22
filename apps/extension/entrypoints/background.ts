@@ -1,5 +1,5 @@
 import "../src/platform/zod-jitless";
-import { browser } from "wxt/browser";
+import { type Browser, browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { readCaptions } from "../src/platform/captions";
 import { createChatStore } from "../src/platform/chat-store";
@@ -45,6 +45,13 @@ export function accepts(sender: { id?: string; url?: string } | undefined, comma
   return fromPanel(sender) || (fromOptions(sender) && command.type === "clear");
 }
 
+/** Must run inside the user's click, before any await. */
+async function openPanel(tab: Browser.tabs.Tab) {
+  if (tab.id === undefined) return;
+  await browser.sidePanel.open({ tabId: tab.id });
+  void sendMessage("targetChanged", tab.windowId).catch(() => undefined);
+}
+
 export default defineBackground(() => {
   void browser.storage.local
     .setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" })
@@ -80,6 +87,7 @@ export default defineBackground(() => {
         target: loadTarget,
         llm: guardedLlm,
         openOptions,
+        openPanel,
       });
     if (port.name !== "chat" || !fromPanel(port.sender)) {
       port.disconnect();
@@ -123,10 +131,5 @@ export default defineBackground(() => {
   browser.runtime.onStartup.addListener(() => void syncVideoScripts());
   watchVideoSettings(() => void syncVideoScripts());
 
-  browser.action.onClicked.addListener((tab) => {
-    if (tab.id === undefined) return;
-    void browser.sidePanel.open({ tabId: tab.id }).then(() => {
-      void sendMessage("targetChanged", tab.windowId).catch(() => undefined);
-    });
-  });
+  browser.action.onClicked.addListener((tab) => void openPanel(tab));
 });

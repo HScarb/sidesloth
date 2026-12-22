@@ -8,7 +8,7 @@ import { icon, mark } from "./icons";
 import { createTextView, el, plainText } from "./render";
 
 export type BoxAction =
-  "start" | "again" | "stop" | "auto" | "hide" | "undo" | "retry" | "settings";
+  "start" | "again" | "stop" | "auto" | "hide" | "undo" | "retry" | "settings" | "ask";
 export type BoxState =
   | { at: "busy"; label: string }
   | { at: "writing" }
@@ -44,6 +44,7 @@ function createParts() {
     empty: el("p", { class: "empty" }),
     source: el("small"),
     copy: button(msg("video_copy"), { class: "btn" }),
+    ask: button(msg("video_ask"), { class: "btn main" }),
     noteText: el("p"),
     noteAction: button("", { class: "btn" }),
     auto: button(msg("video_auto"), { role: "menuitemcheckbox" }),
@@ -54,7 +55,7 @@ function createParts() {
   more.setAttribute("aria-haspopup", "menu");
   const head = el("div", { class: "head" }, mark(), name, dot, status, stop, again, more, fold);
   const tabs = el("div", { class: "tabs", role: "tablist" }, parts.summaryTab, parts.chaptersTab);
-  const foot = el("div", { class: "foot" }, parts.source, parts.copy);
+  const foot = el("div", { class: "foot" }, parts.source, parts.copy, parts.ask);
   const note = el("div", { class: "note" }, parts.noteText, parts.noteAction);
   const menu = el("div", { class: "menu", role: "menu" }, parts.auto, parts.hide);
   const card = el(
@@ -184,6 +185,7 @@ export function createBox(site: VideoSite, handlers: Handlers) {
   act(ui.again, "again");
   act(ui.auto, "auto");
   act(ui.hide, "hide");
+  act(ui.ask, "ask");
   onClick(ui.noteAction, () => {
     if (view.state.at === "note" && view.state.action) handlers.act(view.state.action.name);
   });

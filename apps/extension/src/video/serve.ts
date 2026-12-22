@@ -22,6 +22,7 @@ const requestSchema: z.ZodMiniType<VideoRequest> = z.discriminatedUnion("type", 
   z.object({ type: z.literal("auto"), value: z.boolean() }),
   z.object({ type: z.literal("show"), value: z.boolean() }),
   z.object({ type: z.literal("options") }),
+  z.object({ type: z.literal("panel") }),
 ]);
 
 type Services = {
@@ -29,6 +30,7 @@ type Services = {
   target(): Promise<TargetRead>;
   llm(target: Target): Llm;
   openOptions(): Promise<void>;
+  openPanel(tab: Browser.tabs.Tab): Promise<void>;
 };
 type Start = Extract<VideoRequest, { type: "start" }>["mode"];
 type Job = {
@@ -127,6 +129,7 @@ async function handle(
   post: (event: VideoEvent) => void,
   services: Services,
 ) {
+  if (request.type === "panel") return;
   if (request.type === "start") {
     const page = await waitFor(tabId, request.key, signal);
     if (!page) return post({ type: "failed", reason: "changed" });
@@ -163,6 +166,9 @@ export function serveVideo(port: Browser.runtime.Port, services: Services) {
       if (!abort.signal.aborted) port.postMessage(event);
     };
     const request = requestSchema.safeParse(message);
+    // Chrome opens the panel only while the click still counts: nothing may be awaited before.
+    if (request.data?.type === "panel" && sender.tab)
+      void services.openPanel(sender.tab).catch(() => undefined);
     const work = request.success
       ? handle(request.data, tabId, abort.signal, post, services)
       : Promise.resolve();

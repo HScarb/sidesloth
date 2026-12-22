@@ -13,7 +13,9 @@ export type VideoRequest =
   | { type: "start"; mode: "auto" | "user" | "fresh"; key: string }
   | { type: "auto"; value: boolean }
   | { type: "show"; value: boolean }
-  | { type: "options" };
+  | { type: "options" }
+  /** Opens the side panel with this page attached. */
+  | { type: "panel" };
 
 /** Why an opened page waits for a click. */
 export type ManualReason = "off" | "private" | "long";

@@ -36,6 +36,7 @@ function setup() {
     target: vi.fn(async () => ({ status: "ok" as const, target: testTarget() as never })),
     llm: () => llm,
     openOptions: vi.fn(async () => undefined),
+    openPanel: vi.fn(async () => undefined),
   };
   vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("zh-CN");
   vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async () => ({ url }) as Browser.tabs.Tab);
@@ -186,4 +187,10 @@ test("the box can switch automatic summaries off and hide itself on its own site
   expect(await loadVideoSettings()).toEqual({ auto: false, youtube: false, bilibili: true });
   expect(await run("user")).toEqual([{ type: "hidden" }]);
   expect(llm.calls).toHaveLength(0);
+});
+
+test("the side panel opens before anything is awaited, while the click still counts", () => {
+  const { connect, services } = setup();
+  connect().send({ type: "panel" });
+  expect(services.openPanel).toHaveBeenCalledWith({ id: 5 });
 });

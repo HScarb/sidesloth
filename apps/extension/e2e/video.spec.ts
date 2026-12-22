@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
+import { clickPanel, panelValues } from "./panel";
 import { test } from "./provider";
 import { ANSWER, box, serveVideos, VIDEO_A, VIDEO_B, VIDEO_SILENT } from "./video-page";
 
@@ -193,7 +194,7 @@ test("the menu turns automatic summaries off and hides the box", async ({
   await page.bringToFront();
   (await provider.next()).finish(ANSWER.join(""));
   await expect(box(page).getByText("main-model")).toBeVisible();
-  await box(page).getByRole("button", { name: "More" }).click();
+  await box(page).getByRole("button", { name: "More", exact: true }).click();
   await box(page).getByRole("menuitemcheckbox").click();
   await expect
     .poll(() => panelTab.evaluate(() => chrome.storage.local.get("video-settings")))
@@ -202,7 +203,7 @@ test("the menu turns automatic summaries off and hides the box", async ({
   await expect(box(page).getByRole("button", { name: "Summarize", exact: true })).toBeVisible();
   expect(await height(page)).toBeLessThan(130);
 
-  await box(page).getByRole("button", { name: "More" }).click();
+  await box(page).getByRole("button", { name: "More", exact: true }).click();
   await box(page).getByRole("menuitem", { name: "Hide on this site" }).click();
   await expect(box(page).getByRole("button", { name: "Undo" })).toBeVisible();
   await expect.poll(() => registered(panelTab)).toEqual(["video-bilibili"]);
@@ -212,4 +213,32 @@ test("the menu turns automatic summaries off and hides the box", async ({
   await settings(panelTab, { auto: true, youtube: true, bilibili: true });
   await expect.poll(() => registered(panelTab)).toEqual(["video-bilibili", "video-youtube"]);
   expect(provider.calls).toHaveLength(1);
+});
+
+test("Ask more opens the side panel, which answers from the captions and cites moments", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  (await provider.next()).finish(ANSWER.join(""));
+  await box(page).getByRole("button", { name: "Ask more" }).click();
+  await expect.poll(() => panelValues(panelTab, "[data-access=granted]")).toHaveLength(1);
+  await clickPanel(panelTab, "[data-summarize]");
+  const call = await provider.next();
+  expect(call.body).toContain("[3] (1:20)");
+  expect(call.body).not.toContain("About this video");
+  call.finish("Seal the frames first [3].");
+  await expect.poll(() => panelValues(panelTab, "[data-cite]")).toEqual(["1:20"]);
+  await clickPanel(panelTab, "[data-cite]");
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector("video")?.currentTime))
+    .toBe(80);
+  await page.evaluate((url) => Reflect.get(window, "open_video")(url), VIDEO_SILENT);
+  await expect(box(page).getByText("no captions to summarize")).toBeVisible();
+  await clickPanel(panelTab, "[data-cite]");
+  await expect
+    .poll(() => panelValues(panelTab, "[data-fallback]", "data-fallback"))
+    .toEqual(["other-page"]);
 });

@@ -181,6 +181,7 @@ function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
       start("auto");
     },
     settings: () => tell({ type: "options" }),
+    ask: () => tell({ type: "panel" }),
   };
   return { start, stop, act: (name: BoxAction) => actions[name]() };
 }
