@@ -191,6 +191,92 @@ test("the picker checks each origin once without probing and a refused grant nev
   expect(chat.state.refs).toEqual([]);
 });
 
+test("a selection is added with its page and number, sent with the question, then cleared", async () => {
+  const { chat, page } = await setup();
+  const select = (text: string) => page.selection()?.({ text, documentId: "doc-a" });
+  expect(page.calls.watch).toEqual([{ tabId: 1, stopped: false }]);
+  // A title change reports the same page again; the live connection is kept.
+  page.switchTo(1);
+  await tick();
+  expect(page.calls.watch).toHaveLength(1);
+  for (const text of ["one", "two", "three"]) {
+    select(text);
+    chat.addSelection();
+  }
+  chat.removeExcerpt(2);
+  flush();
+  expect(chat.state.excerpts.map(({ n, text }) => [n, text])).toEqual([
+    [1, "one"],
+    [3, "three"],
+  ]);
+  handle.mockResolvedValueOnce({ ok: false, reason: "failed" });
+  expect(await chat.ask("Compare 1 and 3")).toBe(false);
+  flush();
+  expect(chat.state.excerpts).toHaveLength(2);
+  expect(await chat.ask("Compare 1 and 3")).toBe(true);
+  flush();
+  expect(chat.state.excerpts).toEqual([]);
+  const sent = handle.mock.calls.at(-1)?.[0];
+  const parts = sent?.type === "send" ? sent.message.parts : [];
+  expect(parts.filter((part) => part.type === "data-excerpt").map(({ data }) => data)).toEqual([
+    { ...A, n: 1, text: "one", documentId: "doc-a" },
+    { ...A, n: 3, text: "three", documentId: "doc-a" },
+  ]);
+  await chat.openExcerpt({ ...A, n: 1, text: "one", documentId: "doc-a" });
+  expect(page.calls.highlight.at(-1)).toMatchObject({
+    documentId: "doc-a",
+    anchor: { start: "one", end: "one" },
+  });
+});
+
+test("a selection follows the current page: late messages, lost access and lost documents end it", async () => {
+  const { chat, page } = await setup();
+  const old = page.selection();
+  old?.({ text: "from A", documentId: "doc-a" });
+  page.switchTo(B.tabId);
+  flush();
+  expect(chat.state.selection).toBeNull();
+  await tick();
+  old?.({ text: "late", documentId: "doc-a" });
+  flush();
+  expect(chat.state.selection).toBeNull();
+  page.selection()?.({ text: "from B", documentId: "doc-b" });
+  page.selection()?.(null);
+  flush();
+  expect(chat.state.selection).toBeNull();
+  // The document went away, so the next change of the page connects again.
+  page.switchTo(B.tabId);
+  await tick();
+  expect(page.calls.watch).toEqual([
+    { tabId: 1, stopped: true },
+    { tabId: 2, stopped: false },
+    { tabId: 2, stopped: false },
+  ]);
+  page.revoke("https://b.test");
+  expect(page.calls.watch.at(-1)?.stopped).toBe(true);
+});
+
+test("excerpts stop at ten or 6,000 characters, and a new conversation clears them", async () => {
+  const { chat, page } = await setup();
+  const add = (text: string) => {
+    page.selection()?.({ text, documentId: "doc-a" });
+    chat.addSelection();
+    flush();
+  };
+  add("x".repeat(5999));
+  add("😀 more");
+  expect(chat.state).toMatchObject({ error: "excerpts-full", excerpts: [{ n: 1 }] });
+  chat.removeExcerpt(1);
+  add("x".repeat(6001));
+  expect(chat.state.error).toBe("excerpts-cut");
+  expect(chat.state.excerpts[0]?.text).toHaveLength(6000);
+  await chat.newConversation();
+  for (let i = 0; i < 11; i++) add(`text ${i}`);
+  expect(chat.state.excerpts).toHaveLength(10);
+  expect(chat.state.excerpts.map(({ n }) => n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(chat.state.error).toBe("excerpts-full");
+});
+
 test("send follows navigated references, removes closed ones and keeps the rest until switching", async () => {
   const { chat } = await setup();
   const tab = await fakeBrowser.tabs.create({ url: "https://new.test/", windowId });

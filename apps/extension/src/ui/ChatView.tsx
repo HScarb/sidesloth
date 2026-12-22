@@ -1,8 +1,9 @@
-import type { Citation, Mode, Source } from "@sidesloth/core";
+import type { Citation, Excerpt, Mode, Source } from "@sidesloth/core";
 import { displayName, findModel } from "@sidesloth/llm/settings";
 import type { Chunk } from "@sidesloth/perception";
 import {
   type Component,
+  createEffect,
   createMemo,
   createSignal,
   For,
@@ -146,7 +147,13 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   let composing = false;
   const refs = createMemo(() => state().refs.filter((ref) => ref.tabId !== state().target?.tabId));
   const count = () => refs().length + Number(state().includePage);
-  const single = () => state().includePage && !refs().length;
+  const single = () => state().includePage && !refs().length && !state().excerpts.length;
+  /** The page's selection, until it is added; removing or sending it offers it again. */
+  const offered = createMemo(() => {
+    const text = state().selection?.text;
+    const tabId = state().target?.tabId;
+    return state().excerpts.some((e) => e.tabId === tabId && e.text === text) ? undefined : text;
+  });
   const [fallback, setFallback] = createSignal<{ id: string | null; note: Fallback } | null>(null);
   let menu: MenuControls | undefined;
   const openMenu = () => menu?.open(false);
@@ -193,10 +200,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
       historyButton.focus();
     });
   };
-  const cite = async (source: Citation | Source) => {
+  const cite = async (source: Citation | Source | Excerpt) => {
     const mine = ++citation;
     const id = state().conversationId;
-    const outcome = await props.chat.openCitation(source);
+    const outcome = await ("n" in source
+      ? props.chat.openExcerpt(source)
+      : props.chat.openCitation(source));
     if (mine === citation && state().conversationId === id) {
       setFallback(outcome === "shown" ? null : { id, note: outcome });
     }
@@ -211,16 +220,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   };
   const unsupported = () => state().toolSupport === false;
   const mode = () => (unsupported() ? "qa" : state().mode);
-  const placeholder = () =>
-    mode() === "agent"
-      ? msg(state().includePage ? "agent_label" : "agent_general")
-      : msg(
-          refs().length
-            ? "tabs_question"
-            : state().includePage
-              ? "question_label"
-              : "question_general",
-        );
+  const placeholder = () => {
+    if (state().excerpts.length) return msg("excerpt_question");
+    if (mode() === "agent") return msg(state().includePage ? "agent_label" : "agent_general");
+    if (refs().length) return msg("tabs_question");
+    return msg(state().includePage ? "question_label" : "question_general");
+  };
   const status = () => {
     const last = state().messages.at(-1)?.metadata;
     return last && "turn" in last ? last.turn.status : null;
@@ -262,6 +267,15 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     edit(text);
     void send(text, selection);
   };
+  // An excerpt can also arrive from the page's context menu, over the open history.
+  createEffect(
+    () => state().excerpts.length,
+    (length, before = 0) => {
+      if (length <= before) return;
+      setHistory(false);
+      input.focus();
+    },
+  );
   onSettled(() => {
     const outside = (event: PointerEvent) => {
       if (
@@ -398,6 +412,20 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 <Icon name="list" size={14} />
                 {msg("summarize_page")}
               </button>
+            </Show>
+            <Show when={offered()}>
+              {(text) => (
+                <button
+                  type="button"
+                  data-add-excerpt
+                  class="quick-action min-w-0 shrink border-dashed"
+                  onClick={() => props.chat.addSelection()}
+                >
+                  <Icon name="plus" size={14} />
+                  {msg("excerpt_add")}
+                  <span class="truncate text-muted">“{text().slice(0, 60)}”</span>
+                </button>
+              )}
             </Show>
             <button
               type="button"
@@ -564,6 +592,41 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 />
               )}
             </Show>
+            <Show when={state().excerpts.length}>
+              <ul class="grid max-h-[5.375rem] grid-cols-1 gap-1 overflow-y-auto">
+                <For each={state().excerpts}>
+                  {(excerpt) => (
+                    <li data-excerpt={excerpt.n} class="page-chip shrink-0 bg-raised">
+                      <button
+                        type="button"
+                        class="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-l-md pr-1 pl-2 text-start hover:bg-hover"
+                        title={excerpt.text}
+                        onClick={() => cite(excerpt)}
+                      >
+                        <span class="shrink-0 text-muted">
+                          {msg("excerpt_label", String(excerpt.n))}
+                        </span>
+                        <span class="min-w-0 flex-1 truncate">{excerpt.text}</span>
+                        <Show when={excerpt.tabId !== state().target?.tabId}>
+                          <span class="max-w-[35%] shrink-0 truncate text-muted">
+                            {excerpt.title || excerpt.url}
+                          </span>
+                        </Show>
+                      </button>
+                      <button
+                        type="button"
+                        class="grid h-full w-6 shrink-0 place-items-center rounded-r-md border-l border-divider text-muted hover:bg-hover"
+                        aria-label={msg("excerpt_remove", String(excerpt.n))}
+                        disabled={state().sending}
+                        onClick={() => props.chat.removeExcerpt(excerpt.n)}
+                      >
+                        <Icon name="close" size={12} />
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
             <textarea
               ref={input}
               rows={2}
@@ -587,8 +650,10 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               onKeyDown={(event) => {
                 if (composing || event.isComposing || event.keyCode === 229) return;
                 if (event.key === "Backspace" && !event.currentTarget.value && !state().sending) {
+                  const excerpt = state().excerpts.at(-1);
                   const last = refs().at(-1);
-                  if (last) props.chat.removeRef(last.tabId);
+                  if (excerpt) props.chat.removeExcerpt(excerpt.n);
+                  else if (last) props.chat.removeRef(last.tabId);
                   else if (state().includePage) props.chat.setIncludePage(false);
                   return;
                 }

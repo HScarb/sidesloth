@@ -10,7 +10,8 @@
     "./read": "./src/read.ts",
     "./extract": "./src/extract.ts",
     "./readability": "./src/extract-readability.ts",
-    "./highlight": "./src/highlight.ts"
+    "./highlight": "./src/highlight.ts",
+    "./selection": "./src/selection.ts"
   },
   "scripts": {
     "test": "vitest run"

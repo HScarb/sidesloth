@@ -94,6 +94,18 @@
   "mode_qa": { "message": "Q&A" },
   "mode_agent": { "message": "Agent" },
   "mode_qa_hint": { "message": "Reads only the attached pages" },
+  "excerpt_add": { "message": "Add selection" },
+  "excerpt_label": {
+    "message": "Excerpt $NUMBER$",
+    "placeholders": { "number": { "content": "$1" } }
+  },
+  "excerpt_remove": {
+    "message": "Remove excerpt $NUMBER$",
+    "placeholders": { "number": { "content": "$1" } }
+  },
+  "excerpt_question": { "message": "Ask about the excerpts" },
+  "excerpts_full": { "message": "No room for more excerpts. Remove some first." },
+  "excerpts_cut": { "message": "The selected text is too long. Only the first part was added." },
   "tabs_question": { "message": "Ask about these pages" },
   "tabs_add": { "message": "Reference tabs (@)" },
   "tabs_remove": { "message": "Remove reference" },

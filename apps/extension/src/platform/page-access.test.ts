@@ -383,3 +383,49 @@ test("a time citation moves playback only while its tab still plays that video",
   expect(await adapter.seek(video, video.url, 61)).toBe("gone");
   expect(inject).not.toHaveBeenCalled();
 });
+
+test("the selection script's messages are checked, and a lost document ends the watch once", async () => {
+  const adapter = createChromePageAccess();
+  let receive: (message: unknown) => void = () => undefined;
+  let drop: () => void = () => undefined;
+  const disconnect = vi.fn();
+  vi.spyOn(fakeBrowser.scripting, "executeScript").mockImplementation(async () => [
+    { frameId: 0, documentId: "doc-1", result: undefined },
+  ]);
+  const connect = vi.spyOn(fakeBrowser.tabs, "connect").mockImplementation(
+    () =>
+      ({
+        disconnect,
+        onMessage: {
+          addListener: (fn: typeof receive) => {
+            receive = fn;
+          },
+        },
+        onDisconnect: {
+          addListener: (fn: typeof drop) => {
+            drop = fn;
+          },
+        },
+      }) as unknown as ReturnType<typeof fakeBrowser.tabs.connect>,
+  );
+  const changed = vi.fn();
+  adapter.watchSelection(page, changed);
+  await vi.waitFor(() =>
+    expect(connect).toHaveBeenCalledWith(8, { name: "sidesloth-selection", documentId: "doc-1" }),
+  );
+  receive({ text: "not a string" });
+  receive("x".repeat(6002));
+  expect(changed).not.toHaveBeenCalled();
+  receive("words");
+  expect(changed).toHaveBeenLastCalledWith({ text: "words", documentId: "doc-1" });
+  drop();
+  drop();
+  expect(changed.mock.calls.slice(1)).toEqual([[null]]);
+
+  const stop = adapter.watchSelection(page, changed);
+  await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+  stop();
+  receive("late");
+  expect(disconnect).toHaveBeenCalledOnce();
+  expect(changed).toHaveBeenCalledTimes(2);
+});

@@ -4,8 +4,11 @@ import { readResultSchema } from "@sidesloth/perception/schema";
 import { type Browser, browser } from "wxt/browser";
 import * as schema from "zod/mini";
 import { readCaptions } from "./captions";
-import { HIGHLIGHT_PORT, PAGE_TIMEOUT_MS } from "./highlight-handler";
+import { EXCERPT_CHARS } from "./excerpt-limits";
+import { HIGHLIGHT_PORT } from "./highlight-handler";
+import { PAGE_TIMEOUT_MS, type Port } from "./port-listener";
 import { onMessage } from "./protocol";
+import { SELECTION_PORT } from "./selection-handler";
 
 export type TargetTab = { tabId: number; url: string | null; title: string | null };
 export type Access = "granted" | "needs-grant" | "denied" | "unsupported";
@@ -14,6 +17,8 @@ export type Snapshot = { doc: PageDoc; documentId: string };
 export type ReadFailure =
   "ad" | "empty" | "navigated" | "no-access" | "injection-failed" | "cancelled" | "timeout";
 export type ReadOutcome = { ok: true; snapshot: Snapshot } | { ok: false; reason: ReadFailure };
+/** Text selected in the exact document; empty when nothing usable is selected. */
+export type PageSelection = { text: string; documentId: string };
 export type HighlightOutcome = "shown" | "not-found" | "ambiguous" | "gone";
 
 export interface PageAccess {
@@ -36,6 +41,11 @@ export interface PageAccess {
   ): Promise<HighlightOutcome>;
   /** Activates the tab if it still plays the citation's video and moves playback there. */
   seek(tab: TargetTab, videoUrl: string, seconds: number): Promise<"shown" | "gone">;
+  /**
+   * Injects selection.js and reports the selected text whenever it changes. null means the
+   * document is gone or could not be reached, and nothing more will follow. Returns stop.
+   */
+  watchSelection(tab: TargetTab, callback: (selection: PageSelection | null) => void): () => void;
   /** A site grant was revoked (permissions.onRemoved); the callback gets each removed origin. */
   onAccessRevoked(callback: (origin: string) => void): () => void;
 }
@@ -295,6 +305,37 @@ async function seek({ tabId }: TargetTab, videoUrl: string, seconds: number) {
   }
 }
 
+const selectionText = schema.string().check(schema.maxLength(EXCERPT_CHARS + 1));
+
+function watchSelection({ tabId }: TargetTab, callback: (selection: PageSelection | null) => void) {
+  let port: Port | undefined;
+  let stopped = false;
+  const end = () => {
+    if (!stopped) callback(null);
+    stopped = true;
+  };
+  async function connect() {
+    const [main] = await browser.scripting.executeScript({
+      target: { tabId },
+      files: ["/selection.js"],
+    });
+    if (stopped) return;
+    const documentId = main?.documentId;
+    if (!documentId) return end();
+    port = browser.tabs.connect(tabId, { name: SELECTION_PORT, documentId });
+    port.onDisconnect.addListener(end);
+    port.onMessage.addListener((message: unknown) => {
+      const text = selectionText.safeParse(message);
+      if (!stopped && text.success) callback({ text: text.data, documentId });
+    });
+  }
+  void connect().catch(end);
+  return () => {
+    stopped = true;
+    port?.disconnect();
+  };
+}
+
 function onAccessRevoked(callback: (origin: string) => void) {
   const removed = (permissions: { origins?: string[] }) => {
     for (const pattern of permissions.origins ?? []) {
@@ -376,6 +417,7 @@ export function createChromePageAccess(): PageAccess {
     requestAccess,
     read,
     seek,
+    watchSelection,
     highlight(tab, documentId, anchor) {
       showing?.controller.abort();
       showing = { origin: originOf(tab.url), controller: new AbortController() };

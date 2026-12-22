@@ -2,13 +2,11 @@
 import type { ChatMessage, ChatMetadata, ChatPart, TurnState } from "@sidesloth/core";
 import type { CallRecord, LlmError } from "@sidesloth/llm";
 import * as z from "zod/mini";
+import { EXCERPT_CHARS, MAX_EXCERPTS } from "./excerpt-limits";
 
 const id = z.string().check(z.minLength(1));
 const count = z.int().check(z.nonnegative());
 export const MAX_PAGES = 5;
-export const MAX_EXCERPTS = 10;
-/** For all excerpts of a message together, so that a follow-up usually still carries them. */
-export const EXCERPT_CHARS = 6_000;
 const pageError = z.enum(["ad", "changed", "timeout", "no-access", "empty", "injection-failed"]);
 const skippedPages = z.optional(
   z

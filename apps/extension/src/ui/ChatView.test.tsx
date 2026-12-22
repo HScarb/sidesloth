@@ -4,7 +4,7 @@ import { createSignal, createStore, flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { type Chat, createChat } from "../chat/chat";
-import type { ChatState } from "../chat/types";
+import type { ChatState, CitationOutcome } from "../chat/types";
 import { openOptions } from "../platform/open-options";
 import type { ModelsRead } from "../platform/settings";
 import { modelsRead, PROVIDER_ID, testModel, testProvider } from "../testing/models";
@@ -72,6 +72,8 @@ function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRead = mod
     toolSupport: undefined,
     includePage: true,
     refs: [],
+    selection: null,
+    excerpts: [],
     sending: false,
     history: [],
     ...initial,
@@ -93,6 +95,9 @@ function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRead = mod
     stop: vi.fn(),
     clearAll: vi.fn(),
     openCitation: vi.fn(),
+    openExcerpt: vi.fn(async (): Promise<CitationOutcome> => "shown"),
+    addSelection: vi.fn(),
+    removeExcerpt: vi.fn(),
     setMode: vi.fn((mode: Mode) =>
       set((s) => {
         s.mode = mode;
@@ -175,6 +180,68 @@ test("Backspace removes the last reference only in an empty draft and hides both
   type("");
   back();
   expect(chat.removeRef).toHaveBeenCalledWith(4);
+});
+
+const excerpt = { ...page, n: 1, text: "Selected words", documentId: "doc" };
+
+test("a selection is offered until it is added, and again once it is removed", () => {
+  const { chat, click, el, set, input } = panel();
+  const offered = () => el.querySelector("[data-add-excerpt]")?.textContent;
+  const change = (fields: Partial<ChatState>) => {
+    set((s) => {
+      Object.assign(s, fields);
+    });
+    flush();
+  };
+  expect(offered()).toBeUndefined();
+  change({ selection: { text: excerpt.text, documentId: "doc" } });
+  expect(offered()).toContain("Selected words");
+  click("[data-add-excerpt]");
+  expect(chat.addSelection).toHaveBeenCalledOnce();
+  input.blur();
+  change({ excerpts: [excerpt] });
+  expect(offered()).toBeUndefined();
+  expect(document.activeElement).toBe(input);
+  expect(input.placeholder).toBe("excerpt_question");
+  expect(el.querySelector("[data-summarize],[data-suggestion=summary]")).toBeNull();
+  change({ target: { ...page, tabId: 4 } });
+  expect(el.querySelector("[data-excerpt]")?.textContent).toContain(page.title);
+  expect(offered()).toContain("Selected words");
+  change({ target: page, excerpts: [] });
+  expect(offered()).toContain("Selected words");
+});
+
+test("Backspace removes excerpts before pages; an arriving excerpt closes the history", () => {
+  const { chat, click, el, set, input } = panel({ refs: [other], excerpts: [excerpt] });
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
+  expect(chat.removeExcerpt).toHaveBeenCalledExactlyOnceWith(1);
+  expect(chat.removeRef).not.toHaveBeenCalled();
+  click("[data-history]");
+  expect(el.querySelector("[inert]")).not.toBeNull();
+  set((s) => {
+    s.excerpts = [excerpt, { ...excerpt, n: 2, text: "More" }];
+  });
+  flush();
+  expect(el.querySelector("[inert]")).toBeNull();
+});
+
+test("a sent excerpt goes back to the page, or shows its text when it is gone", async () => {
+  const sent: ChatMessage = {
+    id: "asked",
+    role: "user",
+    metadata: { mode: "qa", windowId: 1, createdAt: 1 },
+    parts: [
+      { type: "text", text: "Why?" },
+      { type: "data-excerpt", data: excerpt },
+    ],
+  };
+  const { chat, click, el } = panel({ messages: [sent] });
+  chat.openExcerpt.mockResolvedValue({ fallback: "content-changed", excerpt: excerpt.text });
+  click("[data-sent-excerpt]");
+  expect(chat.openExcerpt).toHaveBeenCalledWith(excerpt);
+  await vi.waitFor(() =>
+    expect(el.querySelector("[data-fallback]")?.textContent).toContain(excerpt.text),
+  );
 });
 
 test("plus supports arrow selection, keeps the menu open, caps the rendered rows and returns focus", async () => {

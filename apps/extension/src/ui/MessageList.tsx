@@ -1,4 +1,4 @@
-import type { ChatMessage, Source, TurnState } from "@sidesloth/core";
+import type { ChatMessage, Excerpt, Source, TurnState } from "@sidesloth/core";
 import { clock } from "@sidesloth/core/video";
 import type { CallRecord } from "@sidesloth/llm";
 import {
@@ -28,7 +28,7 @@ const Markdown = lazy(() => import("./markdown"));
 
 type Actions = {
   chat: Chat;
-  onCite: (source: Source) => void;
+  onCite: (source: Source | Excerpt) => void;
   onNew: () => void;
   /** Opens the model menu: the answer needed tool calls the model does not make. */
   onChangeModel: () => void;
@@ -39,9 +39,12 @@ const textOf = (message: ChatMessage) =>
     .map((p) => p.text)
     .join("\n\n");
 
-const UserMessage: Component<{ message: ChatMessage }> = (props) => {
+const UserMessage: Component<Pick<Actions, "onCite"> & { message: ChatMessage }> = (props) => {
   const pages = createMemo(() =>
     props.message.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : [])),
+  );
+  const excerpts = createMemo(() =>
+    props.message.parts.flatMap((part) => (part.type === "data-excerpt" ? [part.data] : [])),
   );
   const agent = () => props.message.metadata.mode === "agent";
   return (
@@ -64,6 +67,19 @@ const UserMessage: Component<{ message: ChatMessage }> = (props) => {
           </Show>
         </div>
       </Show>
+      <For each={excerpts()}>
+        {(excerpt) => (
+          <button
+            type="button"
+            data-sent-excerpt={excerpt.n}
+            class="line-clamp-2 max-w-full border-l-2 border-divider pl-2 text-start text-xs text-muted hover:text-ink"
+            title={excerpt.title || excerpt.url}
+            onClick={() => props.onCite(excerpt)}
+          >
+            {msg("excerpt_label", String(excerpt.n))} {excerpt.text}
+          </button>
+        )}
+      </For>
       <p class="rounded-[14px] bg-bubble px-3 py-[7px] whitespace-pre-wrap text-on-bubble">
         {textOf(props.message)}
       </p>
@@ -342,7 +358,10 @@ export const MessageList: ParentComponent<Actions> = (props) => {
                 data-role={message().role}
                 class="shrink-0 [content-visibility:auto] [contain-intrinsic-size:auto_6rem]"
               >
-                <Show when={answer()} fallback={<UserMessage message={message()} />}>
+                <Show
+                  when={answer()}
+                  fallback={<UserMessage message={message()} onCite={props.onCite} />}
+                >
                   {(meta) => (
                     <Answer
                       now={now()}

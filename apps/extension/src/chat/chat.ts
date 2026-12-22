@@ -4,6 +4,7 @@ import {
   type AgentTab,
   type ChatMessage,
   type ChatPart,
+  type Excerpt,
   type Mode,
   toolFailed,
 } from "@sidesloth/core";
@@ -19,6 +20,7 @@ import { createEffect, createStore, onSettled } from "solid-js";
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
 import { MAX_PAGES } from "../platform/chat-schema";
+import { EXCERPT_CHARS, MAX_EXCERPTS } from "../platform/excerpt-limits";
 import { site } from "../platform/page-access";
 import {
   type Command,
@@ -70,6 +72,8 @@ export function createChat(deps: ChatDeps) {
     doc: { status: "idle" },
     includePage: true,
     refs: [],
+    selection: null,
+    excerpts: [],
     mode: "qa",
     toolSupport: undefined,
     conversationId: null,
@@ -80,7 +84,7 @@ export function createChat(deps: ChatDeps) {
     streaming: null,
     error: null,
   });
-  const page = createPage(deps.page, setState);
+  const { selected, ...page } = createPage(deps.page, setState);
   const update = (fields: Partial<ChatState>) =>
     setState((s) => {
       Object.assign(s, fields);
@@ -101,6 +105,7 @@ export function createChat(deps: ChatDeps) {
   let sending = false;
   let includePage = true;
   let refs: AgentTab[] = [];
+  let excerpts: Excerpt[] = [];
   let mode: Mode = "qa";
   let support: boolean | undefined;
   let modeRead = 0;
@@ -121,6 +126,21 @@ export function createChat(deps: ChatDeps) {
   function removeRef(tabId: number) {
     if (sending) return;
     setRefs(refs.filter((ref) => ref.tabId !== tabId));
+  }
+
+  function setExcerpts(next: Excerpt[]) {
+    excerpts = next;
+    update({ excerpts });
+  }
+
+  function addExcerpt(source: Omit<Excerpt, "n">) {
+    const room = EXCERPT_CHARS - excerpts.reduce((sum, { text }) => sum + text.length, 0);
+    // Never end on half of a surrogate pair.
+    const text = source.text.slice(0, room).replace(/[\uD800-\uDBFF]$/, "");
+    if (excerpts.length >= MAX_EXCERPTS || !text) return update({ error: "excerpts-full" });
+    // Numbers stay when another excerpt is removed: the reader may already have typed them.
+    setExcerpts([...excerpts, { ...source, text, n: (excerpts.at(-1)?.n ?? 0) + 1 }]);
+    update({ error: text.length < source.text.length ? "excerpts-cut" : null });
   }
 
   async function listRefs(signal: AbortSignal) {
@@ -216,6 +236,7 @@ export function createChat(deps: ChatDeps) {
     sending = false;
     includePage = true;
     refs = [];
+    excerpts = [];
     update({
       conversationId: id,
       messages: [],
@@ -225,6 +246,7 @@ export function createChat(deps: ChatDeps) {
       sending,
       includePage,
       refs,
+      excerpts,
     });
   }
 
@@ -381,6 +403,8 @@ export function createChat(deps: ChatDeps) {
           parts.push({ type: "data-page", data: { tabId, title, url } });
         }
       }
+      const added = kind === "summary" ? [] : excerpts;
+      for (const data of added) parts.push({ type: "data-excerpt", data });
       const message: ChatMessage = {
         id: crypto.randomUUID(),
         role: "user",
@@ -400,6 +424,8 @@ export function createChat(deps: ChatDeps) {
         void remember();
       }
       setIncludePage(true);
+      // Keep what was added while the command was on its way.
+      setExcerpts(excerpts.filter((excerpt) => !added.includes(excerpt)));
       await reload();
       return !mine.signal.aborted;
     } finally {
@@ -534,6 +560,13 @@ export function createChat(deps: ChatDeps) {
     removeRef,
     activateRef,
     grantRef,
+    addSelection() {
+      const source = selected();
+      if (source) addExcerpt(source);
+    },
+    removeExcerpt(n: number) {
+      if (!sending) setExcerpts(excerpts.filter((excerpt) => excerpt.n !== n));
+    },
     setMode(next: Mode) {
       if (next === "agent" && support === false) return;
       modeRead++;

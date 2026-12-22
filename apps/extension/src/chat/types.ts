@@ -1,6 +1,13 @@
-import type { AgentTab, ChatMessage, Mode } from "@sidesloth/core";
+import type { AgentTab, ChatMessage, Excerpt, Mode } from "@sidesloth/core";
 import type { ChatStore, ConversationRow } from "../platform/chat-store";
-import type { Access, PageAccess, ReadFailure, Snapshot, TargetTab } from "../platform/page-access";
+import type {
+  Access,
+  PageAccess,
+  PageSelection,
+  ReadFailure,
+  Snapshot,
+  TargetTab,
+} from "../platform/page-access";
 import type { Progress } from "../platform/protocol";
 import type { ModelsRead } from "../platform/settings";
 import type { PanelErrorKind } from "../ui/errors";
@@ -20,6 +27,9 @@ export type ChatState = {
   doc: DocState;
   includePage: boolean;
   refs: AgentTab[];
+  /** What is selected on the current page. It is neither saved nor sent until added. */
+  selection: PageSelection | null;
+  excerpts: Excerpt[];
   mode: Mode;
   toolSupport: boolean | undefined;
   conversationId: string | null;

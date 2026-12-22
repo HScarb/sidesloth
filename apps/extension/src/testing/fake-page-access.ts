@@ -5,6 +5,7 @@ import type {
   Access,
   HighlightOutcome,
   PageAccess,
+  PageSelection,
   ReadOutcome,
   TargetTab,
 } from "../platform/page-access";
@@ -44,8 +45,10 @@ export function createFakePageAccess() {
     requestAccess: [] as TargetTab[],
     read: [] as { tab: TargetTab; signal: AbortSignal }[],
     seek: [] as { tab: TargetTab; seconds: number }[],
+    watch: [] as { tabId: number; stopped: boolean }[],
     highlight: [] as { tab: TargetTab; documentId: string | null; anchor: TextAnchor }[],
   };
+  let report: ((selection: PageSelection | null) => void) | undefined;
   /** Set to hold reads open until the test resolves them. */
   let readGate: Promise<void> | null = null;
   let highlightResult: (documentId: string | null) => HighlightOutcome = () => "shown";
@@ -84,6 +87,14 @@ export function createFakePageAccess() {
       calls.seek.push({ tab, seconds });
       return pages.get(tab.tabId)?.tab.url === videoUrl ? "shown" : "gone";
     },
+    watchSelection({ tabId }, callback) {
+      const call = { tabId, stopped: false };
+      calls.watch.push(call);
+      report = callback;
+      return () => {
+        call.stopped = true;
+      };
+    },
     async highlight(tab, documentId, anchor) {
       calls.highlight.push({ tab, documentId, anchor });
       const source = pages.get(tab.tabId);
@@ -118,6 +129,8 @@ export function createFakePageAccess() {
       }
       for (const listener of revokeListeners) listener(origin);
     },
+    /** The last watcher to start, so a test can also send a late message from an old one. */
+    selection: () => report,
     holdReads(gate: Promise<void> | null) {
       readGate = gate;
     },

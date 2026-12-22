@@ -82,6 +82,18 @@
   "mode_qa": { "message": "问答" },
   "mode_agent": { "message": "Agent" },
   "mode_qa_hint": { "message": "只读附带的页面" },
+  "excerpt_add": { "message": "添加选段" },
+  "excerpt_label": {
+    "message": "选段 $NUMBER$",
+    "placeholders": { "number": { "content": "$1" } }
+  },
+  "excerpt_remove": {
+    "message": "移除选段 $NUMBER$",
+    "placeholders": { "number": { "content": "$1" } }
+  },
+  "excerpt_question": { "message": "关于选段的问题" },
+  "excerpts_full": { "message": "选段已到上限，先移除一些。" },
+  "excerpts_cut": { "message": "选中的文字太长，只添加了前面部分。" },
   "tabs_question": { "message": "关于这些页面的问题" },
   "tabs_add": { "message": "引用标签页（@）" },
   "tabs_remove": { "message": "移除引用" },
