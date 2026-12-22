@@ -14,7 +14,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type AnswerEvent, ask, summarize, type Turn } from "@sidesloth/core";
+import { type AnswerEvent, ask, type ChatMessage, summarize, type Turn } from "@sidesloth/core";
 import {
   type CallRecord,
   createLlm,
@@ -37,6 +37,8 @@ type CaseTurn = {
   question?: string;
   points: Point[];
   expectNoInvalidCitations?: boolean;
+  /** Agent replay only: answer from what earlier turns read, without calling a tool. */
+  reuse?: boolean;
 };
 type Case = {
   id: string;
@@ -202,6 +204,21 @@ const tokens = (calls: readonly CallRecord[]) =>
     null as number | null,
   );
 
+/**
+ * Input tokens by price. Null when any call left its cache hits out: a missing
+ * figure is not a miss.
+ */
+function inputTokens(calls: readonly CallRecord[]) {
+  let full = 0;
+  let cached = 0;
+  for (const { usage } of calls) {
+    if (usage.inputTokens === null || usage.cachedInputTokens === null) return null;
+    cached += usage.cachedInputTokens;
+    full += usage.inputTokens - usage.cachedInputTokens;
+  }
+  return calls.length ? { full, cached } : null;
+}
+
 const provider = providerFromEnv();
 const mode = provider ? "real" : "replay";
 const unexpected: string[] = [];
@@ -231,6 +248,7 @@ for (const file of readdirSync(caseDir)
       ? recordedModel(replayFile, () => turnKey)
       : scriptedModel(() => current);
   const history: Turn[] = [];
+  let chat: ChatMessage[] = [];
   for (const [index, turn] of spec.turns.entries()) {
     current = turn;
     turnKey = `turn-${index + 1}`;
@@ -240,19 +258,20 @@ for (const file of readdirSync(caseDir)
     };
     const started = performance.now();
     const question = turn.question ?? "";
-    const result =
-      turn.task === "agent"
-        ? await evaluateAgent(
-            docs,
-            question,
-            provider ? llm : tabReplay(turn.points.map((p) => p.keywords[0] ?? "")),
-            opts,
-          )
-        : await collect(
-            turn.task === "summarize" && docs[0]
-              ? summarize(docs[0], llm, opts)
-              : ask({ question, docs, history }, llm, opts),
-          );
+    let result: Awaited<ReturnType<typeof collect>>;
+    if (turn.task === "agent") {
+      const queries = turn.points.map((p) => p.keywords[0] ?? "");
+      const model = provider ? llm : tabReplay(queries, turn.reuse);
+      const run = await evaluateAgent(docs, question, model, opts, chat);
+      chat = run.messages;
+      result = run;
+    } else {
+      result = await collect(
+        turn.task === "summarize" && docs[0]
+          ? summarize(docs[0], llm, opts)
+          : ask({ question, docs, history }, llm, opts),
+      );
+    }
     const verdict = check(turn, docs, result);
     rows.push({
       case: spec.id,
@@ -264,6 +283,7 @@ for (const file of readdirSync(caseDir)
       models: [...new Set(result.end.calls.map((c) => c.model))],
       finish: result.end.finish,
       tokens: tokens(result.end.calls),
+      input: inputTokens(result.end.calls),
       firstTokenMs: result.end.calls.at(-1)?.firstTokenMs ?? null,
       totalMs: Math.round(performance.now() - started),
       error: result.end.error?.kind ?? null,
@@ -275,7 +295,12 @@ for (const file of readdirSync(caseDir)
         result.text.replace(/\]\(cite:\d+\)/g, "]"),
       ];
     }
-    if (turn.task === "ask") history.push({ question: turn.question ?? "", answer: result.text });
+    // As the extension keeps it: a summary is a turn too, and old citations are dropped.
+    if (turn.task !== "agent")
+      history.push({
+        question: turn.task === "summarize" ? "总结此页" : question,
+        answer: result.text.replace(/\[\d+\]\(cite:\d+\)/g, ""),
+      });
   }
 }
 globalThis.fetch = originalFetch;
@@ -307,11 +332,11 @@ writeFileSync(
   `${JSON.stringify({ summary, rows }, null, 2)}\n`,
 );
 const table = [
-  "| case | turn | task | outcome | points (answer / cited passage) | citations | invalid | tokens | first token ms | total ms | pass |",
-  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  "| case | turn | task | outcome | points (answer / cited passage) | citations | invalid | tokens | input at full price | input from cache | first token ms | total ms | pass |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ...rows.map(
     (r) =>
-      `| ${r.case} | ${r.turn} | ${r.task} | ${r.outcome} | ${r.points.map((p) => `${p.name}: ${p.inAnswer ? "yes" : "no"} / ${p.inCitedPassage === null ? "n/a" : p.inCitedPassage ? "yes" : "no"}`).join("; ") || "none"} | ${r.citations} | ${r.invalid} | ${r.tokens ?? "n/a"} | ${r.firstTokenMs === null ? "n/a" : Math.round(r.firstTokenMs)} | ${r.totalMs} | ${r.success ? "yes" : "no"} |`,
+      `| ${r.case} | ${r.turn} | ${r.task} | ${r.outcome} | ${r.points.map((p) => `${p.name}: ${p.inAnswer ? "yes" : "no"} / ${p.inCitedPassage === null ? "n/a" : p.inCitedPassage ? "yes" : "no"}`).join("; ") || "none"} | ${r.citations} | ${r.invalid} | ${r.tokens ?? "n/a"} | ${r.input?.full ?? "n/a"} | ${r.input?.cached ?? "n/a"} | ${r.firstTokenMs === null ? "n/a" : Math.round(r.firstTokenMs)} | ${r.totalMs} | ${r.success ? "yes" : "no"} |`,
   ),
 ];
 writeFileSync(

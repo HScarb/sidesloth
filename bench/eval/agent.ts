@@ -9,9 +9,12 @@ import {
 import { type CallRecord, createLlm, type Llm, targetFor } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
 
-/** Script the provider, not the tools: the gateway still parses SSE, validates inputs and runs each call. */
-export function tabReplay(queries: string[]) {
-  let step = 0;
+/**
+ * Script the provider, not the tools: the gateway still parses SSE, validates inputs and runs each call.
+ * With `reuse` it answers at once, from what earlier turns read.
+ */
+export function tabReplay(queries: string[], reuse = false) {
+  let step = reuse ? 2 : 0;
   return createLlm(
     targetFor({ baseURL: "https://replay.invalid/v1", apiKey: "", model: "scripted-tabs" }),
     {
@@ -40,8 +43,8 @@ export function tabReplay(queries: string[]) {
         } else {
           // Cite only a passage actually returned by the matching tab.
           const lines = queries.map((query, index) => {
-            const hits =
-              results[index + 1]?.matchAll(/^\[(\d+)\] ([\s\S]*?)(?=^\[\d+\]|<\/page>)/gm) ?? [];
+            const read = reuse ? results.join("\n") : results[index + 1];
+            const hits = read?.matchAll(/^\[(\d+)\] ([\s\S]*?)(?=^\[\d+\]|<\/page>)/gm) ?? [];
             const match = Array.from(hits).find((hit) =>
               hit[2]?.toLowerCase().includes(query.toLowerCase()),
             );
@@ -64,6 +67,7 @@ export async function evaluateAgent(
   question: string,
   llm: Llm,
   opts: FlowOptions,
+  earlier: readonly ChatMessage[] = [],
 ) {
   const listed: AgentTab[] = docs.map(({ title, url }, i) => ({
     tabId: i + 1,
@@ -73,6 +77,7 @@ export async function evaluateAgent(
     access: "granted",
   }));
   const messages: ChatMessage[] = [
+    ...earlier,
     {
       id: "q",
       role: "user",
@@ -123,5 +128,11 @@ export async function evaluateAgent(
     finish: calls.at(-1)?.finish ?? null,
     invalidCitations: text.match(/\[\d+(?:,\s*\d+)*\](?!\()/g)?.length ?? 0,
   };
-  return { text, sources, end };
+  const [asked, answer] = messages.slice(-2) as [ChatMessage, ChatMessage];
+  const done: ChatMessage = {
+    ...answer,
+    parts,
+    metadata: { ...answer.metadata, calls, turn } as ChatMessage["metadata"],
+  };
+  return { text, sources, end, messages: [...earlier, asked, done] };
 }

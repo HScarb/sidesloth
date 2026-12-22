@@ -472,3 +472,4 @@ Anthropic 接口的中转；Gemini；本机 Ollama）；两把 key 中第一把�
 | 2026-12-21 | 第一阶段实现中的调整：provider 包的模型类不读 `apiKey`，鉴权头全由包装层设置（§3.3 第 1 步）；缓存命中先读原始字段，Chat Completions 不用 SDK 的统一值（它在服务商没说时是 0）；Responses 按推理能力发 `forceReasoning`（SDK 不让不认识的模型 ID 推理）；Gemini 先按 thinking token 计入上限处理，未决问题改为手动清单实测；评测脚本的 `SIDESLOTH_EVAL_CHEAP_MODEL` 换成 `SIDESLOTH_EVAL_PROTOCOL` | owner 同意（2026-12-21 会话中） |
 | 2026-12-21 | 侧边栏首屏 63.2 → 70.7 kB gz 由 owner 接受（§5，原写"不变或变小"）；设置页实现中的取舍见[设置页参考](../subsystems/settings-page.md) | owner 同意（2026-12-21 会话中） |
 | 2026-12-21 | §3.3 的"界面不显示 reasoning part"改为由[展示 Agent 的动作](2026-12-21-agent-activity-display.md)决定；回传给模型的规则不变 | owner 同意（2026-12-21 会话中，要求写新计划展示思考） |
+| 2026-12-22 | §3.3“之前的回合一律去掉”由[省 token](2026-12-22-prompt-cache.md) §3.5 取代：同一模型的之前各轮也传回推理内容 | owner |

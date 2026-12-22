@@ -1,0 +1,17 @@
+{
+  "id": "summary-followup",
+  "fixture": "zh-long-article",
+  "lang": "zh-CN",
+  "description": "Summarize a page, then ask about it: the page should come from the provider's cache the second time.",
+  "turns": [
+    {
+      "task": "summarize",
+      "points": [{ "name": "budget", "keywords": ["六百八十万"] }]
+    },
+    {
+      "task": "ask",
+      "question": "屋顶木梁发现了什么问题？",
+      "points": [{ "name": "termites", "keywords": ["白蚁"] }]
+    }
+  ]
+}

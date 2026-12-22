@@ -1,0 +1,21 @@
+{
+  "id": "tabs-followup",
+  "fixture": "zh-long-article",
+  "lang": "zh-CN",
+  "description": "Agent: a second question whose answer is in what the first one already read.",
+  "turns": [
+    {
+      "task": "agent",
+      "question": "请查阅标签页，图书馆翻新的项目总预算是多少？请引用。",
+      "points": [{ "name": "budget", "keywords": ["六百八十万"] }],
+      "expectNoInvalidCitations": true
+    },
+    {
+      "task": "agent",
+      "question": "再说一遍总预算，并引用刚才读过的段落。",
+      "points": [{ "name": "budget again", "keywords": ["六百八十万"] }],
+      "expectNoInvalidCitations": true,
+      "reuse": true
+    }
+  ]
+}
