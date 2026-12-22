@@ -3,6 +3,7 @@ import { type Browser, browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { readCaptions } from "../src/platform/captions";
 import { createChatStore } from "../src/platform/chat-store";
+import { EXCERPT_CHARS } from "../src/platform/excerpt-limits";
 import { openOptions } from "../src/platform/open-options";
 import { createChromePageAccess } from "../src/platform/page-access";
 import { loadPreferences } from "../src/platform/preferences";
@@ -10,6 +11,8 @@ import {
   attachSchema,
   type Command,
   commandSchema,
+  type InboxExcerpt,
+  inboxKey,
   onMessage,
   sendMessage,
 } from "../src/platform/protocol";
@@ -64,6 +67,21 @@ async function openPanel(tab: Browser.tabs.Tab) {
   void sendMessage("targetChanged", tab.windowId).catch(() => undefined);
 }
 
+const MENU = "add-excerpt";
+
+/** Leaves the text for the window's panel; the browser has already joined its lines. */
+async function addExcerpt(info: Browser.contextMenus.OnClickData, tab: Browser.tabs.Tab) {
+  if (tab.id === undefined || !tab.url) return;
+  const excerpt: InboxExcerpt = {
+    at: Date.now(),
+    tabId: tab.id,
+    url: tab.url,
+    title: tab.title ?? "",
+    text: info.editable ? "" : (info.selectionText ?? "").trim().slice(0, EXCERPT_CHARS + 1),
+  };
+  await browser.storage.session.set({ [inboxKey(tab.windowId)]: excerpt });
+}
+
 export default defineBackground(() => {
   void browser.storage.local
     .setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" })
@@ -81,7 +99,7 @@ export default defineBackground(() => {
       await clearSummaries();
       const keys = Object.keys(await browser.storage.session.get(null));
       await browser.storage.session.remove(
-        keys.filter((key) => key.startsWith("panel:conversation:")),
+        keys.filter((key) => /^panel:(conversation|excerpt):/.test(key)),
       );
     },
   });
@@ -139,9 +157,22 @@ export default defineBackground(() => {
     void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
     void removeLegacySettings();
     void syncVideoScripts();
+    browser.contextMenus.removeAll(() => {
+      browser.contextMenus.create({
+        id: MENU,
+        contexts: ["selection"],
+        title: browser.i18n.getMessage("excerpt_menu"),
+      });
+    });
   });
   browser.runtime.onStartup.addListener(() => void syncVideoScripts());
   watchVideoSettings(() => void syncVideoScripts());
 
   browser.action.onClicked.addListener((tab) => void openPanel(tab));
+  browser.contextMenus.onClicked.addListener((info, tab) => {
+    // No tab: the text is in the side panel itself.
+    if (info.menuItemId !== MENU || !tab) return;
+    void openPanel(tab);
+    void addExcerpt(info, tab);
+  });
 });

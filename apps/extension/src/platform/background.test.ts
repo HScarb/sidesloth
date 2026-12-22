@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import background, { accepts, fromOptions, fromPanel } from "../../entrypoints/background";
 
-test("a toolbar click opens the clicked tab's panel within the user gesture", async () => {
+test("a toolbar or menu click opens the clicked tab's panel within the user gesture", async () => {
   const tab = await fakeBrowser.tabs.create({ url: "https://example.test/" });
   const open = vi.spyOn(fakeBrowser.sidePanel, "open").mockResolvedValue(undefined);
   const protect = vi
@@ -10,11 +10,28 @@ test("a toolbar click opens the clicked tab's panel within the user gesture", as
     .mockResolvedValue(undefined);
   vi.spyOn(fakeBrowser.permissions.onRemoved, "addListener").mockImplementation(() => {});
   vi.spyOn(fakeBrowser.runtime.onConnect, "addListener").mockImplementation(() => {});
+  const menu = vi
+    .spyOn(fakeBrowser.contextMenus.onClicked, "addListener")
+    .mockImplementation(() => {});
   background.main();
   expect(protect).toHaveBeenCalledWith({ accessLevel: "TRUSTED_CONTEXTS" });
   // Not awaited: open() must already have been called synchronously, inside the gesture.
   void fakeBrowser.action.onClicked.trigger(tab);
   expect(open).toHaveBeenCalledWith({ tabId: tab.id });
+
+  open.mockClear();
+  const onClicked = menu.mock.calls[0]?.[0];
+  const click = { menuItemId: "add-excerpt", editable: false, pageUrl: tab.url ?? "" };
+  onClicked?.({ ...click, selectionText: " Selected words " }, tab);
+  expect(open).toHaveBeenCalledWith({ tabId: tab.id });
+  const key = `panel:excerpt:${tab.windowId}`;
+  const waiting = async () => (await fakeBrowser.storage.session.get(key))[key];
+  const source = { tabId: tab.id, url: tab.url, at: expect.any(Number) };
+  await vi.waitFor(async () =>
+    expect(await waiting()).toMatchObject({ ...source, text: "Selected words" }),
+  );
+  onClicked?.({ ...click, editable: true, selectionText: "typed by the reader" }, tab);
+  await vi.waitFor(async () => expect(await waiting()).toMatchObject({ ...source, text: "" }));
 });
 
 test("only this extension's side panel can send commands or observe an answer", () => {

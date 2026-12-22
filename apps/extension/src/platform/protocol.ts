@@ -30,6 +30,18 @@ interface Protocol {
 }
 export const { sendMessage, onMessage } = defineExtensionMessaging<Protocol>();
 
+/** Text added from a page's context menu waits here, one per window, until its panel takes it. */
+export const inboxKey = (windowId: number) => `panel:excerpt:${windowId}`;
+export const inboxSchema = z.object({
+  at: z.number(),
+  tabId: z.int(),
+  url: z.url(),
+  title: z.string(),
+  /** Empty when the text was in an editable field, which is refused. */
+  text: z.string(),
+});
+export type InboxExcerpt = z.infer<typeof inboxSchema>;
+
 const progress = z.object({ done: z.int(), total: z.int() });
 const index = z.int().check(z.nonnegative());
 export type Change =

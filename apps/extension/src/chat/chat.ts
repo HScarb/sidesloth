@@ -25,6 +25,8 @@ import { site } from "../platform/page-access";
 import {
   type Command,
   changeSchema,
+  inboxKey,
+  inboxSchema,
   type Reply,
   replySchema,
   sendMessage,
@@ -105,6 +107,7 @@ export function createChat(deps: ChatDeps) {
   let sending = false;
   let includePage = true;
   let refs: AgentTab[] = [];
+  let receivedAt = 0;
   let excerpts: Excerpt[] = [];
   let mode: Mode = "qa";
   let support: boolean | undefined;
@@ -141,6 +144,26 @@ export function createChat(deps: ChatDeps) {
     // Numbers stay when another excerpt is removed: the reader may already have typed them.
     setExcerpts([...excerpts, { ...source, text, n: (excerpts.at(-1)?.n ?? 0) + 1 }]);
     update({ error: text.length < source.text.length ? "excerpts-cut" : null });
+  }
+
+  function receive(value: unknown) {
+    const parsed = inboxSchema.safeParse(value);
+    if (disposed || windowId === undefined || !parsed.success) return;
+    const { at, ...source } = parsed.data;
+    // The first read and the change event can both bring the same one.
+    if (at <= receivedAt) return;
+    receivedAt = at;
+    void browser.storage.session.remove(inboxKey(windowId)).catch(() => undefined);
+    if (source.text) addExcerpt({ ...source, documentId: null });
+    else update({ error: "excerpts-editable" });
+  }
+
+  /** Restoring the conversation clears the excerpts, so this comes after it. */
+  async function openInbox() {
+    await ready;
+    if (windowId === undefined) return;
+    const key = inboxKey(windowId);
+    receive((await browser.storage.session.get(key))[key]);
   }
 
   async function listRefs(signal: AbortSignal) {
@@ -507,6 +530,7 @@ export function createChat(deps: ChatDeps) {
     const channel = new BroadcastChannel("sidesloth-chats");
     channel.onmessage = (event) => changed(event.data);
     ready = restore();
+    void openInbox().catch(() => undefined);
     const read = ++modeRead;
     void browser.storage.local
       .get(MODE)
@@ -516,6 +540,10 @@ export function createChat(deps: ChatDeps) {
       })
       .catch(() => undefined);
     const onStorage = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area === "session")
+        void ready.then(() => {
+          if (windowId !== undefined) receive(changes[inboxKey(windowId)]?.newValue);
+        });
       if (area !== "local") return;
       if (MODE in changes) {
         modeRead++;

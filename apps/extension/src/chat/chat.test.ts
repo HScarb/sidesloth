@@ -229,6 +229,37 @@ test("a selection is added with its page and number, sent with the question, the
   });
 });
 
+test("text from the context menu is taken once, after the conversation is restored", async () => {
+  await store.put(conversation("a"));
+  const key = `panel:excerpt:${windowId}`;
+  const waiting = { ...A, at: 1, text: "from the menu" };
+  await fakeBrowser.storage.session.set({ [selectionKey()]: "a", [key]: waiting });
+  const { chat } = await setup();
+  const added = () => {
+    flush();
+    return chat.state.excerpts.map(({ n, text, documentId }) => [n, text, documentId]);
+  };
+  await vi.waitFor(() => expect(added()).toEqual([[1, "from the menu", null]]));
+  expect(chat.state.messages).toHaveLength(2);
+  await vi.waitFor(async () => expect(await fakeBrowser.storage.session.get(key)).toEqual({}));
+  // The change event for the one already read, another window's, then two in a row.
+  await fakeBrowser.storage.session.set({ [key]: waiting });
+  await fakeBrowser.storage.session.set({ [`panel:excerpt:${windowId + 1}`]: waiting });
+  await fakeBrowser.storage.session.set({ [key]: { ...waiting, at: 2, text: "second" } });
+  await fakeBrowser.storage.session.set({ [key]: { ...waiting, at: 3, text: "third" } });
+  await vi.waitFor(() => expect(added()).toHaveLength(3));
+  expect(added().slice(1)).toEqual([
+    [2, "second", null],
+    [3, "third", null],
+  ]);
+  await fakeBrowser.storage.session.set({ [key]: { ...waiting, at: 4, text: "" } });
+  await vi.waitFor(() => {
+    flush();
+    expect(chat.state.error).toBe("excerpts-editable");
+  });
+  expect(added()).toHaveLength(3);
+});
+
 test("a selection follows the current page: late messages, lost access and lost documents end it", async () => {
   const { chat, page } = await setup();
   const old = page.selection();

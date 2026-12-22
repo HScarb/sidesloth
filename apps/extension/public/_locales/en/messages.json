@@ -106,6 +106,10 @@
   "excerpt_question": { "message": "Ask about the excerpts" },
   "excerpts_full": { "message": "No room for more excerpts. Remove some first." },
   "excerpts_cut": { "message": "The selected text is too long. Only the first part was added." },
+  "excerpts_editable": {
+    "message": "Text in an input field cannot be added from the context menu."
+  },
+  "excerpt_menu": { "message": "Add to sidesloth" },
   "tabs_question": { "message": "Ask about these pages" },
   "tabs_add": { "message": "Reference tabs (@)" },
   "tabs_remove": { "message": "Remove reference" },

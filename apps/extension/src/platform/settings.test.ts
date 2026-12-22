@@ -130,6 +130,8 @@ test("install and update delete the old single-provider keys", async () => {
     getRegisteredContentScripts: vi.fn(async () => []),
     registerContentScripts: vi.fn(async () => undefined),
   });
+  vi.spyOn(fakeBrowser.contextMenus.onClicked, "addListener").mockImplementation(() => {});
+  vi.spyOn(fakeBrowser.contextMenus, "removeAll").mockImplementation(async () => undefined);
   background.main();
   await fakeBrowser.runtime.onInstalled.trigger({ reason: "update" } as never);
   await vi.waitFor(async () =>

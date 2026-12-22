@@ -12,7 +12,8 @@ export type PanelErrorKind =
   | "tabs-denied"
   | "tabs-unavailable"
   | "excerpts-full"
-  | "excerpts-cut";
+  | "excerpts-cut"
+  | "excerpts-editable";
 
 export const errorMessage: Record<PanelErrorKind, MessageKey> = {
   "tabs-closed": "tabs_closed",
@@ -20,6 +21,7 @@ export const errorMessage: Record<PanelErrorKind, MessageKey> = {
   "tabs-unavailable": "tabs_unavailable",
   "excerpts-full": "excerpts_full",
   "excerpts-cut": "excerpts_cut",
+  "excerpts-editable": "excerpts_editable",
   "not-sent": "error_not_sent",
   busy: "error_busy",
   "history-error": "error_history",

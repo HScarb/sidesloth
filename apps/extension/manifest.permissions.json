@@ -1,4 +1,4 @@
 {
-  "permissions": ["sidePanel", "storage", "scripting", "activeTab", "tabs"],
+  "permissions": ["sidePanel", "storage", "scripting", "activeTab", "tabs", "contextMenus"],
   "host_permissions": ["https://*/*", "http://*/*"]
 }

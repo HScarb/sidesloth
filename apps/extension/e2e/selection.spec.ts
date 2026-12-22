@@ -160,3 +160,51 @@ test("form fields are never offered, reloading reconnects and closing the panel 
   await expect.poll(() => probe("count")).toBe(1);
   expect(provider.calls).toHaveLength(0);
 });
+
+test("the context menu's text reaches the open panel, and an editable field is refused", async ({
+  context,
+  page,
+  panelTab,
+  triggerAction,
+  provider,
+}) => {
+  await page.goto(NEWS);
+  await page.bringToFront();
+  await triggerAction(page);
+  await expect.poll(() => panelValues(panelTab, "[data-access=granted]")).toHaveLength(1);
+  const text = await selectParagraph(page);
+  const worker = context.serviceWorkers()[0];
+  if (!worker) throw new Error("Missing extension worker");
+  // Playwright cannot open the browser's own menu, so deliver its event. sidePanel.open is
+  // refused without a real click, which must not lose the text.
+  const click = (editable: boolean) =>
+    worker.evaluate(
+      async ({ editable, text }) => {
+        const [tab] = await chrome.tabs.query({ url: "https://fixture.test/*" });
+        const event = chrome.contextMenus.onClicked as unknown as {
+          dispatch(info: object, tab: unknown): void;
+        };
+        event.dispatch({ menuItemId: "add-excerpt", editable, selectionText: text }, tab);
+      },
+      { editable, text },
+    );
+  await click(false);
+  await expect.poll(() => excerpts(panelTab)).toEqual(["1"]);
+  // It is the text still selected on the page, so the button does not offer it again.
+  expect(await offered(panelTab)).toEqual([]);
+  await clickPanel(panelTab, "[data-excerpt] button");
+  await expect.poll(() => page.evaluate(() => CSS.highlights.get("sidesloth-cite")?.size)).toBe(1);
+  await click(true);
+  await expect
+    .poll(() => panelValues(panelTab, "[data-error]", "data-error"))
+    .toEqual(["excerpts-editable"]);
+  expect(await excerpts(panelTab)).toEqual(["1"]);
+  const waiting = () =>
+    panelTab.evaluate(async () =>
+      Object.keys(await chrome.storage.session.get(null)).filter((key) =>
+        key.startsWith("panel:excerpt:"),
+      ),
+    );
+  await expect.poll(waiting).toEqual([]);
+  expect(provider.calls).toHaveLength(0);
+});

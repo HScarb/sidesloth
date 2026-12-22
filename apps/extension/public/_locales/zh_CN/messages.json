@@ -94,6 +94,8 @@
   "excerpt_question": { "message": "关于选段的问题" },
   "excerpts_full": { "message": "选段已到上限，先移除一些。" },
   "excerpts_cut": { "message": "选中的文字太长，只添加了前面部分。" },
+  "excerpts_editable": { "message": "输入框里的文字不能从右键添加。" },
+  "excerpt_menu": { "message": "添加到 sidesloth" },
   "tabs_question": { "message": "关于这些页面的问题" },
   "tabs_add": { "message": "引用标签页（@）" },
   "tabs_remove": { "message": "移除引用" },
