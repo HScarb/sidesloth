@@ -15,7 +15,7 @@
 在设置页添加自己的模型服务商（OpenAI 兼容 Chat Completions、OpenAI Responses、Anthropic Messages 或 Gemini）后，
 可以总结此页或提问，回答带可点击回到原文的引用。
 [正在开发](docs/plans/2026-12-21-background-agent-runtime.md)：跨页面的本地对话历史、关闭面板后继续生成回答、
-可比较同一窗口中多个标签页的只读 Agent 模式。
+可比较同一窗口中多个标签页、也能替你填表和操作网页的 Agent 模式。
 
 使用 Node 24 和 pnpm 10.33.2，依次运行 `pnpm install --frozen-lockfile`、
 `pnpm check`、`pnpm test` 和 `pnpm build`。用 Chrome 或 Edge 116+ 的全新配置打开扩展管理页，

@@ -9,7 +9,8 @@
 | 子系统 | 参考 |
 | --- | --- |
 | 侧边栏外壳 | [侧边栏](sidepanel-chat.md) |
-| 后台执行、会话存储与只读工具 | [后台对话与 Agent](agent-runtime.md) |
+| 后台执行、会话存储与 Agent 循环 | [后台对话与 Agent](agent-runtime.md) |
+| Agent 看页面、操作控件、打开网页 | [操作网页](page-actions.md) |
 | 活动页、读页与高亮 | [页面读取](page-reading.md) |
 | YouTube 与 B 站的视频总结框、字幕 | [视频总结框](video-summary.md) |
 | 模型网关 | [模型网关](model-gateway.md) |

@@ -19,8 +19,8 @@ sections and highlights them, and, with your own model providers (OpenAI-compati
 OpenAI Responses, Anthropic Messages or Gemini, set up on the options page), summarizes the page or
 answers questions with citations that jump back to the page.
 [In progress](docs/plans/2026-12-21-background-agent-runtime.md): local conversation history across
-pages, replies that continue when the panel closes, and a read-only Agent mode for comparing tabs
-in the same window.
+pages, replies that continue when the panel closes, and an Agent mode that compares tabs and can fill in
+forms and operate pages in the same window.
 
 With Node 24 and pnpm 10.33.2, run
 `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test` and `pnpm build`. In a fresh Chrome or Edge 116+ profile, enable

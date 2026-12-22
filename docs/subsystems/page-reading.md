@@ -9,7 +9,7 @@
 `chrome-mv3`，声明 `tabs`（owner 于 2026-12-17 选定方案 A），所以切页后能直接看到网址和标题。
 安装时声明 `<all_urls>`：`captureVisibleTab` 不接受只写 HTTP 和 HTTPS 的全站权限。读页仍只处理 HTTP(S) 网址。用户限制站点访问后可单站申请，或点击工具栏图标得到 `activeTab`。面板使用
 [createChromePageAccess](../../apps/extension/src/platform/page-access.ts)；后台通过 [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts)
-把浏览器的标签页状态提供给只读工具。`tabId` 标识标签页，注入结果中的 `documentId` 标识当时的具体文档，重载同一网址也会改变。
+把浏览器的标签页状态提供给 Agent 工具。看控件和操作页面见[操作网页](page-actions.md)。`tabId` 标识标签页，注入结果中的 `documentId` 标识当时的具体文档，重载同一网址也会改变。
 
 ## 运行路径
 
@@ -24,6 +24,7 @@
   问答遇到休眠页通过 `loadTab` 加载，最多等 15 秒；读完再核对窗口和网址。按全局段落编号把来源关联到原标签页和文档。
   [Agent 工具](../../packages/core/src/agent-tools.ts) 的 `list_tabs` 只列发消息窗口的标签页。`list` 与 `inspect` 先排除非 HTTP(S) 页和扩展商店，
   再查 `permissions.contains`，没有主机授权的已加载页面才试 `activeTab` 探针。`discarded` 或 `status: unloaded` 不探测。
+  一次运行内按标签页和网址缓存正文；`act` 动过或带着跳转的标签页会清掉缓存，并把新网址记进可读列表。
   Agent 在执行 `read_tab` 前重查该标签页及其网址（忽略 hash，保留查询参数），与列出时不同就不读；读取前后还会核对窗口和网址。
   需要用户处理时由面板的 `allowPage` 在点击中申请授权，或为仍未加载的标签页调用 `tabs.reload`，等到 `complete` 或 15 秒再继续。
 - 面板的“读取此页”和后台读页都通过 `read` 注入 [reader](../../apps/extension/entrypoints/reader.ts)，结果经

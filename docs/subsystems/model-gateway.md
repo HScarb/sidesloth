@@ -48,8 +48,9 @@
   `thinking: { type: "disabled" }`，因为它们默认思考。模型的 `extraBody` 优先。
 - `stream` 读 SDK 的 `result.stream`，将非空 `text-delta` 作为文字增量发出。仅在 `reasoning: true` 时把非空
   `reasoning-delta` 作为独立的 `reasoning` 事件转出。`firstTokenMs` 仍计到第一个正文 token，不计思考。
-- `step` 接收 `system`、`ModelMessage[]`、工具定义、`toolApproval` 和 `signal`，`isStepCount(1)` 限制为一步，
-  `toolCallConcurrency: 1`。`toUIMessageStream` 发送推理（`sendReasoning: true`），快照里保留 reasoning part、文字与工具 part
+- `step` 接收 `system`、`ModelMessage[]`、工具定义、`repairInput` 和 `signal`，`isStepCount(1)` 限制为一步。
+  工具只有 schema、没有执行函数：网关校验参数后把调用交回，由 [Agent 循环](agent-runtime.md)执行。不合 schema 的参数先交给 `repairInput` 修写法，
+  修不好的以 `output-error` 交回，不丢掉。`toUIMessageStream` 发送推理（`sendReasoning: true`），快照里保留 reasoning part、文字与工具 part
   上的服务商元数据（Anthropic 签名、Gemini thought signature、Responses item id），由 [Agent 循环](agent-runtime.md)决定是否回传。
 - DeepSeek 要求带工具的请求传回之前每次工具调用的 `reasoning_content`，缺了返回 400（其文档，尚未实测）。历史里已没有推理时，
   网关对 Chat 协议上会思考的 DeepSeek 模型补空字符串。
@@ -78,7 +79,7 @@
 
 `stream` 和 `step` 都只迭代一次，最后一个事件是 `end`，`call.outcome` 分 `success`、`failed`、`cancelled`。
 迭代器不为模型或网络错误抛异常。`signal` 中止后不再产出文字或快照，以 `cancelled` 结束、`error` 为 `null`；
-已中止的 `signal` 不发请求。审批后继续时，调用方用 `initialParts` 只传上一步已经答复的工具；网关把副本交给 SDK。
+已中止的 `signal` 不发请求。
 
 ## 约束
 
@@ -96,7 +97,7 @@
 ## 验证
 
 `pnpm --filter @sidesloth/llm test`：
-[gateway.test.ts](../../packages/llm/src/gateway.test.ts)（Chat Completions 的文字与工具流、审批与续跑、错误分类、重试、取消、
+[gateway.test.ts](../../packages/llm/src/gateway.test.ts)（Chat Completions 的文字与工具流、参数修写法、错误分类、重试、取消、
 25 秒边界、`testModel`）、[protocols.test.ts](../../packages/llm/src/protocols.test.ts)（四种协议各一次问答与带工具的单步、
 鉴权头、`store: false`、Anthropic 缓存、推理强度与输出上限、Anthropic thinking 与 DeepSeek `reasoning_content` 的回传、
 Gemini 签名）、[request.test.ts](../../packages/llm/src/request.test.ts)（换 key 顺序、记住上次成功的 key、全部失败、每次尝试

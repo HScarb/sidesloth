@@ -1,6 +1,6 @@
 # 后台对话与 Agent
 
-总结、问答和只读 Agent 在 MV3 Service Worker 执行。切换标签页、离开当前对话或关掉面板只会停止显示，
+总结、问答和 Agent 在 MV3 Service Worker 执行。切换标签页、离开当前对话或关掉面板只会停止显示，
 不会取消任务。面板窗口选择、界面与浏览器授权见[侧边栏](sidepanel-chat.md)。
 
 ## 事实来源
@@ -28,15 +28,17 @@
   问答并行读页，重新生成时仍按原标签页和网址（忽略片段）复核，关闭、移动或导航后不读替代页面。
   部分失败时用成功的页面回答，`turn.skippedPages` 保存失败页编号、标题和原因；全部失败且没有选段和附件才返回 `pageError`，不调用模型；有就只凭它们回答。
   附件由 [loadFiles](../../packages/core/src/files.ts) 从新到旧读到上限，见[固定流程](fixed-flows.md)；已知模型读不了的跳过。
-- [runAgent](../../packages/core/src/agent.ts) 每步通过[网关](model-gateway.md)发出一次模型请求，工具串行执行。
-  [agentTools](../../packages/core/src/agent-tools.ts) 只注册 `list_tabs`、`read_tab`，浏览器操作由
+- [runAgent](../../packages/core/src/agent.ts) 每步通过[网关](model-gateway.md)发出一次模型请求。模型这一步写完后，由
+  [agentTools](../../packages/core/src/agent-tools.ts) 的 `settle` 按顺序逐个执行调用，每个结果存一次盘；继续中断的回答时也先走它，再请求模型。
+  前面的动作在等用户时，同一步里后面的调用不执行。参数无效的调用保留下来，把哪个参数错了、应该怎么写作为结果发给模型。
+  工具有 `list_tabs`、`read_tab`，以及[操作网页](page-actions.md)的 `snapshot`、`act`、`open_page`。浏览器操作由
   [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 注入。只列本窗口；未授权网址去掉查询与片段，
   完整列表留本地复核。用户消息中每个引用对应一行 `<page>`，含编号、标题和网址，不预读正文；选段以 `<excerpt>` 附上全文。本轮引用和 `list_tabs` 列出的标签页可用 `read_tab`，
   读页前重查窗口、网址、权限和加载状态。一次运行内复用快照；
   可按部分或 BM25 读取，单次输出最多 4,000 估算 tokens。段落编号在整个对话里连续，按快照和块复用，点击引用见[页面读取](page-reading.md)。
 - [投影](../../packages/core/src/projection.ts) 不把本地锚点和审批说明发给模型。之前的 Agent 回答按当时的样子原样发出，每次请求只在末尾追加，
   服务商的前缀缓存才能命中。预算是模型上下文窗口的 80%，窗口未知时按 128,000 算。什么时候清理旧内容见[固定流程](fixed-flows.md#约束)。
-  清理时插入本地的 `data-trimmed`：它之前的工具正文与推理都不再发出。位置随会话存盘，重启后的请求相同。
+  清理时插入本地的 `data-trimmed`：它之前的工具正文与推理都不再发出，`act` 与 `open_page` 保留每一步做没做，只去掉页面内容。位置随会话存盘，重启后的请求相同。
   `toolFailed` 将没有 `<page>` 围栏的 `read_tab` 结果判为失败，仅影响展示，不替换发给模型的工具文字。
 - 推理与服务商状态：网关在每一步保留 reasoning part、文字 part 的 `providerMetadata` 与工具 part 的 `callProviderMetadata`
   （Anthropic thinking 块与签名、Gemini thought signature、Responses item id、DeepSeek `reasoning_content`），随回答保存，界面只显示
@@ -50,7 +52,7 @@
 
 `running` 在工具有结果、步骤结束和最终结束时保存。`approval-requested` 使运行进入 `waiting`；
 每个同意或跳过都独立生效，全部处理完才继续。面板在用户点击里申请访问或加载休眠页，后台不弹框。
-等待中发新消息或停止，未决调用记为拒绝。完成为 `done`，停止或撤权为 `stopped`，失败为 `failed`。
+等待中发新消息或停止，未决调用记为拒绝。停在动作中途的那一步不会从后续请求里消失：由 `closedParts` 按执行记录补上结果。完成为 `done`，停止或撤权为 `stopped`，失败为 `failed`。
 
 回答元数据的可选 `work.activeMs` 只累计截至 `updatedAt` 的执行时间，不计审批等待或后台重启的间隔。
 `work.thoughts` 按思考 part 的顺序记录毫秒数，包括空思考；重试丢弃的步骤同时丢弃计时。旧记录没有时长也可读取。
@@ -61,7 +63,8 @@
 ## 约束
 
 每步最多 8 次工具调用，每次 Agent 运行最多 20 步或 10 分钟。注入和读取上限 15 秒，模型响应头上限 25 秒。
-撤销站点访问后中止已使用该来源的运行。工具结果视为不可信数据，不能执行其中指令；没有打开新网址、搜索或写页面的工具。
+同一个页面操作连续三次得到相同结果就以 `stuck` 结束。撤销站点访问后中止已使用该来源的运行，包括只看过或操作过、没有引用的页面。
+工具结果视为不可信数据，不能执行其中指令；没有搜索和直接发请求的工具。
 
 ## 失败与兼容
 
@@ -72,5 +75,5 @@
 ## 验证
 
 `pnpm test` 覆盖[后台队列和订阅](../../apps/extension/src/runtime/runtime.test.ts)、[库升级与校验](../../apps/extension/src/platform/chat-store.test.ts)、
-[Agent 投影与审批](../../packages/core/src/agent.test.ts)。`pnpm build` 后运行 `pnpm test:e2e`，
+[Agent 投影与审批](../../packages/core/src/agent.test.ts)、[动作的暂停与恢复](../../packages/core/src/act.test.ts)。`pnpm build` 后运行 `pnpm test:e2e`，
 [运行时场景](../../apps/extension/e2e/runtime.spec.ts) 用独立的本地假服务商构建。`pnpm eval --replay` 包含跨标签页和无页面的问题。

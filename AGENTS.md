@@ -4,7 +4,7 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 在用户自己已登录的浏览器里读网页、看视频字幕、整理数据、调研 API、做网页自动化。
 最高优先级的非功能要求是**速度快、内存省、绝对流畅不卡**，功能可以克制。
 
-当前正在实施[多个模型服务商、设置页与侧边栏模型菜单](docs/plans/2026-12-21-multi-provider-settings.md)：
+当前正在实施[操作网页（M2）](docs/plans/2026-12-22-page-actions.md)，四个阶段在一个分支上按提交分开。[多个模型服务商、设置页与侧边栏模型菜单](docs/plans/2026-12-21-multi-provider-settings.md)
 三个阶段分别验收，共用一个分支、一个 PR。[YouTube 与 B 站的视频总结框](docs/plans/2026-12-22-video-captions.md)同样分三个阶段。[后台执行、历史对话与 Agent 模式](docs/plans/2026-12-21-background-agent-runtime.md)
 仍是 in-progress。[M0](docs/plans/2026-12-16-m0-code-structure.md)
 仍待验收商店未公开安装和 Chrome / Edge 真实点击的手动清单。
@@ -46,9 +46,9 @@ pnpm monorepo，结构以 [v1 设计 §7](docs/plans/2026-12-16-v1-design.md#7-�
 | 路径 | 职责 |
 | --- | --- |
 | `apps/extension` | WXT 扩展：manifest、侧边栏 UI（Solid）、service worker、content script 入口 |
-| `packages/core` | 总结与问答的固定流程、Agent 循环与只读工具定义；浏览器操作由扩展注入 |
+| `packages/core` | 总结与问答的固定流程、Agent 循环与工具定义、动作能不能做的判定；浏览器操作由扩展注入 |
 | `packages/perception` | 感知层：读模式（正文提取、分块、锚点、高亮）；以后加操作模式与变化上报 |
-| `packages/actions` | 动作层（M2 起建）：DOM 合成事件、`fill_form`、`extract(schema)`、`find` |
+| `packages/actions` | 动作层的页面端：控件快照、元素编号、判定所需的事实、执行一步、变化对比 |
 | `packages/batch` | 本地批处理引擎（M3 起建）：分页、去重、校验 |
 | `packages/adapters` | 站点适配器：YouTube 与 B 站字幕；以后加 GitHub 等 |
 | `packages/llm` | 模型网关：多个服务商与四种协议、设置的 schema、检测与测试、缓存友好的系统提示 |
@@ -69,6 +69,7 @@ Shadow DOM 里。
 | `pnpm bench` | 性能门槛：冷启动、输入到绘制（空闲、500 与 1000 条消息、长 Markdown 回答）、长任务、读页与高亮注入、视频总结框；带故障构建自检 |
 | `pnpm bench:memory` | 内存与残留报告（只出报告，不进 CI） |
 | `pnpm eval` | 网页问答评测（Node 里跑，真实模型或回放，不进 CI） |
+| `pnpm eval:actions` | 操作网页评测：12 个任务与 10 个注入用例，走真实扩展；没有 Key 时由脚本代替模型，不进 CI |
 
 脚本名是 M0 要实现的约定；改名时同步本表和[代码规范](docs/code-standards.md#验收标准)。
 
