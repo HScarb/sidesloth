@@ -10,6 +10,8 @@ export type Citation = {
   anchor: TextAnchor;
   /** About 200 characters from the start of the chunk, shown when it cannot be located. */
   excerpt: string;
+  /** Seconds into the video; set only when the source is a video's captions. */
+  time?: { start: number; end: number };
 };
 
 export type AnswerEvent =

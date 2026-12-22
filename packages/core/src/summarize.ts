@@ -4,9 +4,18 @@
 // numbers are assigned once per run, so they never collide across groups.
 import type { CallRecord, Llm } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
-import { budgetFor, estimateTokens, OUTPUT_TOKENS, room } from "./budget";
+import { budgetFor, estimateTokens, OUTPUT_TOKENS, room, VIDEO_OUTPUT_TOKENS } from "./budget";
 import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
-import { groupSystem, mergeSystem, renderParts, renderPassages, summarySystem } from "./prompts";
+import {
+  groupSystem,
+  mergeSystem,
+  renderParts,
+  renderPassages,
+  summarySystem,
+  videoGroupSystem,
+  videoMergeSystem,
+  videoSystem,
+} from "./prompts";
 import { answer, collect, endFrom } from "./stream";
 import type { AnswerEvent, FlowOptions } from "./types";
 
@@ -49,17 +58,24 @@ export async function* summarize(
   const calls: CallRecord[] = [];
   const lang = opts.outputLang;
   const whole = renderPassages(passages);
-  const system = summarySystem(lang);
+  // A video's passages carry times. Its summary has two parts, so it is longer,
+  // and is shown while it plays, so it starts without reasoning.
+  const isVideo = !!doc.chunks[0]?.time;
+  const prompts = isVideo
+    ? { whole: videoSystem, group: videoGroupSystem, merge: videoMergeSystem }
+    : { whole: summarySystem, group: groupSystem, merge: mergeSystem };
+  const system = prompts.whole(lang);
   const budget = budgetFor(opts.contextTokens);
+  const output = isVideo ? Math.min(VIDEO_OUTPUT_TOKENS, Math.floor(budget / 4)) : OUTPUT_TOKENS;
 
-  if (estimateTokens(whole) <= room([system], OUTPUT_TOKENS, budget)) {
+  if (estimateTokens(whole) <= room([system], output, budget)) {
     const call = yield* answer(
       llm,
       {
-        reasoning: true,
+        reasoning: !isVideo,
         system,
         messages: [{ role: "user", content: whole }],
-        maxOutputTokens: OUTPUT_TOKENS,
+        maxOutputTokens: output,
         signal: opts.signal,
       },
       rewriter,
@@ -69,7 +85,7 @@ export async function* summarize(
     return;
   }
 
-  const groups = packGroups(passages, room([groupSystem(lang)], GROUP_OUTPUT_TOKENS, budget));
+  const groups = packGroups(passages, room([prompts.group(lang)], GROUP_OUTPUT_TOKENS, budget));
   const controller = new AbortController();
   const stop = () => controller.abort();
   opts.signal.addEventListener("abort", stop, { once: true });
@@ -84,7 +100,7 @@ export async function* summarize(
       running.set(
         index,
         collect(llm, {
-          system: groupSystem(lang),
+          system: prompts.group(lang),
           messages: [{ role: "user", content: renderPassages(group) }],
           maxOutputTokens: GROUP_OUTPUT_TOKENS,
           signal: controller.signal,
@@ -111,10 +127,10 @@ export async function* summarize(
     const call = yield* answer(
       llm,
       {
-        reasoning: true,
-        system: mergeSystem(lang),
+        reasoning: !isVideo,
+        system: prompts.merge(lang),
         messages: [{ role: "user", content: renderParts(parts) }],
-        maxOutputTokens: OUTPUT_TOKENS,
+        maxOutputTokens: output,
         signal: controller.signal,
       },
       rewriter,

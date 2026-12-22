@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./hash": "./src/hash.ts",
     "./schema": "./src/schema.ts",
     "./read": "./src/read.ts",
     "./extract": "./src/extract.ts",

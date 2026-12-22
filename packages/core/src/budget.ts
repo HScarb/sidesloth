@@ -3,6 +3,8 @@
 // model-independent rule that never needs a tokenizer.
 export const CONTEXT_TOKENS = 24_000;
 export const OUTPUT_TOKENS = 1_500;
+/** A video summary has two parts; small context windows get a quarter of their budget. */
+export const VIDEO_OUTPUT_TOKENS = 3_000;
 
 const CJK = /[぀-ヿ㐀-䶿一-鿿가-힯豈-﫿]/gu;
 

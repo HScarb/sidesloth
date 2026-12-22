@@ -108,6 +108,33 @@ describe("summarize", () => {
     expect(llm.calls.some((c) => c.reasoning)).toBe(false);
   });
 
+  test("a video's passages show their time, and every step uses the video prompts", async () => {
+    const timed = (doc: typeof longDoc) => ({
+      ...doc,
+      chunks: doc.chunks.map((chunk, i) => ({
+        ...chunk,
+        headings: [],
+        time: { start: i * 1830, end: i * 1830 + 45 },
+      })),
+    });
+    const llm = createFakeLlm([{ text: ["Overview.\n\n- **Point**: said [2]."] }]);
+    const { sources, text } = await drain(summarize(timed(shortDoc), llm, opts()));
+    expect(llm.calls[0]).toMatchObject({ reasoning: false, maxOutputTokens: 3000 });
+    expect(llm.calls[0]?.system).toContain("summarizing a video");
+    expect(llm.calls[0]?.messages[0]?.content).toMatch(/\[1\] \(0:00\)[\s\S]*\[2\] \(30:30\)/);
+    expect(sources.map((s) => s.time?.start)).toEqual([0, 1830]);
+    expect(text).toContain("[2](cite:2)");
+    const long = createFakeLlm(() => ({ text: ["ok"] }));
+    await drain(summarize(timed(longDoc), long, opts()));
+    expect(long.calls.length).toBeGreaterThan(2);
+    for (const call of long.calls) expect(call.system).toContain("video");
+    expect(long.calls[0]?.messages[0]?.content).toContain("(1:01:00)");
+    expect(long.calls.some((call) => call.reasoning)).toBe(false);
+    const small = createFakeLlm(() => ({ text: ["ok"] }));
+    await drain(summarize(timed(shortDoc), small, { ...opts(), contextTokens: 8_000 }));
+    expect(small.calls.at(-1)?.maxOutputTokens).toBe(1000);
+  });
+
   test("a small context window lowers the budget, a large one never raises it", async () => {
     const small = createFakeLlm(() => ({ text: ["ok"] }));
     const { end } = await drain(summarize(shortDoc, small, { ...opts(), contextTokens: 2_000 }));

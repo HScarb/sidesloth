@@ -27,6 +27,7 @@ export function toCitation({ label, doc, chunk }: Numbered): Citation {
     chunkId: chunk.id,
     anchor: chunk.anchor,
     excerpt: Array.from(plain).slice(0, EXCERPT).join(""),
+    ...(chunk.time && { time: chunk.time }),
   };
 }
 

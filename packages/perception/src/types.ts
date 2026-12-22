@@ -14,6 +14,8 @@ export type Chunk = {
   /** Markdown for this chunk, about 1200 characters, never crossing an h1 to h3 section. */
   text: string;
   anchor: TextAnchor;
+  /** Seconds this passage covers; set only for a video's captions. */
+  time?: { start: number; end: number };
 };
 
 export type ReadScope = "full" | "main-subtree" | "text-fallback";
