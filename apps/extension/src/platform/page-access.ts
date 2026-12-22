@@ -336,7 +336,7 @@ function watchSelection({ tabId }: TargetTab, callback: (selection: PageSelectio
   };
 }
 
-function onAccessRevoked(callback: (origin: string) => void) {
+export function onAccessRevoked(callback: (origin: string) => void) {
   const removed = (permissions: { origins?: string[] }) => {
     for (const pattern of permissions.origins ?? []) {
       const origin = /^(https?:\/\/[^/]+)\/\*$/.exec(pattern)?.[1];

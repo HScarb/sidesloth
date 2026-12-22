@@ -5,7 +5,7 @@ import { readCaptions } from "../src/platform/captions";
 import { createChatStore } from "../src/platform/chat-store";
 import { EXCERPT_CHARS } from "../src/platform/excerpt-limits";
 import { openOptions } from "../src/platform/open-options";
-import { createChromePageAccess } from "../src/platform/page-access";
+import { onAccessRevoked } from "../src/platform/page-access";
 import { loadPreferences } from "../src/platform/preferences";
 import {
   attachSchema,
@@ -103,7 +103,7 @@ export default defineBackground(() => {
       );
     },
   });
-  createChromePageAccess().onAccessRevoked(runtime.revoke);
+  onAccessRevoked(runtime.revoke);
   onMessage("chat", ({ sender, data }) => {
     const request = commandSchema.safeParse(data);
     if (!request.success || !accepts(sender, request.data))
