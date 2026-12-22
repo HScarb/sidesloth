@@ -118,3 +118,4 @@ superseded-by: none
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
 | 2026-12-22 | 初稿，分支 `sidepanel/preferences` | owner |
+| 2026-12-22 | 四步都已实现。`cf0bcfb` 上 `check`、`test`、`test:e2e`（41 条）、`size`、`bench` 全过。侧边栏冷启动各测 30 次，中位数 / P95：main 37.3 / 44.2 ms，本分支 38.5 / 46.7 ms，指定界面语言时 49.4 / 58.2 ms。`background.js` 329.04 kB，门槛 330 kB，余量不到 1 kB。**未做**：第 3 步的真实模型评测（本机没有配置 key），做完后本计划才改为 done | 记录 |
