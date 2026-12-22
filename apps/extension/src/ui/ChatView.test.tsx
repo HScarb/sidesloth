@@ -791,6 +791,37 @@ test("a saved duration survives restoration and trimming separates groups", () =
   expect(el.textContent).toContain("thought_duration 61");
 });
 
+test("a step names the page it read, not one the same tab showed for an earlier question", () => {
+  const source = (label: number, title: string) => ({
+    label,
+    title,
+    tabId: 7,
+    url: `https://page.test/${label}`,
+    documentId: `d${label}`,
+    snapshotId: `s${label}`,
+    chunkId: "c1",
+    anchor: { start: "a", end: "b" },
+    excerpt: "a",
+  });
+  const { el, click } = panel({
+    messages: [
+      answer({ status: "done" }, "agent", [
+        { type: "data-sources", data: [source(1, "Old page"), source(2, "New page")] },
+        {
+          type: "tool-read_tab",
+          input: { tabId: 7 },
+          toolCallId: "read",
+          state: "output-available",
+          output: "<page>\n[2] text\n</page>",
+        },
+        { type: "text", text: "ok" },
+      ]),
+    ],
+  });
+  click("[data-steps=work]");
+  expect(el.querySelector("[data-step]")?.textContent).toContain("New page");
+});
+
 test("a failed call without a final answer opens to an inert error detail", () => {
   const { el, click } = panel({
     messages: [

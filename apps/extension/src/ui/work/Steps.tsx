@@ -100,7 +100,8 @@ function describe(call: Tool, active: boolean, context: Context) {
   if (tabId !== undefined) {
     for (const record of context.message.parts) {
       if (record.type === "data-sources") {
-        const source = record.data.find((page) => page.tabId === tabId);
+        // The list runs through the conversation: the tab may have shown another page before.
+        const source = record.data.findLast((page) => page.tabId === tabId);
         if (source) title = source.title || source.url;
       } else if (record.type === "data-approval" && record.data.toolCallId === call.toolCallId)
         title = record.data.title || record.data.url;

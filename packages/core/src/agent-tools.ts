@@ -125,10 +125,11 @@ export function agentTools(
   parts: ChatPart[],
   signal: AbortSignal,
   refs: PageRef[],
+  numbered: readonly Source[],
 ) {
   const cache = new Map<number, Snapshot>();
   let sourcePart = parts.find((p) => p.type === "data-sources");
-  const sources = [...(sourcePart?.data ?? [])];
+  const sources = [...numbered];
   let tabPart = parts.find((p) => p.type === "data-tabs");
   const approvals = new Map<string, Extract<ChatPart, { type: "data-approval" }>>();
   const skipped = new Set<number>();

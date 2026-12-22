@@ -1,6 +1,6 @@
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart } from "ai";
 import { estimateTokens } from "./budget";
-import type { ChatMessage, ChatPart, StateSource } from "./chat";
+import type { ChatMessage, ChatPart, Source, StateSource } from "./chat";
 import { summaryRequest } from "./prompts";
 import type { Turn } from "./types";
 
@@ -65,6 +65,20 @@ export function completedParts(parts: ChatPart[], resume: boolean) {
 const CLEARED = "Tool result cleared to save room. Read again if you need it.";
 const isMark = (part: ChatPart) => part.type === "data-trimmed";
 
+const sourcesOf = (parts: readonly ChatPart[]) =>
+  parts.flatMap((part) => (part.type === "data-sources" ? part.data : []));
+
+/**
+ * The passages this conversation has numbered. An Agent answer's list starts
+ * with the list of the one before it, so a number means one passage throughout.
+ */
+export function numbered(messages: readonly ChatMessage[]): Source[] {
+  const last = messages.findLast(
+    ({ metadata, parts }) => metadata.mode === "agent" && sourcesOf(parts).length,
+  );
+  return sourcesOf(last?.parts ?? []);
+}
+
 const sameSource = (a?: StateSource, b?: StateSource) =>
   !!a && !!b && a.provider === b.provider && a.model === b.model && a.protocol === b.protocol;
 
@@ -92,9 +106,9 @@ function attribute(value: string, limit: number) {
 
 /**
  * Project only the roles, text and tools we send. Source anchors stay local.
- * Reasoning and provider state go back only within
- * the current turn, and only to the model that wrote them: a partial set is
- * rejected too (an OpenAI item id without its reasoning item).
+ * Earlier Agent answers go back as they were sent, so a provider's cache serves them.
+ * Reasoning and provider state go back only to the model that wrote them, and
+ * whole: a partial set is rejected (an OpenAI item id without its reasoning item).
  *
  * A data-trimmed part clears everything before it: what tools returned, and
  * reasoning with its provider state, which no longer fits what comes before
@@ -106,6 +120,9 @@ function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: S
   const logs = messages.map((message, i) => (i === messages.length - 1 ? parts : message.parts));
   const marked = logs.findLastIndex((log) => log.some(isMark));
   const mark = logs[marked]?.findLastIndex(isMark) ?? -1;
+  const numbers = numbered(messages);
+  /** Reasoning of an earlier answer is in there: a provider may refuse it. */
+  let replayed = false;
   for (const [index, message] of messages.entries()) {
     if (message.role === "user") {
       const tags = message.parts
@@ -119,8 +136,17 @@ function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: S
     }
     const current = index === messages.length - 1;
     const status = "turn" in message.metadata ? message.metadata.turn.status : undefined;
+    const isAgent = message.metadata.mode === "agent";
     const sameModel =
-      current && "turn" in message.metadata && sameSource(message.metadata.source, source);
+      isAgent && "turn" in message.metadata && sameSource(message.metadata.source, source);
+    // Question answering numbers its own passages, and so did Agent answers saved before
+    // numbering ran through the conversation: their numbers may mean another passage here.
+    const isNumbered =
+      isAgent &&
+      sourcesOf(message.parts).every(({ label, snapshotId, chunkId }) => {
+        const known = numbers[label - 1];
+        return known?.snapshotId === snapshotId && known.chunkId === chunkId;
+      });
     const visible = current
       ? parts
       : status === "done"
@@ -138,10 +164,11 @@ function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: S
       const cleared = index < marked || (index === marked && at < mark);
       const state = sameModel && !cleared;
       if (p.type === "step-start") flush();
+      if (p.type === "reasoning" && state && !current) replayed = true;
       if (p.type === "reasoning" && state)
         content.push({ type: "reasoning", text: p.text, providerOptions: p.providerMetadata });
       if (p.type === "text") {
-        const text = current ? p.text.replace(/\]\(cite:\d+\)/g, "]") : plain(p.text);
+        const text = isNumbered ? p.text.replace(/\]\(cite:\d+\)/g, "]") : plain(p.text);
         const providerOptions = state ? p.providerMetadata : undefined;
         if (text) content.push({ type: "text", text, ...(providerOptions && { providerOptions }) });
       }
@@ -179,7 +206,7 @@ function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: S
         const raw = p.state === "output-available" ? String(p.output) : "Tool failed.";
         const value = cleared
           ? `${CLEARED} ${raw.match(/^\[\d+\]/gm)?.join(" ") ?? ""}`
-          : current
+          : isNumbered
             ? raw
             : raw.replace(/^\[\d+\] */gm, "");
         results.push({
@@ -194,7 +221,7 @@ function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: S
     if (!current && status === "stopped")
       result.push({ role: "assistant", content: "（用户停止了这个回答）" });
   }
-  return result;
+  return { messages: result, replayed };
 }
 
 /** The messages for the next step, and about how many tokens they come to. */
@@ -205,6 +232,6 @@ export function contextFor(
   source?: StateSource,
 ) {
   const context = project(messages, parts, source);
-  const size = estimateTokens(system) + estimateTokens(JSON.stringify(context));
-  return { messages: context, size };
+  const size = estimateTokens(system) + estimateTokens(JSON.stringify(context.messages));
+  return { ...context, size };
 }

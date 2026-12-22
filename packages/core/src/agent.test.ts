@@ -88,14 +88,21 @@ const read = (tabId: number, extra = {}) => ({
   arguments: JSON.stringify({ tabId, ...extra }),
 });
 
-type Step = string | (typeof list)[] | { status: number; message: string } | { finish: string };
+type Step =
+  | { think: string; say: string | (typeof list)[] }
+  | string
+  | (typeof list)[]
+  | { status: number; message: string }
+  | { finish: string };
 // Exercise the SDK's actual tool approval and UI streams, with no live provider.
 function provider(script: Step[]) {
   const requests: string[] = [];
   const llm = createLlm(target, {
     fetch: async (_, init) => {
       requests.push(String(init?.body));
-      const step = script.shift() ?? "unexpected";
+      const next = script.shift() ?? "unexpected";
+      const thinks = typeof next === "object" && "think" in next;
+      const step = thinks ? next.say : next;
       if (typeof step === "object" && "status" in step)
         return Response.json({ error: { message: step.message } }, { status: step.status });
       const chunk = (delta: unknown, finish_reason: string | null = null) =>
@@ -117,7 +124,7 @@ function provider(script: Step[]) {
             .join("")
         : chunk({ content: typeof step === "string" ? step : "partial" });
       return new Response(
-        `${stream}${chunk({}, Array.isArray(step) ? "tool_calls" : typeof step === "string" ? "stop" : step.finish)}data: [DONE]\n\n`,
+        `${thinks ? chunk({ reasoning_content: next.think }) : ""}${stream}${chunk({}, Array.isArray(step) ? "tool_calls" : typeof step === "string" ? "stop" : step.finish)}data: [DONE]\n\n`,
         { headers: { "Content-Type": "text/event-stream" } },
       );
     },
@@ -318,6 +325,7 @@ test("approval waits for both decisions, restores local URLs and resumes through
   expect(s.input.tabs.read).toHaveBeenCalledTimes(1);
   expect(s.requests[2]).toContain("XMLHttpRequest");
   expect(s.requests[2]).toMatch(/denied|declined|拒绝/i);
+  expectOnlyAppends(s.requests.map((body) => JSON.parse(body)));
   expect(
     s.last().filter((p) => p.type === "tool-read_tab" && p.state === "output-denied"),
   ).toHaveLength(2);
@@ -391,7 +399,7 @@ test("interruption keeps finished calls and replays only missing results; unfini
   expect(again.input.tabs.read).not.toHaveBeenCalled();
 });
 
-test("projection leaves sources local, strips old numbering and closes stopped turns", async () => {
+test("projection leaves sources local, keeps numbering and closes stopped turns", async () => {
   const s = setup(["ok"]);
   const q = user();
   q.parts.push({ type: "data-page", data: tab(1) });
@@ -422,7 +430,8 @@ test("projection leaves sources local, strips old numbering and closes stopped t
   expect(s.requests[0]).toContain("kept");
   expect(s.requests[0]).toContain("passage");
   expect(s.requests[0]).toContain("用户停止了这个回答");
-  expect(s.requests[0]).not.toMatch(/\[9\]|cite:|unfinished|orphan/);
+  expect(s.requests[0]).toContain("kept [9]");
+  expect(s.requests[0]).not.toMatch(/cite:|unfinished|orphan/);
 });
 
 const outputs = (parts: ChatPart[]) =>
@@ -742,28 +751,153 @@ describe("reasoning and provider state", () => {
     expect(unknown.assistant).not.toHaveProperty("reasoning_content");
   });
 
-  test("earlier turns never send reasoning, even from the same model", async () => {
-    const bodies: Record<string, unknown>[] = [];
-    const llm = createLlm(target, {
-      fetch: async (_, init) => {
-        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-        return new Response(answer, { headers: { "Content-Type": "text/event-stream" } });
-      },
-    });
-    const earlier = reply(
-      [{ type: "reasoning", text: "old thoughts", state: "done" }, text("old answer")],
-      { status: "done" },
+  const by = (writer: StateSource, message: ChatMessage) => {
+    if ("turn" in message.metadata) message.metadata.source = writer;
+    return message;
+  };
+
+  test("three questions only add to what was sent, and a later answer can cite what an earlier one read", async () => {
+    const s = setup(
+      [
+        { think: "Look first.", say: [list] },
+        { think: "Read it.", say: [read(1)] },
+        { think: "Easy.", say: "Fetch [1]." },
+        { think: "I have it.", say: "Again [1]." },
+        { think: "Other tab.", say: [read(2)] },
+        "New [3], old [2].",
+      ],
+      [shortDoc, makeDoc([{ heading: "B", paragraphs: ["second"] }], "https://other.test/")],
     );
-    if ("turn" in earlier.metadata) earlier.metadata.source = source;
-    await runAgent({
-      messages: [user(), earlier, user("again"), reply()],
-      llm,
-      tabs: { list: async () => [], inspect: async () => undefined, read: async () => "" },
-      ...opts(),
-      source,
-      update: async () => undefined,
-    });
-    expect(JSON.stringify(bodies[0])).not.toContain("old thoughts");
+    let chat: ChatMessage[] = [];
+    for (const question of ["First?", "Again?", "And the other?"]) {
+      const asked = user(question);
+      if (question === "And the other?")
+        asked.parts.push({ type: "data-page", data: s.listed[1] as AgentTab });
+      s.input.messages = [...chat, asked, by(source, reply())];
+      expect(await s.run({ source })).toEqual({ status: "done" });
+      chat = [...chat, asked, by(source, reply(s.last(), { status: "done" }))];
+    }
+    expect(s.requests).toHaveLength(6);
+    expectOnlyAppends(s.requests.map((body) => JSON.parse(body)));
+    expect(s.requests[5]).toContain("Look first.");
+    expect(s.last()).toContainEqual(
+      expect.objectContaining({ text: "New [3](cite:3), old [2](cite:2)." }),
+    );
+    const cited = s.last().flatMap((p) => (p.type === "data-sources" ? p.data : []));
+    expect(cited.map(({ label, tabId }) => [label, tabId])).toEqual([
+      [1, 1],
+      [2, 1],
+      [3, 2],
+    ]);
+  });
+
+  test("answers saved when each one numbered its own passages keep no numbers that now mean another", async () => {
+    const s = setup([[list], [read(1)], "First [1]."]);
+    await s.run();
+    const other = setup(
+      [[list], [read(1)], "Second [1]."],
+      [makeDoc([{ heading: "B", paragraphs: ["second page"] }], "https://other.test/")],
+    );
+    await other.run();
+    const next = setup(["Third [1]."]);
+    next.input.messages = [
+      user(),
+      reply(s.last(), { status: "done" }),
+      user(),
+      reply(other.last(), { status: "done" }),
+      user(),
+      reply(),
+    ];
+    await next.run();
+    const sent = next.requests[0] ?? "";
+    expect(sent).toContain("First .");
+    expect(sent).toContain("Second [1].");
+    expect(sent.match(/\[1\] ##/g)).toHaveLength(1);
+    const [cited] = next.last().flatMap((p) => (p.type === "data-sources" ? p.data : []));
+    expect(cited?.url).toBe("https://other.test/");
+  });
+
+  const thought = (): ChatPart[] => [
+    { type: "step-start" },
+    {
+      type: "reasoning",
+      text: "old thoughts",
+      state: "done",
+      providerMetadata: { anthropic: { signature: "sig-1" } },
+    },
+    {
+      type: "tool-list_tabs",
+      toolCallId: "t",
+      state: "output-available",
+      input: {},
+      output: "<page>\n</page>",
+    },
+    { type: "step-start" },
+    text("old answer"),
+  ];
+  const following = (writer: StateSource) => [
+    user(),
+    by(writer, reply(thought(), { status: "done" })),
+    user("again"),
+    by(source, reply()),
+  ];
+
+  test("another model's earlier reasoning is not sent", async () => {
+    const s = setup(["ok"]);
+    s.input.messages = following({ ...source, model: "other" });
+    await s.run({ source });
+    expect(s.requests[0]).toContain("old answer");
+    expect(s.requests[0]).not.toContain("old thoughts");
+  });
+
+  test("a provider that refuses earlier reasoning gets the question once more without it", async () => {
+    const refused = { status: 400, message: "Invalid signature in thinking block" };
+    const s = setup([refused, "ok"]);
+    s.input.messages = following(source);
+    expect(await s.run({ source })).toEqual({ status: "done" });
+    expect(s.requests[0]).toContain("old thoughts");
+    expect(s.requests[1]).not.toContain("old thoughts");
+    expect(s.requests[1]).toContain("old answer");
+    const plain = setup([refused, "unexpected"]);
+    expect(await plain.run({ source })).toMatchObject({ status: "failed", kind: "error" });
+    expect(plain.requests).toHaveLength(1);
+  });
+
+  test("Claude gets an earlier answer's thinking back with its signature", async () => {
+    const written: StateSource = { ...source, protocol: "anthropic" };
+    const bodies: string[] = [];
+    const llm = createLlm(
+      {
+        ...target,
+        protocol: "anthropic",
+        provider: {
+          ...target.provider,
+          protocol: "anthropic",
+          endpoints: { anthropic: "https://model.test/v1" },
+        },
+      },
+      {
+        fetch: async (_, init) => {
+          bodies.push(String(init?.body));
+          return Response.json({ error: { message: "stop here" } }, { status: 401 });
+        },
+      },
+    );
+    const s = setup([]);
+    const [asked, , again] = following(written) as [
+      ChatMessage,
+      ChatMessage,
+      ChatMessage,
+      ChatMessage,
+    ];
+    s.input.messages = [
+      asked,
+      by(written, reply(thought(), { status: "done" })),
+      again,
+      by(written, reply()),
+    ];
+    await s.run({ llm, source: written });
+    expect(bodies[0]).toContain('"thinking":"old thoughts","signature":"sig-1"');
   });
 
   test("a small context window lowers the Agent budget", async () => {

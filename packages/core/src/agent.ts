@@ -4,7 +4,7 @@ import { agentTools, validCall } from "./agent-tools";
 import { agentBudget } from "./budget";
 import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState } from "./chat";
 import { createCitationRewriter } from "./citations";
-import { answered, completedParts, contextFor, isCall } from "./projection";
+import { answered, completedParts, contextFor, isCall, numbered } from "./projection";
 import { agentSystem, withInstructions } from "./prompts";
 import type { OutputLang } from "./types";
 
@@ -108,7 +108,7 @@ async function run({
   const system = withInstructions(agentSystem(outputLang), instructions);
   const refs =
     messages.at(-2)?.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : [])) ?? [];
-  const runtime = agentTools(tabs, answer.parts, signal, refs);
+  const runtime = agentTools(tabs, answer.parts, signal, refs, numbered(messages));
   let calls = answer.metadata.calls;
   let parts = completedParts(answer.parts, true);
   const waiting = () => parts.some((p) => isCall(p) && p.state === "approval-requested");
@@ -183,10 +183,10 @@ async function run({
     const overflow = call.error?.kind === "context-length";
     parts = runtime.annotate(overflow ? base : [...base, ...written]);
     await update(parts, calls, true);
-    if (overflow) {
-      if (await clear()) continue;
-      return failed("full", call);
-    }
+    // Claude refuses thinking whose earlier messages or system prompt have changed since.
+    const refused = call.error?.kind === "bad-request" && context.replayed;
+    if ((overflow || refused) && (await clear())) continue;
+    if (overflow) return failed("full", call);
     if (call.outcome === "failed") {
       const unsupported =
         calls.length === 1 &&
