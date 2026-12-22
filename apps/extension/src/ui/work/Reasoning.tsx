@@ -184,7 +184,7 @@ export const Reasoning: Component<{
       : msg("thought_duration", String(Math.max(1, Math.ceil(ms / 1000))));
   };
   return (
-    <div class="min-w-0 text-[13px]">
+    <div class="min-w-0 text-[0.8125rem]">
       <button
         type="button"
         data-thought

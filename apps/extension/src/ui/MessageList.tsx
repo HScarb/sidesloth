@@ -171,7 +171,7 @@ const Answer: Component<
               {(part) => <Reasoning text={part().text} active={thinking()} ms={thoughtMs()} />}
             </Show>
             <Show when={props.turn.status === "running" && !thinking()}>
-              <div class="flex items-center gap-2 text-[13px] text-muted">
+              <div class="flex items-center gap-2 text-[0.8125rem] text-muted">
                 <span class="run-dot" />
                 <Show when={progress()} fallback={msg("answer_running")}>
                   {(p) => <>{msg("summary_progress", String(p().done), String(p().total))}</>}
@@ -206,7 +206,7 @@ const Answer: Component<
           <Copy text={text()} model={props.model} />
         </Match>
         <Match when={props.turn.status === "stopped"}>
-          <p class="flex items-center gap-1.5 text-[12.5px] text-muted">
+          <p class="flex items-center gap-1.5 text-[0.78125rem] text-muted">
             <Icon name="stop" size={12} />
             {msg("message_stopped")}
           </p>
@@ -224,13 +224,15 @@ const Answer: Component<
                       {msg(failure(turn(), lastCall()))}
                     </p>
                     <Show when={detailOf(turn(), lastCall())}>
-                      {(detail) => <p class="text-[12.5px] break-words text-muted">{detail()}</p>}
+                      {(detail) => (
+                        <p class="text-[0.78125rem] break-words text-muted">{detail()}</p>
+                      )}
                     </Show>
                   </>
                 )}
               </Show>
               <Show when={interrupted() && agent()}>
-                <p class="text-[12.5px] text-muted">{msg("answer_continue_hint")}</p>
+                <p class="text-[0.78125rem] text-muted">{msg("answer_continue_hint")}</p>
               </Show>
               <Show when={props.last}>
                 <Switch>
@@ -238,17 +240,17 @@ const Answer: Component<
                     <button
                       type="button"
                       data-resume
-                      class="btn-primary mt-1.5 justify-self-start py-1.5 text-[13px]"
+                      class="btn-primary mt-1.5 justify-self-start py-1.5 text-[0.8125rem]"
                       onClick={() => props.chat.resume(props.message.id)}
                     >
                       {msg(agent() ? "continue_answer" : "regenerate")}
                     </button>
                   </Match>
                   <Match when={failed()?.kind === "full"}>
-                    <p class="text-[12.5px] text-muted">{msg("answer_full_hint")}</p>
+                    <p class="text-[0.78125rem] text-muted">{msg("answer_full_hint")}</p>
                     <button
                       type="button"
-                      class="btn-primary mt-1.5 justify-self-start py-1.5 text-[13px]"
+                      class="btn-primary mt-1.5 justify-self-start py-1.5 text-[0.8125rem]"
                       onClick={() => props.onNew()}
                     >
                       {msg("new_chat")}

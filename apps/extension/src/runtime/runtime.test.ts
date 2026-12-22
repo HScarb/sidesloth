@@ -26,7 +26,7 @@ function harness() {
     ping,
     notify: vi.fn(),
     clearSelections: vi.fn(),
-    summaryTitle: (title: string) => title,
+    summaryTitle: async (title: string) => title,
     target: async () => ({ status: "ok" as const, target: testTarget() }),
     execute: (job: Execution) => new Promise<TurnState>((finish) => jobs.push({ ...job, finish })),
   };

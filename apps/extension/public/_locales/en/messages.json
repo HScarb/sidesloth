@@ -643,5 +643,36 @@
   "options_video_auto": { "message": "Summarize when a video opens" },
   "options_video_youtube": { "message": "Show on YouTube" },
   "options_video_bilibili": { "message": "Show on Bilibili" },
-  "options_video_failed": { "message": "The setting was not saved. Try again." }
+  "options_video_failed": { "message": "The setting was not saved. Try again." },
+  "options_nav_preferences": { "message": "Preferences" },
+  "prefs_lead": { "message": "Changes are saved and applied at once." },
+  "prefs_interface": { "message": "Appearance and language" },
+  "prefs_theme": { "message": "Theme" },
+  "prefs_theme_system": { "message": "System" },
+  "prefs_theme_light": { "message": "Light" },
+  "prefs_theme_dark": { "message": "Dark" },
+  "prefs_size": { "message": "Text size" },
+  "prefs_size_standard": { "message": "Standard" },
+  "prefs_size_large": { "message": "Large" },
+  "prefs_size_larger": { "message": "Larger" },
+  "prefs_language": { "message": "Interface language" },
+  "prefs_language_browser": { "message": "Browser language" },
+  "prefs_language_hint": {
+    "message": "If you are writing a message in the side panel, it switches the next time you open it. The box on video pages follows the site’s theme and keeps its text size."
+  },
+  "prefs_answers": { "message": "Answers" },
+  "prefs_answer_language": { "message": "Answer language" },
+  "prefs_answer_question": { "message": "Same as the question" },
+  "prefs_answer_interface": { "message": "Same as the interface" },
+  "prefs_answer_hint": {
+    "message": "Page and video summaries have no question, so “Same as the question” uses the interface language for them."
+  },
+  "prefs_prompt": { "message": "System prompt" },
+  "prefs_prompt_placeholder": {
+    "message": "For example: Start with the conclusion. Keep technical terms in English."
+  },
+  "prefs_prompt_hint": {
+    "message": "Added after the built-in prompt, whose rules on page content and citations come first. It is sent to your model provider with every question, Agent run and page summary, but not with video summaries."
+  },
+  "prefs_failed": { "message": "The preference could not be read or saved. Try again." }
 }

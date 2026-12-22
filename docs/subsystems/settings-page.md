@@ -18,7 +18,7 @@
 
 ## 运行路径
 
-- 路由用 `location.hash`：`#/models`（模型服务）与 `#/data`（对话与数据），见 [OptionsApp](../../apps/extension/src/options/OptionsApp.tsx)。
+- 路由用 `location.hash`：`#/models`（模型服务）、`#/preferences`（偏好设置）与 `#/data`（对话与数据），见 [OptionsApp](../../apps/extension/src/options/OptionsApp.tsx)。
   窄窗口下导航收到顶部，服务商列表与详情分两级。
 - "使用的模型"（[ModelsPage](../../apps/extension/src/options/ModelsPage.tsx)）只列已保存设置里已启用服务商的已启用模型（后台按已保存的
   设置解析选择），改了立即经 `updateChoice` 写入，不经过保存条。参数抽屉里的推理强度同样立即写入。
@@ -38,15 +38,31 @@
 - 测试结果经 `updateStatus` 的串行队列写入，三个一组并发，每个只改自己那一项。错误文字写入前再按这个服务商的秘密值脱敏，
   网络错误写成"连不上 {域名}"，并提示在代理工具里给这个域名加规则。
 - API Key 保存后只显示末四位，输入框不回填。
+- "偏好设置"（[PreferencesPage](../../apps/extension/src/options/PreferencesPage.tsx)）：每项改动立即写入，不经过保存条；系统提示词停止输入 400 ms
+  后写入，离开输入框或页面时补存。各项的作用见下一节。
 - "对话与数据"上方是[视频总结](video-summary.md)的三个开关（[VideoSwitches](../../apps/extension/src/options/VideoSwitches.tsx)），立即生效，不经过保存栏。
 - "对话与数据"（[DataPage](../../apps/extension/src/options/DataPage.tsx)）先确认，再向后台发 `clear`；后台只接受设置页的 `clear`，
   其他命令仍只接受侧边栏（[background](../../apps/extension/entrypoints/background.ts) 的 `accepts`，按 origin 加 pathname 核对，
   忽略 hash）。
 
+## 偏好设置
+
+- `chrome.storage.local` 的 `preferences` 键，只经 [preferences.ts](../../apps/extension/src/platform/preferences.ts) 读写。每个字段单独校验，
+  损坏的字段回到默认值，其他字段不变。写入排队，每次基于最新值合并。
+- **外观与字号**：[appearance.js](../../apps/extension/public/appearance.js) 在 `<head>` 里同步执行，首次绘制前设好 `<html>` 的 `data-theme` 和
+  `data-text-size`，并跟随系统明暗。它读的是 `localStorage` 里的副本，由 [setUpPage](../../apps/extension/src/ui/page-setup.ts) 按存储改正；
+  存储读不到时副本不动。样式只看 `data-theme`，不写 `prefers-color-scheme`；字号一律用 rem。
+- **界面语言**：`chrome.i18n` 不能在运行时换语言。选了固定语言时，[i18n.ts](../../apps/extension/src/ui/i18n.ts) 读包内对应的 `messages.json`，
+  `msg()` 改查它；读不到就用浏览器的语言。换语言要重新加载页面：设置页立即加载，侧边栏在输入框有文字或引用了标签页时不加载，
+  下次打开生效。[视频总结框](video-summary.md)向后台要文案。后台每次生成总结标题时现读。
+- **回答语言与系统提示词**：每次运行开始时读取，见[固定流程](fixed-flows.md)。
+
 ## 验证
 
 - `pnpm --dir apps/extension exec vitest run src/options`：[规则](../../apps/extension/src/options/rules.test.ts)与
   [页面](../../apps/extension/src/options/OptionsApp.test.tsx)（草稿与保存条、立即生效的选择与推理强度、三个并发测试、
-  重新获取的比较规则、删除服务商后的清理、额外请求体校验、新服务商的保存条件、采用检测结果、外部变化、删除所有对话）。
+  重新获取的比较规则、偏好设置的保存、删除服务商后的清理、额外请求体校验、新服务商的保存条件、采用检测结果、外部变化、删除所有对话）。
 - `pnpm test:e2e` 的 [settings.spec.ts](../../apps/extension/e2e/settings.spec.ts)：生产构建里保存服务商与 key、不再显示 key、
   不发请求；齿轮打开设置页，已打开时切过去；测试构建里对本地假服务商检测、获取、测试、保存，回到侧边栏用它回答。
+- [preferences.spec.ts](../../apps/extension/e2e/preferences.spec.ts)：深浅色压过系统且首次绘制前生效、特大字号在 320 px 面板不横向溢出、
+  换界面语言不丢草稿、视频总结框与总结标题的语言、系统提示词发给谁。

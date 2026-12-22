@@ -187,7 +187,7 @@ const ToolRow: Component<CallProps> = (props) => {
         <Arrow />
       </button>
       <Show when={open()}>
-        <div class="my-1 rounded-lg border border-divider bg-input px-2.5 py-2 text-[12.5px] text-muted">
+        <div class="my-1 rounded-lg border border-divider bg-input px-2.5 py-2 text-[0.78125rem] text-muted">
           <div class="flex items-center justify-between">
             {msg(failed(props) ? "step_error" : "step_result")}
             <Copy text={output()} />

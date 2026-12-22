@@ -34,7 +34,7 @@ type Options = {
   notify(change: ChangeNotice): void;
   clearSelections(): Promise<void>;
   ping(): void;
-  summaryTitle(title: string): string;
+  summaryTitle(title: string): Promise<string>;
 };
 
 type Answer = ChatMessage & { metadata: Extract<ChatMetadata, { turn: TurnState }> };
@@ -274,7 +274,7 @@ export function createRuntime(options: Options) {
         status: "",
         messages: [],
         title: (user.metadata.kind === "summary"
-          ? options.summaryTitle(page?.title ?? "")
+          ? await options.summaryTitle(page?.title ?? "")
           : text
         ).slice(0, 200),
         host: page ? new URL(page.url).host : "",

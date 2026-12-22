@@ -1,6 +1,9 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import english from "../../public/_locales/en/messages.json";
 import chinese from "../../public/_locales/zh_CN/messages.json";
+import { language, msg, setMessages } from "./i18n";
+
+afterEach(() => setMessages(null));
 
 test("both locales provide the same nonempty labels, including the input", () => {
   expect(Object.keys(chinese).sort()).toEqual(Object.keys(english).sort());
@@ -15,4 +18,13 @@ test("both locales provide the same nonempty labels, including the input", () =>
       expect(Object.keys(vars).sort()).toEqual(slots.sort());
     }
   }
+});
+
+test("a chosen language replaces the browser's, with its placeholders filled in as given", () => {
+  setMessages({ language: "zh-CN", entries: chinese });
+  expect(language()).toBe("zh-CN");
+  expect(msg("video_copy")).toBe(chinese.video_copy.message);
+  expect(msg("video_saved", "a $1 $& model")).toBe(
+    chinese.video_saved.message.replace("$MODEL$", () => "a $1 $& model"),
+  );
 });

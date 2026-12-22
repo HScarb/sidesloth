@@ -5,11 +5,13 @@ import { msg } from "../ui/i18n";
 import { createOptions, OptionsContext } from "./controller";
 import { DataPage } from "./DataPage";
 import { ModelsPage } from "./ModelsPage";
+import { PreferencesPage } from "./PreferencesPage";
 
-export type Page = "models" | "data";
-const pageOf = (hash: string): Page => (hash.startsWith("#/data") ? "data" : "models");
+export type Page = "models" | "preferences" | "data";
+const pageOf = (hash: string): Page =>
+  hash.startsWith("#/data") ? "data" : hash.startsWith("#/preferences") ? "preferences" : "models";
 
-/** The options page: hash routes #/models and #/data, no router library. */
+/** The options page: hash routes #/models, #/preferences and #/data, no router library. */
 export const OptionsApp: Component = () => {
   const options = createOptions();
   const [page, setPage] = createSignal<Page>(pageOf(location.hash));
@@ -31,15 +33,17 @@ export const OptionsApp: Component = () => {
       <div class="opt" data-view={options.state.view}>
         <nav class="side" aria-label={msg("options_nav")}>
           <div class="brand">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="/brand/mark-dark.svg" />
-              <img src="/brand/mark.svg" width="24" height="24" alt="" />
-            </picture>
+            <img class="on-light" src="/brand/mark.svg" width="24" height="24" alt="" />
+            <img class="on-dark" src="/brand/mark-dark.svg" width="24" height="24" alt="" />
             <span>{msg("app_name")}</span>
           </div>
           <a href="#/models" aria-current={page() === "models" ? "page" : undefined}>
             <Icon name="models" />
             <span>{msg("options_nav_models")}</span>
+          </a>
+          <a href="#/preferences" aria-current={page() === "preferences" ? "page" : undefined}>
+            <Icon name="sliders" />
+            <span>{msg("options_nav_preferences")}</span>
           </a>
           <a href="#/data" aria-current={page() === "data" ? "page" : undefined}>
             <Icon name="qa" />
@@ -53,6 +57,9 @@ export const OptionsApp: Component = () => {
           <Switch>
             <Match when={page() === "data"}>
               <DataPage />
+            </Match>
+            <Match when={page() === "preferences"}>
+              <PreferencesPage />
             </Match>
             <Match when={page() === "models"}>
               <ModelsPage />

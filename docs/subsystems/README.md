@@ -13,7 +13,7 @@
 | 活动页、读页与高亮 | [页面读取](page-reading.md) |
 | YouTube 与 B 站的视频总结框、字幕 | [视频总结框](video-summary.md) |
 | 模型网关 | [模型网关](model-gateway.md) |
-| 设置页（模型服务、对话与数据） | [设置页](settings-page.md) |
+| 设置页（模型服务、偏好设置、对话与数据） | [设置页](settings-page.md) |
 | 固定流程（总结、问答） | [固定流程](fixed-flows.md) |
 | 性能 bench | [性能 bench](perf-bench.md) |
 

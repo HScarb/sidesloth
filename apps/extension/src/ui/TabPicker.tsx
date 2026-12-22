@@ -35,7 +35,7 @@ function host(url: string) {
 export const Initial: Component<{ url: string }> = (props) => (
   <span
     aria-hidden="true"
-    class="grid size-4 shrink-0 place-items-center rounded bg-tag text-[10px] font-semibold text-on-tag"
+    class="grid size-4 shrink-0 place-items-center rounded bg-tag text-[0.625rem] font-semibold text-on-tag"
   >
     {host(props.url).split(".").slice(-2)[0]?.charAt(0).toUpperCase()}
   </span>
@@ -136,7 +136,7 @@ export const TabPicker: Component<{
   return (
     <div
       data-picker
-      class="page-pop absolute inset-x-3 bottom-[calc(100%-36px)] z-20 rounded-xl border border-divider bg-input p-1 text-[13px] shadow-lg"
+      class="page-pop absolute inset-x-3 bottom-[calc(100%-36px)] z-20 rounded-xl border border-divider bg-input p-1 text-[0.8125rem] shadow-lg"
     >
       <div class="flex h-9 items-center gap-2 border-b border-divider px-2">
         <Icon name="search" size={14} />

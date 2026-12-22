@@ -54,7 +54,7 @@ const Link: Component<{ href: string; nodes: readonly Inline[]; ctx: Ctx }> = (p
           title={props.ctx.title?.(label() ?? 0)}
           aria-label={props.ctx.title?.(label() ?? 0)}
           class={[
-            "mx-px min-w-[18px] rounded-[5px] px-1 align-super text-[11px] leading-[1.4] font-semibold text-on-citation hover:bg-citation-hover",
+            "mx-px min-w-[18px] rounded-[5px] px-1 align-super text-[0.6875rem] leading-[1.4] font-semibold text-on-citation hover:bg-citation-hover",
             props.ctx.other?.(label() ?? 0)
               ? "inset-ring-1 inset-ring-action-border"
               : "bg-citation",

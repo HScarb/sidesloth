@@ -14,8 +14,8 @@
 - [settings](../../apps/extension/src/platform/settings.ts) 读 `chrome.storage.local` 的 `providers`、`model-choice`、
   `provider-status` 三个键（见[模型网关](model-gateway.md)），[App](../../apps/extension/src/ui/App.tsx) 在任一键变化时重读三个键，
   菜单和 Agent 开关随之更新。侧边栏只写 `model-choice`。`panel:mode` 单独记住用户上次选择的问答或 Agent。
-- [msg](../../apps/extension/src/ui/i18n.ts) 按浏览器语言读取 en 或 zh_CN。浏览器已有标题栏，面板不再重复显示字标；
-  空白对话用[独立树懒图形](../../apps/extension/public/brand/)，和[烟灰](../../apps/extension/src/ui/palette.css)色板一起跟随系统明暗模式。
+- [msg](../../apps/extension/src/ui/i18n.ts) 按[偏好设置](settings-page.md#偏好设置)或浏览器语言读取 en 或 zh_CN。浏览器已有标题栏，面板不再重复显示字标；
+  空白对话用[独立树懒图形](../../apps/extension/public/brand/)，和[烟灰](../../apps/extension/src/ui/palette.css)色板一起跟随偏好设置或系统的明暗。
 
 ## 运行路径
 

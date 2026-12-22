@@ -10,6 +10,7 @@ import type { readCaptions } from "../platform/captions";
 import { loadPreferences, outputLang } from "../platform/preferences";
 import type { TargetRead } from "../platform/settings";
 import { errorDetail, finishDetail } from "../ui/errors";
+import { loadMessages } from "../ui/i18n";
 import type { VideoEvent, VideoRequest } from "./protocol";
 import { findSummary, loadVideoSettings, saveSummary, updateVideoSettings } from "./storage";
 
@@ -23,6 +24,7 @@ const requestSchema: z.ZodMiniType<VideoRequest> = z.discriminatedUnion("type", 
   z.object({ type: z.literal("start"), mode: z.enum(["auto", "user", "fresh"]), key: z.string() }),
   z.object({ type: z.literal("auto"), value: z.boolean() }),
   z.object({ type: z.literal("show"), value: z.boolean() }),
+  z.object({ type: z.literal("messages") }),
   z.object({ type: z.literal("options") }),
   z.object({ type: z.literal("panel") }),
 ]);
@@ -142,6 +144,10 @@ async function handle(
   services: Services,
 ) {
   if (request.type === "panel") return;
+  if (request.type === "messages") {
+    const { uiLanguage } = await loadPreferences();
+    return post({ type: "messages", messages: await loadMessages(uiLanguage) });
+  }
   if (request.type === "start") {
     const page = await waitFor(tabId, request.key, signal);
     if (!page) return post({ type: "failed", reason: "changed" });

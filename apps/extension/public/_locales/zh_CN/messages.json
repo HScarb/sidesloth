@@ -597,5 +597,32 @@
   "options_video_auto": { "message": "打开视频时自动总结" },
   "options_video_youtube": { "message": "在 YouTube 显示" },
   "options_video_bilibili": { "message": "在 B 站显示" },
-  "options_video_failed": { "message": "设置没能保存，再试一次。" }
+  "options_video_failed": { "message": "设置没能保存，再试一次。" },
+  "options_nav_preferences": { "message": "偏好设置" },
+  "prefs_lead": { "message": "改动会立即保存并生效。" },
+  "prefs_interface": { "message": "外观与语言" },
+  "prefs_theme": { "message": "外观" },
+  "prefs_theme_system": { "message": "跟随系统" },
+  "prefs_theme_light": { "message": "浅色" },
+  "prefs_theme_dark": { "message": "深色" },
+  "prefs_size": { "message": "字号" },
+  "prefs_size_standard": { "message": "标准" },
+  "prefs_size_large": { "message": "大" },
+  "prefs_size_larger": { "message": "特大" },
+  "prefs_language": { "message": "界面语言" },
+  "prefs_language_browser": { "message": "跟随浏览器" },
+  "prefs_language_hint": {
+    "message": "侧边栏里有没发出的内容时，下次打开才换语言。视频页的总结框跟随网站的深浅色，字号不变。"
+  },
+  "prefs_answers": { "message": "回答" },
+  "prefs_answer_language": { "message": "回答语言" },
+  "prefs_answer_question": { "message": "跟随提问" },
+  "prefs_answer_interface": { "message": "跟随界面" },
+  "prefs_answer_hint": { "message": "总结网页和视频时没有提问，选“跟随提问”会用界面语言。" },
+  "prefs_prompt": { "message": "系统提示词" },
+  "prefs_prompt_placeholder": { "message": "例如：先给结论，术语保留英文。" },
+  "prefs_prompt_hint": {
+    "message": "追加在内置提示词之后；与内置的网页内容和引用规则冲突时，以内置规则为准。每次提问、运行 Agent 和总结网页时都会发给模型服务商，视频总结不用它。"
+  },
+  "prefs_failed": { "message": "偏好设置没能读取或保存，再试一次。" }
 }

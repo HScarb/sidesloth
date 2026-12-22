@@ -1,10 +1,12 @@
 import "../../src/platform/zod-jitless";
 import { render } from "@solidjs/web";
 import { App } from "../../src/ui/App";
-import { language, msg } from "../../src/ui/i18n";
+import { setUpPage } from "../../src/ui/page-setup";
 import "../../src/ui/styles.css";
 
-document.documentElement.lang = language();
-document.title = msg("app_name");
+// Text being written and tabs picked for it exist only in this page.
+await setUpPage(
+  () => !document.querySelector("textarea")?.value && !document.querySelector("[data-ref]"),
+);
 const root = document.getElementById("root");
 if (root) render(() => <App />, root);

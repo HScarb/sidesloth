@@ -17,6 +17,7 @@ import { render } from "@solidjs/web";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { PREFERENCES_KEY } from "../platform/preferences";
 import { VIDEO_SETTINGS_KEY } from "../video/storage";
 import { OptionsApp } from "./OptionsApp";
 
@@ -395,4 +396,34 @@ test("the video switches apply at once and follow changes made in the box", asyn
   await settle();
   expect(["auto", "youtube", "bilibili"].map(checked)).toEqual(["false", "false", "true"]);
   expect(savebar()).toBeNull();
+});
+
+test("preferences are saved as they are changed, the system prompt also when the page is left", async () => {
+  location.hash = "#/preferences";
+  await seed([]);
+  await fakeBrowser.storage.local.set({ [PREFERENCES_KEY]: { systemPrompt: "Be brief." } });
+  await mount();
+  const prompt = $<HTMLTextAreaElement>("#system-prompt");
+  expect(prompt.value).toBe("Be brief.");
+  const dark = $("[data-pref=theme] [value=dark]");
+  await click(dark);
+  expect(dark.getAttribute("aria-pressed")).toBe("true");
+  const select = $<HTMLSelectElement>("#answer-language");
+  expect(select.value).toBe("question");
+  select.value = "ja";
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  await type(prompt, "Conclusion first.");
+  await click($("[data-pref=textSize] [value=large]"));
+  expect(prompt.value).toBe("Conclusion first.");
+  dispose?.();
+  dispose = undefined;
+  await settle();
+  expect(await stored(PREFERENCES_KEY)).toEqual({
+    uiLanguage: "browser",
+    theme: "dark",
+    textSize: "large",
+    answerLanguage: "ja",
+    systemPrompt: "Conclusion first.",
+  });
 });

@@ -27,7 +27,7 @@ const Status: Component<{ status: ConversationRow["status"] }> = (props) => (
     {(status) => (
       <span
         data-status={status()}
-        class="inline-flex shrink-0 items-center gap-1 rounded-full border border-divider px-1.5 text-[11.5px] leading-[18px] data-[status=waiting]:border-action-border data-[status=waiting]:text-link data-[status=running]:bg-surface"
+        class="inline-flex shrink-0 items-center gap-1 rounded-full border border-divider px-1.5 text-[0.71875rem] leading-[1.125rem] data-[status=waiting]:border-action-border data-[status=waiting]:text-link data-[status=running]:bg-surface"
       >
         <Show when={status() === "running"}>
           <span class="run-dot size-1.5" />
@@ -96,7 +96,7 @@ const HistoryView: Component<{
         >
           <Icon name="back" size={18} />
         </button>
-        <h2 class="mr-auto text-[15px] font-semibold">{msg("history_title")}</h2>
+        <h2 class="mr-auto text-[0.9375rem] font-semibold">{msg("history_title")}</h2>
         <button
           type="button"
           data-new-chat
@@ -114,7 +114,7 @@ const HistoryView: Component<{
           </p>
         </Show>
         <Show when={!loading() && !rows().length && props.chat.state.error !== "history-error"}>
-          <p class="m-10 text-center text-[13px] text-muted">{msg("history_empty")}</p>
+          <p class="m-10 text-center text-[0.8125rem] text-muted">{msg("history_empty")}</p>
         </Show>
         <For each={rows()} keyed={(row) => row.id}>
           {(row, index) => (
@@ -153,7 +153,7 @@ const HistoryView: Component<{
                     </span>
                   </button>
                   <Show when={confirm() === row().id}>
-                    <div class="grid gap-2 p-2.5 text-[13px]">
+                    <div class="grid gap-2 p-2.5 text-[0.8125rem]">
                       <p>
                         {msg(
                           row().status === "running" || row().status === "waiting"
@@ -195,7 +195,7 @@ const HistoryView: Component<{
         </For>
       </div>
       <Show when={length() > size}>
-        <nav class="flex justify-between border-t border-divider p-2 text-[13px]">
+        <nav class="flex justify-between border-t border-divider p-2 text-[0.8125rem]">
           <button
             type="button"
             class="btn-ghost"

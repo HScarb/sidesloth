@@ -1,6 +1,7 @@
 // What the box on a video page and the background say to each other over one
 // port. One connection carries one request; closing it stops the work.
 import type { LlmErrorKind } from "@sidesloth/llm";
+import type { Messages } from "../ui/i18n";
 
 export const VIDEO_PORT = "sidesloth-video";
 
@@ -13,6 +14,8 @@ export type VideoRequest =
   | { type: "start"; mode: "auto" | "user" | "fresh"; key: string }
   | { type: "auto"; value: boolean }
   | { type: "show"; value: boolean }
+  /** The box's words: a page cannot read the package's other languages. */
+  | { type: "messages" }
   | { type: "options" }
   /** Opens the side panel with this page attached. */
   | { type: "panel" };
@@ -33,6 +36,8 @@ export type VideoFailure =
   | LlmErrorKind;
 
 export type VideoEvent =
+  /** null: the browser's language. */
+  | { type: "messages"; messages: Messages | null }
   | { type: "ready"; auto: boolean }
   /** The reader turned the box off for this site. */
   | { type: "hidden" }

@@ -3,7 +3,7 @@
 import { matchVideo, type VideoRef, videoKey } from "@sidesloth/adapters";
 import { browser } from "wxt/browser";
 import { errorMessage } from "../ui/errors";
-import { type MessageKey, msg } from "../ui/i18n";
+import { type MessageKey, msg, setMessages } from "../ui/i18n";
 import { type Box, type BoxAction, type BoxState, createBox } from "./box";
 import {
   type ManualReason,
@@ -73,6 +73,15 @@ function ask(request: VideoRequest, receive: (event: VideoEvent) => void, lost: 
   }
   return () => port?.disconnect();
 }
+
+/** Without an answer the box speaks the browser's language. */
+const fetchMessages = () =>
+  new Promise<void>((resolve) => {
+    const receive = (event: VideoEvent) => {
+      if (event.type === "messages") setMessages(event.messages);
+    };
+    ask({ type: "messages" }, receive, resolve);
+  });
 
 /** The conversation behind one box. */
 function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
@@ -233,6 +242,8 @@ function followPage(site: VideoRef["site"], box: Box, signal: AbortSignal) {
 
 async function show(video: VideoRef, signal: AbortSignal) {
   await whenVisible(signal);
+  if (signal.aborted) return;
+  await fetchMessages();
   if (signal.aborted) return;
   const box: Box = createBox(video.site, {
     act: (name) => run.act(name),

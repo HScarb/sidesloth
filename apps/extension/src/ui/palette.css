@@ -38,37 +38,36 @@
   --color-warn: #8a5a00;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-outline: #c7beb7;
-    --color-wordmark: #e7e6e9;
+/* public/appearance.js 按偏好设置或系统写入 data-theme。 */
+:root[data-theme="dark"] {
+  --color-outline: #c7beb7;
+  --color-wordmark: #e7e6e9;
 
-    --color-surface: #1e1e1d;
-    --color-raised: #282827;
-    --color-hover: #31312f;
-    --color-ink: #e6e5e2;
-    --color-muted: #a09f9a;
-    --color-divider: #3a3937;
-    --color-bubble: #2d2d2b;
-    --color-on-bubble: #efeeeb;
-    --color-tag: #31312f;
-    --color-on-tag: #bdbcb7;
+  --color-surface: #1e1e1d;
+  --color-raised: #282827;
+  --color-hover: #31312f;
+  --color-ink: #e6e5e2;
+  --color-muted: #a09f9a;
+  --color-divider: #3a3937;
+  --color-bubble: #2d2d2b;
+  --color-on-bubble: #efeeeb;
+  --color-tag: #31312f;
+  --color-on-tag: #bdbcb7;
 
-    --color-action: #eae9e5;
-    --color-on-action: #1e1e1d;
-    --color-action-hover: #f6f5f2;
-    --color-action-pressed: #d2d1cc;
-    --color-action-border: #62615d;
-    --color-link: #d9bd8a;
-    --color-underline: #86714d;
-    --color-citation: #363024;
-    --color-on-citation: #dcc08c;
-    --color-citation-hover: #41392b;
-    --color-run: #cdaa6c;
-    --color-input: #252524;
-    --color-input-border: #767571;
-    --color-focus: #e6e5e2;
-    --color-error: #ef9a86;
-    --color-warn: #e8c37c;
-  }
+  --color-action: #eae9e5;
+  --color-on-action: #1e1e1d;
+  --color-action-hover: #f6f5f2;
+  --color-action-pressed: #d2d1cc;
+  --color-action-border: #62615d;
+  --color-link: #d9bd8a;
+  --color-underline: #86714d;
+  --color-citation: #363024;
+  --color-on-citation: #dcc08c;
+  --color-citation-hover: #41392b;
+  --color-run: #cdaa6c;
+  --color-input: #252524;
+  --color-input-border: #767571;
+  --color-focus: #e6e5e2;
+  --color-error: #ef9a86;
+  --color-warn: #e8c37c;
 }

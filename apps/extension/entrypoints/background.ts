@@ -5,6 +5,7 @@ import { readCaptions } from "../src/platform/captions";
 import { createChatStore } from "../src/platform/chat-store";
 import { openOptions } from "../src/platform/open-options";
 import { createChromePageAccess } from "../src/platform/page-access";
+import { loadPreferences } from "../src/platform/preferences";
 import {
   attachSchema,
   type Command,
@@ -15,6 +16,7 @@ import {
 import { loadTarget, removeLegacySettings } from "../src/platform/settings";
 import { execute, guardedLlm } from "../src/runtime/execute";
 import { createRuntime } from "../src/runtime/runtime";
+import { format, loadMessages } from "../src/ui/i18n";
 import { VIDEO_PORT } from "../src/video/protocol";
 import { syncVideoScripts } from "../src/video/register";
 import { serveVideo } from "../src/video/serve";
@@ -45,6 +47,16 @@ export function accepts(sender: { id?: string; url?: string } | undefined, comma
   return fromPanel(sender) || (fromOptions(sender) && command.type === "clear");
 }
 
+/** The worker never keeps a chosen language: it is read each time a title is needed. */
+async function summaryTitle(title: string) {
+  const messages = await loadPreferences()
+    .then(({ uiLanguage }) => loadMessages(uiLanguage))
+    .catch(() => null);
+  return messages
+    ? format(messages, "chat_summary_title", [title])
+    : browser.i18n.getMessage("chat_summary_title", [title]);
+}
+
 /** Must run inside the user's click, before any await. */
 async function openPanel(tab: Browser.tabs.Tab) {
   if (tab.id === undefined) return;
@@ -63,7 +75,7 @@ export default defineBackground(() => {
     target: loadTarget,
     execute,
     ping: () => void browser.runtime.getPlatformInfo(),
-    summaryTitle: (title) => browser.i18n.getMessage("chat_summary_title", [title]),
+    summaryTitle,
     notify: (change) => channel.postMessage(change),
     async clearSelections() {
       await clearSummaries();

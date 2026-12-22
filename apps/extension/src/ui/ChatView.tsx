@@ -74,7 +74,7 @@ const PageDetails: Component<{ chat: Chat; onCite: (citation: Citation) => void 
       role="dialog"
       data-page-details
       aria-label={msg("current_tab")}
-      class="page-pop absolute inset-x-3 bottom-[calc(100%-36px)] z-10 grid max-h-[62dvh] grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-divider bg-input p-3 text-[13px] shadow-lg"
+      class="page-pop absolute inset-x-3 bottom-[calc(100%-36px)] z-10 grid max-h-[62dvh] grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-divider bg-input p-3 text-[0.8125rem] shadow-lg"
     >
       <h3 class="text-sm font-semibold wrap-anywhere">
         {state().target?.title || msg("current_tab")}
@@ -304,12 +304,22 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
           onChangeModel={openMenu}
         >
           <div class="mt-auto grid gap-2.5 pb-1">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="/brand/mark-dark.svg" />
-              <img src="/brand/mark.svg" width="44" height="44" alt={msg("app_name")} />
-            </picture>
-            <h2 class="mt-1 text-[17px] leading-snug font-semibold">{msg("empty_title")}</h2>
-            <p class="text-[13px] text-muted">{msg("empty_hint")}</p>
+            <img
+              class="on-light"
+              src="/brand/mark.svg"
+              width="44"
+              height="44"
+              alt={msg("app_name")}
+            />
+            <img
+              class="on-dark"
+              src="/brand/mark-dark.svg"
+              width="44"
+              height="44"
+              alt={msg("app_name")}
+            />
+            <h2 class="mt-1 text-[1.0625rem] leading-snug font-semibold">{msg("empty_title")}</h2>
+            <p class="text-[0.8125rem] text-muted">{msg("empty_hint")}</p>
             <div class="mt-1 grid gap-0.5">
               <Show when={single()}>
                 <button
@@ -370,7 +380,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
         </Show>
         <Show when={state().error}>
           {(kind) => (
-            <p role="alert" data-error={kind()} class="px-4 text-[13px] text-error">
+            <p role="alert" data-error={kind()} class="px-4 text-[0.8125rem] text-error">
               {msg(errorMessage[kind()])}
             </p>
           )}
@@ -588,7 +598,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 }
               }}
             />
-            <div class="flex items-center gap-1.5 text-[12.5px]">
+            <div class="flex items-center gap-1.5 text-[0.78125rem]">
               <div class="flex min-w-0 flex-1 items-center gap-1">
                 <ModeMenu
                   mode={mode()}
@@ -637,7 +647,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
           </div>
           <Switch>
             <Match when={noModel()}>
-              <p data-no-model class="mx-1 mt-1.5 text-[12.5px] text-muted">
+              <p data-no-model class="mx-1 mt-1.5 text-[0.78125rem] text-muted">
                 {msg("no_model")}{" "}
                 <button
                   type="button"
@@ -649,7 +659,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               </p>
             </Match>
             <Match when={unsupported()}>
-              <p data-no-tools class="mx-1 mt-1.5 text-[12.5px] text-muted">
+              <p data-no-tools class="mx-1 mt-1.5 text-[0.78125rem] text-muted">
                 {msg("no_tools_named", modelName())}{" "}
                 <button
                   type="button"

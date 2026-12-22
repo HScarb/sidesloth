@@ -19,8 +19,9 @@
   视频变了就断开上一个端口、移除框，再等标签页可见、右栏出现（最多 15 秒），然后请求。
 - **框**：[createBox](../../apps/extension/src/video/box.ts) 是 Shadow DOM 里一组固定元素；[render](../../apps/extension/src/video/render.ts) 复用侧边栏的
   Markdown 解析器，只生成文字和几种固定元素，流式时只替换变了的块。
+- **文案**：建框前先向后台要一次所选界面语言的文案，拿不到就用浏览器的语言。
 - **请求**：一个端口一次请求（[协议](../../apps/extension/src/video/protocol.ts)）。[serveVideo](../../apps/extension/src/video/serve.ts) 核对发送者和网址，
-  先查缓存，再读字幕、调用 [summarize](fixed-flows.md)，把引用编号换成 `[2:15](time:135)` 发回。[splitVideo](../../packages/core/src/video.ts) 以第一个带时间的标题分成两块。
+  先查缓存（记有语言，与当前[回答语言](settings-page.md#偏好设置)不同就重新生成；没有语言记录的旧结果照用），再读字幕、调用 [summarize](fixed-flows.md)，把引用编号换成 `[2:15](time:135)` 发回。[splitVideo](../../packages/core/src/video.ts) 以第一个带时间的标题分成两块。
 - **字幕**：[readCaptions](../../packages/adapters/src/read.ts) 打包成 `captions.js`，由后台注入页面主世界，读完即结束，最多 14 秒。
   - [YouTube](../../packages/adapters/src/youtube.ts)：依次用播放器内存里的凭证、播放器自己的字幕请求、开关一次字幕（之后恢复开关和偏好）。放广告时立即返回 `ad`，框等广告结束再试。
   - [B 站](../../packages/adapters/src/bilibili.ts)：重发播放器已签名的 `x/player/wbi/v2` 请求，找不到就失败，不发未签名的。

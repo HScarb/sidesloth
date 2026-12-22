@@ -3,8 +3,26 @@
 @import "./palette.css";
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"] .on-light,
+:root:not([data-theme="dark"]) .on-dark {
+  display: none;
+}
+
+/* Every font size is in rem. Standard keeps the browser's own size. */
+:root[data-text-size="large"] {
+  font-size: 112.5%;
+}
+
+:root[data-text-size="larger"] {
+  font-size: 125%;
 }
 
 @layer base {
@@ -24,7 +42,7 @@
 
 @layer components {
   .work-row {
-    @apply flex w-full min-w-0 items-center gap-1.5 py-1 text-start text-[13px] text-muted hover:text-ink;
+    @apply flex w-full min-w-0 items-center gap-1.5 py-1 text-start text-[0.8125rem] text-muted hover:text-ink;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -73,7 +91,7 @@
   }
 
   .page-chip {
-    @apply inline-flex h-[26px] max-w-full min-w-0 items-center justify-self-start rounded-[7px] border border-divider text-xs;
+    @apply inline-flex h-[1.625rem] max-w-full min-w-0 items-center justify-self-start rounded-[7px] border border-divider text-xs;
   }
 
   .btn-ghost {
@@ -82,7 +100,7 @@
 
   /* One-click actions above the composer, as pills. */
   .quick-action {
-    @apply inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-divider bg-input px-3 text-[12.5px] whitespace-nowrap text-ink enabled:hover:bg-hover disabled:opacity-50;
+    @apply inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-divider bg-input px-3 text-[0.78125rem] whitespace-nowrap text-ink enabled:hover:bg-hover disabled:opacity-50;
   }
 
   .btn-primary {
@@ -144,11 +162,11 @@
   }
 
   .effort-tag {
-    @apply shrink-0 rounded-[5px] bg-tag px-1 text-[11px] leading-4 text-on-tag;
+    @apply shrink-0 rounded-[5px] bg-tag px-1 text-[0.6875rem] leading-4 text-on-tag;
   }
 
   .model-menu {
-    @apply absolute bottom-[calc(100%+6px)] left-0 z-20 grid w-64 max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-divider bg-input p-1 text-[13px] shadow-lg;
+    @apply absolute bottom-[calc(100%+6px)] left-0 z-20 grid w-64 max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-divider bg-input p-1 text-[0.8125rem] shadow-lg;
   }
 
   .menu-label {
@@ -168,7 +186,7 @@
   }
 
   .menu-why {
-    @apply inline-flex shrink-0 items-center gap-0.5 text-[11px] text-muted;
+    @apply inline-flex shrink-0 items-center gap-0.5 text-[0.6875rem] text-muted;
   }
 
   .menu-sep {

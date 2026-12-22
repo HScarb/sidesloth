@@ -51,9 +51,9 @@ const ApprovalCard: Component<{
           {grant() ? msg("allow_title", title(), site(page())) : msg("load_title", title())}
         </p>
         <Show when={grant()}>
-          <p class="mt-0.5 text-[12.5px] text-muted">{msg("allow_hint")}</p>
+          <p class="mt-0.5 text-[0.78125rem] text-muted">{msg("allow_hint")}</p>
         </Show>
-        <div class="mt-2.5 flex flex-wrap gap-2 text-[13px]">
+        <div class="mt-2.5 flex flex-wrap gap-2 text-[0.8125rem]">
           <button
             type="button"
             data-allow={page().reason}
@@ -166,7 +166,7 @@ export const Work: Component<{
         <div
           data-working
           role="status"
-          class="flex items-center gap-2 text-[13px] text-muted tabular-nums"
+          class="flex items-center gap-2 text-[0.8125rem] text-muted tabular-nums"
         >
           <span class="run-dot" />
           <span class="shimmer">{msg("work_running")}</span> · {duration(elapsed(), true)}
