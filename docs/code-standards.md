@@ -42,7 +42,7 @@ sidesloth 自己的证据（提交、PR、日期）先记在 [LESSONS.md](../LES
 | 不执行远程代码。 | 所有扩展代码都在打包产物里。没有 `eval`、`new Function`、字符串形式的 `setTimeout` / `setInterval`，没有从网络加载脚本、样式或字体（不用 CDN）。模型生成的 JS 只走 `chrome.userScripts`，并按[安全](#安全)的规则确认；核心流程在 userScripts 不可用时仍然可用。 |
 | 不声明 `debugger` 权限。 | manifest 里不出现 `debugger`。需要 CDP 能力的功能放到以后单独的"高级工具"扩展。 |
 | 权限最小，变化要 owner 同意。 | `permissions`、`host_permissions`、`optional_permissions`、`optional_host_permissions` 的任何变化，PR 里写明用途和触发它的功能，并由 owner 同意。M0 起有 manifest 权限快照测试，权限变化必须同时更新快照。 |
-| 按需注入。 | manifest 不声明全站 `content_scripts`。用户打开侧边栏或发起任务时才用 `chrome.scripting` 注入，注入的代码可重复注入而不重复挂监听。 |
+| 按需注入。 | manifest 不声明全站 `content_scripts`。用户打开侧边栏或发起任务时才用 `chrome.scripting` 注入，注入的代码可重复注入而不重复挂监听。唯一例外是[视频总结框](plans/2026-12-22-video-captions.md#51-要改的项目约束)：后台只为 YouTube 与 B 站视频页动态注册，用户可按站点关掉。 |
 | service worker 随时会被终止。 | 不把任务状态只放在 SW 的全局变量里；每一步落盘 IndexedDB。SW 重启时将仍在执行的回答标为中断，等用户选择继续 Agent 或重新生成问答。已发出但未确认的发送 / 提交不自动重试。offscreen 文档不用于保活。 |
 | 网络只去两个地方。 | 用户配置的模型服务商，以及用户正在处理的站点（例如字幕接口）。没有遥测、统计、错误上报或第三方服务。新增任何网络目的地都要在 PR 里说明，并同步隐私政策。 |
 | 数据处理与隐私政策一致。 | 改变了读取、存储或发送哪些数据，就在同一个 PR 里更新[隐私说明和商店数据用途申报](privacy.md)。 |
@@ -65,7 +65,7 @@ sidesloth 自己的证据（提交、PR、日期）先记在 [LESSONS.md](../LES
 
 原则（[v1 设计 §5](plans/2026-12-16-v1-design.md#5-性能首要验收条件)）：
 
-- 不用时 0 注入、0 轮询。关闭面板只撤销面板资源；后台执行受[运行超时](plans/2026-12-21-background-agent-runtime.md#33-运行时后台)约束，空闲或等待用户时不保活。
+- 不用时 0 注入、0 轮询（视频总结框除外：YouTube 与 B 站视频页自动注入，不在播放页时只监听跳转，不轮询）。关闭面板只撤销面板资源；后台执行受[运行超时](plans/2026-12-21-background-agent-runtime.md#33-运行时后台)约束，空闲或等待用户时不保活。
 - 页面主线程 DOM 处理每批约 4ms 后让出（`scheduler.yield`）；可见性用 `checkVisibility` /
   IntersectionObserver，不对全量节点 `getComputedStyle`。
 - 纯计算放按需创建的 Worker；分批存储；只传差异；列表虚拟化；流式文字每帧最多刷新一次。
@@ -79,7 +79,7 @@ sidesloth 自己的证据（提交、PR、日期）先记在 [LESSONS.md](../LES
 | 输入到绘制 | P95 ≤ 50ms | `pnpm bench` |
 | 扩展引起的 >50ms 长任务 | 0 | `pnpm bench` |
 | 侧边栏 JS | < 200KB gz | `pnpm size` |
-| content script | < 30KB gz，注入 < 50ms | `pnpm size`、`pnpm bench` |
+| content script | < 30KB gz，注入 < 50ms；视频总结框 ≤ 15KB gz | `pnpm size`、`pnpm bench` |
 | 内存 | 对比禁用扩展的增量峰值（不只看 JS 堆）；开关面板 20 次后无残留；峰值增量与残留的容差由 M0 实测后定 | `pnpm bench` |
 
 回放场景：500 条消息、长 Markdown 流、1000 行虚拟列表。以上目前都是目标，尚未实测；

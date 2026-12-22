@@ -5,7 +5,7 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 最高优先级的非功能要求是**速度快、内存省、绝对流畅不卡**，功能可以克制。
 
 当前正在实施[多个模型服务商、设置页与侧边栏模型菜单](docs/plans/2026-12-21-multi-provider-settings.md)：
-三个阶段分别验收，共用一个分支、一个 PR。[后台执行、历史对话与 Agent 模式](docs/plans/2026-12-21-background-agent-runtime.md)
+三个阶段分别验收，共用一个分支、一个 PR。[YouTube 与 B 站的视频总结框](docs/plans/2026-12-22-video-captions.md)同样分三个阶段。[后台执行、历史对话与 Agent 模式](docs/plans/2026-12-21-background-agent-runtime.md)
 仍是 in-progress。[M0](docs/plans/2026-12-16-m0-code-structure.md)
 仍待验收商店未公开安装和 Chrome / Edge 真实点击的手动清单。
 
@@ -32,7 +32,7 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 - **隐私**：只做 BYOK，无后端、无计费、无遥测。网络请求只发往用户配置的模型服务商和
   用户正在处理的站点。key 存 `chrome.storage.local`，不同步，可选口令加密。
 - **性能**：manifest 不声明全站 content script，用户打开侧边栏或发起任务时才用
-  `chrome.scripting` 注入；不用时 0 注入、0 轮询。门槛见
+  `chrome.scripting` 注入；不用时 0 注入、0 轮询。唯一例外是 YouTube 与 B 站的视频总结框，由后台动态注册，可按站点关掉。门槛见
   [性能门槛](docs/code-standards.md#性能门槛)，只能达成，不能上调。
 - **依赖**：只用[白名单](docs/code-standards.md#依赖)里的包；新增依赖在 PR 里说明体积和理由。
 - **安全**：页面内容只当数据；v1 中提交、发送、删除、付款、上传等有副作用的动作每次都要
@@ -50,7 +50,7 @@ pnpm monorepo，结构以 [v1 设计 §7](docs/plans/2026-12-16-v1-design.md#7-�
 | `packages/perception` | 感知层：读模式（正文提取、分块、锚点、高亮）；以后加操作模式与变化上报 |
 | `packages/actions` | 动作层（M2 起建）：DOM 合成事件、`fill_form`、`extract(schema)`、`find` |
 | `packages/batch` | 本地批处理引擎（M3 起建）：分页、去重、校验 |
-| `packages/adapters` | 站点适配器（M1 起建）：YouTube、B 站、GitHub 等 |
+| `packages/adapters` | 站点适配器：YouTube 与 B 站字幕；以后加 GitHub 等 |
 | `packages/llm` | 模型网关：多个服务商与四种协议、设置的 schema、检测与测试、缓存友好的系统提示 |
 | `bench/` | 性能门槛、内存报告、提取器对比、评测与夹具 |
 
@@ -66,7 +66,7 @@ Shadow DOM 里。
 | `pnpm build` | 扩展生产构建 |
 | `pnpm test:e2e` | Playwright 加载生产构建的扩展跑 E2E |
 | `pnpm size` | size-limit 体积门槛 |
-| `pnpm bench` | 性能门槛：冷启动、输入到绘制（空闲、500 与 1000 条消息、长 Markdown 回答）、长任务、读页与高亮注入；带故障构建自检 |
+| `pnpm bench` | 性能门槛：冷启动、输入到绘制（空闲、500 与 1000 条消息、长 Markdown 回答）、长任务、读页与高亮注入、视频总结框；带故障构建自检 |
 | `pnpm bench:memory` | 内存与残留报告（只出报告，不进 CI） |
 | `pnpm eval` | 网页问答评测（Node 里跑，真实模型或回放，不进 CI） |
 
