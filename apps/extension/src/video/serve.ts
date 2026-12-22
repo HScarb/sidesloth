@@ -1,12 +1,13 @@
 // The background side of the box: checks who asks, reads the captions, streams
 // the summary back and keeps finished ones.
 import { matchVideo, toVideoDoc, type VideoRef, videoKey } from "@sidesloth/adapters";
-import { summarize } from "@sidesloth/core";
+import { type OutputLang, summarize } from "@sidesloth/core";
 import { linkTimes } from "@sidesloth/core/video";
 import { contextWindowOf, displayName, type Llm, type Target } from "@sidesloth/llm";
 import { type Browser, browser } from "wxt/browser";
 import * as z from "zod/mini";
 import type { readCaptions } from "../platform/captions";
+import { loadPreferences, outputLang } from "../platform/preferences";
 import type { TargetRead } from "../platform/settings";
 import { errorDetail, finishDetail } from "../ui/errors";
 import type { VideoEvent, VideoRequest } from "./protocol";
@@ -66,8 +67,10 @@ async function start(job: Job, services: Services) {
   const settings = await loadVideoSettings();
   if (!settings[video.site]) return post({ type: "hidden" });
   post({ type: "ready", auto: settings.auto });
+  const lang = outputLang(await loadPreferences());
   const saved = mode === "fresh" ? undefined : await findSummary(key);
-  if (saved) {
+  // One in another language is written again; those from before languages were kept still count.
+  if (saved && (saved.lang ?? lang.tag) === lang.tag) {
     post({ type: "text", text: saved.text });
     return post({ type: "done", model: saved.model, cached: true });
   }
@@ -87,12 +90,13 @@ async function start(job: Job, services: Services) {
     if ((captions.cues.at(-1)?.end ?? 0) > LONG_SECONDS)
       return post({ type: "manual", reason: "long" });
   }
-  await write(job, toVideoDoc(captions, job.url), read.target, services.llm(read.target));
+  await write(job, toVideoDoc(captions, job.url), lang, read.target, services.llm(read.target));
 }
 
 async function write(
   { post, signal, video }: Job,
   doc: ReturnType<typeof toVideoDoc>,
+  lang: OutputLang,
   target: Target,
   llm: Llm,
 ) {
@@ -101,7 +105,7 @@ async function write(
   let text = "";
   const flow = summarize(doc, llm, {
     signal,
-    outputLang: browser.i18n.getUILanguage(),
+    outputLang: lang,
     contextTokens: contextWindowOf(target.model) ?? undefined,
   });
   for await (const event of flow) {
@@ -124,7 +128,7 @@ async function write(
       if (event.finish === "content-filter")
         return post({ type: "failed", reason: "filtered", detail });
       if (!text.trim()) return post({ type: "failed", reason: "empty", detail });
-      await saveSummary({ key: videoKey(video), text, model });
+      await saveSummary({ key: videoKey(video), text, model, lang: lang.tag });
       post({ type: "done", model, cached: false });
     }
   }

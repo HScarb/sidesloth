@@ -15,6 +15,7 @@ import {
   videoGroupSystem,
   videoMergeSystem,
   videoSystem,
+  withInstructions,
 } from "./prompts";
 import { answer, collect, endFrom } from "./stream";
 import type { AnswerEvent, FlowOptions } from "./types";
@@ -56,7 +57,7 @@ export async function* summarize(
   yield { type: "sources", sources: passages.map(toCitation) };
   const rewriter = createCitationRewriter(new Set(passages.map((p) => p.label)));
   const calls: CallRecord[] = [];
-  const lang = opts.outputLang;
+  const lang = opts.outputLang.tag;
   const whole = renderPassages(passages);
   // A video's passages carry times. Its summary has two parts, so it is longer,
   // and is shown while it plays, so it starts without reasoning.
@@ -64,7 +65,9 @@ export async function* summarize(
   const prompts = isVideo
     ? { whole: videoSystem, group: videoGroupSystem, merge: videoMergeSystem }
     : { whole: summarySystem, group: groupSystem, merge: mergeSystem };
-  const system = prompts.whole(lang);
+  // The two parts of a video summary are split by their format, so nothing is added there.
+  const instructions = isVideo ? "" : opts.instructions;
+  const system = withInstructions(prompts.whole(lang), instructions);
   const budget = budgetFor(opts.contextTokens);
   const output = isVideo ? Math.min(VIDEO_OUTPUT_TOKENS, Math.floor(budget / 4)) : OUTPUT_TOKENS;
 
@@ -128,7 +131,7 @@ export async function* summarize(
       llm,
       {
         reasoning: !isVideo,
-        system: prompts.merge(lang),
+        system: withInstructions(prompts.merge(lang), instructions),
         messages: [{ role: "user", content: renderParts(parts) }],
         maxOutputTokens: output,
         signal: controller.signal,

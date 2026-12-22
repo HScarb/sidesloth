@@ -6,4 +6,4 @@ export { budgetFor, CONTEXT_TOKENS, estimateTokens } from "./budget";
 export type * from "./chat";
 export { AGENT_CONTEXT_TOKENS, historyOf, stripProviderState } from "./projection";
 export { summarize } from "./summarize";
-export type { AnswerEvent, Citation, FlowOptions, Turn } from "./types";
+export type { AnswerEvent, Citation, FlowOptions, OutputLang, Turn } from "./types";

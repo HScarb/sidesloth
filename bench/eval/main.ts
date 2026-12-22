@@ -234,7 +234,10 @@ for (const file of readdirSync(caseDir)
   for (const [index, turn] of spec.turns.entries()) {
     current = turn;
     turnKey = `turn-${index + 1}`;
-    const opts = { signal: new AbortController().signal, outputLang: spec.lang };
+    const opts = {
+      signal: new AbortController().signal,
+      outputLang: { tag: spec.lang, followQuestion: false },
+    };
     const started = performance.now();
     const question = turn.question ?? "";
     const result =

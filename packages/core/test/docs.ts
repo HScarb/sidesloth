@@ -62,7 +62,10 @@ export async function drain(events: AsyncIterable<AnswerEvent>) {
   };
 }
 
-export const opts = (signal = new AbortController().signal) => ({ signal, outputLang: "zh-CN" });
+export const opts = (signal = new AbortController().signal) => ({
+  signal,
+  outputLang: { tag: "zh-CN", followQuestion: false },
+});
 
 export function requestTokens(call: RecordedCall) {
   return (

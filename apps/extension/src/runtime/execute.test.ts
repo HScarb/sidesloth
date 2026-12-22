@@ -75,18 +75,24 @@ test("a closed page does not prevent citing a second tab, even when discarded", 
   ]);
   await fakeBrowser.storage.local.set({
     providers: { version: 2, providers: [job.target.provider] },
+    preferences: { uiLanguage: "zh-CN", systemPrompt: "Conclusion first." },
   });
   vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(async () => true);
-  vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(
-      'data: {"id":"test","object":"chat.completion.chunk","created":1,"model":"test","choices":[{"index":0,"delta":{"content":"Text [1]"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
-      { headers: { "Content-Type": "text/event-stream" } },
-    ),
-  );
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      new Response(
+        'data: {"id":"test","object":"chat.completion.chunk","created":1,"model":"test","choices":[{"index":0,"delta":{"content":"Text [1]"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        { headers: { "Content-Type": "text/event-stream" } },
+      ),
+    );
   expect(await execute(job)).toEqual({
     status: "done",
     skippedPages: [{ tabId: 1, title: page.title, error: "changed" }],
   });
+  const sent = String(request.mock.calls[0]?.[1]?.body);
+  expect(sent).toContain("zh-CN");
+  expect(sent).toContain("Conclusion first.");
   expect(reload).toHaveBeenCalledExactlyOnceWith(9);
   expect(job.onRead).toHaveBeenCalledWith("https://fixture.test");
   expect(job.onRead).toHaveBeenCalledWith("https://other.test");

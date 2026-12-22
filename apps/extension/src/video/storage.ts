@@ -16,7 +16,13 @@ const settingsSchema = z.object({
 export type VideoSettings = z.infer<typeof settingsSchema>;
 const DEFAULTS: VideoSettings = { auto: true, youtube: true, bilibili: true };
 
-const summarySchema = z.object({ key: z.string(), text: z.string(), model: z.string() });
+const summarySchema = z.object({
+  key: z.string(),
+  text: z.string(),
+  model: z.string(),
+  /** BCP 47; missing in summaries saved before it was kept. */
+  lang: z.optional(z.string()),
+});
 export type VideoSummary = z.infer<typeof summarySchema>;
 
 /** A damaged value never starts sending captions on its own. */

@@ -34,5 +34,13 @@ export type AnswerEvent =
     };
 
 export type Turn = { question: string; answer: string };
-/** outputLang is a BCP 47 tag; contextTokens is the model's context window when known. */
-export type FlowOptions = { signal: AbortSignal; outputLang: string; contextTokens?: number };
+/** tag is BCP 47. With followQuestion it only covers summaries and questions of unclear language. */
+export type OutputLang = { tag: string; followQuestion: boolean };
+export type FlowOptions = {
+  signal: AbortSignal;
+  outputLang: OutputLang;
+  /** The reader's own system prompt, added after the built-in one. Video summaries leave it out. */
+  instructions?: string;
+  /** The model's context window when known. */
+  contextTokens?: number;
+};

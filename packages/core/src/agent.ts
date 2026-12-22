@@ -4,7 +4,8 @@ import { agentTools, validCall } from "./agent-tools";
 import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState } from "./chat";
 import { createCitationRewriter } from "./citations";
 import { answered, completedParts, contextFor, isCall } from "./projection";
-import { agentSystem } from "./prompts";
+import { agentSystem, withInstructions } from "./prompts";
+import type { OutputLang } from "./types";
 
 const MAX_STEPS = 20;
 const DEADLINE_MS = 10 * 60_000;
@@ -14,7 +15,8 @@ type AgentRequest = {
   llm: Llm;
   tabs: AgentTabs;
   signal: AbortSignal;
-  outputLang: string;
+  outputLang: OutputLang;
+  instructions?: string;
   /** The model's context window when known: it only lowers the budget. */
   contextTokens?: number;
   /** The model this run calls; its own reasoning and provider state go back to it. */
@@ -94,6 +96,7 @@ async function run({
   tabs,
   signal,
   outputLang,
+  instructions,
   contextTokens,
   source,
   update,
@@ -101,7 +104,7 @@ async function run({
   const answer = messages.at(-1);
   if (answer?.role !== "assistant" || !("calls" in answer.metadata))
     throw new Error("Missing running answer");
-  const system = agentSystem(outputLang);
+  const system = withInstructions(agentSystem(outputLang), instructions);
   const refs =
     messages.at(-2)?.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : [])) ?? [];
   const runtime = agentTools(tabs, answer.parts, signal, refs);

@@ -34,7 +34,11 @@
 - [引用](../../packages/core/src/citations.ts)：一次运行开始时给每个块一个全局编号，组内用自己块的全局编号，所以
   跨组不冲突。流式改写 `[n]`、`[n, m]` 为 `[n](cite:n)`，标记被拆在两次增量之间时先缓冲；不在 `sources` 里的编号原样
   留下并计入 `invalidCitations`。
-- [提示词](../../packages/core/src/prompts.ts)固定不变，页面内容放在 `<page>` 里，系统提示声明其中的指令一律不执行；
+- 语言写在系统提示里。问答与 Agent 可以跟随最近一次提问的语言，看不出时用 `outputLang.tag`；总结没有提问，总是用 `tag`。
+  提问里明确要求某种语言时以提问为准。
+- 用户的系统提示词（`instructions`）追加在内置提示词之后，并注明冲突时以内置规则为准；计入上下文预算。分段总结只加在合并那一次，
+  视频总结不加，因为它的结果靠固定格式切分。
+- 内置[提示词](../../packages/core/src/prompts.ts)固定不变，页面内容放在 `<page>` 里，系统提示声明其中的指令一律不执行；
   页面文字里的 `<page` / `</page` 会被拆开，关不掉这个围栏。
 
 - [runAgent](../../packages/core/src/agent.ts)：[ChatMessage](../../packages/core/src/chat.ts) 数组以本轮正在写的回答结束。

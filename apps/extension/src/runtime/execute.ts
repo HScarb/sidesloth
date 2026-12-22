@@ -14,6 +14,7 @@ import { browser } from "wxt/browser";
 import { createAgentTabs } from "../platform/agent-tabs";
 import { createGuardedFetch } from "../platform/guarded-fetch";
 import { loadTab, matchesPage, read, type Snapshot, site } from "../platform/page-access";
+import { loadPreferences, outputLang } from "../platform/preferences";
 import { loadProviders } from "../platform/settings";
 import { type Execution, sourceOf } from "./runtime";
 
@@ -55,9 +56,11 @@ export async function execute(job: Execution): Promise<TurnState> {
   if (!user || !("windowId" in user.metadata)) throw Error("Missing question");
   const { windowId, mode, kind } = user.metadata;
   const llm = guardedLlm(target);
+  const preferences = await loadPreferences();
   const opts = {
     signal,
-    outputLang: browser.i18n.getUILanguage(),
+    outputLang: outputLang(preferences),
+    instructions: preferences.systemPrompt,
     contextTokens: contextWindowOf(target.model) ?? undefined,
   };
   if (mode === "agent") {

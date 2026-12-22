@@ -6,7 +6,7 @@ import type { CallRecord, ChatMessage, Llm } from "@sidesloth/llm";
 import type { PageDoc } from "@sidesloth/perception";
 import { budgetFor, estimateTokens, OUTPUT_TOKENS, room } from "./budget";
 import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
-import { askSystem, generalSystem, renderPassages } from "./prompts";
+import { askSystem, generalSystem, renderPassages, withInstructions } from "./prompts";
 import { buildIndex, retrieve } from "./retrieval";
 import { answer, endFrom } from "./stream";
 import type { AnswerEvent, FlowOptions, Turn } from "./types";
@@ -67,7 +67,10 @@ export async function* ask(
   llm: Llm,
   opts: FlowOptions,
 ): AsyncGenerator<AnswerEvent> {
-  const system = input.docs.length ? askSystem(opts.outputLang) : generalSystem(opts.outputLang);
+  const system = withInstructions(
+    (input.docs.length ? askSystem : generalSystem)(opts.outputLang),
+    opts.instructions,
+  );
   const budget = budgetFor(opts.contextTokens);
   const history = keepHistory(input.history, budget);
   const fixed = [system, input.question, ...history.flatMap((t) => [t.question, t.answer])];

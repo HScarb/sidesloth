@@ -2,10 +2,11 @@ import { createFakeLlm, type FakeTurn } from "@sidesloth/llm/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type Browser, browser } from "wxt/browser";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { updatePreferences } from "../platform/preferences";
 import { testTarget } from "../testing/models";
 import type { VideoEvent, VideoRequest } from "./protocol";
 import { serveVideo } from "./serve";
-import { loadVideoSettings, updateVideoSettings } from "./storage";
+import { loadVideoSettings, saveSummary, updateVideoSettings } from "./storage";
 
 const URL_A = "https://www.youtube.com/watch?v=abcdefghijk";
 const KEY_A = "youtube:abcdefghijk:1";
@@ -107,6 +108,18 @@ test("an opened video is summarized with real times, and shown again without ano
   expect(llm.calls).toHaveLength(1);
   expect(captions).toHaveBeenCalledTimes(1);
   await run("fresh");
+  expect(llm.calls).toHaveLength(2);
+});
+
+test("a summary in another language is written again; one saved before languages were kept is not", async () => {
+  const { run, llm } = setup();
+  await saveSummary({ key: KEY_A, text: "old", model: "m" });
+  expect((await run()).at(-1)).toMatchObject({ cached: true });
+  await run("fresh");
+  await updatePreferences({ answerLanguage: "ja" });
+  expect((await run()).at(-1)).toMatchObject({ type: "done", cached: false });
+  expect(llm.calls.at(-1)?.system).toContain('"ja"');
+  expect((await run()).at(-1)).toMatchObject({ cached: true });
   expect(llm.calls).toHaveLength(2);
 });
 
