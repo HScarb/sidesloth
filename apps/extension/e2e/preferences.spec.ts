@@ -83,7 +83,19 @@ test("a new interface language reaches both pages, but not over a message being 
   await expect(panelTab.locator("textarea")).toHaveValue("half a question");
   expect(await lang(panelTab)).toBe("en-US");
 
+  // A file alone would be lost just the same.
   await panelTab.locator("textarea").fill("");
+  await panelTab
+    .locator("input[type=file]")
+    .setInputFiles({ name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("note") });
+  await expect(panelTab.locator("[data-file]")).toHaveCount(1);
+  await pick("uiLanguage", "en");
+  await expect(options.locator("h1")).toHaveText("Preferences");
+  await pick("uiLanguage", "zh-CN");
+  await expect(options.locator("h1")).toHaveText("偏好设置");
+  await panelTab.waitForTimeout(300);
+  await expect(panelTab.locator("[data-file]")).toHaveCount(1);
+
   await panelTab.reload();
   await expect.poll(() => lang(panelTab)).toBe("zh-CN");
   await pick("uiLanguage", "en");

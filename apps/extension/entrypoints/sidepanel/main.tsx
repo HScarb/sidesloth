@@ -4,9 +4,11 @@ import { App } from "../../src/ui/App";
 import { setUpPage } from "../../src/ui/page-setup";
 import "../../src/ui/styles.css";
 
-// Text being written and tabs picked for it exist only in this page.
+// Text being written and what was added to it exist only in this page.
 await setUpPage(
-  () => !document.querySelector("textarea")?.value && !document.querySelector("[data-ref]"),
+  () =>
+    !document.querySelector("textarea")?.value &&
+    !document.querySelector("[data-ref], [data-excerpt], [data-file]"),
 );
 const root = document.getElementById("root");
 if (root) render(() => <App />, root);

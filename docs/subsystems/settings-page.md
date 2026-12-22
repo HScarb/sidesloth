@@ -54,7 +54,7 @@
   `data-text-size`，并跟随系统明暗。它读的是 `localStorage` 里的副本，由 [setUpPage](../../apps/extension/src/ui/page-setup.ts) 按存储改正；
   存储读不到时副本不动。样式只看 `data-theme`，不写 `prefers-color-scheme`；字号一律用 rem。
 - **界面语言**：`chrome.i18n` 不能在运行时换语言。选了固定语言时，[i18n.ts](../../apps/extension/src/ui/i18n.ts) 读包内对应的 `messages.json`，
-  `msg()` 改查它；读不到就用浏览器的语言。换语言要重新加载页面：设置页立即加载，侧边栏在输入框有文字或引用了标签页时不加载，
+  `msg()` 改查它；读不到就用浏览器的语言。换语言要重新加载页面：设置页立即加载，侧边栏在输入框有文字，或添加了标签页、选段、文件时不加载，
   下次打开生效。[视频总结框](video-summary.md)向后台要文案。后台每次生成总结标题时现读。
 - **回答语言与系统提示词**：每次运行开始时读取，见[固定流程](fixed-flows.md)。
 

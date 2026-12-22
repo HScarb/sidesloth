@@ -33,9 +33,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -61,9 +59,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -89,9 +85,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -117,9 +111,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -145,9 +137,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -167,9 +157,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -195,9 +183,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -223,9 +209,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -251,9 +235,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -284,9 +266,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 3,
-      "models": [
-        "replay.invalid / scripted-tabs"
-      ],
+      "models": ["replay.invalid / scripted-tabs"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -317,9 +297,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 3,
-      "models": [
-        "replay.invalid / scripted-tabs"
-      ],
+      "models": ["replay.invalid / scripted-tabs"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -350,9 +328,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 3,
-      "models": [
-        "replay.invalid / scripted-tabs"
-      ],
+      "models": ["replay.invalid / scripted-tabs"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -383,9 +359,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -416,9 +390,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -454,9 +426,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -482,9 +452,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -510,9 +478,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -538,9 +504,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 3,
-      "models": [
-        "replay.invalid / scripted-tabs"
-      ],
+      "models": ["replay.invalid / scripted-tabs"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -566,9 +530,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "replay.invalid / scripted-tabs"
-      ],
+      "models": ["replay.invalid / scripted-tabs"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -594,9 +556,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -627,9 +587,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -660,9 +618,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -693,9 +649,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -721,9 +675,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
@@ -754,9 +706,7 @@
       "citationsResolve": true,
       "invalid": 0,
       "calls": 1,
-      "models": [
-        "Fake / fake-model"
-      ],
+      "models": ["Fake / fake-model"],
       "finish": "stop",
       "tokens": null,
       "input": null,
