@@ -38,6 +38,13 @@
 - 引用栏最多两行。当前页跟随活动标签页，其余按添加顺序，重复的当前页只算一次，共最多五页。点标题切页，× 移除，空输入框 Backspace 移除最后一项。
   只有单独附带当前页时显示总结。发送时重新查引用，关闭或移出窗口的移除并提示，导航后的以最新标题、网址发送。
   发送成功保留其他引用，有余位时重新附上当前页；新建和切换会话清空。部分读取失败时回答下方显示跳过的页面和原因。
+- 选段：当前页有选中文字时，“总结此页”旁出现“添加选段”，点了才进入输入框上方的列表；移除或发送后，网页上仍选着就再出现。
+  也可以来自网页右键菜单。每条消息最多 10 段、合计 6,000 字符（[上限](../../apps/extension/src/platform/excerpt-limits.ts)），
+  超出时截断或拒绝并提示。编号移除后不变。有选段时不显示总结；空输入框 Backspace 先移除选段，再移除页面。
+  发送成功清空，失败保留，切换或新建对话清空。点列表或已发消息里的选段，按文字首尾回到原文高亮，找不到时显示摘录。
+- 右键菜单：[后台](../../apps/extension/entrypoints/background.ts)在点击里先打开面板，再把浏览器给的 `selectionText` 写进
+  `storage.session` 的 `panel:excerpt:<windowId>`。换行已被浏览器合并成空格；可编辑区域的文字记为空，面板提示不能添加。
+  面板恢复完对话后读一次，之后听 `storage.onChanged`，取走即删，按时间只收一次；历史打开时先回到对话。
 - [MessageList](../../apps/extension/src/ui/MessageList.tsx)：用户消息上的页面和模式取自发送时的记录，不随标签页改变。
   回答按编号查本条消息的来源。其他标签页的引用用描边区分，点击按原标签页和文档定位；找不到或不唯一时显示摘录。
   具体授权、定位与退回规则见[页面读取](page-reading.md)。
@@ -93,5 +100,5 @@
   [控制器与断线重连](../../apps/extension/src/chat/chat.test.ts)；`pnpm check` 检查 Solid 规则与 WXT 类型。
 - `pnpm build`、`pnpm test:e2e`：[面板](../../apps/extension/e2e/panel.spec.ts)、[历史与摘录](../../apps/extension/e2e/restore.spec.ts)、
   [设置页与模型菜单](../../apps/extension/e2e/settings.spec.ts)、[服务商请求范围](../../apps/extension/e2e/chat.spec.ts)、
-  [本地服务商与后台运行](../../apps/extension/e2e/runtime.spec.ts)。真实浏览器权限框需在 Chrome / Edge 手动确认。
+  [本地服务商与后台运行](../../apps/extension/e2e/runtime.spec.ts)、[选段](../../apps/extension/e2e/selection.spec.ts)。真实浏览器权限框需在 Chrome / Edge 手动确认。
 - `pnpm size`、`pnpm bench`、`pnpm bench:memory`：首屏依赖、输入延迟、恢复和长任务见[性能 bench](perf-bench.md)。

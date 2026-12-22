@@ -1,0 +1,22 @@
+{
+  "id": "excerpt-explain",
+  "fixture": null,
+  "lang": "zh",
+  "description": "Explain one selected sentence without a page.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "解释一下选段 1，术语说明白。",
+      "excerpts": [
+        "The endpoint is idempotent: retrying a PUT with the same body has no additional effect."
+      ],
+      "points": [
+        {
+          "name": "idempotent",
+          "keywords": ["幂等", "idempotent"]
+        }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

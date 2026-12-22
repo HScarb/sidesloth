@@ -3,8 +3,8 @@
     "mode": "replay",
     "model": "replay (no model)",
     "endpoint": null,
-    "turns": 19,
-    "successes": 18,
+    "turns": 22,
+    "successes": 21,
     "successRate": 0.95,
     "tokensPerSuccess": null,
     "unexpectedRequests": []
@@ -51,8 +51,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.04330000000004475,
-      "totalMs": 2,
+      "firstTokenMs": 0.12100000000009459,
+      "totalMs": 8,
       "error": null
     },
     {
@@ -76,8 +76,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.005599999999958527,
-      "totalMs": 2,
+      "firstTokenMs": 0.011699999999109423,
+      "totalMs": 3,
       "error": null
     },
     {
@@ -101,7 +101,7 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.0030999999999039574,
+      "firstTokenMs": 0.004100000000107684,
       "totalMs": 1,
       "error": null
     },
@@ -126,8 +126,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.011700000000018917,
-      "totalMs": 1,
+      "firstTokenMs": 0.03080000000045402,
+      "totalMs": 4,
       "error": null
     },
     {
@@ -151,8 +151,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.0039000000001578883,
-      "totalMs": 0,
+      "firstTokenMs": 0.011700000000018917,
+      "totalMs": 1,
       "error": null
     },
     {
@@ -170,7 +170,7 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.002199999999902502,
+      "firstTokenMs": 0.0072000000000116415,
       "totalMs": 0,
       "error": null
     },
@@ -195,8 +195,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.007800000000088403,
-      "totalMs": 2,
+      "firstTokenMs": 0.013099999999212741,
+      "totalMs": 3,
       "error": null
     },
     {
@@ -220,8 +220,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.01269999999999527,
-      "totalMs": 2,
+      "firstTokenMs": 0.019900000000234286,
+      "totalMs": 4,
       "error": null
     },
     {
@@ -245,8 +245,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.005200000000058935,
-      "totalMs": 0,
+      "firstTokenMs": 0.009100000000216824,
+      "totalMs": 2,
       "error": null
     },
     {
@@ -275,8 +275,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 6.843699999999899,
-      "totalMs": 174,
+      "firstTokenMs": 15.806899999999587,
+      "totalMs": 496,
       "error": null
     },
     {
@@ -305,8 +305,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 5.807900000000245,
-      "totalMs": 70,
+      "firstTokenMs": 11.440699999999197,
+      "totalMs": 172,
       "error": null
     },
     {
@@ -335,8 +335,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 3.525000000000091,
-      "totalMs": 21,
+      "firstTokenMs": 9.066899999999805,
+      "totalMs": 68,
       "error": null
     },
     {
@@ -365,8 +365,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.005499999999756255,
-      "totalMs": 1,
+      "firstTokenMs": 0.014100000000325963,
+      "totalMs": 5,
       "error": null
     },
     {
@@ -395,8 +395,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.007300000000213913,
-      "totalMs": 3,
+      "firstTokenMs": 0.012300000000323053,
+      "totalMs": 5,
       "error": null
     },
     {
@@ -430,8 +430,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.014799999999922875,
-      "totalMs": 2,
+      "firstTokenMs": 0.0068000000010215444,
+      "totalMs": 4,
       "error": null
     },
     {
@@ -455,7 +455,7 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.004900000000361615,
+      "firstTokenMs": 0.0059999999994033715,
       "totalMs": 1,
       "error": null
     },
@@ -480,8 +480,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 0.0018000000000029104,
-      "totalMs": 0,
+      "firstTokenMs": 0.004399999999805004,
+      "totalMs": 1,
       "error": null
     },
     {
@@ -505,8 +505,8 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 2.350199999999859,
-      "totalMs": 36,
+      "firstTokenMs": 4.3804999999993015,
+      "totalMs": 52,
       "error": null
     },
     {
@@ -530,8 +530,93 @@
       "finish": "stop",
       "tokens": null,
       "input": null,
-      "firstTokenMs": 3.5124000000000706,
+      "firstTokenMs": 3.5951999999997497,
       "totalMs": 5,
+      "error": null
+    },
+    {
+      "case": "excerpt-explain",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "idempotent",
+          "inAnswer": true,
+          "inCitedPassage": null
+        }
+      ],
+      "citations": 0,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["Fake / fake-model"],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.005600000000413274,
+      "totalMs": 0,
+      "error": null
+    },
+    {
+      "case": "excerpt-compare",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "first",
+          "inAnswer": true,
+          "inCitedPassage": null
+        },
+        {
+          "name": "second",
+          "inAnswer": true,
+          "inCitedPassage": null
+        }
+      ],
+      "citations": 0,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["Fake / fake-model"],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.009200000000419095,
+      "totalMs": 0,
+      "error": null
+    },
+    {
+      "case": "excerpt-translate",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "library",
+          "inAnswer": true,
+          "inCitedPassage": null
+        },
+        {
+          "name": "nine",
+          "inAnswer": true,
+          "inCitedPassage": null
+        }
+      ],
+      "citations": 0,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": ["Fake / fake-model"],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.0021999999989930075,
+      "totalMs": 0,
       "error": null
     }
   ]

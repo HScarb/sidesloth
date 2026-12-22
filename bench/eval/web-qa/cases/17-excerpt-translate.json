@@ -1,0 +1,24 @@
+{
+  "id": "excerpt-translate",
+  "fixture": null,
+  "lang": "zh",
+  "description": "Translate a selected passage.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "把选段翻译成中文。",
+      "excerpts": ["The library opens at nine on weekdays."],
+      "points": [
+        {
+          "name": "library",
+          "keywords": ["图书馆"]
+        },
+        {
+          "name": "nine",
+          "keywords": ["九点", "9 点", "9点", "9:00"]
+        }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

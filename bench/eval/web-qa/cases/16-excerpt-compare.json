@@ -1,0 +1,24 @@
+{
+  "id": "excerpt-compare",
+  "fixture": null,
+  "lang": "en",
+  "description": "Compare two selected passages by number.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "What do 1 and 2 disagree on?",
+      "excerpts": ["Plan A stores data for 30 days.", "Plan B stores data for 90 days."],
+      "points": [
+        {
+          "name": "first",
+          "keywords": ["30"]
+        },
+        {
+          "name": "second",
+          "keywords": ["90"]
+        }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

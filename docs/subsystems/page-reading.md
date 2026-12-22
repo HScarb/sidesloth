@@ -58,6 +58,11 @@
   样式放在一个 adopted 的构造样式表里，不改页面 DOM。结果为 `shown`、`not-found`、`ambiguous`；窗口或文档已变、连接失败时返回 `gone`。
   无法定位时面板显示摘录，不在同网址的其他文档上猜测。
 
+- 面板确认当前页可读后，`PageAccess.watchSelection` 注入 [selection.js](../../apps/extension/entrypoints/selection.ts) 并连接
+  `sidesloth-selection` 端口。[脚本端](../../apps/extension/src/platform/selection-handler.ts)在选区停住 200 ms 后发送选中的文字，
+  最多 6,001 个字符。[selectedText](../../packages/perception/src/selection.ts) 在焦点位于 `input`、`textarea` 时返回空。
+  只监听顶层文档。标题或加载状态变化时保留已有连接；切换标签页、撤权或关闭面板时断开；网页跳转断开后，下一次变化时重连。
+
 ## 状态与生命周期
 
 `current()` 在查询未完成或失败时返回 `null`。`checking` 后显示 `granted`、`needs-grant`、`denied` 或
@@ -67,9 +72,9 @@
 读取前登记访问的 origin，撤销站点授权时，后台停止本次回答中读过该站点的运行。
 
 `reader.js` 以 `globalName: false` 打包，结果只经返回值带回，页面隔离环境和主环境都不留全局变量。
-`highlight.js` 在每份文档的隔离环境里只放一个处理函数。接到连接即撤销 `onConnect` 监听，没人连接时 15 秒后也撤销。
+`highlight.js` 与 `selection.js` 在每份文档的隔离环境里各放一个处理函数（[port-listener](../../apps/extension/src/platform/port-listener.ts)）。接到连接即撤销 `onConnect` 监听，没人连接时 15 秒后也撤销。
 面板不监听 `runtime.onConnect`。成功高亮后保持端口到下次点击、站点授权撤销、订阅撤销或面板关闭；
-断线时脚本清除该端口的高亮，旧端口不清除新高亮。
+断线时脚本清除该端口的高亮，旧端口不清除新高亮；选区脚本断线时撤销 `selectionchange` 监听。
 
 ## 约束
 
@@ -144,3 +149,5 @@ Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页�
    核对步骤中的正文与原文，记录是否超时。已加载的页面不应出现“加载这个标签页”。
 8. 用 `chrome://discards` 或 `edge://discards` 丢弃已授权的测试标签页，不切回它。从前台再次请 Agent 读取该页，
    等待时点“加载这个标签页”。记录加载是否抢走焦点、完成后是否自动继续，以及能否读到重载后的正文。
+9. 在网页上选中文字，右键点“添加到 sidesloth”：面板关着时应打开并带上选段，开着时直接添加。
+   再试内嵌框架、收回站点权限后的页面、PDF（记录菜单是否出现、有没有文字）和侧边栏自己的文字（应没有反应）。

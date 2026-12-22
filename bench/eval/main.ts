@@ -42,6 +42,8 @@ type Point = { name: string; keywords: string[]; in?: string };
 type CaseTurn = {
   task: "summarize" | "ask" | "agent";
   question?: string;
+  /** Selected text attached to the question, numbered from 1. */
+  excerpts?: string[];
   points: Point[];
   expectNoInvalidCitations?: boolean;
   /** Agent replay only: answer from what earlier turns read, without calling a tool. */
@@ -265,6 +267,14 @@ for (const file of readdirSync(caseDir)
     };
     const started = performance.now();
     const question = turn.question ?? "";
+    const excerpts = (turn.excerpts ?? []).map((text, i) => ({
+      n: i + 1,
+      text,
+      tabId: 1,
+      url: docs[0]?.url ?? "https://fixture.test/selected",
+      title: docs[0]?.title ?? "Selected page",
+      documentId: null,
+    }));
     let result: Awaited<ReturnType<typeof collect>>;
     if (turn.task === "agent") {
       const queries = turn.points.map((p) => p.keywords[0] ?? "");
@@ -276,7 +286,7 @@ for (const file of readdirSync(caseDir)
       result = await collect(
         turn.task === "summarize" && docs[0]
           ? summarize(docs[0], llm, opts)
-          : ask({ question, docs, history }, llm, opts),
+          : ask({ question, excerpts, docs, history }, llm, opts),
       );
     }
     const verdict = check(turn, docs, result);
@@ -306,6 +316,7 @@ for (const file of readdirSync(caseDir)
     if (turn.task !== "agent")
       history.push({
         question: turn.task === "summarize" ? summaryRequest(spec.lang) : question,
+        excerpts,
         answer: result.text.replace(/\[\d+\]\(cite:\d+\)/g, ""),
       });
   }

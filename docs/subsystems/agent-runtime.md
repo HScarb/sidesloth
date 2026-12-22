@@ -22,13 +22,13 @@
 每次写入完成后通过 `sidesloth-chats` 广播变更，不在广播里传正文。
 
 - [execute](../../apps/extension/src/runtime/execute.ts) 将[固定流程](fixed-flows.md)的来源、进度、文字与结束事件转成回答。
-  发送命令和 IndexedDB 共用 `messageSchema`：一段文字和零至五个有序 `data-page`，总结恰好一页。旧单页消息无需迁移。
+  发送命令和 IndexedDB 共用 `messageSchema`：一段文字、零至五个有序 `data-page` 和零至十个 `data-excerpt`（选段），总结恰好一页、不带选段。旧单页消息无需迁移。
   问答并行读页，重新生成时仍按原标签页和网址（忽略片段）复核，关闭、移动或导航后不读替代页面。
-  部分失败时用成功的页面回答，`turn.skippedPages` 保存失败页编号、标题和原因；全部失败才返回 `pageError`，不调用模型。
+  部分失败时用成功的页面回答，`turn.skippedPages` 保存失败页编号、标题和原因；全部失败且没有选段才返回 `pageError`，不调用模型；有选段就只凭选段回答。
 - [runAgent](../../packages/core/src/agent.ts) 每步通过[网关](model-gateway.md)发出一次模型请求，工具串行执行。
   [agentTools](../../packages/core/src/agent-tools.ts) 只注册 `list_tabs`、`read_tab`，浏览器操作由
   [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 注入。只列本窗口；未授权网址去掉查询与片段，
-  完整列表留本地复核。用户消息中每个引用对应一行 `<page>`，含编号、标题和网址，不预读正文。本轮引用和 `list_tabs` 列出的标签页可用 `read_tab`，
+  完整列表留本地复核。用户消息中每个引用对应一行 `<page>`，含编号、标题和网址，不预读正文；选段以 `<excerpt>` 附上全文。本轮引用和 `list_tabs` 列出的标签页可用 `read_tab`，
   读页前重查窗口、网址、权限和加载状态。一次运行内复用快照；
   可按部分或 BM25 读取，单次输出最多 4,000 估算 tokens。段落编号在整个对话里连续，按快照和块复用，点击引用见[页面读取](page-reading.md)。
 - [投影](../../packages/core/src/projection.ts) 不把本地锚点和审批说明发给模型。之前的 Agent 回答按当时的样子原样发出，每次请求只在末尾追加，
