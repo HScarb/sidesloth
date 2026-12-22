@@ -28,7 +28,6 @@ function readSite(video: VideoRef): Promise<CaptionsResult> {
       manifest: () => (window as BilibiliWindow).player?.getManifest?.(),
       requests,
       fetch: (url, init) => fetch(url, init),
-      title: () => document.querySelector("h1")?.textContent?.trim() || document.title,
     },
     video,
   );

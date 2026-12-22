@@ -16,7 +16,6 @@ export type BilibiliPage = {
   manifest(): Manifest | null | undefined;
   requests(): readonly string[];
   fetch: Fetch;
-  title(): string;
 };
 
 const READY_MS = 5000;
@@ -79,5 +78,6 @@ export async function readBilibili(page: BilibiliPage, video: VideoRef): Promise
   if (!cues) return failed("unavailable");
   if (!cues.length) return failed("no-captions");
   const lang = track.lan?.replace(/^ai-/, "") ?? null;
-  return { ok: true, captions: { title: page.title(), lang, cues, isPrivate: false } };
+  // The page's own title lags a second or more behind a switch, so none is given.
+  return { ok: true, captions: { title: "", lang, cues, isPrivate: false } };
 }

@@ -34,7 +34,7 @@ function setup(info: object, requests = [signed(501), signed(502)]) {
   const fetch = vi.fn(async (url: string, _init: RequestInit) =>
     url.includes("/x/player/") ? json({ code: 0, data: info }) : json(body),
   );
-  const page = { manifest: () => playing, requests: () => requests, fetch, title: () => "老房子" };
+  const page = { manifest: () => playing, requests: () => requests, fetch };
   const read = async (part = 1, id = BVID) => {
     const pending = readBilibili(page, { site: "bilibili", id, part });
     await vi.runAllTimersAsync();
@@ -58,7 +58,7 @@ test("the player's signed request is sent again as it is, and the login goes onl
   expect(captionsResultSchema.parse(await read())).toEqual({
     ok: true,
     captions: {
-      title: "老房子",
+      title: "",
       lang: "zh",
       isPrivate: false,
       cues: [

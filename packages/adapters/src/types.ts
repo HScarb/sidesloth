@@ -5,6 +5,7 @@ export type VideoRef = { site: VideoSite; id: string; part: number };
 /** Times are seconds from the start of the video. */
 export type Cue = { start: number; end: number; text: string };
 export type Captions = {
+  /** Empty when the site's answer does not name the video. */
   title: string;
   lang: string | null;
   cues: Cue[];

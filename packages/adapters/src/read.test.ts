@@ -13,7 +13,6 @@ beforeEach(() => {
   vi.stubGlobal("window", {
     player: { getManifest: () => ({ bvid: "BV1234567890", aid: 1, cid: 2, p: 1 }) },
   });
-  vi.stubGlobal("document", { querySelector: () => null, title: "老房子" });
   vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: signed } as PerformanceEntry]);
 });
 afterEach(() => {
@@ -32,7 +31,7 @@ const site = async (url: string) =>
   Response.json(url === signed ? list : { body: [{ from: 0, to: 1, content: "先看窗缝" }] });
 
 test("the packaged script picks the site's reader and returns its captions", async () => {
-  expect(await run(site)).toMatchObject({ ok: true, captions: { title: "老房子" } });
+  expect(await run(site)).toMatchObject({ ok: true, captions: { cues: [{ text: "先看窗缝" }] } });
 });
 
 test("a damaged answer or one that never comes ends as a failure in time", async () => {
