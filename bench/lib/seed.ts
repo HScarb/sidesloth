@@ -105,10 +105,13 @@ export function seed(page: Page, messages: ChatMessage[], count = 1) {
       };
       const key = `panel:conversation:${(await chrome.windows.getCurrent()).id}`;
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("sidesloth", 2);
+        const request = indexedDB.open("sidesloth", 3);
         request.onupgradeneeded = () => {
           const store = request.result.createObjectStore("conversations", { keyPath: "id" });
           store.createIndex("list", ["updatedAt", "status", "title", "host"]);
+          const files = request.result.createObjectStore("attachments", { keyPath: "id" });
+          files.createIndex("conversation", "conversationId");
+          files.createIndex("age", ["createdAt", "bytes"]);
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);

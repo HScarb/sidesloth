@@ -1,11 +1,16 @@
 import type { ChatMessage } from "@sidesloth/core";
-import { type DBSchema, type IDBPDatabase, openDB } from "idb";
+import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB } from "idb";
 import * as z from "zod/mini";
 import { messageSchema } from "./chat-schema";
 
 export const DB_NAME = "sidesloth";
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
+/** The format of one conversation record; the database may gain stores without changing it. */
+const RECORD_VERSION = 2;
 export const MAX_CONVERSATIONS = 300;
+export const MAX_STORED_BYTES = 300 * 1024 * 1024;
+/** Files are written just before their message; what is younger may still be on its way. */
+const ORPHAN_MS = 60 * 60_000;
 
 const rowSchema = z.object({
   id: z.string().check(z.minLength(1)),
@@ -16,7 +21,7 @@ const rowSchema = z.object({
 });
 const headerSchema = z.object({
   ...rowSchema.shape,
-  version: z.literal(DB_VERSION),
+  version: z.literal(RECORD_VERSION),
   createdAt: z.int().check(z.nonnegative()),
 });
 const messagesSchema = z.array(messageSchema);
@@ -25,11 +30,25 @@ export type Conversation = z.infer<typeof headerSchema> & { messages: ChatMessag
 export type ConversationRow = Omit<Conversation, "messages" | "version" | "createdAt">;
 export type ChatStore = ReturnType<typeof createChatStore>;
 
+export type StoredFile = {
+  id: string;
+  conversationId: string;
+  createdAt: number;
+  bytes: number;
+  blob: Blob;
+};
+
 interface ChatDB extends DBSchema {
   conversations: {
     key: string;
     value: Conversation;
     indexes: { list: [number, string, string, string] };
+  };
+  attachments: {
+    key: string;
+    value: StoredFile;
+    // Sizes are read from the index, so adding a file never loads the others.
+    indexes: { conversation: string; age: [number, number] };
   };
 }
 
@@ -53,11 +72,25 @@ export function conversationKey(url: string): string {
 
 function upgrade(db: IDBPDatabase<ChatDB>, oldVersion: number) {
   // The pre-release v1 stores were keyed by URL and are deliberately not migrated.
-  if (oldVersion === 1) {
+  if (oldVersion < 2) {
     for (const name of [...db.objectStoreNames]) db.deleteObjectStore(name);
+    const store = db.createObjectStore("conversations", { keyPath: "id" });
+    store.createIndex("list", ["updatedAt", "status", "title", "host"]);
   }
-  const store = db.createObjectStore("conversations", { keyPath: "id" });
-  store.createIndex("list", ["updatedAt", "status", "title", "host"]);
+  if (oldVersion < 3) {
+    const store = db.createObjectStore("attachments", { keyPath: "id" });
+    store.createIndex("conversation", "conversationId");
+    store.createIndex("age", ["createdAt", "bytes"]);
+  }
+}
+
+const BOTH = ["conversations", "attachments"] as const;
+type Both = IDBPTransaction<ChatDB, typeof BOTH, "readwrite">;
+
+async function remove(tx: Both, id: string) {
+  await tx.objectStore("conversations").delete(id);
+  const files = tx.objectStore("attachments");
+  for (const key of await files.index("conversation").getAllKeys(id)) await files.delete(key);
 }
 
 export function createChatStore(dbName = DB_NAME) {
@@ -91,16 +124,17 @@ export function createChatStore(dbName = DB_NAME) {
     async put(record: Conversation) {
       if (record.messages.length === 0) return;
       const header = headerSchema.parse(record);
-      const tx = (await connect()).transaction("conversations", "readwrite");
+      const tx = (await connect()).transaction(BOTH, "readwrite");
       const save = async () => {
-        await tx.store.put({ ...header, messages: record.messages });
-        const index = tx.store.index("list");
+        const store = tx.objectStore("conversations");
+        await store.put({ ...header, messages: record.messages });
+        const index = store.index("list");
         let extra = (await index.count()) - MAX_CONVERSATIONS;
         if (extra <= 0) return;
         let cursor = await index.openKeyCursor();
         while (cursor && extra > 0) {
           // A key-only cursor cannot delete its current row directly.
-          await tx.store.delete(cursor.primaryKey);
+          await remove(tx, cursor.primaryKey);
           extra--;
           cursor = await cursor.continue();
         }
@@ -119,10 +153,53 @@ export function createChatStore(dbName = DB_NAME) {
       return rows;
     },
     async delete(id: string) {
-      await (await connect()).delete("conversations", id);
+      const tx = (await connect()).transaction(BOTH, "readwrite");
+      await Promise.all([remove(tx, id), tx.done]);
     },
     async clear() {
-      await (await connect()).clear("conversations");
+      const tx = (await connect()).transaction(BOTH, "readwrite");
+      await Promise.all([...BOTH.map((name) => tx.objectStore(name).clear()), tx.done]);
+    },
+    /** Stores a message's files, then drops the oldest ones over the total. */
+    async addFiles(conversationId: string, files: readonly { id: string; blob: Blob }[]) {
+      const tx = (await connect()).transaction("attachments", "readwrite");
+      const save = async () => {
+        const createdAt = Date.now();
+        for (const { id, blob } of files)
+          await tx.store.put({ id, conversationId, createdAt, bytes: blob.size, blob });
+        let left = MAX_STORED_BYTES;
+        let cursor = await tx.store.index("age").openKeyCursor(null, "prev");
+        while (cursor) {
+          left -= cursor.key[1];
+          if (left < 0) await tx.store.delete(cursor.primaryKey);
+          cursor = await cursor.continue();
+        }
+      };
+      await Promise.all([save(), tx.done]);
+    },
+    async file(id: string): Promise<Blob | undefined> {
+      return (await (await connect()).get("attachments", id))?.blob;
+    },
+    async removeFiles(ids: readonly string[]) {
+      const tx = (await connect()).transaction("attachments", "readwrite");
+      await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+    },
+    /** Files whose message was never saved, such as when the browser quit in between. */
+    async sweepFiles() {
+      const tx = (await connect()).transaction(BOTH, "readwrite");
+      const sweep = async () => {
+        const files = tx.objectStore("attachments");
+        const young = IDBKeyRange.lowerBound([Date.now() - ORPHAN_MS, 0]);
+        const recent = new Set(await files.index("age").getAllKeys(young));
+        const saved = new Set(await tx.objectStore("conversations").getAllKeys());
+        let cursor = await files.index("conversation").openKeyCursor();
+        while (cursor) {
+          if (!saved.has(cursor.key) && !recent.has(cursor.primaryKey))
+            await files.delete(cursor.primaryKey);
+          cursor = await cursor.continue();
+        }
+      };
+      await Promise.all([sweep(), tx.done]);
     },
   };
 }

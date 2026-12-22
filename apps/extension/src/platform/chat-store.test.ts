@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { Blob as NodeBlob } from "node:buffer";
 import type { ChatMessage } from "@sidesloth/core";
 import { openDB } from "idb";
 import { expect, test, vi } from "vitest";
@@ -9,9 +10,12 @@ import {
   createChatStore,
   DB_NAME,
   MAX_CONVERSATIONS,
+  MAX_STORED_BYTES,
 } from "./chat-store";
 
 let n = 0;
+// The DOM environment's own Blob does not survive the structured clone into the database.
+const blobOf = (text: string) => new NodeBlob([text]) as unknown as Blob;
 const freshName = () => `${DB_NAME}-test-${++n}`;
 const page = { tabId: 4, url: "https://a.test/", title: "A" };
 const question: ChatMessage = {
@@ -60,7 +64,7 @@ test("conversation keys drop the hash and tracking parameters and keep the rest 
   expect(conversationKey("not a url")).toBe("not a url");
 });
 
-test("opening a v1 database replaces both old stores with the v2 conversation store", async () => {
+test("opening a v1 database replaces both old stores with the current ones", async () => {
   const name = freshName();
   const old = await openDB(name, 1, {
     upgrade(db) {
@@ -78,8 +82,8 @@ test("opening a v1 database replaces both old stores with the v2 conversation st
   await store.put(conversation());
   const upgraded = await openDB(name);
   try {
-    expect(upgraded.version).toBe(2);
-    expect([...upgraded.objectStoreNames]).toEqual(["conversations"]);
+    expect(upgraded.version).toBe(3);
+    expect([...upgraded.objectStoreNames]).toEqual(["attachments", "conversations"]);
     expect(await upgraded.getAllKeys("conversations")).toEqual(["c"]);
     expect(
       await upgraded.getAllKeysFromIndex("conversations", "list", [
@@ -92,6 +96,81 @@ test("opening a v1 database replaces both old stores with the v2 conversation st
   } finally {
     upgraded.close();
   }
+});
+
+test("opening a v2 database keeps every conversation", async () => {
+  const name = freshName();
+  const old = await openDB(name, 2, {
+    upgrade(db) {
+      const conversations = db.createObjectStore("conversations", { keyPath: "id" });
+      conversations.createIndex("list", ["updatedAt", "status", "title", "host"]);
+    },
+  });
+  await old.put("conversations", conversation());
+  await old.put("conversations", conversation({ id: "d", updatedAt: 3 }));
+  old.close();
+  const store = createChatStore(name);
+  expect((await store.list()).map(({ id }) => id)).toEqual(["d", "c"]);
+  expect(await store.get("c")).toEqual(conversation());
+  await store.addFiles("c", [{ id: "f", blob: blobOf("x") }]);
+  expect(await (await store.file("f"))?.text()).toBe("x");
+});
+
+test("files go with their conversation: deleted, pushed out by newer ones, or all cleared", async () => {
+  const store = createChatStore(freshName());
+  const add = (id: string, conversationId: string) =>
+    store.addFiles(conversationId, [{ id, blob: blobOf(id) }]);
+  await store.put(conversation({ id: "old" }));
+  await store.put(conversation({ id: "gone", updatedAt: 3 }));
+  await Promise.all([add("1", "old"), add("2", "gone"), add("3", "gone"), add("4", "new")]);
+  await store.delete("gone");
+  expect(await store.file("2")).toBeUndefined();
+  expect(await store.file("3")).toBeUndefined();
+  expect(await store.file("1")).toBeDefined();
+  for (let i = 0; i < MAX_CONVERSATIONS; i++)
+    await store.put(conversation({ id: `n${i}`, updatedAt: i + 10 }));
+  expect(await store.get("old")).toBeUndefined();
+  expect(await store.file("1")).toBeUndefined();
+  expect(await store.file("4")).toBeDefined();
+  await store.removeFiles(["4"]);
+  expect(await store.file("4")).toBeUndefined();
+  await add("5", "n1");
+  await store.clear();
+  expect(await store.file("5")).toBeUndefined();
+});
+
+test("a sweep drops hour-old files without a conversation, never those of a message on its way", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const store = createChatStore(freshName());
+    await store.put(conversation());
+    vi.setSystemTime(1_000_000);
+    await store.addFiles("c", [{ id: "saved", blob: blobOf("1") }]);
+    await store.addFiles("lost", [{ id: "orphan", blob: blobOf("2") }]);
+    vi.setSystemTime(1_000_000 + 61 * 60_000);
+    await store.addFiles("sending", [{ id: "recent", blob: blobOf("3") }]);
+    await store.sweepFiles();
+    expect(await store.file("saved")).toBeDefined();
+    expect(await store.file("orphan")).toBeUndefined();
+    expect(await store.file("recent")).toBeDefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("over 300 MB in all, the oldest files go first", async () => {
+  const name = freshName();
+  const store = createChatStore(name);
+  await store.addFiles("c", []);
+  const db = await openDB(name);
+  const row = { conversationId: "c", blob: blobOf("x") };
+  for (const [createdAt, id] of ["first", "second"].entries())
+    await db.put("attachments", { ...row, id, createdAt, bytes: MAX_STORED_BYTES / 2 });
+  db.close();
+  await store.addFiles("c", [{ id: "new", blob: blobOf("y") }]);
+  expect(await store.file("first")).toBeUndefined();
+  expect(await store.file("second")).toBeDefined();
+  expect(await store.file("new")).toBeDefined();
 });
 
 test("whole records preserve same-millisecond order and running state across readers", async () => {
@@ -238,6 +317,31 @@ test("a question takes ten excerpts of 6,000 characters in all; a summary takes 
     parts: [question.parts[0], ...(send([1]).data?.parts.slice(1) ?? [])],
   };
   expect(messageSchema.safeParse(summary).success).toBe(false);
+});
+
+test("a question takes five files; images and PDFs share 10 MB, text files have no size limit", () => {
+  const send = (files: object[]) => {
+    const parts = files.map((over, i) => ({
+      type: "data-file",
+      data: {
+        id: `f${i}`,
+        kind: "image",
+        name: "a.png",
+        mediaType: "image/png",
+        bytes: 1,
+        ...over,
+      },
+    }));
+    return messageSchema.safeParse({ ...question, parts: [question.parts[0], ...parts] }).success;
+  };
+  const MB = 1024 * 1024;
+  expect(send(Array(5).fill({}))).toBe(true);
+  expect(send(Array(6).fill({}))).toBe(false);
+  expect(send([{ bytes: 5 * MB }, { kind: "pdf", bytes: 5 * MB }])).toBe(true);
+  expect(send([{ bytes: 5 * MB }, { kind: "pdf", bytes: 5 * MB + 1 }])).toBe(false);
+  expect(send([{ kind: "text", mediaType: "text/csv", bytes: 50 * MB, kept: 1 }])).toBe(true);
+  expect(send([{ id: "same" }, { id: "same" }])).toBe(false);
+  expect(send([{ mediaType: "nonsense" }])).toBe(false);
 });
 
 test("the message boundary checks roles, metadata, and which parts a user can send", () => {

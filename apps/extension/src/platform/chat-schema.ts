@@ -1,5 +1,13 @@
 // Shared by IndexedDB and the wire protocol. Keep the SDK out of the panel's startup bundle.
-import type { ChatMessage, ChatMetadata, ChatPart, TurnState } from "@sidesloth/core";
+import {
+  type Attachment,
+  type ChatMessage,
+  type ChatMetadata,
+  type ChatPart,
+  MAX_FILE_BYTES,
+  MAX_FILES,
+  type TurnState,
+} from "@sidesloth/core";
 import type { CallRecord, LlmError } from "@sidesloth/llm";
 import * as z from "zod/mini";
 import { EXCERPT_CHARS, MAX_EXCERPTS } from "./excerpt-limits";
@@ -122,6 +130,15 @@ const excerptPart = z.object({
     documentId: z.nullable(id),
   }),
 });
+const attachment: z.ZodMiniType<Attachment> = z.object({
+  id,
+  kind: z.enum(["image", "pdf", "text"]),
+  name: z.string().check(z.minLength(1), z.maxLength(255)),
+  mediaType: z.string().check(z.regex(/^[\w.+-]+\/[\w.+-]+$/)),
+  bytes: count,
+  kept: z.optional(z.int().check(z.minimum(1), z.maximum(99))),
+});
+const filePart = z.object({ type: z.literal("data-file"), id: dataId, data: attachment });
 const answerPart = z.discriminatedUnion("type", [
   answerText,
   reasoning,
@@ -209,21 +226,30 @@ export const partSchema: z.ZodMiniType<ChatPart> = z.union([
   answerPart,
   pagePart,
   excerptPart,
+  filePart,
   toolPart,
 ]);
-const userParts = z.array(z.discriminatedUnion("type", [text, pagePart, excerptPart])).check(
-  z.refine((parts) => {
-    const pages = parts.filter((part) => part.type === "data-page").length;
-    const excerpts = parts.flatMap((part) => (part.type === "data-excerpt" ? [part.data] : []));
-    return (
-      parts.length - pages - excerpts.length === 1 &&
-      pages <= MAX_PAGES &&
-      excerpts.length <= MAX_EXCERPTS &&
-      new Set(excerpts.map(({ n }) => n)).size === excerpts.length &&
-      excerpts.reduce((sum, { text }) => sum + text.length, 0) <= EXCERPT_CHARS
-    );
-  }),
-);
+const userParts = z
+  .array(z.discriminatedUnion("type", [text, pagePart, excerptPart, filePart]))
+  .check(
+    z.refine((parts) => {
+      const pages = parts.filter((part) => part.type === "data-page").length;
+      const excerpts = parts.flatMap((part) => (part.type === "data-excerpt" ? [part.data] : []));
+      const files = parts.flatMap((part) => (part.type === "data-file" ? [part.data] : []));
+      return (
+        parts.length - pages - excerpts.length - files.length === 1 &&
+        pages <= MAX_PAGES &&
+        excerpts.length <= MAX_EXCERPTS &&
+        new Set(excerpts.map(({ n }) => n)).size === excerpts.length &&
+        excerpts.reduce((sum, { text }) => sum + text.length, 0) <= EXCERPT_CHARS &&
+        files.length <= MAX_FILES &&
+        new Set(files.map((file) => file.id)).size === files.length &&
+        // The text files' own limit is in tokens; their size on disk does not count.
+        files.reduce((sum, { kind, bytes }) => sum + (kind === "text" ? 0 : bytes), 0) <=
+          MAX_FILE_BYTES
+      );
+    }),
+  );
 export const messageSchema: z.ZodMiniType<ChatMessage> = z.discriminatedUnion("role", [
   z
     .object({ id, role: z.literal("user"), metadata: userMetadata, parts: userParts })

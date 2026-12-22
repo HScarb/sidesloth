@@ -1,8 +1,11 @@
 import {
+  type Attachment,
   ask,
   type ChatPart,
   excerptsOf,
+  filesOf,
   historyOf,
+  loadFiles,
   type PageError,
   type PageRef,
   runAgent,
@@ -10,7 +13,14 @@ import {
   summarize,
   type TurnState,
 } from "@sidesloth/core";
-import { contextWindowOf, createLlm, providerOrigins, type Target } from "@sidesloth/llm";
+import {
+  contextWindowOf,
+  createLlm,
+  imageSupport,
+  pdfSupport,
+  providerOrigins,
+  type Target,
+} from "@sidesloth/llm";
 import { browser } from "wxt/browser";
 import { createAgentTabs } from "../platform/agent-tabs";
 import { createGuardedFetch } from "../platform/guarded-fetch";
@@ -47,6 +57,25 @@ async function readReference(
   return matchesPage(await current(), windowId, page) ? result.snapshot : "changed";
 }
 
+const base64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+async function readFile(file: Attachment, job: Execution): Promise<string | null> {
+  const blob = await job.file(file.id);
+  if (!blob) return null;
+  return file.kind === "text" ? blob.text() : base64(blob);
+}
+
+const readableBy =
+  ({ model }: Target) =>
+  ({ kind }: Attachment) =>
+    kind === "text" || (kind === "image" ? imageSupport : pdfSupport)(model) !== false;
+
 /** A model gateway that can only reach the provider's saved addresses. */
 export const guardedLlm = (target: Target) =>
   createLlm(target, { fetch: createGuardedFetch(() => savedOrigins(target.provider.id)) });
@@ -64,9 +93,10 @@ export async function execute(job: Execution): Promise<TurnState> {
     instructions: preferences.systemPrompt,
     contextTokens: contextWindowOf(target.model) ?? undefined,
   };
+  const files = await loadFiles(messages, (file) => readFile(file, job), readableBy(target));
   if (mode === "agent") {
     const tabs = createAgentTabs(windowId, signal, onRead);
-    return runAgent({ messages, llm, tabs, update, source: sourceOf(target), ...opts });
+    return runAgent({ messages, llm, tabs, files, update, source: sourceOf(target), ...opts });
   }
 
   const pages = user.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : []));
@@ -88,7 +118,8 @@ export async function execute(job: Execution): Promise<TurnState> {
     }
   }
   const excerpts = excerptsOf(user);
-  if (!docs.length && !excerpts.length && skippedPages[0])
+  const attachments = filesOf(user);
+  if (!docs.length && !excerpts.length && !attachments.length && skippedPages[0])
     return { status: "failed", kind: "error", pageError: skippedPages[0].error };
   const partial = skippedPages.length ? { skippedPages } : {};
   const flow =
@@ -98,6 +129,8 @@ export async function execute(job: Execution): Promise<TurnState> {
           {
             question,
             excerpts,
+            attachments,
+            files,
             docs,
             history: historyOf(messages.slice(0, -2), opts.outputLang.tag),
           },

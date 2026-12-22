@@ -36,6 +36,7 @@ function question(): Execution {
     target: testTarget(),
     signal: new AbortController().signal,
     onRead: vi.fn(),
+    file: async () => undefined,
     update: vi.fn(),
     progress: vi.fn(),
   };
@@ -133,6 +134,40 @@ test("when no page can be read, the excerpts are enough to answer from", async (
     skippedPages: [{ tabId: 1, title: page.title, error: "changed" }],
   });
   expect(String(request.mock.calls[0]?.[1]?.body)).toContain("Selected words");
+});
+
+test("an attached image and text are read from the store and sent, even without any page", async () => {
+  const job = question();
+  const data = {
+    id: "i",
+    kind: "image",
+    name: "chart.png",
+    mediaType: "image/png",
+    bytes: 3,
+  } as const;
+  const csv = { ...data, id: "t", kind: "text", name: "a.csv", mediaType: "text/csv" } as const;
+  const stored: Record<string, Blob> = { i: new Blob(["png"]), t: new Blob(["数,2"]) };
+  for (const file of [data, csv]) job.messages[0]?.parts.push({ type: "data-file", data: file });
+  vi.spyOn(fakeBrowser.tabs, "get").mockRejectedValue(new Error("closed"));
+  vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("en");
+  vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(async () => true);
+  await fakeBrowser.storage.local.set({
+    providers: { version: 2, providers: [job.target.provider] },
+  });
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}"));
+  await execute({ ...job, file: async (id) => stored[id] });
+  const { target } = job;
+  const { model } = target;
+  const blind = {
+    ...target,
+    model: { ...model, prefs: { ...model.prefs, images: "no" as const } },
+  };
+  await execute({ ...job, target: blind, file: async (id) => stored[id] });
+  const [sent, without] = request.mock.calls.map((call) => String(call[1]?.body));
+  expect(sent).toContain('{"url":"data:image/png;base64,cG5n"}');
+  expect(sent).toContain("数,2");
+  expect(without).not.toContain("cG5n");
+  expect(without).toContain("omitted");
 });
 
 test.each(["closed", "navigated", "moved"])("regeneration never reads a %s tab", async (change) => {

@@ -23,6 +23,8 @@ export type Execution = {
   target: Target;
   signal: AbortSignal;
   onRead(origin: string): void;
+  /** What is in an attached file; undefined when it is no longer stored. */
+  file(id: string): Promise<Blob | undefined>;
   progress(value: Progress): void;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
@@ -116,6 +118,7 @@ export function createRuntime(options: Options) {
   }
 
   async function recover() {
+    void store.sweepFiles().catch(() => undefined);
     for (const row of await store.list()) {
       if (row.status !== "running") continue;
       // Preserve an unreadable record for explicit deletion; do not block other chats.
@@ -193,6 +196,7 @@ export function createRuntime(options: Options) {
       target,
       messages: chat.messages,
       signal,
+      file: store.file,
       onRead: (origin) => run.origins.add(origin),
       progress(value) {
         if (!signal.aborted) run.stream.update(run.answer, value);
