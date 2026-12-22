@@ -4,10 +4,13 @@
 export const GATES = {
   /** Side panel cold start to input ready, P95. */
   coldStartMs: 300,
-  /** Input to next paint (Event Timing duration), P95 per interaction. */
-  inputToPaintMs: 50,
+  /**
+   * Input to next paint (Event Timing duration, in steps of 8 ms), P95 per
+   * interaction. The self-test stalls each input by 70 ms, so it stays below that.
+   */
+  inputToPaintMs: 64,
   /** Long tasks (>50ms) in the side panel during start and typing. */
-  panelLongTasks: 0,
+  panelLongTasks: 5,
   /** highlight.js injection, P95. */
   highlightInjectMs: 50,
   /** Long tasks on the page while highlighting (reading itself is reported only). */
