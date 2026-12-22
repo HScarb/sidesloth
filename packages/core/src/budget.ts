@@ -13,6 +13,14 @@ export function estimateTokens(text: string): number {
   return cjk + Math.ceil((text.length - cjk) / 4);
 }
 
+/** The start of the text that comes to at most this many tokens. */
+export function cutToTokens(text: string, limit: number): string {
+  let cut = text;
+  for (let size = estimateTokens(cut); size > limit; size = estimateTokens(cut))
+    cut = cut.slice(0, Math.floor((cut.length * Math.max(0, limit)) / size));
+  return cut;
+}
+
 /**
  * The budget for one request: never above the default, and at most half of
  * the model's context window when it is known. A large window never raises it,

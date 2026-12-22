@@ -8,6 +8,7 @@ import {
 } from "@sidesloth/llm";
 import { describe, expect, test, vi } from "vitest";
 import { longDoc, makeDoc, opts, shortDoc } from "../test/docs";
+import { estimateTokens } from "./budget";
 import {
   type AgentTab,
   type AgentTabs,
@@ -413,18 +414,57 @@ test("projection leaves sources local, strips old numbering and closes stopped t
   expect(s.requests[0]).not.toMatch(/\[9\]|cite:|unfinished|orphan/);
 });
 
+const outputs = (parts: ChatPart[]) =>
+  parts.flatMap((p) =>
+    p.type === "tool-read_tab" && p.state === "output-available" ? [String(p.output)] : [],
+  );
+
 test("page parts and BM25 find later content, with every tool result capped", async () => {
   const s = setup([[list], [read(1, { part: 2 }), read(1, { query: "12" })], "done"], [longDoc]);
   expect(await s.run()).toEqual({ status: "done" });
-  const results = s
-    .last()
-    .flatMap((p) =>
-      p.type === "tool-read_tab" && p.state === "output-available" ? [String(p.output)] : [],
-    );
+  const results = outputs(s.last());
   expect(results[0]).not.toContain("Chapter 1 part 1");
   expect(results[1]).toContain("Chapter 12");
-  expect(results[1]).toMatch(/truncated/i);
-  expect(results.every((r) => r.length <= 16_000)).toBe(true);
+  expect(results[1]).toMatch(/^Showing the best \d+ of \d+ passages/);
+  for (const result of results) expect(estimateTokens(result)).toBeLessThanOrEqual(4000);
+});
+
+test("a search in a Chinese page returns a few passages, not most of the page", async () => {
+  const page = makeDoc(
+    Array.from({ length: 12 }, (_, i) => ({
+      heading: `第${i + 1}章`,
+      paragraphs: [`预算${i}。${"馆舍翻新的细节。".repeat(100)}`],
+    })),
+  );
+  const s = setup([[list], [read(1, { query: "预算" })], "done"], [page]);
+  await s.run();
+  const [result = ""] = outputs(s.last());
+  expect(result).toContain("预算");
+  expect(estimateTokens(result)).toBeLessThanOrEqual(4000);
+});
+
+test("one passage longer than a result is cut and says so", async () => {
+  const huge = makeDoc([{ heading: "Log", paragraphs: ["中".repeat(9000)] }]);
+  const s = setup([[list], [read(1)], "done"], [huge]);
+  await s.run();
+  const [result = ""] = outputs(s.last());
+  expect(result).toMatch(/\[truncated\]\n<\/page>$/);
+  expect(estimateTokens(result)).toBeLessThanOrEqual(4000);
+});
+
+test("the first part of a long page comes with an outline of all parts, later parts and short pages do not", async () => {
+  const s = setup([[list], [read(1), read(1, { part: 2 }), read(2)], "done"], [longDoc, shortDoc]);
+  await s.run();
+  const [first = "", second = "", short = ""] = outputs(s.last());
+  const outline = first.slice(0, first.indexOf("\n[1]"));
+  const total = Number(/^Part 1 of (\d+)$/m.exec(first)?.[1]);
+  expect(outline).toContain("Chapter 12");
+  expect(outline.match(/^\d+\. /gm)).toHaveLength(total);
+  expect(estimateTokens(outline)).toBeLessThanOrEqual(600);
+  // Titles are the page's own words, so they stay inside the data fence.
+  expect(outline.indexOf("<page>")).toBeLessThan(outline.indexOf("Chapter 1"));
+  expect(second).not.toContain("Chapter 12");
+  expect(short).not.toContain("Contents");
 });
 
 test.each<[Step, string]>([
