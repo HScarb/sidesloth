@@ -1,0 +1,576 @@
+{
+  "summary": {
+    "mode": "replay",
+    "model": "replay (no model)",
+    "endpoint": null,
+    "turns": 19,
+    "successes": 18,
+    "successRate": 0.95,
+    "tokensPerSuccess": null,
+    "unexpectedRequests": []
+  },
+  "rows": [
+    {
+      "case": "zh-long-summary",
+      "turn": 1,
+      "task": "summarize",
+      "outcome": "success",
+      "success": false,
+      "points": [
+        {
+          "name": "budget",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "old photos",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "senior classes",
+          "inAnswer": false,
+          "inCitedPassage": true
+        },
+        {
+          "name": "books to villages",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "operating gap",
+          "inAnswer": false,
+          "inCitedPassage": false
+        }
+      ],
+      "citations": 16,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.04330000000004475,
+      "totalMs": 2,
+      "error": null
+    },
+    {
+      "case": "en-doc-followup",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "abort controller",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 4,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.005599999999958527,
+      "totalMs": 2,
+      "error": null
+    },
+    {
+      "case": "en-doc-followup",
+      "turn": 2,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "abort error",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 3,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.0030999999999039574,
+      "totalMs": 1,
+      "error": null
+    },
+    {
+      "case": "en-table",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "base element",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.011700000000018917,
+      "totalMs": 1,
+      "error": null
+    },
+    {
+      "case": "zh-news",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "fare",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.0039000000001578883,
+      "totalMs": 0,
+      "error": null
+    },
+    {
+      "case": "zh-news",
+      "turn": 2,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.002199999999902502,
+      "totalMs": 0,
+      "error": null
+    },
+    {
+      "case": "en-long-first-last",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "zero-based",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 5,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.007800000000088403,
+      "totalMs": 2,
+      "error": null
+    },
+    {
+      "case": "en-long-first-last",
+      "turn": 2,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "board example",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 7,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.01269999999999527,
+      "totalMs": 2,
+      "error": null
+    },
+    {
+      "case": "no-page",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "capital",
+          "inAnswer": true,
+          "inCitedPassage": null
+        }
+      ],
+      "citations": 0,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.005200000000058935,
+      "totalMs": 0,
+      "error": null
+    },
+    {
+      "case": "tabs-api",
+      "turn": 1,
+      "task": "agent",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "cancellation",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "board example",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 2,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 3,
+      "models": [
+        "replay.invalid / scripted-tabs"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 6.843699999999899,
+      "totalMs": 174,
+      "error": null
+    },
+    {
+      "case": "tabs-zh",
+      "turn": 1,
+      "task": "agent",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "fare",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "budget",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 2,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 3,
+      "models": [
+        "replay.invalid / scripted-tabs"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 5.807900000000245,
+      "totalMs": 70,
+      "error": null
+    },
+    {
+      "case": "tabs-html-fetch",
+      "turn": 1,
+      "task": "agent",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "base URL element",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "cancellation error",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 2,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 3,
+      "models": [
+        "replay.invalid / scripted-tabs"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 3.525000000000091,
+      "totalMs": 21,
+      "error": null
+    },
+    {
+      "case": "qa-news-library",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "discount",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "project budget",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 2,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.005499999999756255,
+      "totalMs": 1,
+      "error": null
+    },
+    {
+      "case": "qa-fetch-array",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "cancellation",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "chessboard variable",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 2,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.007300000000213913,
+      "totalMs": 3,
+      "error": null
+    },
+    {
+      "case": "qa-three-pages",
+      "turn": 1,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "base URL element",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "abort error",
+          "inAnswer": true,
+          "inCitedPassage": true
+        },
+        {
+          "name": "fare",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 3,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.014799999999922875,
+      "totalMs": 2,
+      "error": null
+    },
+    {
+      "case": "summary-followup",
+      "turn": 1,
+      "task": "summarize",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "budget",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.004900000000361615,
+      "totalMs": 1,
+      "error": null
+    },
+    {
+      "case": "summary-followup",
+      "turn": 2,
+      "task": "ask",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "termites",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "Fake / fake-model"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 0.0018000000000029104,
+      "totalMs": 0,
+      "error": null
+    },
+    {
+      "case": "tabs-followup",
+      "turn": 1,
+      "task": "agent",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "budget",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 3,
+      "models": [
+        "replay.invalid / scripted-tabs"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 2.350199999999859,
+      "totalMs": 36,
+      "error": null
+    },
+    {
+      "case": "tabs-followup",
+      "turn": 2,
+      "task": "agent",
+      "outcome": "success",
+      "success": true,
+      "points": [
+        {
+          "name": "budget again",
+          "inAnswer": true,
+          "inCitedPassage": true
+        }
+      ],
+      "citations": 1,
+      "citationsResolve": true,
+      "invalid": 0,
+      "calls": 1,
+      "models": [
+        "replay.invalid / scripted-tabs"
+      ],
+      "finish": "stop",
+      "tokens": null,
+      "input": null,
+      "firstTokenMs": 3.5124000000000706,
+      "totalMs": 5,
+      "error": null
+    }
+  ]
+}
