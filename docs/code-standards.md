@@ -79,6 +79,7 @@ sidesloth 自己的证据（提交、PR、日期）先记在 [LESSONS.md](../LES
 | 输入到绘制 | P95 ≤ 64ms | `pnpm bench` |
 | 扩展引起的 >50ms 长任务 | 侧边栏冷启动与打字合计 ≤ 5；网页上 0 | `pnpm bench` |
 | 侧边栏 JS | < 200KB gz | `pnpm size` |
+| 后台 `background.js` | ≤ 360KB gz（[依据](plans/2026-12-16-v1-design.md#变更记录)） | `pnpm size` |
 | content script | < 30KB gz，注入 < 50ms；视频总结框 ≤ 15KB gz | `pnpm size`、`pnpm bench` |
 | 内存 | 对比禁用扩展的增量峰值（不只看 JS 堆）；开关面板 20 次后无残留；峰值增量与残留的容差由 M0 实测后定 | `pnpm bench` |
 
