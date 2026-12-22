@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type AnswerEvent,
+  type Attachment,
   ask,
   type ChatMessage,
   summarize,
@@ -30,7 +31,7 @@ import {
   type Target,
   targetFor,
 } from "@sidesloth/llm";
-import { createFakeLlm } from "@sidesloth/llm/testing";
+import { createFakeLlm, textOf } from "@sidesloth/llm/testing";
 import { type PageDoc, readPage } from "@sidesloth/perception";
 import { Window } from "happy-dom";
 import { evaluateAgent, tabReplay } from "./agent";
@@ -44,6 +45,8 @@ type CaseTurn = {
   question?: string;
   /** Selected text attached to the question, numbered from 1. */
   excerpts?: string[];
+  /** From web-qa/files, attached to the question. */
+  files?: string[];
   points: Point[];
   expectNoInvalidCitations?: boolean;
   /** Agent replay only: answer from what earlier turns read, without calling a tool. */
@@ -113,7 +116,7 @@ const mentions = (text: string, point: Point) =>
 function scriptedModel(turnOf: () => CaseTurn): Llm {
   return createFakeLlm((req) => {
     const turn = turnOf();
-    const content = req.messages.map((m) => m.content).join("\n");
+    const content = req.messages.map((m) => textOf(m.content)).join("\n");
     const passages = [
       ...content.matchAll(/^\[(\d+)\][^\n]*\n([\s\S]*?)(?=^\[\d+\]|<\/page>)/gm),
     ].map((m) => ({
@@ -151,6 +154,24 @@ async function load(fixture: string): Promise<PageDoc> {
   await window.happyDOM.close();
   if (!result.ok) throw new Error(`${fixture} has no readable text`);
   return result.doc;
+}
+
+const KINDS: Record<string, [Attachment["kind"], string]> = {
+  png: ["image", "image/png"],
+  pdf: ["pdf", "application/pdf"],
+  csv: ["text", "text/plain"],
+};
+
+/** The files as the extension would have stored them, and what is in them. */
+function attach(names: readonly string[] = []) {
+  const files = new Map<string, string>();
+  const attachments = names.map((name): Attachment => {
+    const [kind, mediaType] = KINDS[name.split(".").pop() ?? ""] ?? ["text", "text/plain"];
+    const content = readFileSync(join(here, "web-qa/files", name));
+    files.set(name, content.toString(kind === "text" ? "utf8" : "base64"));
+    return { id: name, kind, name, mediaType, bytes: content.length };
+  });
+  return { attachments, files };
 }
 
 async function collect(events: AsyncIterable<AnswerEvent>) {
@@ -288,7 +309,7 @@ for (const file of readdirSync(caseDir)
       result = await collect(
         turn.task === "summarize" && docs[0]
           ? summarize(docs[0], llm, opts)
-          : ask({ question, excerpts, docs, history }, llm, opts),
+          : ask({ question, excerpts, docs, history, ...attach(turn.files) }, llm, opts),
       );
     }
     const verdict = check(turn, docs, result);

@@ -33,6 +33,7 @@
   [guarded fetch](../../apps/extension/src/platform/guarded-fetch.ts) 调用网关的 `detect`、`listModels`、`testModel`、`testKey`
   （[net.ts](../../apps/extension/src/options/net.ts) 懒加载，AI SDK 不进设置页首屏）。"采用检测结果"把有回应的协议地址写进草稿，
   没回应的清空；地址在 `api.openai.com` 且 Responses 可用时默认协议设为 Responses。
+- 参数抽屉的“能力”里，工具调用、推理、图片输入、PDF 输入各有自动、支持、不支持三档，随保存条写入；自动的依据见[模型网关](model-gateway.md)。
 - 重新获取列表：新出现的标"新"（第一次获取不标），不在列表里但已启用的设 `listed: false` 显示"列表中已无"，不在列表里也没启用的删除，
   手动添加的不受影响。模型列表一律按固定行高窗口化渲染。
 - 测试结果经 `updateStatus` 的串行队列写入，三个一组并发，每个只改自己那一项。错误文字写入前再按这个服务商的秘密值脱敏，

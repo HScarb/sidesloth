@@ -7,7 +7,7 @@
 
 浏览器决定能看到的标签页字段和能否注入。[WXT 配置](../../apps/extension/wxt.config.ts) 只产生一份生产包
 `chrome-mv3`，声明 `tabs`（owner 于 2026-12-17 选定方案 A），所以切页后能直接看到网址和标题。
-安装时声明 HTTP 和 HTTPS 全站主机权限。用户限制站点访问后可单站申请，或点击工具栏图标得到 `activeTab`。面板使用
+安装时声明 `<all_urls>`：`captureVisibleTab` 不接受只写 HTTP 和 HTTPS 的全站权限。读页仍只处理 HTTP(S) 网址。用户限制站点访问后可单站申请，或点击工具栏图标得到 `activeTab`。面板使用
 [createChromePageAccess](../../apps/extension/src/platform/page-access.ts)；后台通过 [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts)
 把浏览器的标签页状态提供给只读工具。`tabId` 标识标签页，注入结果中的 `documentId` 标识当时的具体文档，重载同一网址也会改变。
 
@@ -63,6 +63,15 @@
   最多 6,001 个字符。[selectedText](../../packages/perception/src/selection.ts) 在焦点位于 `input`、`textarea` 时返回空。
   只监听顶层文档。标题或加载状态变化时保留已有连接；切换标签页、撤权或关闭面板时断开；网页跳转断开后，下一次变化时重连。
 
+## 截图
+
+用户点“截取网页”时，[startCapture](../../apps/extension/src/platform/capture.ts) 才把 [capture.js](../../apps/extension/entrypoints/capture.ts)
+注入当前页顶层文档并连接 `sidesloth-capture` 端口，先发去界面文字。[脚本端](../../apps/extension/src/platform/capture-handler.ts)
+在封闭的 Shadow DOM 里画遮罩，用 `popover` 放进顶层，只认 `isTrusted` 的事件，网页脚本不能替用户选。小于 8 像素的拖动不算。
+选好后先移除遮罩，等两帧，再把区域和视口尺寸发给面板；面板前后两次核对同一页仍在最前面，调用 `captureVisibleTab`，
+按占视口的比例裁剪，其余丢弃。取消、切换标签页、网页跳转、切换对话、关闭面板都会断开端口，脚本随即移除界面和全部监听。
+用户把网站访问改成“点击时”后，单站授权不够截图用，会失败并提示点工具栏图标（得到 `activeTab`）再试；这一点尚未在真实浏览器里确认。
+
 ## 状态与生命周期
 
 `current()` 在查询未完成或失败时返回 `null`。`checking` 后显示 `granted`、`needs-grant`、`denied` 或
@@ -72,7 +81,7 @@
 读取前登记访问的 origin，撤销站点授权时，后台停止本次回答中读过该站点的运行。
 
 `reader.js` 以 `globalName: false` 打包，结果只经返回值带回，页面隔离环境和主环境都不留全局变量。
-`highlight.js` 与 `selection.js` 在每份文档的隔离环境里各放一个处理函数（[port-listener](../../apps/extension/src/platform/port-listener.ts)）。接到连接即撤销 `onConnect` 监听，没人连接时 15 秒后也撤销。
+`highlight.js`、`selection.js` 与 `capture.js` 在每份文档的隔离环境里各放一个处理函数（[port-listener](../../apps/extension/src/platform/port-listener.ts)）。接到连接即撤销 `onConnect` 监听，没人连接时 15 秒后也撤销。
 面板不监听 `runtime.onConnect`。成功高亮后保持端口到下次点击、站点授权撤销、订阅撤销或面板关闭；
 断线时脚本清除该端口的高亮，旧端口不清除新高亮；选区脚本断线时撤销 `selectionchange` 监听。
 
@@ -151,3 +160,5 @@ Chromium 程序触发动作与真实鼠标点击分开记录。普通标签页�
    等待时点“加载这个标签页”。记录加载是否抢走焦点、完成后是否自动继续，以及能否读到重载后的正文。
 9. 在网页上选中文字，右键点“添加到 sidesloth”：面板关着时应打开并带上选段，开着时直接添加。
    再试内嵌框架、收回站点权限后的页面、PDF（记录菜单是否出现、有没有文字）和侧边栏自己的文字（应没有反应）。
+10. 截图：真实鼠标拖选、整个画面、两边的 Enter 与 Esc，截完后光标是否回到输入框；高分屏、缩放 125%、多显示器、macOS；PDF 标签页；
+    网站访问改成“点击时”之后；网页开着模态对话框时。从旧版本升级后确认扩展没有被停用、没有要求重新授权。核对标签页的真实图标。

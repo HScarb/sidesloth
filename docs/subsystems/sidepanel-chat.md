@@ -10,7 +10,7 @@
   [入口](../../apps/extension/entrypoints/sidepanel/index.html) 生成 `sidepanel.html` 和 manifest 的 `side_panel`。
 - [createChat](../../apps/extension/src/chat/chat.ts) 的 `state` 是 UI 读的 Solid store（[类型](../../apps/extension/src/chat/types.ts)）。
   `storage.session` 的 `panel:conversation:<windowId>` 记录本窗口的会话 id。消息和历史来自
-  [createChatStore](../../apps/extension/src/platform/chat-store.ts)，面板只读；空白对话还没有记录。
+  [createChatStore](../../apps/extension/src/platform/chat-store.ts)，面板只读对话，只写附件；空白对话还没有记录。
 - [settings](../../apps/extension/src/platform/settings.ts) 读 `chrome.storage.local` 的 `providers`、`model-choice`、
   `provider-status` 三个键（见[模型网关](model-gateway.md)），[App](../../apps/extension/src/ui/App.tsx) 在任一键变化时重读三个键，
   菜单和 Agent 开关随之更新。侧边栏只写 `model-choice`。`panel:mode` 单独记住用户上次选择的问答或 Agent。
@@ -33,19 +33,30 @@
 - 点当前页标签看网址、读取状态、授权和读取按钮；主动读取后在浮层里显示[章节](../../apps/extension/src/ui/PageOutline.tsx)。
   这次读取只服务于面板，和后台答题时的读取分开。问答附带未授权的当前页时先打开浮层。
 - [TabPicker](../../apps/extension/src/ui/TabPicker.tsx)：词首 `@` / `＠` 在组字结束后按光标前的词筛选，选中即删词、收起，没有匹配时 Enter 仍可发送。
-  `+` 可连续勾选，按标题或域名筛选；方向键移动，Enter 选择，Esc 返回输入框。打开时 [referenceTabs](../../apps/extension/src/platform/tab-references.ts)
+  输入框左下角的 `+` 打开同一个列表：可连续勾选，按标题或域名筛选，下面固定有“截取网页”和“上传文件”，方向键走到底就到它们；Esc 返回加号。
+  图标来自 `/_favicon/`（`favicon` 权限），浏览器从本地给出，网站收不到请求。打开时 [referenceTabs](../../apps/extension/src/platform/tab-references.ts)
   只查询一次本窗口，按 origin 查授权，不注入。选中带锁项时申请单站权限，拒绝不添加。只渲染可见行和少量邻行，关闭释放列表。
 - 引用栏最多两行。当前页跟随活动标签页，其余按添加顺序，重复的当前页只算一次，共最多五页。点标题切页，× 移除，空输入框 Backspace 移除最后一项。
   只有单独附带当前页时显示总结。发送时重新查引用，关闭或移出窗口的移除并提示，导航后的以最新标题、网址发送。
   发送成功保留其他引用，有余位时重新附上当前页；新建和切换会话清空。部分读取失败时回答下方显示跳过的页面和原因。
 - 选段：当前页有选中文字时，“总结此页”旁出现“添加选段”，点了才进入输入框上方的列表；移除或发送后，网页上仍选着就再出现。
   也可以来自网页右键菜单。每条消息最多 10 段、合计 6,000 字符（[上限](../../apps/extension/src/platform/excerpt-limits.ts)），
-  超出时截断或拒绝并提示。编号移除后不变。有选段时不显示总结；空输入框 Backspace 先移除选段，再移除页面。
+  超出时截断或拒绝并提示。编号移除后不变。有选段时不显示总结；空输入框 Backspace 依次移除文件、选段、页面。
   发送成功清空，失败保留，切换或新建对话清空。点列表或已发消息里的选段，按文字首尾回到原文高亮，找不到时显示摘录。
+- 文件：加号上传、拖到面板任意处或粘贴，最多 5 个，图片和 PDF 合计 10 MB，文本合计约 24,000 token。
+  [createFiles](../../apps/extension/src/chat/files.ts) 逐个处理，后一个才知道前一个占了多少；拒绝的逐条说明原因，不影响同时选的其他文件。
+  [prepare-file](../../apps/extension/src/chat/prepare-file.ts) 懒加载：图片交给[一次性的 Worker](../../apps/extension/src/chat/image-worker.ts)
+  缩到长边 1,568 像素、铺白底、重新编码；PDF 只查文件头；其他文件按 UTF-8、再按 GB18030 解码，含空字节或解不开的拒绝，放不下的截断并标出保留的百分比。
+  发送时先写进 `attachments` 再发命令：被明确拒绝就删掉，结果不明（`failed`）时保留，因为消息可能已经存下。发送成功清空，失败保留，切换或新建对话清空并丢弃迟到的结果。
+- 所选模型的图片或 PDF 能力是“不支持”时，已有的对应文件标出来、不能发送，给“换一个模型”和“移除它们”；未知时照常发送，
+  被服务商以“请求无效”拒绝且对话里有图片或 PDF 时，在错误下面提示可能的原因。
+- 截图：[createCapture](../../apps/extension/src/chat/capture.ts) 同时只有一次。点过菜单后键盘焦点在面板，所以 Enter（整个画面）和 Esc（取消）
+  两边都接。过程见[页面读取](page-reading.md#截图)。
 - 右键菜单：[后台](../../apps/extension/entrypoints/background.ts)在点击里先打开面板，再把浏览器给的 `selectionText` 写进
   `storage.session` 的 `panel:excerpt:<windowId>`。换行已被浏览器合并成空格；可编辑区域的文字记为空，面板提示不能添加。
   面板恢复完对话后读一次，之后听 `storage.onChanged`，取走即删，按时间只收一次；历史打开时先回到对话。
 - [MessageList](../../apps/extension/src/ui/MessageList.tsx)：用户消息上的页面和模式取自发送时的记录，不随标签页改变。
+  发过的文件在显示时才从 `attachments` 读出，图片可点开看大图，已清理的只显示名称。
   回答按编号查本条消息的来源。其他标签页的引用用描边区分，点击按原标签页和文档定位；找不到或不唯一时显示摘录。
   具体授权、定位与退回规则见[页面读取](page-reading.md)。
   问答和总结有非空思考时，在正文上方单独显示思考块，思考期间替代“正在回答”。不显示 Agent 过程标题。
@@ -97,8 +108,8 @@
 
 - `pnpm --dir apps/extension exec vitest run src/ui src/chat`：[面板交互](../../apps/extension/src/ui/ChatView.test.tsx)、
   [Markdown 流式更新](../../apps/extension/src/ui/markdown.test.tsx)、
-  [控制器与断线重连](../../apps/extension/src/chat/chat.test.ts)；`pnpm check` 检查 Solid 规则与 WXT 类型。
+  [控制器与断线重连](../../apps/extension/src/chat/chat.test.ts)、[文件的处理](../../apps/extension/src/chat/files.test.ts)与[显示](../../apps/extension/src/ui/Files.test.tsx)；`pnpm check` 检查 Solid 规则与 WXT 类型。
 - `pnpm build`、`pnpm test:e2e`：[面板](../../apps/extension/e2e/panel.spec.ts)、[历史与摘录](../../apps/extension/e2e/restore.spec.ts)、
   [设置页与模型菜单](../../apps/extension/e2e/settings.spec.ts)、[服务商请求范围](../../apps/extension/e2e/chat.spec.ts)、
-  [本地服务商与后台运行](../../apps/extension/e2e/runtime.spec.ts)、[选段](../../apps/extension/e2e/selection.spec.ts)。真实浏览器权限框需在 Chrome / Edge 手动确认。
+  [本地服务商与后台运行](../../apps/extension/e2e/runtime.spec.ts)、[选段](../../apps/extension/e2e/selection.spec.ts)、[文件](../../apps/extension/e2e/attachments.spec.ts)、[截图](../../apps/extension/e2e/capture.spec.ts)。真实浏览器权限框需在 Chrome / Edge 手动确认。
 - `pnpm size`、`pnpm bench`、`pnpm bench:memory`：首屏依赖、输入延迟、恢复和长任务见[性能 bench](perf-bench.md)。

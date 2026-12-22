@@ -1,0 +1,20 @@
+{
+  "id": "file-pdf",
+  "fixture": null,
+  "lang": "zh",
+  "description": "Find a fact in an attached PDF.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "保修多久？",
+      "files": ["guide.pdf"],
+      "points": [
+        {
+          "name": "warranty",
+          "keywords": ["27"]
+        }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

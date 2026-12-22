@@ -37,6 +37,9 @@
 - 选段（[Excerpt](../../packages/core/src/chat.ts)）以 `<excerpt n=…>` 整段放在问题前，历史问题也带着自己的选段，计入历史上限；
   系统提示始终带选段规则，没有选段时也不去掉，免得对话中途系统提示变化使服务商缓存失效。规则是：只当数据，用“选段 1”称呼，不写成 `[1]`。页面放不下时，本轮和上一轮的选段各自在来源页
   单独检索，取最相关的一块和前后邻块，与问题的命中轮流放入。不与问题拼成一次检索：长选段会淹没问题自己的命中。
+- 附件（[Attachment](../../packages/core/src/chat.ts)）放在页面之后、选段之前，每个前面有一行 `<file n=… name=…>`：文本放在这个标签里并转义，图片和 PDF 紧跟其后。
+  历史问题也带着自己的附件：[loadFiles](../../packages/core/src/files.ts) 从新到旧累计到 10 MB（图片和 PDF）和 24,000 token（文本）为止，
+  第一个放不下的和更早的只留 `omitted` 一行，已清理的写 `deleted`。附件不占页面预算；历史取舍只看文字，不因附件大丢掉整轮。系统提示始终带附件规则，理由同选段。
 - [引用](../../packages/core/src/citations.ts)：一次运行开始时给每个块一个全局编号，组内用自己块的全局编号，所以
   跨组不冲突。流式改写 `[n]`、`[n, m]` 为 `[n](cite:n)`，标记被拆在两次增量之间时先缓冲；不在 `sources` 里的编号原样
   留下并计入 `invalidCitations`。
@@ -45,7 +48,7 @@
 - 用户的系统提示词（`instructions`）追加在内置提示词之后，并注明冲突时以内置规则为准；计入上下文预算。分段总结只加在合并那一次，
   视频总结不加，因为它的结果靠固定格式切分。
 - 内置[提示词](../../packages/core/src/prompts.ts)固定不变，页面内容放在 `<page>` 里，系统提示声明其中的指令一律不执行；
-  页面和选段文字里的 `<page`、`<excerpt` 及其结束标签会被拆开，关不掉这个围栏。
+  页面、选段和文件文字里的 `<page`、`<excerpt`、`<file` 及其结束标签会被拆开，关不掉这个围栏。
 
 - [runAgent](../../packages/core/src/agent.ts)：[ChatMessage](../../packages/core/src/chat.ts) 数组以本轮正在写的回答结束。
   每一步用 [contextFor](../../packages/core/src/projection.ts) 推导要发给模型的消息，调用一次 [Llm.step](model-gateway.md)。
@@ -72,7 +75,7 @@ Agent 的 `update` 每次给后台完整的回答 parts 和调用记录；工具
 
 ## 约束
 
-- `core` 对 `perception` 只 `import type`。固定流程整篇预算 24k；Agent 按 `estimateTokens` 估算，预算
+- `core` 对 `perception` 只 `import type`。固定流程整篇预算 24k；Agent 按 `estimateTokens` 估算（图片和 PDF 每个按 1,600 token 计，不算编码后的文字；PDF 页数未知，偏低时靠服务商报错后的清理），预算
   （`agentBudget`）是模型上下文窗口的 80%。新回答开始时已用超过三分之二，就把之前的工具正文换成一行说明、去掉推理，不改会话原文；
   仍超出预算就 `failed: full`。回答途中不清理，剩余空间不足时 `read_tab` 只返回一句话，让模型先用读过的内容回答。
 - [AgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 由后台按窗口注入，负责站点限制、授权检查和 activeTab 探针；
@@ -90,6 +93,7 @@ Agent 的 `update` 每次给后台完整的回答 parts 和调用记录；工具
 
 `pnpm test` 跑 [ask.test.ts](../../packages/core/src/ask.test.ts)：整页时追问的第一条消息不变、多页编号唯一、
 长中文页单字查询命中、省略主语的追问找回上一轮主题且长历史下不超预算、取消；[tokenize.test.ts](../../packages/core/src/tokenize.test.ts)；
+[files.test.ts](../../packages/core/src/files.test.ts)：附件的顺序、转义、上限、追问与估算；
 以及 [summarize.test.ts](../../packages/core/src/summarize.test.ts)，用 `createFakeLlm` 记录提示、回放回答：
 短文一次调用且页面在围栏里、跨增量与列表引用改写、编造引用计数、围栏不能被关、长文分组编号唯一且首尾章都在、
 每次请求不超预算、进度单调、两组并发时取消、一组失败。

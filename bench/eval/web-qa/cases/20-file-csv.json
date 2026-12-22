@@ -1,0 +1,24 @@
+{
+  "id": "file-csv",
+  "fixture": null,
+  "lang": "zh",
+  "description": "Look up a row in an attached CSV.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "最轻的是哪款，多少钱？",
+      "files": ["displays.csv"],
+      "points": [
+        {
+          "name": "model",
+          "keywords": ["A14"]
+        },
+        {
+          "name": "price",
+          "keywords": ["799"]
+        }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

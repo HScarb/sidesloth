@@ -7,9 +7,11 @@
 
 - [chat.ts](../../packages/core/src/chat.ts) 的 `ChatMessage` 是带本地 metadata 和 data parts 的 AI SDK UIMessage。
   [chat-schema](../../apps/extension/src/platform/chat-schema.ts) 只接受实际使用的消息、工具与状态，面板不加载 AI SDK 来校验。
-- [createChatStore](../../apps/extension/src/platform/chat-store.ts) 用 IndexedDB `sidesloth` v2。`conversations` 每个 UUID 一条，
-  数组顺序就是对话顺序。首问（或总结标题）与所带页面确定标题和网站。只有后台写，空对话不建记录。
+- [createChatStore](../../apps/extension/src/platform/chat-store.ts) 用 IndexedDB `sidesloth` v3。`conversations` 每个 UUID 一条，
+  数组顺序就是对话顺序。首问（或总结标题）与所带页面确定标题和网站。对话只有后台写，空对话不建记录。每条记录自己的 `version` 是 2，和数据库版本无关。
   `list` 复合索引按更新时间、状态、标题、网站排列；历史、淘汰和启动检查只遍历键，最多保留最近 300 段。
+- 附件：消息里的 `data-file` 只有说明，内容是同名 id 的 Blob，在 v3 新增的 `attachments` 里，面板在发送前写入。随对话删除、淘汰、清空一起删；
+  合计超过 300 MB 从最早的删起；后台启动后第一次使用时清掉没有对话对应且超过 1 小时的，留出时间给正在发送的消息。
 - [createRuntime](../../apps/extension/src/runtime/runtime.ts) 的运行表只保存还在执行的任务；分组进度和未提交的流式文字不持久化。
   每次开始或继续换 `runId`。一个会话至多一个运行，全局最多三个。等待审批不占名额。
 
@@ -22,9 +24,10 @@
 每次写入完成后通过 `sidesloth-chats` 广播变更，不在广播里传正文。
 
 - [execute](../../apps/extension/src/runtime/execute.ts) 将[固定流程](fixed-flows.md)的来源、进度、文字与结束事件转成回答。
-  发送命令和 IndexedDB 共用 `messageSchema`：一段文字、零至五个有序 `data-page` 和零至十个 `data-excerpt`（选段），总结恰好一页、不带选段。旧单页消息无需迁移。
+  发送命令和 IndexedDB 共用 `messageSchema`：一段文字、零至五个有序 `data-page` 和零至十个 `data-excerpt`（选段）和零至五个 `data-file`，总结恰好一页、不带选段和附件。旧单页消息无需迁移。
   问答并行读页，重新生成时仍按原标签页和网址（忽略片段）复核，关闭、移动或导航后不读替代页面。
-  部分失败时用成功的页面回答，`turn.skippedPages` 保存失败页编号、标题和原因；全部失败且没有选段才返回 `pageError`，不调用模型；有选段就只凭选段回答。
+  部分失败时用成功的页面回答，`turn.skippedPages` 保存失败页编号、标题和原因；全部失败且没有选段和附件才返回 `pageError`，不调用模型；有就只凭它们回答。
+  附件由 [loadFiles](../../packages/core/src/files.ts) 从新到旧读到上限，见[固定流程](fixed-flows.md)；已知模型读不了的跳过。
 - [runAgent](../../packages/core/src/agent.ts) 每步通过[网关](model-gateway.md)发出一次模型请求，工具串行执行。
   [agentTools](../../packages/core/src/agent-tools.ts) 只注册 `list_tabs`、`read_tab`，浏览器操作由
   [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 注入。只列本窗口；未授权网址去掉查询与片段，
@@ -62,7 +65,7 @@
 
 ## 失败与兼容
 
-升级直接删除未发布的 v1 数据表，不迁移按网址保存的对话。后台重启后，首次命令或订阅先将遗留的 `running` 标为 `interrupted`。
+升级按版本逐步进行：未发布的 v1 数据表直接删除，不迁移按网址保存的对话；v2 的对话全部保留。后台重启后，首次命令或订阅先将遗留的 `running` 标为 `interrupted`。
 问答原位重跑；Agent 继续时按当前窗口复核，保留已完成工具结果，丢弃未完成的文本步骤。上下文过长、用尽步数、
 输出截断、不支持工具、没有输出分别处理，不把未完成的文本记成成功。
 

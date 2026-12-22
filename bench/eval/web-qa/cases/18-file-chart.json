@@ -1,0 +1,24 @@
+{
+  "id": "file-chart",
+  "fixture": null,
+  "lang": "zh",
+  "description": "Read a value off a chart in an image.",
+  "turns": [
+    {
+      "task": "ask",
+      "question": "两小时后哪款最暗，还剩多少尼特？",
+      "files": ["brightness.png"],
+      "points": [
+        {
+          "name": "model",
+          "keywords": ["Field 16"]
+        },
+        {
+          "name": "value",
+          "keywords": ["214"]
+        }
+      ],
+      "expectNoInvalidCitations": true
+    }
+  ]
+}

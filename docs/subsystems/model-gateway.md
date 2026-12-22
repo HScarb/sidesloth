@@ -16,7 +16,8 @@
   所选服务商或模型不存在、被停用或没启用时返回 `null`（"还没有选择"）。协议取模型的 `prefs.protocol`，是 `auto`
   或那个协议没有地址时取服务商的默认协议。推理能力是"不支持"时推理强度为 `null`。
 - 能力：工具调用 = `prefs.tools`（不是 `auto` 时）、否则最近一次测试的 `toolCalls`、否则未知；推理 = `prefs.reasoning`、
-  否则 `info.reasoning`、否则未知（`toolSupport`、`reasoningSupport`）。`info` 只来自服务商自己的模型列表。
+  否则 `info.reasoning`、否则未知（`toolSupport`、`reasoningSupport`）。图片与 PDF 输入同样取 `prefs.images`、`prefs.pdf` 或 `info`
+  （`imageSupport`、`pdfSupport`）。这两个 `prefs` 是后加的，schema 给默认值 `auto`，否则以前保存的设置会读不出来。`info` 只来自服务商自己的模型列表。
 - 旧的 `settings` 与 `capabilities` 键在安装或更新时删除，不迁移。
 
 ## 运行路径
@@ -36,6 +37,8 @@
   3. POST 的 JSON 体与模型的 `extraBody` 在顶层合并，冲突时以 `extraBody` 为准。
   4. 响应是 401、403、429 且还有没试过的启用的 key：取消正文，用下一把 key 发同一个请求。成功的 key 按服务商记在内存里，
      下次从它开始。每次尝试单独计 25 秒。全部失败时以最后一次的响应分类；SDK 的 `maxRetries: 1` 仍在外层。
+- 图片和 PDF 作为 `file` part 以 base64 放在用户消息里，由 provider 包换成各协议的字段，不用服务商的文件接口。上传时间算在 25 秒响应头超时之内，
+  实测 10 MB 在 6 Mbps 上行时 19 秒完成，4 Mbps 时超时。
 - 参数：`temperature`、`topP` 不为空才发送。推理强度只在读者看到的回答上发送（问答回答、总结的最后一步、Agent 每一步，
   即 `StreamRequest.reasoning` 为真或 `step`），作为 `streamText` 的 `reasoning`，由 provider 包换成各协议的字段。
 - 输出上限（[outputLimit](../../packages/llm/src/gateway.ts)）：Chat、Responses、Gemini 把推理 token 计入上限，
@@ -65,7 +68,8 @@
 - [listModels](../../packages/llm/src/catalog.ts) 翻页取全：OpenAI 式读 `data` 或 `models`、`has_more` 时用 `after`；
   Anthropic `?limit=1000`、`after_id`；Gemini `?pageSize=1000`、`pageToken`，去掉 `models/` 前缀，只留支持 `generateContent` 的，
   `x-goog-api-key` 返回 401 时改用 `Bearer`。上下文窗口读 `context_length`、`context_window`、`max_context_length`、
-  `max_input_tokens`、`inputTokenLimit`，推理读 Gemini 的 `thinking`。
+  `max_input_tokens`、`inputTokenLimit`，推理读 Gemini 的 `thinking`，图片和 PDF 读 OpenRouter 的 `architecture.input_modalities`
+  （没有 `file` 不说明读不了 PDF，因为它会替模型解析，所以只记“支持”或未知）。
 - [testModel](../../packages/llm/src/gateway.ts) 只给模型一个没有执行函数的 `ping` 工具，先 `required`、仅在 HTTP 400 时再 `auto`；
   带上模型的 `extraBody` 和服务商的请求头。返回耗时、`toolCalls` 与所用协议。
 - [testKey](../../packages/llm/src/probe.ts) 只用这一把 key 列模型；列模型返回 404 或 405 时对默认协议发最小请求。
