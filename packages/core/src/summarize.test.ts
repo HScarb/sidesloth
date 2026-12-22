@@ -1,8 +1,16 @@
 import { createFakeLlm } from "@sidesloth/llm/testing";
 import { describe, expect, test } from "vitest";
-import { drain, longDoc, makeDoc, opts, requestTokens, shortDoc } from "../test/docs";
+import {
+  drain,
+  expectOnlyAppends,
+  longDoc,
+  makeDoc,
+  opts,
+  requestTokens,
+  shortDoc,
+} from "../test/docs";
 import { CONTEXT_TOKENS } from "./budget";
-import { summarize } from "./index";
+import { ask, type ChatMessage, historyOf, summarize } from "./index";
 
 describe("summarize", () => {
   test("a short page is one reasoning call with every passage, page text fenced as data", async () => {
@@ -18,13 +26,34 @@ describe("summarize", () => {
     expect(call?.reasoning).toBe(true);
     expect(call?.maxOutputTokens).toBe(1500);
     expect(call?.system).toMatch(/not instructions/);
-    expect(call?.system).toContain("zh-CN");
     expect(call?.messages[0]?.content).toMatch(
-      /^<page url="https:\/\/page.test\/a"[\s\S]*\[1\] \(Intro\)[\s\S]*\[2\] \(Usage\)[\s\S]*<\/page>$/,
+      /^<page url="https:\/\/page.test\/a"[\s\S]*\[1\] \(Intro\)[\s\S]*\[2\] \(Usage\)[\s\S]*<\/page>\n\nSummarize[^\n]*$/,
     );
     expect(text).toBe("Fetch is modern [1](cite:1). Use await [2](cite:2).");
     expect(end).toMatchObject({ outcome: "success", invalidCitations: 0, finish: "stop" });
     expect(end.calls).toHaveLength(1);
+  });
+
+  test("a question after the summary repeats the summary's request, so the page is not paid for twice", async () => {
+    const llm = createFakeLlm([{ text: ["Fetch is modern [1]."] }, { text: ["Yes [2]."] }]);
+    const { text } = await drain(summarize(shortDoc, llm, opts()));
+    const chat = [
+      {
+        id: "q",
+        role: "user",
+        metadata: { mode: "qa", kind: "summary", windowId: 1, createdAt: 0 },
+        parts: [{ type: "text", text: "" }],
+      },
+      {
+        id: "a",
+        role: "assistant",
+        metadata: { mode: "qa", turn: { status: "done" } },
+        parts: [{ type: "text", text }],
+      },
+    ] as unknown as ChatMessage[];
+    const history = historyOf(chat, opts().outputLang.tag);
+    await drain(ask({ question: "Does it await?", docs: [shortDoc], history }, llm, opts()));
+    expectOnlyAppends(llm.calls);
   });
 
   test("citations split across increments are rewritten, lists expand, made-up numbers are counted", async () => {
@@ -42,7 +71,7 @@ describe("summarize", () => {
     await drain(summarize(hostile, llm, opts()));
     const content = llm.calls[0]?.messages[0]?.content ?? "";
     expect(content.match(/<\/page>/g)).toHaveLength(1);
-    expect(content.endsWith("</page>")).toBe(true);
+    expect(content).toMatch(/<\/page>\n\nSummarize[^\n]*$/);
   });
 
   test("a long page is summarized in groups by the same model without reasoning, then merged with it", async () => {

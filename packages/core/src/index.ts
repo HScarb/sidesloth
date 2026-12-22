@@ -5,5 +5,6 @@ export { ask } from "./ask";
 export { budgetFor, CONTEXT_TOKENS, estimateTokens } from "./budget";
 export type * from "./chat";
 export { AGENT_CONTEXT_TOKENS, historyOf, stripProviderState } from "./projection";
+export { summaryRequest } from "./prompts";
 export { summarize } from "./summarize";
 export type { AnswerEvent, Citation, FlowOptions, OutputLang, Turn } from "./types";

@@ -7,11 +7,12 @@ import type { PageDoc } from "@sidesloth/perception";
 import { budgetFor, estimateTokens, OUTPUT_TOKENS, room, VIDEO_OUTPUT_TOKENS } from "./budget";
 import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
 import {
+  askSystem,
   groupSystem,
   mergeSystem,
   renderParts,
   renderPassages,
-  summarySystem,
+  summaryRequest,
   videoGroupSystem,
   videoMergeSystem,
   videoSystem,
@@ -58,16 +59,17 @@ export async function* summarize(
   const rewriter = createCitationRewriter(new Set(passages.map((p) => p.label)));
   const calls: CallRecord[] = [];
   const lang = opts.outputLang.tag;
-  const whole = renderPassages(passages);
   // A video's passages carry times. Its summary has two parts, so it is longer,
   // and is shown while it plays, so it starts without reasoning.
   const isVideo = !!doc.chunks[0]?.time;
   const prompts = isVideo
-    ? { whole: videoSystem, group: videoGroupSystem, merge: videoMergeSystem }
-    : { whole: summarySystem, group: groupSystem, merge: mergeSystem };
+    ? { whole: videoSystem(lang), group: videoGroupSystem, merge: videoMergeSystem }
+    : { whole: askSystem(opts.outputLang), group: groupSystem, merge: mergeSystem };
+  const pages = renderPassages(passages);
+  const whole = isVideo ? pages : `${pages}\n\n${summaryRequest(lang)}`;
   // The two parts of a video summary are split by their format, so nothing is added there.
   const instructions = isVideo ? "" : opts.instructions;
-  const system = withInstructions(prompts.whole(lang), instructions);
+  const system = withInstructions(prompts.whole, instructions);
   const budget = budgetFor(opts.contextTokens);
   const output = isVideo ? Math.min(VIDEO_OUTPUT_TOKENS, Math.floor(budget / 4)) : OUTPUT_TOKENS;
 

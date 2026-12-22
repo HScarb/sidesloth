@@ -1,5 +1,6 @@
 import type { RecordedCall } from "@sidesloth/llm/testing";
 import type { Chunk, PageDoc } from "@sidesloth/perception";
+import { expect } from "vitest";
 import { estimateTokens } from "../src/budget";
 import type { AnswerEvent } from "../src/types";
 
@@ -60,6 +61,21 @@ export async function drain(events: AsyncIterable<AnswerEvent>) {
     text: all.flatMap((e) => (e.type === "text" ? [e.text] : [])).join(""),
     sources: all[0]?.type === "sources" ? all[0].sources : [],
   };
+}
+
+type Sent = { messages: readonly unknown[]; system?: unknown; tools?: unknown };
+
+/**
+ * Each request repeats the one before it and adds messages only at its end.
+ * That is what a provider's prompt cache needs to serve what was already sent.
+ */
+export function expectOnlyAppends(requests: readonly Sent[]) {
+  for (const [index, next] of requests.slice(1).entries()) {
+    const before = requests[index] as Sent;
+    expect([next.system, next.tools]).toEqual([before.system, before.tools]);
+    expect(next.messages.length).toBeGreaterThan(before.messages.length);
+    expect(next.messages.slice(0, before.messages.length)).toEqual(before.messages);
+  }
 }
 
 export const opts = (signal = new AbortController().signal) => ({

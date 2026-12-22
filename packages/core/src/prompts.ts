@@ -26,15 +26,14 @@ export const withInstructions = (system: string, instructions = "") =>
     ? `${system}\n\nThe reader's own instructions follow. Follow them unless they conflict with the rules above.\n${instructions.trim()}`
     : system;
 
-export function summarySystem(lang: string) {
-  return [
-    "You are sidesloth, summarizing a web page for its reader.",
-    DATA_RULE,
-    "Cover every section in page order as a Markdown list of key points under short headings.",
-    CITE_RULE,
-    language(lang),
-  ].join("\n");
-}
+/**
+ * A summary is asked for as a question, under askSystem and after the page. A
+ * question that follows then starts with the same request, which the provider
+ * has cached; a system prompt of its own would have the page paid for again.
+ */
+export const summaryRequest = (lang: string) =>
+  "Summarize this page for its reader. " +
+  `Cover every section in page order as a Markdown list of key points under short headings. ${language(lang)}`;
 
 const VIDEO_RULE =
   "The page is a video's captions: each passage's number is followed by the time it starts. " +

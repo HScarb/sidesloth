@@ -27,9 +27,9 @@ test("answers follow the question's language when asked to, with the tag for unc
 });
 
 test("a page summary has no question to follow, so it names the language", async () => {
-  const [system] = await systems((llm) => summarize(shortDoc, llm, following));
-  expect(system).not.toContain("latest question");
-  expect(system).toContain('"zh-CN"');
+  const llm = createFakeLlm(() => ({ text: ["ok"] }));
+  await drain(summarize(shortDoc, llm, following));
+  expect(llm.calls[0]?.messages.at(-1)?.content).toMatch(/Summarize this page.*tag "zh-CN"\.$/);
 });
 
 test("the reader's prompt goes after the built-in rules, and only to the call that writes the answer", async () => {

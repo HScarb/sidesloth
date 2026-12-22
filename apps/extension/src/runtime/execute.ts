@@ -96,7 +96,7 @@ export async function execute(job: Execution): Promise<TurnState> {
           {
             question,
             docs,
-            history: historyOf(messages.slice(0, -2)),
+            history: historyOf(messages.slice(0, -2), opts.outputLang.tag),
           },
           llm,
           opts,

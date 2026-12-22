@@ -14,7 +14,14 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type AnswerEvent, ask, type ChatMessage, summarize, type Turn } from "@sidesloth/core";
+import {
+  type AnswerEvent,
+  ask,
+  type ChatMessage,
+  summarize,
+  summaryRequest,
+  type Turn,
+} from "@sidesloth/core";
 import {
   type CallRecord,
   createLlm,
@@ -298,7 +305,7 @@ for (const file of readdirSync(caseDir)
     // As the extension keeps it: a summary is a turn too, and old citations are dropped.
     if (turn.task !== "agent")
       history.push({
-        question: turn.task === "summarize" ? "总结此页" : question,
+        question: turn.task === "summarize" ? summaryRequest(spec.lang) : question,
         answer: result.text.replace(/\[\d+\]\(cite:\d+\)/g, ""),
       });
   }

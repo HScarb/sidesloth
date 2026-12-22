@@ -178,20 +178,23 @@ test("QA history includes completed summaries and agent text without old links, 
   const summary = user("");
   summary.metadata = { mode: "qa", kind: "summary", windowId: 1, createdAt: 0 };
   expect(
-    historyOf([
-      summary,
-      reply([{ type: "reasoning", text: "not history" }, text("first [1](cite:1)")], {
-        status: "done",
-      }),
-      user("skip"),
-      reply([text("partial")], { status: "failed", kind: "error" }),
-      user(),
-      reply([text("two"), { type: "step-start" }, text(" parts[8](cite:8)")], { status: "done" }),
-      user(),
-      reply(),
-    ]),
+    historyOf(
+      [
+        summary,
+        reply([{ type: "reasoning", text: "not history" }, text("first [1](cite:1)")], {
+          status: "done",
+        }),
+        user("skip"),
+        reply([text("partial")], { status: "failed", kind: "error" }),
+        user(),
+        reply([text("two"), { type: "step-start" }, text(" parts[8](cite:8)")], { status: "done" }),
+        user(),
+        reply(),
+      ],
+      "zh-CN",
+    ),
   ).toEqual([
-    { question: "总结此页", answer: "first" },
+    { question: expect.stringMatching(/^Summarize this page.*"zh-CN"/), answer: "first" },
     { question: "Compare", answer: "two parts" },
   ]);
 });

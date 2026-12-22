@@ -124,7 +124,7 @@ test("the video box, summary titles and prompts use the chosen language and syst
   await clickPanel(panelTab, "[data-summarize]");
   const summary = await provider.next();
   expect(summary.body).toContain("Conclusion first.");
-  expect(summary.body).not.toContain("latest question");
+  expect(summary.body).toMatch(/Summarize this page[^}]*zh-CN/);
   summary.replay();
   await expect.poll(() => panelValues(panelTab, "[data-message=done]")).toHaveLength(1);
   await clickPanel(panelTab, "[data-history]");

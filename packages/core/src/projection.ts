@@ -1,6 +1,7 @@
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart } from "ai";
 import { budgetFor, estimateTokens } from "./budget";
 import type { ChatMessage, ChatPart, StateSource } from "./chat";
+import { summaryRequest } from "./prompts";
 import type { Turn } from "./types";
 
 export const AGENT_CONTEXT_TOKENS = 32_000;
@@ -9,12 +10,15 @@ function plain(text: string) {
   return text.replace(/\[\d+\]\(cite:\d+\)/g, "").trimEnd();
 }
 
+const isSummary = ({ metadata }: ChatMessage) => "kind" in metadata && metadata.kind === "summary";
+
 function messageText(message: ChatMessage) {
-  if ("kind" in message.metadata && message.metadata.kind === "summary") return "总结此页";
+  if (isSummary(message)) return "总结此页";
   return message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
 }
 
-export function historyOf(messages: readonly ChatMessage[]): Turn[] {
+/** lang is the tag summaries are written in, so that a summary reads as it was asked for. */
+export function historyOf(messages: readonly ChatMessage[], lang: string): Turn[] {
   const history: Turn[] = [];
   for (const [i, answer] of messages.entries()) {
     const question = messages[i - 1];
@@ -24,7 +28,8 @@ export function historyOf(messages: readonly ChatMessage[]): Turn[] {
       "turn" in answer.metadata &&
       answer.metadata.turn.status === "done"
     ) {
-      history.push({ question: messageText(question), answer: plain(messageText(answer)) });
+      const asked = isSummary(question) ? summaryRequest(lang) : messageText(question);
+      history.push({ question: asked, answer: plain(messageText(answer)) });
     }
   }
   return history;
