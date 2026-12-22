@@ -17,6 +17,8 @@ export const GATES = {
   pageLongTasksOutsideRead: 0,
   /** Long tasks on a video page from its load until the summary box shows a saved summary. */
   videoLongTasks: 0,
+  /** Long tasks in the side panel while a 4000 × 3000 photo is added. */
+  photoLongTasks: 0,
   /** Inject + parse + chunk of the 10,000-character Chinese fixture, P95 (decision rule 3). */
   readMs: 150,
 } as const;

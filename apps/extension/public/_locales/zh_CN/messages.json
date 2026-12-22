@@ -100,6 +100,61 @@
   "tabs_add": { "message": "引用标签页（@）" },
   "tabs_remove": { "message": "移除引用" },
   "tabs_search": { "message": "搜索本窗口的标签页" },
+  "tabs_full": { "message": "已满 5 个" },
+  "add_open": { "message": "添加网页、截图或文件" },
+  "files_upload": { "message": "上传文件" },
+  "files_question": { "message": "关于这些附件的问题" },
+  "files_adding": { "message": "正在添加…" },
+  "files_drop": { "message": "松开就添加" },
+  "files_drop_hint": { "message": "图片、PDF 和文本文件" },
+  "files_remove": { "message": "移除 $NAME$", "placeholders": { "name": { "content": "$1" } } },
+  "files_view": { "message": "查看 $NAME$", "placeholders": { "name": { "content": "$1" } } },
+  "files_part": {
+    "message": "只含前 $PERCENT$%",
+    "placeholders": { "percent": { "content": "$1" } }
+  },
+  "files_gone": { "message": "内容已清理" },
+  "files_type": {
+    "message": "“$NAME$”没有添加：不是图片、PDF 或文本文件。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_size": {
+    "message": "“$NAME$”没有添加：一条消息的图片和 PDF 合计不能超过 10 MB。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_text_full": {
+    "message": "“$NAME$”没有添加：前面的文本文件已经占满这条消息。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_empty": {
+    "message": "“$NAME$”没有添加：文件是空的。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_unreadable": {
+    "message": "“$NAME$”没有添加：文件打不开。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_count": {
+    "message": "一条消息最多 5 个图片和文件，“$NAME$”和它后面的没有添加。",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_no_images": {
+    "message": "$MODEL$ 读不了图片。",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "files_no_pdf": {
+    "message": "$MODEL$ 读不了 PDF。",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "files_no_media": {
+    "message": "$MODEL$ 读不了图片和 PDF。",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "files_drop_them": { "message": "移除它们" },
+  "files_maybe_unsupported": {
+    "message": "这段对话里有图片或 PDF，可能是模型不支持。可以在模型参数里标明。"
+  },
+  "files_maybe_slow": { "message": "附件较大时上传会很慢，可以少带一些再试。" },
   "tabs_empty": { "message": "没有匹配的标签页" },
   "tabs_limit": { "message": "已到上限" },
   "tabs_unsupported": { "message": "不支持" },

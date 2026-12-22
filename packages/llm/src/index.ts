@@ -20,4 +20,3 @@ export type {
   Usage,
   UserContent,
 } from "./types";
-export { filePart } from "./types";

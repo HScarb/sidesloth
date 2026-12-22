@@ -13,7 +13,15 @@ export default defineConfig({
     default_locale: "en",
     minimum_chrome_version: "116",
     action: {},
-    permissions: ["sidePanel", "storage", "scripting", "activeTab", "tabs", "contextMenus"],
+    permissions: [
+      "sidePanel",
+      "storage",
+      "scripting",
+      "activeTab",
+      "tabs",
+      "contextMenus",
+      "favicon",
+    ],
     host_permissions: ["https://*/*", "http://*/*"],
   },
 });

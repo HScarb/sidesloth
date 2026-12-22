@@ -8,21 +8,13 @@ import type { ChatState, CitationOutcome } from "../chat/types";
 import { openOptions } from "../platform/open-options";
 import type { ModelsRead } from "../platform/settings";
 import { modelsRead, PROVIDER_ID, testModel, testProvider } from "../testing/models";
-import { App } from "./App";
+import { other, page, panel as renderPanel } from "../testing/panel";
 
 vi.mock("../chat/chat", () => ({ createChat: vi.fn() }));
 vi.mock("../platform/open-options", () => ({ openOptions: vi.fn(async () => undefined) }));
 vi.mock("../platform/chat-store", () => ({ createChatStore: () => ({}) }));
 vi.mock("../platform/page-access", () => ({ createChromePageAccess: () => ({}) }));
 
-const page = { tabId: 3, title: "Transaction isolation", url: "https://postgresql.org/docs/" };
-const other = {
-  tabId: 4,
-  title: "SQLite",
-  url: "https://sqlite.org/",
-  loaded: true,
-  access: "granted" as const,
-};
 function answer(
   turn: TurnState,
   mode: Mode = "agent",
@@ -45,6 +37,11 @@ function answer(
 }
 
 let dispose: () => void;
+const panel = (...args: Parameters<typeof renderPanel>) => {
+  const rendered = renderPanel(...args);
+  dispose = rendered.dispose;
+  return rendered;
+};
 beforeEach(() => {
   vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("en-US");
   vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key, args) =>
@@ -56,96 +53,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   fakeBrowser.reset();
 });
-
-function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRead = modelsRead()) {
-  const [models, setModels] = createSignal(initialModels);
-  const [state, set] = createStore<ChatState>({
-    target: page,
-    access: "granted",
-    doc: { status: "idle" },
-    messages: [],
-    streaming: null,
-    error: null,
-    conversationId: null,
-    hasEarlier: false,
-    mode: "qa",
-    toolSupport: undefined,
-    includePage: true,
-    refs: [],
-    selection: null,
-    excerpts: [],
-    sending: false,
-    history: [],
-    ...initial,
-  });
-  const chat = {
-    state,
-    models,
-    selectModel: vi.fn(),
-    setEffort: vi.fn(),
-    ask: vi.fn(async (_text: string, _mode?: Mode) => true),
-    summarize: vi.fn(),
-    read: vi.fn(),
-    grant: vi.fn(),
-    listRefs: vi.fn(async () => [other]),
-    toggleRef: vi.fn(async () => true),
-    removeRef: vi.fn(),
-    activateRef: vi.fn(),
-    grantRef: vi.fn(),
-    stop: vi.fn(),
-    clearAll: vi.fn(),
-    openCitation: vi.fn(),
-    openExcerpt: vi.fn(async (): Promise<CitationOutcome> => "shown"),
-    addSelection: vi.fn(),
-    removeExcerpt: vi.fn(),
-    setMode: vi.fn((mode: Mode) =>
-      set((s) => {
-        s.mode = mode;
-      }),
-    ),
-    setIncludePage: vi.fn((include: boolean) =>
-      set((s) => {
-        s.includePage = include;
-      }),
-    ),
-    newConversation: vi.fn(),
-    selectConversation: vi.fn(),
-    loadEarlier: vi.fn(),
-    openHistory: vi.fn(),
-    closeHistory: vi.fn(),
-    deleteConversation: vi.fn(),
-    decide: vi.fn(),
-    resume: vi.fn(),
-    toolOutput: vi.fn(),
-    toolFailed: vi.fn(),
-    tabTitle: vi.fn(),
-  };
-  vi.mocked(createChat).mockReturnValue(chat as Chat);
-  const el = document.body.appendChild(document.createElement("div"));
-  const unmount = render(() => <App />, el);
-  dispose = () => {
-    unmount();
-    el.remove();
-  };
-  flush();
-  const click = (selector: string) => {
-    const button = el.querySelector<HTMLButtonElement>(selector);
-    expect(button, selector).not.toBeNull();
-    button?.click();
-    flush();
-  };
-  const input = el.querySelector("textarea") as HTMLTextAreaElement;
-  const type = (text: string) => {
-    input.value = text;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    flush();
-  };
-  const updateModels = (read: ModelsRead) => {
-    setModels(() => read);
-    flush();
-  };
-  return { el, set, chat, click, input, type, updateModels };
-}
 
 test("mentions ignore email and composition, then select one tab without losing the suffix", async () => {
   const { chat, input, type, el } = panel();
@@ -248,7 +155,7 @@ test("plus supports arrow selection, keeps the menu open, caps the rendered rows
   const { chat, click, input, el, set } = panel();
   const tabs = Array.from({ length: 60 }, (_, index) => ({ ...other, tabId: index + 10 }));
   chat.listRefs.mockResolvedValueOnce(tabs);
-  click("[data-add-tab]");
+  click("[data-add]");
   await vi.waitFor(() => expect(el.querySelector("[data-tab]")).not.toBeNull());
   expect(el.querySelectorAll("[data-tab]").length).toBeLessThan(20);
   const search = el.querySelector("[data-picker] input");
@@ -266,10 +173,10 @@ test("plus supports arrow selection, keeps the menu open, caps the rendered rows
   flush();
   expect(el.querySelector("[data-tab='14']:disabled")).not.toBeNull();
   expect(el.querySelector("[data-tab='11']")?.getAttribute("aria-checked")).toBe("true");
-  expect(el.textContent).toContain("tabs_limit");
+  expect(el.textContent).toContain("tabs_full");
   press("Escape");
   expect(el.querySelector("[data-picker]")).toBeNull();
-  expect(document.activeElement).toBe(input);
+  expect(document.activeElement).toBe(el.querySelector("[data-add]"));
 });
 
 test("an unmatched mention still sends on Enter", async () => {
@@ -300,8 +207,8 @@ test("empty chat offers three local suggestions and a detachable current page, w
   click("[data-detach]");
   expect(chat.setIncludePage).toHaveBeenCalledWith(false);
   expect(el.querySelector("[data-summarize]")).toBeNull();
-  click("[data-attach]");
-  expect(chat.setIncludePage).toHaveBeenCalledWith(true);
+  // It comes back from the + menu, where it is the first row.
+  expect(el.querySelector("[data-page]")).toBeNull();
 });
 
 test("composing and Shift+Enter keep the draft; only a receipt clears the submitted text", async () => {

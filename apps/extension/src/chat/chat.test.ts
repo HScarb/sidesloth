@@ -903,3 +903,41 @@ test("resume uses this window, not the one that sent the original question", asy
   await chat.resume("answer");
   expect(handle).toHaveBeenCalledWith({ type: "resume", id: "a", answerId: "answer", windowId });
 });
+
+test("files are stored before the message is sent, kept while the outcome is unknown, removed on a refusal", async () => {
+  const add = vi.spyOn(store, "addFiles").mockResolvedValue();
+  const remove = vi.spyOn(store, "removeFiles").mockResolvedValue();
+  const { chat } = await setup();
+  await chat.addFiles([new File(["a,b"], "a.csv")]);
+  flush();
+  const id = chat.state.files[0]?.id;
+  for (const reason of ["failed", "busy"] as const) {
+    handle.mockResolvedValueOnce({ ok: false, reason });
+    expect(await chat.ask("Sum it")).toBe(false);
+    flush();
+    expect(chat.state.files).toHaveLength(1);
+    expect(remove).toHaveBeenCalledTimes(reason === "busy" ? 1 : 0);
+  }
+  expect(remove).toHaveBeenCalledWith([id]);
+  add.mockRejectedValueOnce(new Error("disk full"));
+  handle.mockClear();
+  expect(await chat.ask("Sum it")).toBe(false);
+  flush();
+  expect(chat.state.error).toBe("not-sent");
+  expect(handle).not.toHaveBeenCalled();
+  expect(await chat.ask("Sum it")).toBe(true);
+  flush();
+  expect(chat.state.files).toEqual([]);
+  const sent = handle.mock.calls.at(-1)?.[0];
+  expect(sent).toMatchObject({
+    message: {
+      parts: expect.arrayContaining([
+        {
+          type: "data-file",
+          data: { id, kind: "text", name: "a.csv", mediaType: "text/plain", bytes: 3 },
+        },
+      ]),
+    },
+  });
+  expect(add.mock.lastCall?.[0]).toBe(sent && "id" in sent && sent.id);
+});

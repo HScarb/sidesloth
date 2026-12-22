@@ -17,6 +17,7 @@ import {
 } from "solid-js";
 import type { Chat } from "../chat/chat";
 import { errorDetail, errorMessage, finishDetail } from "./errors";
+import { SentFile, type Viewed } from "./Files";
 import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
 import { Reasoning } from "./work/Reasoning";
@@ -29,6 +30,7 @@ const Markdown = lazy(() => import("./markdown"));
 type Actions = {
   chat: Chat;
   onCite: (source: Source | Excerpt) => void;
+  onView: (image: Viewed) => void;
   onNew: () => void;
   /** Opens the model menu: the answer needed tool calls the model does not make. */
   onChangeModel: () => void;
@@ -39,12 +41,17 @@ const textOf = (message: ChatMessage) =>
     .map((p) => p.text)
     .join("\n\n");
 
-const UserMessage: Component<Pick<Actions, "onCite"> & { message: ChatMessage }> = (props) => {
+const UserMessage: Component<
+  Pick<Actions, "chat" | "onCite" | "onView"> & { message: ChatMessage }
+> = (props) => {
   const pages = createMemo(() =>
     props.message.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : [])),
   );
   const excerpts = createMemo(() =>
     props.message.parts.flatMap((part) => (part.type === "data-excerpt" ? [part.data] : [])),
+  );
+  const files = createMemo(() =>
+    props.message.parts.flatMap((part) => (part.type === "data-file" ? [part.data] : [])),
   );
   const agent = () => props.message.metadata.mode === "agent";
   return (
@@ -65,6 +72,13 @@ const UserMessage: Component<Pick<Actions, "onCite"> & { message: ChatMessage }>
               {msg("mode_agent")}
             </span>
           </Show>
+        </div>
+      </Show>
+      <Show when={files().length}>
+        <div class="flex max-w-full flex-wrap justify-end gap-1.5">
+          <For each={files()}>
+            {(file) => <SentFile file={file} chat={props.chat} onView={props.onView} />}
+          </For>
         </div>
       </Show>
       <For each={excerpts()}>
@@ -125,6 +139,21 @@ const Answer: Component<
   const work = createMemo(() => workOf(props.message.parts, props.turn.status));
   const text = createMemo(() => (agent() ? (work().final?.text ?? "") : textOf(props.message)));
   const failed = () => (props.turn.status === "failed" ? props.turn : null);
+  /** What else may have caused the error, when images or PDFs went along. */
+  const mediaHint = (): MessageKey | null => {
+    const kind = failed()?.error?.kind;
+    if (kind !== "bad-request" && kind !== "timeout") return null;
+    const { messages } = props.chat.state;
+    const before = messages.slice(
+      0,
+      messages.findIndex((m) => m.id === props.message.id),
+    );
+    const media = before.some((m) =>
+      m.parts.some((part) => part.type === "data-file" && part.data.kind !== "text"),
+    );
+    if (!media) return null;
+    return kind === "timeout" ? "files_maybe_slow" : "files_maybe_unsupported";
+  };
   const lastCall = () => {
     const meta = props.message.metadata;
     return "calls" in meta ? meta.calls.at(-1) : undefined;
@@ -244,6 +273,13 @@ const Answer: Component<
                         <p class="text-[0.78125rem] break-words text-muted">{detail()}</p>
                       )}
                     </Show>
+                    <Show when={mediaHint()}>
+                      {(hint) => (
+                        <p data-media-hint class="text-[0.78125rem] text-muted">
+                          {msg(hint())}
+                        </p>
+                      )}
+                    </Show>
                   </>
                 )}
               </Show>
@@ -360,7 +396,14 @@ export const MessageList: ParentComponent<Actions> = (props) => {
               >
                 <Show
                   when={answer()}
-                  fallback={<UserMessage message={message()} onCite={props.onCite} />}
+                  fallback={
+                    <UserMessage
+                      chat={props.chat}
+                      message={message()}
+                      onCite={props.onCite}
+                      onView={props.onView}
+                    />
+                  }
                 >
                   {(meta) => (
                     <Answer
@@ -368,6 +411,7 @@ export const MessageList: ParentComponent<Actions> = (props) => {
                       chat={props.chat}
                       onCite={props.onCite}
                       onNew={props.onNew}
+                      onView={props.onView}
                       onChangeModel={props.onChangeModel}
                       message={message()}
                       turn={meta().turn}

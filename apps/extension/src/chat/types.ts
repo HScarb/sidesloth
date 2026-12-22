@@ -11,6 +11,7 @@ import type {
 import type { Progress } from "../platform/protocol";
 import type { ModelsRead } from "../platform/settings";
 import type { PanelErrorKind } from "../ui/errors";
+import type { DraftFile, FileNote } from "./files";
 import type { Frames } from "./stream-text";
 
 export type DocState =
@@ -30,6 +31,11 @@ export type ChatState = {
   /** What is selected on the current page. It is neither saved nor sent until added. */
   selection: PageSelection | null;
   excerpts: Excerpt[];
+  files: DraftFile[];
+  /** Some are still being read or scaled down. */
+  addingFiles: boolean;
+  /** Why files the reader just picked were not added. */
+  fileNotes: FileNote[];
   mode: Mode;
   toolSupport: boolean | undefined;
   conversationId: string | null;
@@ -47,7 +53,7 @@ export type CitationOutcome =
 
 export type ChatDeps = {
   page: PageAccess;
-  store: Pick<ChatStore, "get" | "list">;
+  store: Pick<ChatStore, "get" | "list" | "addFiles" | "removeFiles" | "file">;
   /** The three model settings keys, kept current by the caller. */
   models: () => ModelsRead;
   frames?: Frames;

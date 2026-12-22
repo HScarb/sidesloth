@@ -2,10 +2,9 @@
 import type { AgentTab, Excerpt } from "@sidesloth/core";
 import { type Component, For, Show } from "solid-js";
 import type { Chat } from "../chat/chat";
-import { MAX_PAGES } from "../platform/chat-schema";
 import { Icon } from "./Icon";
 import { msg } from "./i18n";
-import { Initial } from "./TabPicker";
+import { SiteIcon } from "./TabPicker";
 
 /** The current page, which follows the active tab, then the other tabs. */
 export const PageChips: Component<{
@@ -24,22 +23,8 @@ export const PageChips: Component<{
     return msg(state().doc.status === "ready" ? "page_ready" : "page_available");
   };
   return (
-    <div class="flex max-h-14 min-w-0 flex-wrap gap-1 overflow-y-auto">
-      <Show
-        when={state().includePage}
-        fallback={
-          <button
-            type="button"
-            data-attach
-            disabled={state().refs.length >= MAX_PAGES || state().sending}
-            class="page-chip gap-1 border-dashed px-2 text-muted hover:bg-hover"
-            onClick={() => props.chat.setIncludePage(true)}
-          >
-            <Icon name="plus" size={12} />
-            <span class="truncate">{msg("page_attach", title())}</span>
-          </button>
-        }
-      >
+    <div class="flex max-h-[73px] min-w-0 flex-wrap gap-1 overflow-y-auto">
+      <Show when={state().includePage}>
         <div class="page-chip bg-raised">
           <button
             type="button"
@@ -49,7 +34,7 @@ export const PageChips: Component<{
             title={title()}
             onClick={() => props.setOpen(!props.open)}
           >
-            <Initial url={state().target?.url ?? ""} />
+            <SiteIcon url={state().target?.url ?? ""} />
             <span data-page-title class="truncate">
               {title()}
             </span>
@@ -85,7 +70,7 @@ export const PageChips: Component<{
               title={ref.url}
               onClick={() => props.chat.activateRef(ref.tabId)}
             >
-              <Initial url={ref.url} />
+              <SiteIcon url={ref.url} />
               <span class="truncate">{ref.title || ref.url}</span>
               <Show when={!ref.loaded}>
                 <span class="shrink-0 text-muted">{msg("tabs_load")}</span>

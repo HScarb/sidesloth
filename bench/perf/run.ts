@@ -20,6 +20,7 @@ import {
   typeAndMeasure,
 } from "../lib/metrics.ts";
 import { conversation, seed } from "../lib/seed.ts";
+import { photo } from "./photo.ts";
 import { runtime } from "./runtime.ts";
 import { streaming } from "./stream.ts";
 
@@ -192,7 +193,18 @@ async function measure(build: string) {
     ];
     const highlight = await inject(x, "zh-long-article", "/highlight.js");
     const box = await video(x);
-    return { cold, input, expanded, read, highlight, box, background, outside: x.outside.slice() };
+    const added = await photo(x);
+    return {
+      cold,
+      input,
+      expanded,
+      read,
+      highlight,
+      box,
+      added,
+      background,
+      outside: x.outside.slice(),
+    };
   } finally {
     await x.close();
   }
@@ -240,6 +252,12 @@ function verdicts(r: Result) {
       value: r.box.longTasks,
       limit: GATES.videoLongTasks,
       ok: r.box.longTasks <= GATES.videoLongTasks,
+    },
+    {
+      gate: "long tasks while adding a photo",
+      value: r.added.longTasks,
+      limit: GATES.photoLongTasks,
+      ok: r.added.longTasks <= GATES.photoLongTasks,
     },
     {
       gate: "read P95 (zh-long-article)",

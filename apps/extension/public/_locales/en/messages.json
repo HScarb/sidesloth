@@ -114,6 +114,63 @@
   "tabs_add": { "message": "Reference tabs (@)" },
   "tabs_remove": { "message": "Remove reference" },
   "tabs_search": { "message": "Search tabs in this window" },
+  "tabs_full": { "message": "5 at most" },
+  "add_open": { "message": "Add tabs, a screenshot or files" },
+  "files_upload": { "message": "Upload files" },
+  "files_question": { "message": "Question about these files" },
+  "files_adding": { "message": "Adding…" },
+  "files_drop": { "message": "Drop to add" },
+  "files_drop_hint": { "message": "Images, PDFs and text files" },
+  "files_remove": { "message": "Remove $NAME$", "placeholders": { "name": { "content": "$1" } } },
+  "files_view": { "message": "View $NAME$", "placeholders": { "name": { "content": "$1" } } },
+  "files_part": {
+    "message": "first $PERCENT$% only",
+    "placeholders": { "percent": { "content": "$1" } }
+  },
+  "files_gone": { "message": "No longer stored" },
+  "files_type": {
+    "message": "“$NAME$” was not added: it is not an image, a PDF or a text file.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_size": {
+    "message": "“$NAME$” was not added: images and PDFs in one message may come to 10 MB.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_text_full": {
+    "message": "“$NAME$” was not added: the text files before it already fill the message.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_empty": {
+    "message": "“$NAME$” was not added: it is empty.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_unreadable": {
+    "message": "“$NAME$” was not added: it cannot be opened.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_count": {
+    "message": "A message takes 5 images and files. “$NAME$” and any after it were not added.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "files_no_images": {
+    "message": "$MODEL$ cannot read images.",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "files_no_pdf": {
+    "message": "$MODEL$ cannot read PDFs.",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "files_no_media": {
+    "message": "$MODEL$ cannot read images or PDFs.",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "files_drop_them": { "message": "Remove them" },
+  "files_maybe_unsupported": {
+    "message": "This conversation has images or PDFs. The model may not support them; you can say so in its parameters."
+  },
+  "files_maybe_slow": {
+    "message": "Large attachments take long to upload. Try fewer or smaller ones."
+  },
   "tabs_empty": { "message": "No matching tabs" },
   "tabs_limit": { "message": "Limit reached" },
   "tabs_unsupported": { "message": "Unsupported" },

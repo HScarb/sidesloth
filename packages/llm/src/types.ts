@@ -14,15 +14,6 @@ export type UserContent = string | (TextPart | FilePart)[];
 export type ChatMessage =
   { role: "user"; content: UserContent } | { role: "assistant"; content: string };
 
-/** An image or a PDF, sent inside the request as base64. */
-export const filePart = (mediaType: string, filename: string, data: string): FilePart => ({
-  type: "file",
-  mediaType,
-  filename,
-  // Untagged, the SDK would first try to read the string as a URL.
-  data: { type: "data", data },
-});
-
 export type Usage = {
   /** null when the provider did not report it; never guessed as 0. */
   inputTokens: number | null;

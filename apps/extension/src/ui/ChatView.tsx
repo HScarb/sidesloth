@@ -1,5 +1,6 @@
 import type { Citation, Excerpt, Mode, Source } from "@sidesloth/core";
-import { displayName, findModel } from "@sidesloth/llm/settings";
+import { MAX_FILES } from "@sidesloth/core/budget";
+import { displayName, findModel, imageSupport, pdfSupport } from "@sidesloth/llm/settings";
 import {
   type Component,
   createEffect,
@@ -17,14 +18,18 @@ import type { Chat } from "../chat/chat";
 import type { CitationOutcome } from "../chat/types";
 import { Excerpts, PageChips } from "./Attached";
 import { errorMessage } from "./errors";
+import { DraftFiles, DropZone, FileNotes, ImageView, type Viewed } from "./Files";
 import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
 import { MessageList } from "./MessageList";
 import { type MenuControls, ModelMenu } from "./ModelMenu";
 import { ModeMenu } from "./ModeMenu";
 import { PageDetails } from "./PageDetails";
-import { mention, type Picker, TabPicker } from "./TabPicker";
+import { mention, type Picker, type PickerAction, TabPicker } from "./TabPicker";
 
+/** Other text files can still be dropped or pasted: what counts is their content. */
+const ACCEPT =
+  "image/png,image/jpeg,image/webp,image/gif,application/pdf,text/*,.md,.csv,.tsv,.json,.jsonl,.xml,.yaml,.yml,.toml,.log,.sql,.ts,.tsx,.py,.go,.rs,.java";
 const HistoryView = lazy(() => import("./HistoryView"));
 type Fallback = Exclude<CitationOutcome, "shown">;
 const fallbackText: Record<Fallback["fallback"], MessageKey> = {
@@ -38,6 +43,9 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   const state = () => props.chat.state;
   let input!: HTMLTextAreaElement;
   let historyButton!: HTMLButtonElement;
+  let plus!: HTMLButtonElement;
+  let fileInput!: HTMLInputElement;
+  const [viewing, setViewing] = createSignal<Viewed | null>(null);
   const [history, setHistory] = createSignal(false);
   const [page, setPage] = createSignal(false);
   const [draft, setDraft] = createSignal("");
@@ -45,7 +53,8 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   let composing = false;
   const refs = createMemo(() => state().refs.filter((ref) => ref.tabId !== state().target?.tabId));
   const count = () => refs().length + Number(state().includePage);
-  const single = () => state().includePage && !refs().length && !state().excerpts.length;
+  const single = () =>
+    state().includePage && !refs().length && !state().excerpts.length && !state().files.length;
   /** The page's selection, until it is added; removing or sending it offers it again. */
   const offered = createMemo(() => {
     const text = state().selection?.text;
@@ -76,13 +85,38 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
       input.setRangeText("", match.start, match.start + match.query.length + 1, "start");
       edit(input.value);
     }
+    // The + menu goes back to its button, a mention to the text it was typed in.
+    const back = match?.start === -1 ? plus : input;
     setPicker(null);
+    back.focus();
+  };
+  const addFiles = (files: readonly File[]) => {
+    if (!files.length) return;
+    setPicker(null);
+    setHistory(false);
     input.focus();
+    void props.chat.addFiles(files);
+  };
+  const actions = (): PickerAction[] => {
+    const full = state().files.length >= MAX_FILES ? msg("tabs_full") : "";
+    return [
+      {
+        id: "files",
+        icon: "clip",
+        label: msg("files_upload"),
+        reason: full,
+        run: () => {
+          closePicker();
+          fileInput.click();
+        },
+      },
+    ];
   };
   const select = (id?: string) => {
     setHistory(false);
     setPage(false);
     setPicker(null);
+    setViewing(null);
     setFallback(null);
     citation++;
     edit("");
@@ -112,6 +146,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   const unsupported = () => state().toolSupport === false;
   const mode = () => (unsupported() ? "qa" : state().mode);
   const placeholder = () => {
+    if (state().files.length) return msg("files_question");
     if (state().excerpts.length) return msg("excerpt_question");
     if (mode() === "agent") return msg(state().includePage ? "agent_label" : "agent_general");
     if (refs().length) return msg("tabs_question");
@@ -127,9 +162,21 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     const found = model();
     return found ? displayName(found.model) : "";
   };
+  const blocked = createMemo(() => {
+    const found = model()?.model;
+    if (!found) return [];
+    const images = imageSupport(found) === false;
+    const pdf = pdfSupport(found) === false;
+    return state().files.filter(({ kind }) => (kind === "image" ? images : kind === "pdf" && pdf));
+  });
+  const blockedText = () => {
+    const kinds = new Set(blocked().map(({ kind }) => kind));
+    if (kinds.size > 1) return msg("files_no_media", modelName());
+    return msg(kinds.has("pdf") ? "files_no_pdf" : "files_no_images", modelName());
+  };
   const stop = () => running() || (status() === "waiting" && !draft().trim());
   const canSend = (selection: Mode) => {
-    if (running() || state().sending) return false;
+    if (running() || state().sending || state().addingFiles || blocked().length) return false;
     if (
       state().includePage &&
       ((needsGrant() && selection === "qa") ||
@@ -172,7 +219,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
       if (
         picker() &&
         event.target instanceof Element &&
-        !event.target.closest("[data-picker],[data-add-tab]")
+        !event.target.closest("[data-picker],[data-add]")
       )
         setPicker(null);
       if (
@@ -184,7 +231,10 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     };
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (history()) closeHistory();
+      if (viewing()) {
+        setViewing(null);
+        input.focus();
+      } else if (history()) closeHistory();
       else if (page()) {
         setPage(false);
         input.focus();
@@ -201,10 +251,11 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   });
   return (
     <div class="relative h-dvh overflow-hidden text-sm leading-[1.65]">
-      <div class="flex h-full min-h-0 flex-col" inert={history()}>
+      <div class="flex h-full min-h-0 flex-col" inert={history() || !!viewing()}>
         <MessageList
           chat={props.chat}
           onCite={cite}
+          onView={setViewing}
           onNew={() => select()}
           onChangeModel={openMenu}
         >
@@ -360,39 +411,28 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
           <div class="grid grid-cols-1 gap-1 rounded-[14px] border border-input-border bg-input p-2 focus-within:border-focus focus-within:ring-1 focus-within:ring-focus">
             <div class="flex items-start gap-1">
               <PageChips chat={props.chat} refs={refs()} open={page()} setOpen={setPage} />
-              <button
-                type="button"
-                data-add-tab
-                class="icon-btn size-[26px] shrink-0 rounded-md border border-dashed border-divider text-muted"
-                aria-haspopup="menu"
-                aria-expanded={picker() ? "true" : "false"}
-                title={msg("tabs_add")}
-                aria-label={msg("tabs_add")}
-                disabled={state().sending}
-                onClick={() => {
-                  setPage(false);
-                  if (picker()?.start === -1) closePicker();
-                  else setPicker({ start: -1, query: "" });
-                }}
-              >
-                <Icon name="plus" size={14} />
-              </button>
             </div>
             <Show when={page() && state().includePage}>
               <PageDetails chat={props.chat} onCite={cite} />
             </Show>
-            <Show when={picker()}>
+            <Show when={(picker()?.start ?? -1) >= 0 && picker()}>
               {(value) => (
                 <TabPicker
                   picker={value()}
                   chat={props.chat}
                   count={count()}
                   input={input}
+                  actions={actions()}
                   close={closePicker}
                 />
               )}
             </Show>
             <Excerpts chat={props.chat} onCite={cite} />
+            <DraftFiles
+              chat={props.chat}
+              blocked={blocked().map(({ id }) => id)}
+              onView={setViewing}
+            />
             <textarea
               ref={input}
               rows={2}
@@ -408,6 +448,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 composing = false;
                 detect();
               }}
+              onPaste={(event) => {
+                const files = [...(event.clipboardData?.files ?? [])];
+                if (!files.length) return;
+                event.preventDefault();
+                addFiles(files);
+              }}
               onInput={(event) => {
                 benchStall(70);
                 edit(event.currentTarget.value);
@@ -416,9 +462,11 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               onKeyDown={(event) => {
                 if (composing || event.isComposing || event.keyCode === 229) return;
                 if (event.key === "Backspace" && !event.currentTarget.value && !state().sending) {
+                  const file = state().files.at(-1);
                   const excerpt = state().excerpts.at(-1);
                   const last = refs().at(-1);
-                  if (excerpt) props.chat.removeExcerpt(excerpt.n);
+                  if (file) props.chat.removeFiles([file.id]);
+                  else if (excerpt) props.chat.removeExcerpt(excerpt.n);
                   else if (last) props.chat.removeRef(last.tabId);
                   else if (state().includePage) props.chat.setIncludePage(false);
                   return;
@@ -429,8 +477,49 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 }
               }}
             />
-            <div class="flex items-center gap-1.5 text-[0.78125rem]">
+            <div class="relative flex items-center gap-1.5 text-[0.78125rem]">
+              <Show when={picker()?.start === -1 && picker()}>
+                {(value) => (
+                  <TabPicker
+                    picker={value()}
+                    chat={props.chat}
+                    count={count()}
+                    input={input}
+                    actions={actions()}
+                    close={closePicker}
+                  />
+                )}
+              </Show>
               <div class="flex min-w-0 flex-1 items-center gap-1">
+                <button
+                  ref={plus}
+                  type="button"
+                  data-add
+                  class="icon-btn size-8 rounded-full aria-expanded:bg-hover"
+                  aria-haspopup="menu"
+                  aria-expanded={picker()?.start === -1 ? "true" : "false"}
+                  title={msg("add_open")}
+                  aria-label={msg("add_open")}
+                  disabled={state().sending}
+                  onClick={() => {
+                    setPage(false);
+                    if (picker()?.start === -1) closePicker();
+                    else setPicker({ start: -1, query: "" });
+                  }}
+                >
+                  <Icon name="plus" size={20} />
+                </button>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  hidden
+                  accept={ACCEPT}
+                  onChange={(event) => {
+                    addFiles([...(event.currentTarget.files ?? [])]);
+                    event.currentTarget.value = "";
+                  }}
+                />
                 <ModeMenu
                   mode={mode()}
                   agentLocked={unsupported()}
@@ -468,7 +557,13 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   class="btn-primary send-btn"
                   title={msg("send")}
                   aria-label={msg("send")}
-                  disabled={!draft().trim() || state().sending || noModel()}
+                  disabled={
+                    !draft().trim() ||
+                    state().sending ||
+                    state().addingFiles ||
+                    blocked().length > 0 ||
+                    noModel()
+                  }
                   onClick={() => send(draft().trim(), mode())}
                 >
                   <Icon name="send" />
@@ -476,7 +571,24 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               </Show>
             </div>
           </div>
+          <FileNotes chat={props.chat} />
           <Switch>
+            <Match when={blocked().length}>
+              <p data-files-blocked class="mx-1 mt-1.5 text-[0.78125rem] text-warn">
+                {blockedText()}{" "}
+                <button type="button" class="text-link underline" onClick={openMenu}>
+                  {msg("change_model")}
+                </button>{" "}
+                <button
+                  type="button"
+                  data-drop-blocked
+                  class="text-link underline"
+                  onClick={() => props.chat.removeFiles(blocked().map(({ id }) => id))}
+                >
+                  {msg("files_drop_them")}
+                </button>
+              </p>
+            </Match>
             <Match when={noModel()}>
               <p data-no-model class="mx-1 mt-1.5 text-[0.78125rem] text-muted">
                 {msg("no_model")}{" "}
@@ -504,6 +616,18 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
           </Switch>
         </div>
       </div>
+      <DropZone onFiles={addFiles} />
+      <Show when={viewing()}>
+        {(image) => (
+          <ImageView
+            image={image()}
+            onClose={() => {
+              setViewing(null);
+              input.focus();
+            }}
+          />
+        )}
+      </Show>
       <Show when={history()}>
         <Loading>
           <HistoryView chat={props.chat} onSelect={select} onClose={closeHistory} />

@@ -1,13 +1,6 @@
 // Shared by IndexedDB and the wire protocol. Keep the SDK out of the panel's startup bundle.
-import {
-  type Attachment,
-  type ChatMessage,
-  type ChatMetadata,
-  type ChatPart,
-  MAX_FILE_BYTES,
-  MAX_FILES,
-  type TurnState,
-} from "@sidesloth/core";
+import type { Attachment, ChatMessage, ChatMetadata, ChatPart, TurnState } from "@sidesloth/core";
+import { MAX_FILE_BYTES, MAX_FILES } from "@sidesloth/core/budget";
 import type { CallRecord, LlmError } from "@sidesloth/llm";
 import * as z from "zod/mini";
 import { EXCERPT_CHARS, MAX_EXCERPTS } from "./excerpt-limits";

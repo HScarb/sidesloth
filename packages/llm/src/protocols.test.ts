@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import * as z from "zod/mini";
 import { fixture, replay } from "../test/replay";
 import { KEY, model, target } from "../test/targets";
-import { createLlm, filePart } from "./index";
+import { createLlm } from "./index";
 import type { Protocol, Target } from "./settings";
 import type { LlmEvent, StepEvent, StepRequest, StreamRequest } from "./types";
 
@@ -126,6 +126,12 @@ describe("an image and a PDF go inside the request, in each protocol's own form"
       { inlineData: { mimeType: "application/pdf", data: "JVBERg==" } },
     ],
   };
+  const filePart = (mediaType: string, filename: string, data: string) => ({
+    type: "file" as const,
+    mediaType,
+    filename,
+    data: { type: "data" as const, data },
+  });
   const content = [
     { type: "text" as const, text: "before" },
     filePart("image/png", "chart.png", "iVBORw=="),

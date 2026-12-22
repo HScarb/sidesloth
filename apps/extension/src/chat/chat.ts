@@ -34,6 +34,7 @@ import {
 import { type ModelsRead, requestOrigins, updateChoice } from "../platform/settings";
 import { referenceTabs } from "../platform/tab-references";
 import { msg } from "../ui/i18n";
+import { createFiles } from "./files";
 import { allowPage, createPage } from "./page";
 import { subscribe } from "./stream-text";
 import type { ChatDeps, ChatState } from "./types";
@@ -76,6 +77,9 @@ export function createChat(deps: ChatDeps) {
     refs: [],
     selection: null,
     excerpts: [],
+    files: [],
+    addingFiles: false,
+    fileNotes: [],
     mode: "qa",
     toolSupport: undefined,
     conversationId: null,
@@ -91,6 +95,7 @@ export function createChat(deps: ChatDeps) {
     setState((s) => {
       Object.assign(s, fields);
     });
+  const files = createFiles(update);
   let windowId: number | undefined;
   let ready: Promise<void> = Promise.resolve();
   let disposed = false;
@@ -260,6 +265,7 @@ export function createChat(deps: ChatDeps) {
     includePage = true;
     refs = [];
     excerpts = [];
+    files.clear();
     update({
       conversationId: id,
       messages: [],
@@ -379,7 +385,7 @@ export function createChat(deps: ChatDeps) {
   }
 
   async function send(text: string, kind: "summary" | "question", requested?: Mode) {
-    if (sending || !text.trim()) return false;
+    if (sending || !text.trim() || files.busy()) return false;
     const mine = selection;
     const chosen = kind === "summary" || support === false ? "qa" : (requested ?? mode);
     const attached = kind === "summary" || includePage;
@@ -428,6 +434,9 @@ export function createChat(deps: ChatDeps) {
       }
       const added = kind === "summary" ? [] : excerpts;
       for (const data of added) parts.push({ type: "data-excerpt", data });
+      const sent = kind === "summary" ? [] : files.list();
+      for (const { url: _, blob: __, tokens: ___, ...data } of sent)
+        parts.push({ type: "data-file", data });
       const message: ChatMessage = {
         id: crypto.randomUUID(),
         role: "user",
@@ -435,7 +444,12 @@ export function createChat(deps: ChatDeps) {
         metadata: { mode: chosen, windowId, kind, createdAt: Date.now() },
       };
       const destination = id ?? crypto.randomUUID();
+      const ids = sent.map((file) => file.id);
+      if (ids.length) await deps.store.addFiles(destination, sent);
       const reply = await command({ type: "send", id: destination, message });
+      // After "failed" the message may have been saved, and would need them.
+      if (ids.length && !reply.ok && reply.reason !== "failed")
+        await deps.store.removeFiles(ids).catch(() => undefined);
       if (mine.signal.aborted) return false;
       if (!reply.ok) {
         update({ error: reply.reason === "failed" ? "not-sent" : reply.reason });
@@ -449,8 +463,13 @@ export function createChat(deps: ChatDeps) {
       setIncludePage(true);
       // Keep what was added while the command was on its way.
       setExcerpts(excerpts.filter((excerpt) => !added.includes(excerpt)));
+      if (ids.length) files.remove(ids);
       await reload();
       return !mine.signal.aborted;
+    } catch {
+      // The files could not be stored, such as on a full disk.
+      if (!mine.signal.aborted) update({ error: "not-sent" });
+      return false;
     } finally {
       if (!mine.signal.aborted) {
         sending = false;
@@ -554,6 +573,7 @@ export function createChat(deps: ChatDeps) {
     browser.storage.onChanged.addListener(onStorage);
     return () => {
       disposed = true;
+      files.clear();
       selection.abort();
       readNumber++;
       historyRead++;
@@ -595,6 +615,19 @@ export function createChat(deps: ChatDeps) {
     removeExcerpt(n: number) {
       if (!sending) setExcerpts(excerpts.filter((excerpt) => excerpt.n !== n));
     },
+    addFiles(picked: readonly File[]) {
+      const load = () => import("./prepare-file");
+      return files.add(
+        picked.map((file) => ({
+          name: file.name,
+          prepare: async (room) => (await load()).prepareFile(file, room),
+        })),
+      );
+    },
+    removeFiles(ids: readonly string[]) {
+      if (!sending) files.remove(ids);
+    },
+    file: deps.store.file,
     setMode(next: Mode) {
       if (next === "agent" && support === false) return;
       modeRead++;

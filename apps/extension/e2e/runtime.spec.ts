@@ -161,7 +161,7 @@ test("a detached question sends no page; a follow-up from another window updates
   provider,
 }) => {
   await clickPanel(panelTab, "[data-detach]");
-  await expect.poll(() => panelValues(panelTab, "[data-attach]")).toHaveLength(1);
+  await expect.poll(() => panelValues(panelTab, "[data-page]")).toEqual([]);
   await panelTab.evaluate(() => {
     const view = chrome.extension.getViews().find((view) => view !== window);
     const doc = view && "document" in view ? (view.document as Document) : null;
@@ -252,12 +252,12 @@ test("Q&A reads two attached tabs and follows a citation to the second document"
   provider,
 }) => {
   const { tabId, tab } = await anotherTab(panelTab, "https://fixture.test/zh-long-article");
-  await clickPanel(panelTab, "[data-add-tab]");
+  await clickPanel(panelTab, "[data-add]");
   const choice = `[data-tab='${tabId}']`;
   await expect.poll(() => panelValues(panelTab, choice)).toHaveLength(1);
   await clickPanel(panelTab, choice);
   await expect.poll(() => panelValues(panelTab, choice, "aria-checked")).toEqual(["true"]);
-  await clickPanel(panelTab, "[data-add-tab]");
+  await clickPanel(panelTab, "[data-add]");
   expect(await panelValues(panelTab, "[data-summarize]")).toEqual([]);
   await clickPanel(panelTab, "[data-suggestion=qa]");
   const call = await provider.next();
@@ -279,11 +279,11 @@ test("Agent can read a referenced tab without listing or preloading the pages", 
   provider,
 }) => {
   const { tabId } = await anotherTab(panelTab, "https://fixture.test/zh-long-article");
-  await clickPanel(panelTab, "[data-add-tab]");
+  await clickPanel(panelTab, "[data-add]");
   const choice = `[data-tab='${tabId}']`;
   await expect.poll(() => panelValues(panelTab, choice)).toHaveLength(1);
   await clickPanel(panelTab, choice);
-  await clickPanel(panelTab, "[data-add-tab]");
+  await clickPanel(panelTab, "[data-add]");
   await clickPanel(panelTab, "[data-suggestion=agent]");
   const first = await provider.next();
   expect(first.body).toContain(`<page tabId=${tabId} `);

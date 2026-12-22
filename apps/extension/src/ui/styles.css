@@ -185,6 +185,51 @@
     @apply visible;
   }
 
+  .menu-box {
+    @apply grid size-[17px] shrink-0 place-items-center rounded-[5px] border-[1.5px] border-input-border text-transparent;
+  }
+
+  .menu-item[aria-checked="true"] .menu-box {
+    @apply border-action bg-action text-on-action;
+  }
+
+  .file-card {
+    @apply flex h-[52px] max-w-44 items-center gap-2 rounded-lg border border-divider bg-raised pr-3 pl-2 text-start text-xs leading-[1.4];
+  }
+
+  .file-type {
+    @apply grid size-[34px] shrink-0 place-items-center rounded-[5px] bg-tag text-[0.65625rem] font-semibold text-on-tag;
+  }
+
+  .file-thumb {
+    @apply block h-[52px] max-w-[116px] min-w-[52px] overflow-hidden rounded-lg border border-divider bg-face;
+  }
+
+  .file-thumb img {
+    @apply size-full object-cover object-left-top;
+  }
+
+  .sent-file .file-thumb {
+    @apply h-[84px] max-w-[200px];
+  }
+
+  .file-blocked :is(.file-thumb, .file-card) {
+    @apply border-dashed border-warn;
+  }
+
+  .file-remove {
+    @apply absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border-2 border-input bg-action text-on-action disabled:opacity-50;
+  }
+
+  /* Many sites draw dark icons for a light tab strip. */
+  .site-icon {
+    @apply size-4 shrink-0 rounded-[3px];
+  }
+
+  :root[data-theme="dark"] .site-icon {
+    @apply bg-face ring-1 ring-face;
+  }
+
   .menu-why {
     @apply inline-flex shrink-0 items-center gap-0.5 text-[0.6875rem] text-muted;
   }

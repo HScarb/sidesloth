@@ -1,9 +1,19 @@
 // Files the reader attached. A message keeps only their descriptions; what is
 // in them is loaded for one request, text as text and everything else as base64.
-import { filePart, type UserContent } from "@sidesloth/llm";
+import type { UserContent } from "@sidesloth/llm";
+import type { FilePart } from "ai";
 import { estimateTokens, MAX_FILE_BYTES, MAX_FILE_TOKENS } from "./budget";
 import type { Attachment, ChatMessage } from "./chat";
 import { attribute, fence } from "./prompts";
+
+/** An image or a PDF, sent inside the request as base64. */
+const filePart = (mediaType: string, filename: string, data: string): FilePart => ({
+  type: "file",
+  mediaType,
+  filename,
+  // Untagged, the SDK would first try to read the string as a URL.
+  data: { type: "data", data },
+});
 
 /** By id: null is no longer stored, and one that is missing was left out of this request. */
 export type Files = ReadonlyMap<string, string | null>;
