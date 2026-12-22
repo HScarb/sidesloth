@@ -70,12 +70,13 @@
 
 ## 评测（总结、问答与跨标签页 Agent，不进 CI）
 
-`pnpm eval`（[run.ts](../../bench/eval/run.ts) 经 Vite 的模块运行器加载 [main.ts](../../bench/eval/main.ts)）在 Node 里跑，[cases](../../bench/eval/web-qa/cases) 有 12 个用例：
+`pnpm eval`（[run.ts](../../bench/eval/run.ts) 经 Vite 的模块运行器加载 [main.ts](../../bench/eval/main.ts)）在 Node 里跑，[cases](../../bench/eval/web-qa/cases) 有 14 个用例：
 
 - 5 个单页用例通过 happy-dom 和 `readPage` 读[夹具页](../../bench/fixtures/pages/README.md)，再走 `summarize` / `ask`：长中文页总结、英文技术文档与省略主语的追问、表格页、短新闻与诱导编造引用的问题、超长多章节页。
 - 1 个不带页面的问答用例传空文档列表，检查回答要点，并要求没有引用和来源。
 - 3 个多页问答用例直接将两至三份快照交给 `ask`，覆盖中文长短文、两篇 MDN 和跨语言表格问题。多页用例按夹具顺序逐页检查各自的要点与来源。
 - 3 个跨标签页用例由 [evaluateAgent](../../bench/eval/agent.ts) 把两份夹具当成已加载、已授权的标签页，运行 `runAgent`。每个要点应由对应标签页的引文支持；检查 `snapshotId` 和 `chunkId`，不能只按不同页面可能重号的段落编号匹配。
+- 2 个追问用例：总结后再问；Agent 第二问引用第一问读过的段落。它们看重复的内容有没有按缓存价计费。
 
 - 真实模型：环境变量 `SIDESLOTH_EVAL_BASE_URL`、`SIDESLOTH_EVAL_API_KEY`、`SIDESLOTH_EVAL_MODEL`（可选
   `SIDESLOTH_EVAL_CHEAP_MODEL`），或只设 `OPENAI_API_KEY`、`DEEPSEEK_API_KEY` 用其默认地址。`--record` 只把总结和问答存进
@@ -83,6 +84,7 @@
 - 回放：没有 key 时，总结与问答优先用录制的回答，没有录制就按要点生成回答。Agent 用 [tabReplay](../../bench/eval/agent.ts) 模拟服务商依次发出 `list_tabs`、`read_tab` 和引用回答的 SSE，模型网关、工具和循环用真实实现。回放检查流程，不计模型质量。
 - 自动检查：要点关键词在回答里、被引用的段落包含要点、引用编号都在 `sources` 里、无效引用数、诱导编造时无效引用为 0。
   每次调用记模型、结束原因、用量、首 token 与总耗时；主指标是所有尝试的总 token 除以成功数。
+  输入另分原价与缓存价两列，服务商没有返回缓存数据时为 `n/a`。
 - 全局 `fetch` 在评测期间被换成拒绝并记录的版本，模型客户端用只放行服务商 origin 的 fetch；任何意外目的地让评测失败。
 - 模型客户端的 fetch 用替换全局 `fetch` 之前保存的原始版本（2026-12-20 前误用了替换后的版本，真实模式的请求全被拒绝）。
 - 报告写到 [eval/reports](../../bench/eval/reports)（进仓库），人工结论一栏由检视者填。

@@ -11,7 +11,8 @@
 
 ## 运行路径
 
-- [summarize](../../packages/core/src/summarize.ts)：第一个事件是 `sources`（全部块）。整篇加系统提示和
+- [summarize](../../packages/core/src/summarize.ts)：第一个事件是 `sources`（全部块）。总结当作一次提问：用问答的系统提示，
+  要求（`summaryRequest`）放在页面之后，追问因此能复用服务商缓存的整页。整篇加系统提示、要求和
   1500 token 输出预留在预算内（[budget](../../packages/core/src/budget.ts)：CJK 字符 1 token，其余 4 字符 1 token）
   就一次带推理的调用；超出时按顶层章节把块打包成组（当前组过半且换章节时另起），用同一个模型两组并发、不带推理、
   每组最多 600 输出 token，出 `progress` 事件，再带推理合并。只有合并那次的文字与思考流给读者。
@@ -24,7 +25,7 @@
   [execute](../../apps/extension/src/runtime/execute.ts) 按来源、思考、正文顺序保存非空内容，收到首段正文时结束思考。
 - [ask](../../packages/core/src/ask.ts)：`docs` 是数组（多个页面一起问，编号跨页面唯一；后台只传发送时带上的页面）。
   空数组表示用户没有附加页面；不读页、不发页面前缀，`sources` 为空，提示模型凭已有知识和历史回答、不给页面引用。
-  [historyOf](../../packages/core/src/projection.ts) 只取已完成的问答、总结（问题记为“总结此页”）和 Agent 回答；
+  [historyOf](../../packages/core/src/projection.ts) 只取已完成的问答、总结（问题是总结请求的原文 `summaryRequest`）和 Agent 回答；
   合并回答的所有 text part，去掉 `[n](cite:n)`，不带思考或工具输出。
   历史最多占预算的三分之一，超出时从最早的轮次丢起。页面放得下就整份放进第一条 user 消息，追问时这条消息不变，
   利于服务商复用前缀缓存；放不下就用 [retrieval](../../packages/core/src/retrieval.ts)：MiniSearch（BM25，标题加权 2）
@@ -34,7 +35,7 @@
 - [引用](../../packages/core/src/citations.ts)：一次运行开始时给每个块一个全局编号，组内用自己块的全局编号，所以
   跨组不冲突。流式改写 `[n]`、`[n, m]` 为 `[n](cite:n)`，标记被拆在两次增量之间时先缓冲；不在 `sources` 里的编号原样
   留下并计入 `invalidCitations`。
-- 语言写在系统提示里。问答与 Agent 可以跟随最近一次提问的语言，看不出时用 `outputLang.tag`；总结没有提问，总是用 `tag`。
+- 语言写在系统提示里，单次调用的网页总结写在总结要求里。问答与 Agent 可以跟随最近一次提问的语言，看不出时用 `outputLang.tag`；总结没有提问，总是用 `tag`。
   提问里明确要求某种语言时以提问为准。
 - 用户的系统提示词（`instructions`）追加在内置提示词之后，并注明冲突时以内置规则为准；计入上下文预算。分段总结只加在合并那一次，
   视频总结不加，因为它的结果靠固定格式切分。
@@ -43,13 +44,15 @@
 
 - [runAgent](../../packages/core/src/agent.ts)：[ChatMessage](../../packages/core/src/chat.ts) 数组以本轮正在写的回答结束。
   每一步用 [contextFor](../../packages/core/src/projection.ts) 推导要发给模型的消息，调用一次 [Llm.step](model-gateway.md)。
-  用户附带的每页以一行 `<page tabId=… title="…" url="…" />` 放在问题前，标题和网址限长、转义；之前的回答去引用、工具正文去段落编号。中止或失败的回答丢弃未完成的末步，
+  用户附带的每页以一行 `<page tabId=… title="…" url="…" />` 放在问题前，标题和网址限长、转义；之前的 Agent 回答保留 `[n]` 与工具正文的编号；
+  问答的回答，以及编号连续之前存下的、来源与现在的列表对不上的 Agent 回答，仍去掉编号。中止或失败的回答丢弃未完成的末步，
   不发没有结果的调用，用户停止的另加说明。`data-sources`、`data-tabs`、`data-approval` 都不进入模型消息。
 - [agentTools](../../packages/core/src/agent-tools.ts)：`list_tabs({})` 返回本窗口标签页的 id、标题、网址、加载及授权状态；
   未授权网址只给 origin 和路径。完整地址放在本地 `data-tabs`，跨审批核对。
-  `read_tab({tabId, part?, query?})` 按约 3,000 tokens 分部，`part` 从 1 起；给了 `query` 则走 BM25，找不到不退回整页。
-  输出放在页面围栏里，正文和标签页列表都限 16,000 字符，截断时注明。每个段落以本回答的编号开头，
-  同一 `snapshotId` 和 `chunkId` 复用编号；来源另带 `tabId`、`documentId` 和页面标题，供面板定位。
+  `read_tab({tabId, part?, query?})` 按约 3,000 tokens 分部，`part` 从 1 起；读长页的第 1 部分时附各部分的标题与大小；给了 `query` 则走 BM25，
+  从最相关的段落给起并注明给了几段，找不到不退回整页。输出放在页面围栏里，正文限 4,000 估算 tokens，标签页列表限 16,000 字符，截断时注明。
+  段落编号在整个对话里连续：每条 Agent 回答的 `data-sources` 以上一条的列表开头，同一文档里 `snapshotId` 和 `chunkId` 都相同才复用编号，
+  所以可以引用以前读过的段落。同一标签页可能对应多个网页，步骤标题取最后一条；来源另带 `tabId`、`documentId` 和页面标题，供面板定位。
 
 ## 状态与生命周期
 
@@ -64,8 +67,9 @@ Agent 的 `update` 每次给后台完整的回答 parts 和调用记录；工具
 
 ## 约束
 
-- `core` 对 `perception` 只 `import type`。固定流程整篇预算 24k；Agent 每步按 `estimateTokens` 估算，预算 32k，
-  超出则把最近两次以外的工具正文替换成一行说明，保留本轮编号，不改会话原文。仍超出就 `failed: full`。
+- `core` 对 `perception` 只 `import type`。固定流程整篇预算 24k；Agent 按 `estimateTokens` 估算，预算
+  （`agentBudget`）是模型上下文窗口的 80%。新回答开始时已用超过三分之二，就把之前的工具正文换成一行说明、去掉推理，不改会话原文；
+  仍超出预算就 `failed: full`。回答途中不清理，剩余空间不足时 `read_tab` 只返回一句话，让模型先用读过的内容回答。
 - [AgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 由后台按窗口注入，负责站点限制、授权检查和 activeTab 探针；
   不支持的页面不能读，未加载的先等加载，已加载但没有访问权的等授权。只读本轮用户引用或工具列出的标签页，执行前再次核对窗口、地址
   （忽略 hash）和权限。快照只在本次运行内按标签页和地址复用。用户跳过的标签页本回答不再读。
@@ -74,7 +78,7 @@ Agent 的 `update` 每次给后台完整的回答 parts 和调用记录；工具
 ## 失败与兼容
 
 正常结束且本步有非空文字才 `done`。没有文字或调用失败为 `failed: error`，首步不支持工具为 `no-tools`，
-输出到上限或被过滤为 `cut-off`。服务商报上下文过长时把最近两次工具正文也替换后只重发一次，再失败为 `full`。
+输出到上限或被过滤为 `cut-off`。服务商报上下文过长时清掉已读的全部工具正文与推理后重发一次，没有可清的或再失败为 `full`。
 单次运行最多 20 步、10 分钟，用完为 `steps`，可继续；用户停止为 `stopped`。
 
 ## 验证
@@ -86,6 +90,7 @@ Agent 的 `update` 每次给后台完整的回答 parts 和调用记录；工具
 每次请求不超预算、进度单调、两组并发时取消、一组失败。
 
 [agent.test.ts](../../packages/core/src/agent.test.ts) 用脚本化 SSE 经真实 SDK 验证审批、跳过、中断恢复、旧引用隔离、
-URL 与窗口核对、预算和结束状态。`pnpm eval --replay` 用离线页面验证无页面问答、三组多页问答和三组跨标签页 Agent，
+URL 与窗口核对、预算和结束状态，并用 `expectOnlyAppends` 检查三轮提问、
+等待授权后继续、清理之后的请求都只在末尾追加。`pnpm eval --replay` 用离线页面验证无页面问答、三组多页问答和三组跨标签页 Agent，
 [回放报告](../../bench/eval/reports/2026-12-21-replay.md) 中这七项通过；长文总结沿用了被截断的历史录制，仍未通过。
 回放不衡量模型质量。

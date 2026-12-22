@@ -48,6 +48,8 @@
 - `step` 接收 `system`、`ModelMessage[]`、工具定义、`toolApproval` 和 `signal`，`isStepCount(1)` 限制为一步，
   `toolCallConcurrency: 1`。`toUIMessageStream` 发送推理（`sendReasoning: true`），快照里保留 reasoning part、文字与工具 part
   上的服务商元数据（Anthropic 签名、Gemini thought signature、Responses item id），由 [Agent 循环](agent-runtime.md)决定是否回传。
+- DeepSeek 要求带工具的请求传回之前每次工具调用的 `reasoning_content`，缺了返回 400（其文档，尚未实测）。历史里已没有推理时，
+  网关对 Chat 协议上会思考的 DeepSeek 模型补空字符串。
 - `CallRecord.model` 记"服务商名 / 模型 ID"，不再有 `tier`（旧记录里的 `tier` 仍能读出）。
 
 ## 检测、列模型与测试

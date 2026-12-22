@@ -30,15 +30,16 @@
   [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 注入。只列本窗口；未授权网址去掉查询与片段，
   完整列表留本地复核。用户消息中每个引用对应一行 `<page>`，含编号、标题和网址，不预读正文。本轮引用和 `list_tabs` 列出的标签页可用 `read_tab`，
   读页前重查窗口、网址、权限和加载状态。一次运行内复用快照；
-  可按部分或 BM25 读取，单次输出最多 16,000 个字符。回答内按快照和块复用编号，点击引用见[页面读取](page-reading.md)。
-- [投影](../../packages/core/src/projection.ts) 不把本地锚点和审批说明发给模型，历史答案去除旧编号。
-  预算是 32,000 估算 tokens 与模型上下文窗口一半中较小的一个；超出时只保留最近两个完整工具结果；服务商报上下文超长时
-  再省略这两个结果重试一次。只有实际省略了结果时，才在本回合插入一次本地 `data-trimmed` 提示，投影跳过它。
+  可按部分或 BM25 读取，单次输出最多 4,000 估算 tokens。段落编号在整个对话里连续，按快照和块复用，点击引用见[页面读取](page-reading.md)。
+- [投影](../../packages/core/src/projection.ts) 不把本地锚点和审批说明发给模型。之前的 Agent 回答按当时的样子原样发出，每次请求只在末尾追加，
+  服务商的前缀缓存才能命中。预算是模型上下文窗口的 80%，窗口未知时按 128,000 算。什么时候清理旧内容见[固定流程](fixed-flows.md#约束)。
+  清理时插入本地的 `data-trimmed`：它之前的工具正文与推理都不再发出。位置随会话存盘，重启后的请求相同。
   `toolFailed` 将没有 `<page>` 围栏的 `read_tab` 结果判为失败，仅影响展示，不替换发给模型的工具文字。
 - 推理与服务商状态：网关在每一步保留 reasoning part、文字 part 的 `providerMetadata` 与工具 part 的 `callProviderMetadata`
   （Anthropic thinking 块与签名、Gemini thought signature、Responses item id、DeepSeek `reasoning_content`），随回答保存，界面只显示
-  非空思考文字。回答元数据的 `source` 记下写它们的服务商 id、模型 ID 与协议。投影只对当前回合、且 `source` 与这次调用相同时
-  原样传回；否则全部去掉，之前的回合一律只发文字与工具结果。继续或审批后所选模型变了，
+  非空思考文字。回答元数据的 `source` 记下写它们的服务商 id、模型 ID 与协议。投影对 `source` 与这次调用相同的
+  Agent 回答原样传回，包括之前的回合；否则整份去掉，只发文字与工具结果。带着之前回合的推理被服务商以“请求无效”拒绝时
+  （Claude 的签名绑定它之前的内容），清理后重发一次。继续或审批后所选模型变了，
   [运行时](../../apps/extension/src/runtime/runtime.ts) 先用 `stripProviderState` 去掉已有的这些内容，再记下新的 `source`。
   压缩不改本机原文。读过的正文与列出的标签页信息随对话留在本机，详见[隐私说明](../privacy.md)。
 
