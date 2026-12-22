@@ -9,7 +9,7 @@ import {
   summarize,
   type TurnState,
 } from "@sidesloth/core";
-import { contextWindowOf, createLlm, providerOrigins } from "@sidesloth/llm";
+import { contextWindowOf, createLlm, providerOrigins, type Target } from "@sidesloth/llm";
 import { browser } from "wxt/browser";
 import { createAgentTabs } from "../platform/agent-tabs";
 import { createGuardedFetch } from "../platform/guarded-fetch";
@@ -45,14 +45,16 @@ async function readReference(
   return matchesPage(await current(), windowId, page) ? result.snapshot : "changed";
 }
 
+/** A model gateway that can only reach the provider's saved addresses. */
+export const guardedLlm = (target: Target) =>
+  createLlm(target, { fetch: createGuardedFetch(() => savedOrigins(target.provider.id)) });
+
 export async function execute(job: Execution): Promise<TurnState> {
   const { messages, target, signal, update, onRead } = job;
   const user = messages.at(-2);
   if (!user || !("windowId" in user.metadata)) throw Error("Missing question");
   const { windowId, mode, kind } = user.metadata;
-  const llm = createLlm(target, {
-    fetch: createGuardedFetch(() => savedOrigins(target.provider.id)),
-  });
+  const llm = guardedLlm(target);
   const opts = {
     signal,
     outputLang: browser.i18n.getUILanguage(),

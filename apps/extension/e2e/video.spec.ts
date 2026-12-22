@@ -1,0 +1,215 @@
+import { expect, type Page } from "@playwright/test";
+import type { browser } from "wxt/browser";
+import { test } from "./provider";
+import { ANSWER, box, serveVideos, VIDEO_A, VIDEO_B, VIDEO_SILENT } from "./video-page";
+
+declare const chrome: typeof browser;
+
+const settings = (helper: Page, value: object) =>
+  helper.evaluate((value) => chrome.storage.local.set({ "video-settings": value }), value);
+const registered = (helper: Page) =>
+  helper.evaluate(async () =>
+    (await chrome.scripting.getRegisteredContentScripts()).map((script) => script.id).sort(),
+  );
+const height = async (page: Page) => (await box(page).boundingBox())?.height ?? 0;
+
+test.beforeEach(async ({ context, panelTab }) => {
+  await serveVideos(context);
+  await expect.poll(() => registered(panelTab)).toEqual(["video-bilibili", "video-youtube"]);
+});
+
+test("a video is summarized by itself in a box that keeps its height, seeks and is remembered", async ({
+  page,
+  provider,
+}) => {
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  const call = await provider.next();
+  expect(call.body).toContain("Sentence 12 about cold rooms.");
+  expect(call.body).toContain("[2] (0:40)");
+  await expect(box(page).getByRole("status")).toHaveText("Reading captions");
+  call.write(ANSWER[0]);
+  await expect(box(page).getByText("seal them first")).toBeVisible();
+  const limit = Math.min(420, (page.viewportSize()?.height ?? 0) * 0.55);
+  expect(await height(page)).toBeCloseTo(limit, 0);
+  call.write("Filler. ".repeat(400));
+  await expect(box(page).getByText("Filler.")).toBeVisible();
+  expect(await height(page)).toBeCloseTo(limit, 0);
+  call.finish(`\n\n${ANSWER[1]}`);
+  await expect(box(page).getByText("main-model")).toBeVisible();
+  expect(await height(page)).toBeLessThanOrEqual(limit + 1);
+  expect(await page.locator("#secondary > :first-child").getAttribute("data-site")).toBe("youtube");
+
+  await box(page).getByRole("tab", { name: "Chapters" }).click();
+  const chapter = box(page).getByRole("button", { name: "2:00" });
+  await expect(chapter).toBeVisible();
+  await chapter.click();
+  expect(await page.evaluate(() => document.querySelector("video")?.currentTime)).toBe(120);
+  await page.evaluate(() =>
+    document.querySelector("video")?.dispatchEvent(new Event("timeupdate")),
+  );
+  await expect(box(page).locator(".now")).toHaveText("2:00What to fix");
+
+  await page.reload();
+  await expect(box(page).getByText("Saved summary · main-model")).toBeVisible();
+  await expect(box(page).getByText("Most cold comes from leaks.")).toBeVisible();
+  expect(provider.calls).toHaveLength(1);
+});
+
+test("moving to another video drops the old answer and starts the new one", async ({
+  page,
+  provider,
+}) => {
+  await page.goto("https://www.youtube.com/");
+  await page.bringToFront();
+  await expect(box(page)).toHaveCount(0);
+  await page.evaluate((url) => Reflect.get(window, "open_video")(url), VIDEO_A);
+  const first = await provider.next();
+  first.write("Old answer.");
+  await expect(box(page).getByText("Old answer.")).toBeVisible();
+  await page.evaluate((url) => Reflect.get(window, "open_video")(url), VIDEO_B);
+  const second = await provider.next();
+  await expect.poll(() => first.closed()).toBe(true);
+  second.finish(ANSWER.join(""));
+  await expect(box(page).getByText("Most cold comes from leaks.")).toBeVisible();
+  await expect(box(page).getByText("Old answer.")).toHaveCount(0);
+  await page.evaluate(() => Reflect.get(window, "open_video")("/"));
+  await expect(box(page)).toHaveCount(0);
+});
+
+test("a tab in the background waits, and a private video waits for a real click", async ({
+  context,
+  page,
+  panelTab,
+  provider,
+}) => {
+  await context.addInitScript(() => {
+    if (location.hostname === "www.youtube.com")
+      addEventListener("DOMContentLoaded", () => Reflect.set(window, "isPrivate", true));
+  });
+  await panelTab.bringToFront();
+  const opened = context.waitForEvent("page");
+  await panelTab.evaluate((url) => chrome.tabs.create({ url, active: false }), VIDEO_A);
+  const video = await opened;
+  await video.waitForLoadState();
+  await page.waitForTimeout(500);
+  await expect(box(video)).toHaveCount(0);
+  await video.bringToFront();
+  const start = box(video).getByRole("button", { name: "Summarize", exact: true });
+  await expect(start).toBeVisible();
+  await video.evaluate(() => {
+    const host = document.querySelector("[data-sidesloth-video]");
+    host?.shadowRoot?.querySelector<HTMLElement>(".note button")?.click();
+  });
+  await page.waitForTimeout(300);
+  expect(provider.calls).toHaveLength(0);
+  await start.click();
+  (await provider.next()).finish(ANSWER.join(""));
+  await expect(box(video).getByText("main-model")).toBeVisible();
+});
+
+test("an ad is waited out; stopping keeps the text without saving it", async ({
+  page,
+  provider,
+}) => {
+  await page.addInitScript(() => {
+    addEventListener("DOMContentLoaded", () =>
+      document.getElementById("movie_player")?.classList.add("ad-showing"),
+    );
+  });
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  await expect(box(page).getByRole("status")).toHaveText("Waiting for the ad to end");
+  expect(provider.calls).toHaveLength(0);
+  await page.evaluate(() =>
+    document.getElementById("movie_player")?.classList.remove("ad-showing"),
+  );
+  const call = await provider.next();
+  call.write(ANSWER[0]);
+  await expect(box(page).getByText("seal them first")).toBeVisible();
+  await box(page).getByRole("button", { name: "Stop" }).click();
+  await expect.poll(() => call.closed()).toBe(true);
+  await expect(box(page).getByText("Stopped")).toBeVisible();
+  await expect(box(page).getByText("seal them first")).toBeVisible();
+  await page.evaluate((url) => Reflect.get(window, "open_video")(url), VIDEO_B);
+  await provider.next();
+  await page.evaluate((url) => Reflect.get(window, "open_video")(url), VIDEO_A);
+  await provider.next();
+});
+
+test("the box follows a narrow window and the page's dark look, and keeps its keys", async ({
+  page,
+  provider,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  (await provider.next()).finish(ANSWER.join(""));
+  await expect(box(page).getByText("main-model")).toBeVisible();
+  const card = box(page).locator(".card");
+  await expect(card).not.toHaveClass(/dark/);
+  await page.evaluate(() => document.documentElement.classList.add("night"));
+  await expect(card).toHaveClass(/dark/);
+  await page.setViewportSize({ width: 800, height: 800 });
+  await expect(page.locator("ytd-watch-metadata + [data-sidesloth-video]")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator("#secondary > [data-sidesloth-video]:first-child")).toBeVisible();
+  await box(page).getByRole("tab", { name: "Chapters" }).focus();
+  await page.keyboard.press("k");
+  await page.keyboard.press("Enter");
+  await expect(box(page).getByRole("button", { name: "2:00" })).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "keys"))).toEqual([]);
+  await page.locator("#list").click();
+  await page.keyboard.press("k");
+  expect(await page.evaluate(() => Reflect.get(window, "keys"))).toEqual(["k"]);
+});
+
+test("without readable captions the box is one line, and a failed read can be tried again", async ({
+  context,
+  page,
+  provider,
+}) => {
+  const site = await serveVideos(context);
+  site.refuse = true;
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  await expect(box(page).getByText("could not be read")).toBeVisible();
+  expect(await height(page)).toBeLessThan(130);
+  site.refuse = false;
+  await box(page).getByRole("button", { name: "Try again" }).click();
+  (await provider.next()).finish(ANSWER.join(""));
+  await expect(box(page).getByText("main-model")).toBeVisible();
+  await page.evaluate((url) => Reflect.get(window, "open_video")(url), VIDEO_SILENT);
+  await expect(box(page).getByText("no captions to summarize")).toBeVisible();
+  expect(provider.calls).toHaveLength(1);
+});
+
+test("the menu turns automatic summaries off and hides the box", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  (await provider.next()).finish(ANSWER.join(""));
+  await expect(box(page).getByText("main-model")).toBeVisible();
+  await box(page).getByRole("button", { name: "More" }).click();
+  await box(page).getByRole("menuitemcheckbox").click();
+  await expect
+    .poll(() => panelTab.evaluate(() => chrome.storage.local.get("video-settings")))
+    .toEqual({ "video-settings": { auto: false, youtube: true, bilibili: true } });
+  await page.evaluate((url) => Reflect.get(window, "open_video")(url), VIDEO_B);
+  await expect(box(page).getByRole("button", { name: "Summarize", exact: true })).toBeVisible();
+  expect(await height(page)).toBeLessThan(130);
+
+  await box(page).getByRole("button", { name: "More" }).click();
+  await box(page).getByRole("menuitem", { name: "Hide on this site" }).click();
+  await expect(box(page).getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect.poll(() => registered(panelTab)).toEqual(["video-bilibili"]);
+  await page.goto(VIDEO_B);
+  await page.waitForTimeout(500);
+  await expect(box(page)).toHaveCount(0);
+  await settings(panelTab, { auto: true, youtube: true, bilibili: true });
+  await expect.poll(() => registered(panelTab)).toEqual(["video-bilibili", "video-youtube"]);
+  expect(provider.calls).toHaveLength(1);
+});

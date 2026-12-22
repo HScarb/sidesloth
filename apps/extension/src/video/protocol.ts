@@ -1,0 +1,40 @@
+// What the box on a video page and the background say to each other over one
+// port. One connection carries one request; closing it stops the work.
+import type { LlmErrorKind } from "@sidesloth/llm";
+
+export const VIDEO_PORT = "sidesloth-video";
+
+export type VideoRequest =
+  /**
+   * auto: the page was opened. user: the reader asked. fresh: again, ignoring
+   * the saved one. key names the video the box is for; the background only
+   * uses it to wait until the tab's own address says the same.
+   */
+  | { type: "start"; mode: "auto" | "user" | "fresh"; key: string }
+  | { type: "auto"; value: boolean }
+  | { type: "show"; value: boolean }
+  | { type: "options" };
+
+/** Why an opened page waits for a click. */
+export type ManualReason = "off" | "private" | "long";
+export type VideoFailure =
+  | "no-captions"
+  | "login-required"
+  | "ad"
+  | "changed"
+  | "unavailable"
+  | "no-provider"
+  | "settings-unreadable"
+  | "cut-off"
+  | LlmErrorKind;
+
+export type VideoEvent =
+  | { type: "ready"; auto: boolean }
+  /** The reader turned the box off for this site. */
+  | { type: "hidden" }
+  | { type: "manual"; reason: ManualReason }
+  | { type: "progress"; done: number; total: number }
+  /** An increment of the answer; times are already links like [2:15](time:135). */
+  | { type: "text"; text: string }
+  | { type: "done"; model: string; cached: boolean }
+  | { type: "failed"; reason: VideoFailure };

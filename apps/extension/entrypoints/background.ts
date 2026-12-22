@@ -1,7 +1,9 @@
 import "../src/platform/zod-jitless";
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
+import { readCaptions } from "../src/platform/captions";
 import { createChatStore } from "../src/platform/chat-store";
+import { openOptions } from "../src/platform/open-options";
 import { createChromePageAccess } from "../src/platform/page-access";
 import {
   attachSchema,
@@ -11,8 +13,12 @@ import {
   sendMessage,
 } from "../src/platform/protocol";
 import { loadTarget, removeLegacySettings } from "../src/platform/settings";
-import { execute } from "../src/runtime/execute";
+import { execute, guardedLlm } from "../src/runtime/execute";
 import { createRuntime } from "../src/runtime/runtime";
+import { VIDEO_PORT } from "../src/video/protocol";
+import { syncVideoScripts } from "../src/video/register";
+import { serveVideo } from "../src/video/serve";
+import { clearSummaries, watchVideoSettings } from "../src/video/storage";
 
 /** The sender's page in this extension, compared by origin and path: the options page has a hash. */
 function fromPage(
@@ -53,6 +59,7 @@ export default defineBackground(() => {
     summaryTitle: (title) => browser.i18n.getMessage("chat_summary_title", [title]),
     notify: (change) => channel.postMessage(change),
     async clearSelections() {
+      await clearSummaries();
       const keys = Object.keys(await browser.storage.session.get(null));
       await browser.storage.session.remove(
         keys.filter((key) => key.startsWith("panel:conversation:")),
@@ -67,6 +74,13 @@ export default defineBackground(() => {
     return runtime.command(request.data);
   });
   browser.runtime.onConnect.addListener((port) => {
+    if (port.name === VIDEO_PORT)
+      return serveVideo(port, {
+        captions: readCaptions,
+        target: loadTarget,
+        llm: guardedLlm,
+        openOptions,
+      });
     if (port.name !== "chat" || !fromPanel(port.sender)) {
       port.disconnect();
       return;
@@ -104,7 +118,10 @@ export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(() => {
     void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
     void removeLegacySettings();
+    void syncVideoScripts();
   });
+  browser.runtime.onStartup.addListener(() => void syncVideoScripts());
+  watchVideoSettings(() => void syncVideoScripts());
 
   browser.action.onClicked.addListener((tab) => {
     if (tab.id === undefined) return;

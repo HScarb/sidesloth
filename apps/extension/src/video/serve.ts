@@ -1,0 +1,177 @@
+// The background side of the box: checks who asks, reads the captions, streams
+// the summary back and keeps finished ones.
+import { matchVideo, toVideoDoc, type VideoRef, videoKey } from "@sidesloth/adapters";
+import { summarize } from "@sidesloth/core";
+import { linkTimes } from "@sidesloth/core/video";
+import { contextWindowOf, displayName, type Llm, type Target } from "@sidesloth/llm";
+import { type Browser, browser } from "wxt/browser";
+import * as z from "zod/mini";
+import type { readCaptions } from "../platform/captions";
+import type { TargetRead } from "../platform/settings";
+import type { VideoEvent, VideoRequest } from "./protocol";
+import { findSummary, loadVideoSettings, saveSummary, updateVideoSettings } from "./storage";
+
+const LONG_SECONDS = 2 * 60 * 60;
+/** Chrome stops an idle background after 30 seconds, also while a model is thinking. */
+const PING_MS = 20_000;
+/** A page learns of its new address slightly before the browser's tab list does. */
+const SETTLE_MS = 1500;
+
+const requestSchema: z.ZodMiniType<VideoRequest> = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("start"), mode: z.enum(["auto", "user", "fresh"]), key: z.string() }),
+  z.object({ type: z.literal("auto"), value: z.boolean() }),
+  z.object({ type: z.literal("show"), value: z.boolean() }),
+  z.object({ type: z.literal("options") }),
+]);
+
+type Services = {
+  captions: typeof readCaptions;
+  target(): Promise<TargetRead>;
+  llm(target: Target): Llm;
+  openOptions(): Promise<void>;
+};
+type Start = Extract<VideoRequest, { type: "start" }>["mode"];
+type Job = {
+  tabId: number;
+  video: VideoRef;
+  url: string;
+  mode: Start;
+  signal: AbortSignal;
+  post(event: VideoEvent): void;
+};
+
+/** The tab's address now, not one a message claims. */
+async function playing(tabId: number) {
+  const url = (await browser.tabs.get(tabId).catch(() => undefined))?.url ?? "";
+  const video = matchVideo(url);
+  return video && { url, video };
+}
+
+async function waitFor(tabId: number, key: string, signal: AbortSignal) {
+  for (const end = Date.now() + SETTLE_MS; !signal.aborted; ) {
+    const page = await playing(tabId);
+    if (page && videoKey(page.video) === key) return page;
+    if (Date.now() >= end) return null;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return null;
+}
+
+async function start(job: Job, services: Services) {
+  const { mode, post, signal, video } = job;
+  const key = videoKey(video);
+  const settings = await loadVideoSettings();
+  if (!settings[video.site]) return post({ type: "hidden" });
+  post({ type: "ready", auto: settings.auto });
+  const saved = mode === "fresh" ? undefined : await findSummary(key);
+  if (saved) {
+    post({ type: "text", text: saved.text });
+    return post({ type: "done", model: saved.model, cached: true });
+  }
+  if (mode === "auto" && !settings.auto) return post({ type: "manual", reason: "off" });
+  const read = await services.target();
+  if (read.status !== "ok") return post({ type: "failed", reason: "settings-unreadable" });
+  if (!read.target) return post({ type: "failed", reason: "no-provider" });
+
+  const { result } = await services.captions(job.tabId);
+  if (signal.aborted) return;
+  if (!result.ok) return post({ type: "failed", reason: result.reason });
+  const now = await playing(job.tabId);
+  if (!now || videoKey(now.video) !== key) return post({ type: "failed", reason: "changed" });
+  const { captions } = result;
+  if (mode === "auto") {
+    if (captions.isPrivate) return post({ type: "manual", reason: "private" });
+    if ((captions.cues.at(-1)?.end ?? 0) > LONG_SECONDS)
+      return post({ type: "manual", reason: "long" });
+  }
+  await write(job, toVideoDoc(captions, job.url), read.target, services.llm(read.target));
+}
+
+async function write(
+  { post, signal, video }: Job,
+  doc: ReturnType<typeof toVideoDoc>,
+  target: Target,
+  llm: Llm,
+) {
+  const starts = doc.chunks.map((chunk) => chunk.time?.start);
+  const model = displayName(target.model);
+  let text = "";
+  const flow = summarize(doc, llm, {
+    signal,
+    outputLang: browser.i18n.getUILanguage(),
+    contextTokens: contextWindowOf(target.model) ?? undefined,
+  });
+  for await (const event of flow) {
+    if (signal.aborted) return;
+    if (event.type === "progress") post({ type: "progress", done: event.done, total: event.total });
+    else if (event.type === "text") {
+      const part = linkTimes(event.text, starts);
+      text += part;
+      post({ type: "text", text: part });
+    } else if (event.type === "end") {
+      if (event.outcome !== "success")
+        return post({ type: "failed", reason: event.error?.kind ?? "unknown" });
+      if (event.finish === "length" || event.finish === "content-filter")
+        return post({ type: "failed", reason: "cut-off" });
+      if (!text.trim()) return post({ type: "failed", reason: "unknown" });
+      await saveSummary({ key: videoKey(video), text, model });
+      post({ type: "done", model, cached: false });
+    }
+  }
+}
+
+async function handle(
+  request: VideoRequest,
+  tabId: number,
+  signal: AbortSignal,
+  post: (event: VideoEvent) => void,
+  services: Services,
+) {
+  if (request.type === "start") {
+    const page = await waitFor(tabId, request.key, signal);
+    if (!page) return post({ type: "failed", reason: "changed" });
+    return start({ ...page, tabId, mode: request.mode, signal, post }, services);
+  }
+  const page = await playing(tabId);
+  if (!page) return;
+  switch (request.type) {
+    case "auto":
+      return updateVideoSettings({ auto: request.value });
+    case "show":
+      return updateVideoSettings({ [page.video.site]: request.value });
+    case "options":
+      return services.openOptions();
+  }
+}
+
+/** Takes one request from a box and closes the port when it is answered. */
+export function serveVideo(port: Browser.runtime.Port, services: Services) {
+  const { sender } = port;
+  const tabId = sender?.tab?.id;
+  if (sender?.id !== browser.runtime.id || sender.frameId !== 0 || tabId === undefined)
+    return port.disconnect();
+  const abort = new AbortController();
+  const ping = setInterval(() => void browser.runtime.getPlatformInfo(), PING_MS);
+  const stop = () => {
+    clearInterval(ping);
+    abort.abort();
+  };
+  port.onDisconnect.addListener(stop);
+  const receive = (message: unknown) => {
+    port.onMessage.removeListener(receive);
+    const post = (event: VideoEvent) => {
+      if (!abort.signal.aborted) port.postMessage(event);
+    };
+    const request = requestSchema.safeParse(message);
+    const work = request.success
+      ? handle(request.data, tabId, abort.signal, post, services)
+      : Promise.resolve();
+    void work
+      .catch(() => post({ type: "failed", reason: "unknown" }))
+      .finally(() => {
+        if (!abort.signal.aborted) port.disconnect();
+        stop();
+      });
+  };
+  port.onMessage.addListener(receive);
+}

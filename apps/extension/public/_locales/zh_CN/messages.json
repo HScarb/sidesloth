@@ -540,10 +540,59 @@
   },
   "options_clear_title": { "message": "删除所有对话" },
   "options_clear_hint": {
-    "message": "删除历史里的全部对话，包括 Agent 读到的页面内容。正在生成的回答会先停止。已经发给模型服务商的内容不能撤回。"
+    "message": "删除历史里的全部对话，包括 Agent 读到的页面内容，以及保存的视频总结。正在生成的回答会先停止。已经发给模型服务商的内容不能撤回。"
   },
   "options_clear_confirm": { "message": "删除全部对话？删除后不能恢复。" },
   "options_clear_all": { "message": "删除全部" },
   "options_cleared": { "message": "已删除所有对话" },
-  "options_clear_failed": { "message": "对话没能删除，再试一次。" }
+  "options_clear_failed": { "message": "对话没能删除，再试一次。" },
+  "video_title": { "message": "视频总结" },
+  "video_tab_summary": { "message": "总结" },
+  "video_tab_chapters": { "message": "章节" },
+  "video_reading": { "message": "正在读取字幕" },
+  "video_groups": {
+    "message": "视频较长，分段总结 $DONE$/$TOTAL$",
+    "placeholders": { "done": { "content": "$1" }, "total": { "content": "$2" } }
+  },
+  "video_writing": { "message": "正在总结" },
+  "video_ad": { "message": "等待广告结束" },
+  "video_stopped": { "message": "已停止" },
+  "video_stop": { "message": "停止" },
+  "video_redo": { "message": "重新生成" },
+  "video_more": { "message": "更多" },
+  "video_fold": { "message": "收起" },
+  "video_unfold": { "message": "展开" },
+  "video_auto": { "message": "打开视频时自动总结" },
+  "video_hide": { "message": "在这个网站上隐藏" },
+  "video_hidden": { "message": "已隐藏，可以在设置页恢复。" },
+  "video_undo": { "message": "撤销" },
+  "video_start": { "message": "总结" },
+  "video_manual_off": { "message": "读取字幕，总结这个视频。" },
+  "video_manual_private": { "message": "这是私享视频，点了才会把字幕发给模型。" },
+  "video_manual_long": { "message": "视频超过 2 小时，总结会多次请求模型。" },
+  "video_chapters_later": { "message": "整体总结写完后开始写章节。" },
+  "video_chapters_none": { "message": "这次没有生成章节，可以重新生成。" },
+  "video_seek": { "message": "跳到 $TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "video_copy": { "message": "复制" },
+  "video_saved": {
+    "message": "上次的总结 · $MODEL$",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "video_retry": { "message": "重试" },
+  "video_read_again": { "message": "重新读取" },
+  "video_settings": { "message": "去设置" },
+  "video_no_captions": { "message": "这个视频没有字幕，无法总结。" },
+  "video_login": { "message": "登录 B 站后才能读取字幕。" },
+  "video_ad_long": { "message": "广告还没结束，结束后请重试。" },
+  "video_unavailable": { "message": "没能读取这个视频的字幕。" },
+  "video_interrupted": { "message": "总结中断了。" },
+  "video_updated": { "message": "扩展已更新，刷新页面后可用。" },
+  "options_video_title": { "message": "视频总结" },
+  "options_video_hint": {
+    "message": "在 YouTube 和 B 站的视频页显示总结框。字幕会发给你选中的模型服务商，费用由你的 Key 承担。"
+  },
+  "options_video_auto": { "message": "打开视频时自动总结" },
+  "options_video_youtube": { "message": "在 YouTube 显示" },
+  "options_video_bilibili": { "message": "在 B 站显示" },
+  "options_video_failed": { "message": "设置没能保存，再试一次。" }
 }

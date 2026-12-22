@@ -1,0 +1,189 @@
+import { createFakeLlm } from "@sidesloth/llm/testing";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { type Browser, browser } from "wxt/browser";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { testTarget } from "../testing/models";
+import type { VideoEvent, VideoRequest } from "./protocol";
+import { serveVideo } from "./serve";
+import { loadVideoSettings, updateVideoSettings } from "./storage";
+
+const URL_A = "https://www.youtube.com/watch?v=abcdefghijk";
+const KEY_A = "youtube:abcdefghijk:1";
+const answer = "概述。\n\n- **要点**：说明\n\n### 开头 [1]\n- 第二段 [2] [7]";
+
+function setup() {
+  let url = URL_A;
+  let end = 90;
+  let isPrivate = false;
+  let gate = Promise.resolve();
+  const llm = createFakeLlm(() => ({ text: [answer], gate: () => gate }));
+  const captions = vi.fn(async () => ({
+    result: {
+      ok: true as const,
+      captions: {
+        title: "T",
+        lang: "zh",
+        isPrivate,
+        cues: [
+          { start: 0, end: 40, text: "先看窗缝" },
+          { start: 50, end, text: "再看门底" },
+        ],
+      },
+    },
+  }));
+  const services = {
+    captions: captions as unknown as Parameters<typeof serveVideo>[1]["captions"],
+    target: vi.fn(async () => ({ status: "ok" as const, target: testTarget() as never })),
+    llm: () => llm,
+    openOptions: vi.fn(async () => undefined),
+  };
+  vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("zh-CN");
+  vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async () => ({ url }) as Browser.tabs.Tab);
+
+  const connect = (sender: object = {}) => {
+    const events: VideoEvent[] = [];
+    let receive: (message: unknown) => void = () => undefined;
+    let leave: () => void = () => undefined;
+    let close: () => void = () => undefined;
+    const closed = new Promise<void>((resolve) => {
+      close = resolve;
+    });
+    const port = {
+      sender: { id: browser.runtime.id, frameId: 0, tab: { id: 5 }, ...sender },
+      onDisconnect: { addListener: (listener: () => void) => (leave = listener) },
+      onMessage: { addListener: (l: typeof receive) => (receive = l), removeListener: vi.fn() },
+      postMessage: (event: VideoEvent) => events.push(event),
+      disconnect: vi.fn(() => close()),
+    };
+    serveVideo(port as unknown as Browser.runtime.Port, services);
+    return { events, port, closed, send: (m: VideoRequest) => receive(m), leave: () => leave() };
+  };
+  const run = async (mode: "auto" | "user" | "fresh" = "auto", key = KEY_A) => {
+    const box = connect();
+    box.send({ type: "start", mode, key });
+    await box.closed;
+    return box.events;
+  };
+  return {
+    run,
+    connect,
+    llm,
+    captions,
+    services,
+    hold: (until: Promise<void>) => {
+      gate = until;
+    },
+    set: (over: { url?: string; end?: number; isPrivate?: boolean }) => {
+      url = over.url ?? url;
+      end = over.end ?? end;
+      isPrivate = over.isPrivate ?? isPrivate;
+    },
+  };
+}
+
+beforeEach(() => fakeBrowser.reset());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+test("an opened video is summarized with real times, and shown again without another request", async () => {
+  const { run, llm, captions } = setup();
+  const text = "概述。\n\n- **要点**：说明\n\n### 开头 [0:00](time:0)\n- 第二段 [0:50](time:50)";
+  const events = await run();
+  expect(events[0]).toEqual({ type: "ready", auto: true });
+  expect(events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("")).toBe(text);
+  expect(events.at(-1)).toEqual({ type: "done", model: "test", cached: false });
+  expect(await run()).toEqual([
+    { type: "ready", auto: true },
+    { type: "text", text },
+    { type: "done", model: "test", cached: true },
+  ]);
+  expect(llm.calls).toHaveLength(1);
+  expect(captions).toHaveBeenCalledTimes(1);
+  await run("fresh");
+  expect(llm.calls).toHaveLength(2);
+});
+
+test("a saved summary is shown whatever model is chosen now, even none", async () => {
+  const { run, services } = setup();
+  await run();
+  services.target.mockResolvedValue({ status: "ok", target: null as never });
+  expect((await run()).at(-1)).toMatchObject({ type: "done", cached: true });
+  expect((await run("fresh")).at(-1)).toEqual({ type: "failed", reason: "no-provider" });
+});
+
+test.each([
+  ["off", {}],
+  ["private", { isPrivate: true }],
+  ["long", { end: 7201 }],
+] as const)("%s: the model is asked only after a click", async (reason, over) => {
+  const { run, set, llm } = setup();
+  if (reason === "off") await updateVideoSettings({ auto: false });
+  set(over);
+  expect((await run()).at(-1)).toEqual({ type: "manual", reason });
+  expect(llm.calls).toHaveLength(0);
+  expect((await run("user")).at(-1)).toMatchObject({ type: "done" });
+});
+
+test("leaving stops the model at once and nothing is saved", async () => {
+  const { connect, llm, run, hold } = setup();
+  let release = () => undefined as void;
+  hold(new Promise((resolve) => (release = resolve)));
+  const box = connect();
+  box.send({ type: "start", mode: "auto", key: KEY_A });
+  await vi.waitFor(() => expect(llm.calls).toHaveLength(1));
+  const seen = box.events.length;
+  box.leave();
+  release();
+  expect(llm.calls[0]?.signal.aborted).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(box.events).toHaveLength(seen);
+  await run();
+  expect(llm.calls).toHaveLength(2);
+});
+
+test("the tab's own address decides: a slow one is waited for, another one is refused", async () => {
+  const { run, set, llm } = setup();
+  const other = "https://www.youtube.com/watch?v=other-video";
+  setTimeout(() => set({ url: other }), 100);
+  expect((await run("auto", "youtube:other-video:1")).at(-1)).toMatchObject({ type: "done" });
+  vi.useFakeTimers();
+  const refused = run("fresh");
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(await refused).toEqual([{ type: "failed", reason: "changed" }]);
+  expect(llm.calls).toHaveLength(1);
+});
+
+test("captions that arrive after the tab moved on are not sent to the model", async () => {
+  const { run, set, llm, captions } = setup();
+  const read = captions.getMockImplementation();
+  captions.mockImplementation(async () => {
+    set({ url: "https://www.youtube.com/watch?v=other-video" });
+    return (read as NonNullable<typeof read>)();
+  });
+  expect((await run()).at(-1)).toEqual({ type: "failed", reason: "changed" });
+  expect(llm.calls).toHaveLength(0);
+});
+
+test("only the main frame of a tab in this extension is served", () => {
+  const { connect } = setup();
+  for (const sender of [{ id: "another" }, { frameId: 3 }, { tab: undefined }])
+    expect(connect(sender).port.disconnect).toHaveBeenCalled();
+  expect(connect().port.disconnect).not.toHaveBeenCalled();
+});
+
+test("the box can switch automatic summaries off and hide itself on its own site only", async () => {
+  const { connect, run, llm } = setup();
+  for (const request of [
+    { type: "auto", value: false },
+    { type: "show", value: false },
+  ] as const) {
+    const box = connect();
+    box.send(request);
+    await box.closed;
+  }
+  expect(await loadVideoSettings()).toEqual({ auto: false, youtube: false, bilibili: true });
+  expect(await run("user")).toEqual([{ type: "hidden" }]);
+  expect(llm.calls).toHaveLength(0);
+});

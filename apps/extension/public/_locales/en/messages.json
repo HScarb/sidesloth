@@ -580,10 +580,65 @@
   },
   "options_clear_title": { "message": "Delete all conversations" },
   "options_clear_hint": {
-    "message": "Deletes every conversation in the history, including page content Agent mode read. Answers being written are stopped first. What was already sent to model providers cannot be taken back."
+    "message": "Deletes every conversation in the history, including page content Agent mode read, and the saved video summaries. Answers being written are stopped first. What was already sent to model providers cannot be taken back."
   },
   "options_clear_confirm": { "message": "Delete all conversations? This cannot be undone." },
   "options_clear_all": { "message": "Delete all" },
   "options_cleared": { "message": "All conversations deleted" },
-  "options_clear_failed": { "message": "The conversations could not be deleted. Try again." }
+  "options_clear_failed": { "message": "The conversations could not be deleted. Try again." },
+  "video_title": { "message": "Video summary" },
+  "video_tab_summary": { "message": "Summary" },
+  "video_tab_chapters": { "message": "Chapters" },
+  "video_reading": { "message": "Reading captions" },
+  "video_groups": {
+    "message": "Long video, summarizing part $DONE$/$TOTAL$",
+    "placeholders": { "done": { "content": "$1" }, "total": { "content": "$2" } }
+  },
+  "video_writing": { "message": "Summarizing" },
+  "video_ad": { "message": "Waiting for the ad to end" },
+  "video_stopped": { "message": "Stopped" },
+  "video_stop": { "message": "Stop" },
+  "video_redo": { "message": "Summarize again" },
+  "video_more": { "message": "More" },
+  "video_fold": { "message": "Collapse" },
+  "video_unfold": { "message": "Expand" },
+  "video_auto": { "message": "Summarize when a video opens" },
+  "video_hide": { "message": "Hide on this site" },
+  "video_hidden": { "message": "Hidden. You can bring it back in settings." },
+  "video_undo": { "message": "Undo" },
+  "video_start": { "message": "Summarize" },
+  "video_manual_off": { "message": "Read the captions and summarize this video." },
+  "video_manual_private": {
+    "message": "This video is private. Its captions go to the model only after you click."
+  },
+  "video_manual_long": {
+    "message": "This video is over 2 hours long, so a summary takes several model requests."
+  },
+  "video_chapters_later": { "message": "Chapters follow once the summary is written." },
+  "video_chapters_none": {
+    "message": "No chapters were written this time. You can summarize again."
+  },
+  "video_seek": { "message": "Jump to $TIME$", "placeholders": { "time": { "content": "$1" } } },
+  "video_copy": { "message": "Copy" },
+  "video_saved": {
+    "message": "Saved summary · $MODEL$",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "video_retry": { "message": "Try again" },
+  "video_read_again": { "message": "Read again" },
+  "video_settings": { "message": "Open settings" },
+  "video_no_captions": { "message": "This video has no captions to summarize." },
+  "video_login": { "message": "Sign in to Bilibili to read captions." },
+  "video_ad_long": { "message": "The ad is still playing. Try again when it ends." },
+  "video_unavailable": { "message": "The captions of this video could not be read." },
+  "video_interrupted": { "message": "The summary was interrupted." },
+  "video_updated": { "message": "The extension was updated. Reload the page to use it." },
+  "options_video_title": { "message": "Video summaries" },
+  "options_video_hint": {
+    "message": "Shows a summary box on YouTube and Bilibili video pages. Captions go to the model provider you selected, at your key's cost."
+  },
+  "options_video_auto": { "message": "Summarize when a video opens" },
+  "options_video_youtube": { "message": "Show on YouTube" },
+  "options_video_bilibili": { "message": "Show on Bilibili" },
+  "options_video_failed": { "message": "The setting was not saved. Try again." }
 }
