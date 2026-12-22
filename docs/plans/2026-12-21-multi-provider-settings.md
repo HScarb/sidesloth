@@ -473,3 +473,4 @@ Anthropic 接口的中转；Gemini；本机 Ollama）；两把 key 中第一把�
 | 2026-12-21 | 侧边栏首屏 63.2 → 70.7 kB gz 由 owner 接受（§5，原写"不变或变小"）；设置页实现中的取舍见[设置页参考](../subsystems/settings-page.md) | owner 同意（2026-12-21 会话中） |
 | 2026-12-21 | §3.3 的"界面不显示 reasoning part"改为由[展示 Agent 的动作](2026-12-21-agent-activity-display.md)决定；回传给模型的规则不变 | owner 同意（2026-12-21 会话中，要求写新计划展示思考） |
 | 2026-12-22 | §3.3“之前的回合一律去掉”由[省 token](2026-12-22-prompt-cache.md) §3.5 取代：同一模型的之前各轮也传回推理内容 | owner |
+| 2026-12-22 | §2“以后做”里的图片输入与能力标记由[加号菜单：网页、截图与文件](2026-12-22-composer-attachments.md)实现 | owner |
