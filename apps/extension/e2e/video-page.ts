@@ -9,6 +9,8 @@ export const VIDEO_B = "https://www.youtube.com/watch?v=bbbbbbbbbbb";
 export const html = `<!doctype html><title>Video</title>
 <style>
   html { background: #fff; font-size: 10px } html.night { background: #0f0f0f }
+  /* The site resets every div, which beats a plain :host rule. */
+  div { margin: 0; padding: 0; border: 0; background: transparent }
   body { margin: 0 } #columns { display: flex } #primary { flex: 1 } #secondary { width: 400px }
 </style>
 <div id="top"></div>

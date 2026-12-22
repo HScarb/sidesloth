@@ -4,10 +4,11 @@
 :host {
   all: initial;
   display: block;
-  margin: 0 0 16px;
+  /* Page rules beat :host, and YouTube resets the margin of every div. */
+  margin: 0 0 20px !important;
 }
 :host([data-site="bilibili"]) {
-  margin: 0 0 18px;
+  margin: 0 0 18px !important;
 }
 * {
   box-sizing: border-box;

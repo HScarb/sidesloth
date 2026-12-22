@@ -155,6 +155,9 @@ test("the box follows a narrow window and the page's dark look, and keeps its ke
   await expect(page.locator("ytd-watch-metadata + [data-sidesloth-video]")).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.locator("#secondary > [data-sidesloth-video]:first-child")).toBeVisible();
+  const below = await page.locator("#list").boundingBox();
+  const own = await box(page).boundingBox();
+  expect((below?.y ?? 0) - (own?.y ?? 0) - (own?.height ?? 0)).toBeCloseTo(20, 0);
   await box(page).getByRole("tab", { name: "Chapters" }).focus();
   await page.keyboard.press("k");
   await page.keyboard.press("Enter");
