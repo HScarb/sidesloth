@@ -101,12 +101,19 @@ async function passages(
   let shown = 0;
   for (const passage of selected) {
     const { chunk } = passage;
-    const source = sources.find((s) => s.snapshotId === doc.snapshotId && s.chunkId === chunk.id);
+    // A reloaded page is another document: its passages get new numbers, or a click would look in the old one.
+    const source = sources.find(
+      (s) =>
+        s.snapshotId === doc.snapshotId && s.chunkId === chunk.id && s.documentId === documentId,
+    );
     const label = source?.label ?? sources.length + 1;
     const content = `\n[${label}] ${chunk.time ? `(${clock(chunk.time.start)}) ` : ""}${fence(chunk.text)}`;
     const size = estimateTokens(content);
     // A passage is given whole, unless it is longer than a result by itself.
-    if (size > left && shown) break;
+    if (size > left && shown) {
+      if (groups) output += TRUNCATED;
+      break;
+    }
     if (!source)
       sources.push({ ...toCitation({ ...passage, label }), tabId, documentId, title: doc.title });
     shown++;

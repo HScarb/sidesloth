@@ -121,7 +121,7 @@ function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: S
   const marked = logs.findLastIndex((log) => log.some(isMark));
   const mark = logs[marked]?.findLastIndex(isMark) ?? -1;
   const numbers = numbered(messages);
-  /** Reasoning of an earlier answer is in there: a provider may refuse it. */
+  /** Reasoning or provider state of an earlier answer is in there: a provider may refuse it. */
   let replayed = false;
   for (const [index, message] of messages.entries()) {
     if (message.role === "user") {
@@ -164,7 +164,11 @@ function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: S
       const cleared = index < marked || (index === marked && at < mark);
       const state = sameModel && !cleared;
       if (p.type === "step-start") flush();
-      if (p.type === "reasoning" && state && !current) replayed = true;
+      if (state && !current)
+        replayed ||=
+          p.type === "reasoning" ||
+          (p.type === "text" && !!p.providerMetadata) ||
+          (isCall(p) && !!p.callProviderMetadata);
       if (p.type === "reasoning" && state)
         content.push({ type: "reasoning", text: p.text, providerOptions: p.providerMetadata });
       if (p.type === "text") {

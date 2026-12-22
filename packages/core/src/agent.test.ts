@@ -575,7 +575,11 @@ describe("a conversation that fills the model's context", () => {
     const s = setup([[list], ...script, "Answer"], [page]);
     expect(await s.run({ contextTokens: 12_000 })).toEqual({ status: "done" });
     expectOnlyAppends(bodies(s.requests));
-    expect(outputs(s.last()).at(-1)).toMatch(/no room/i);
+    const given = outputs(s.last());
+    expect(given.at(-1)).toMatch(/no room/i);
+    // The last part that fits only in part says that it was cut.
+    expect(given.findLast((r) => r.includes("<page>"))).toMatch(/\[truncated\]\n<\/page>$/);
+    expect(given[0]).not.toContain("[truncated]");
     expect(marks(s.last())).toBe(0);
     for (const body of s.requests) expect(estimateTokens(body)).toBeLessThan(12_000);
   });
@@ -791,6 +795,22 @@ describe("reasoning and provider state", () => {
     ]);
   });
 
+  test("a page reloaded since the last answer is cited where it is now", async () => {
+    const s = setup([[list], [read(1)], "First [1].", [list], [read(1)], "Second [3]."]);
+    await s.run();
+    s.input.messages = [user(), reply(s.last(), { status: "done" }), user(), reply()];
+    s.input.tabs.read = async () => ({ doc: shortDoc, documentId: "reloaded" });
+    await s.run();
+    const sources = s.last().flatMap((p) => (p.type === "data-sources" ? p.data : []));
+    expect(sources.map((c) => [c.label, c.documentId])).toEqual([
+      [1, "document-1"],
+      [2, "document-1"],
+      [3, "reloaded"],
+      [4, "reloaded"],
+    ]);
+    expectOnlyAppends(s.requests.map((body) => JSON.parse(body)));
+  });
+
   test("answers saved when each one numbered its own passages keep no numbers that now mean another", async () => {
     const s = setup([[list], [read(1)], "First [1]."]);
     await s.run();
@@ -858,6 +878,21 @@ describe("reasoning and provider state", () => {
     expect(s.requests[0]).toContain("old thoughts");
     expect(s.requests[1]).not.toContain("old thoughts");
     expect(s.requests[1]).toContain("old answer");
+    // Some providers attach state to a call or a text and give no reasoning to read.
+    const signed = setup([refused, "ok"]);
+    const state = { google: { thoughtSignature: "sig-2" } };
+    const parts = thought().flatMap((p): ChatPart[] =>
+      p.type === "reasoning"
+        ? []
+        : [p.type === "tool-list_tabs" ? { ...p, callProviderMetadata: state } : p],
+    );
+    signed.input.messages = [
+      user(),
+      by(source, reply(parts, { status: "done" })),
+      user("again"),
+      by(source, reply()),
+    ];
+    expect(await signed.run({ source })).toEqual({ status: "done" });
     const plain = setup([refused, "unexpected"]);
     expect(await plain.run({ source })).toMatchObject({ status: "failed", kind: "error" });
     expect(plain.requests).toHaveLength(1);
