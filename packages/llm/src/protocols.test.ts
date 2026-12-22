@@ -308,6 +308,48 @@ describe("provider state goes back to the same model", () => {
     });
   });
 
+  test("DeepSeek: a tool call whose reasoning is gone carries an empty one, other models none", async () => {
+    const messages = [
+      { role: "user" as const, content: "hi" },
+      {
+        role: "assistant" as const,
+        content: [{ type: "tool-call" as const, toolCallId: "c", toolName: "ping", input: {} }],
+      },
+      {
+        role: "tool" as const,
+        content: [
+          {
+            type: "tool-result" as const,
+            toolCallId: "c",
+            toolName: "ping",
+            output: { type: "text" as const, value: "pong" },
+          },
+        ],
+      },
+      { role: "assistant" as const, content: "pong it is" },
+      { role: "user" as const, content: "again" },
+    ];
+    const sentBy = async (id: string) => {
+      const replayed = replay({ body: fixture("deepseek-stream.sse") });
+      const llm = createLlm(target({ model: model(id) }), { fetch: replayed.fetch });
+      const signal = new AbortController().signal;
+      const step = llm.step({ system: "s", messages, tools: {}, toolApproval: {}, signal });
+      for await (const _ of step);
+      return replayed.requests[0]?.body.messages as Record<string, unknown>[];
+    };
+    const sent = await sentBy("deepseek-v4.1-flash");
+    expect(sent.map((m) => m.reasoning_content)).toEqual([
+      undefined,
+      undefined,
+      "",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    for (const message of await sentBy("gpt-5"))
+      expect(message).not.toHaveProperty("reasoning_content");
+  });
+
   test("Gemini: the thought signature rides on the tool call's metadata", async () => {
     const first = await step(
       target({ protocol: "gemini" }),

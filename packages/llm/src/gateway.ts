@@ -1,7 +1,7 @@
 // AI SDK is loaded on demand so the side panel's cold start never pays for it.
 // Only the language model classes are imported from the provider packages:
 // their factories pull in every tool and model kind (see the plan's §5).
-import type { LanguageModel } from "ai";
+import type { LanguageModel, ModelMessage } from "ai";
 import * as z from "zod/mini";
 import { toLlmError } from "./errors";
 import { secretsOf, shapeFetch } from "./request";
@@ -104,10 +104,30 @@ export function outputLimit(target: Target, base: number | undefined) {
   return limit;
 }
 
+const isDeepSeekThinking = ({ model }: Target) =>
+  /deepseek-(?:flash|v[4-9])/i.test(model.id) && reasoningSupport(model) !== false;
+
+/**
+ * DeepSeek answers 400 when a request with tools leaves out the reasoning of
+ * an earlier tool call (its thinking mode guide). Where it is gone, cleared or
+ * written by another model, an empty one stands in for it.
+ */
+function withReasoning(target: Target, messages: readonly ModelMessage[]): ModelMessage[] {
+  if (target.protocol !== "chat" || !isDeepSeekThinking(target)) return [...messages];
+  return messages.map((message) =>
+    message.role === "assistant" &&
+    typeof message.content !== "string" &&
+    message.content.some((part) => part.type === "tool-call") &&
+    !message.content.some((part) => part.type === "reasoning")
+      ? { ...message, providerOptions: { openaiCompatible: { reasoning_content: "" } } }
+      : message,
+  );
+}
+
 /** DeepSeek's V4 models think unless told not to; saying nothing is not enough. */
-function withoutThinking({ model, protocol }: Target) {
-  const isOn = /deepseek-(?:flash|v[4-9])/i.test(model.id) && reasoningSupport(model) !== false;
-  return isOn && (protocol === "chat" || protocol === "anthropic")
+function withoutThinking(target: Target) {
+  const { protocol } = target;
+  return isDeepSeekThinking(target) && (protocol === "chat" || protocol === "anthropic")
     ? { thinking: { type: "disabled" } }
     : undefined;
 }
@@ -205,7 +225,7 @@ async function* invoke(
       const result = sdk.ai.streamText({
         model: languageModel(sdk, target, fetch),
         system: req.system,
-        messages: [...req.messages],
+        messages: withReasoning(target, req.messages),
         maxOutputTokens: limit,
         temperature: model.prefs.temperature ?? undefined,
         topP: model.prefs.topP ?? undefined,
