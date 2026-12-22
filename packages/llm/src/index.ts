@@ -18,4 +18,6 @@ export type {
   StreamRequest,
   Tier,
   Usage,
+  UserContent,
 } from "./types";
+export { filePart } from "./types";

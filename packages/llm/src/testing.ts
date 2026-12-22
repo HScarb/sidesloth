@@ -1,7 +1,15 @@
 // A scripted Llm for tests of code that calls models (core, the side panel).
 // Each stream() takes the next turn from the script, records what it was
 // asked, and honors the abort signal between chunks.
-import type { CallRecord, Llm, LlmErrorKind, LlmEvent, StreamRequest, Usage } from "./types";
+import type {
+  CallRecord,
+  Llm,
+  LlmErrorKind,
+  LlmEvent,
+  StreamRequest,
+  Usage,
+  UserContent,
+} from "./types";
 
 export type FakeTurn = {
   reasoning?: string;
@@ -21,6 +29,12 @@ export type RecordedCall = {
   reasoning: boolean | undefined;
   signal: AbortSignal;
 };
+
+/** The text of a message, without the images and PDFs in it. */
+export const textOf = (content: UserContent = "") =>
+  typeof content === "string"
+    ? content
+    : content.map((part) => (part.type === "text" ? part.text : "")).join("\n");
 
 export function createFakeLlm(
   script: readonly FakeTurn[] | ((req: StreamRequest, index: number) => FakeTurn),

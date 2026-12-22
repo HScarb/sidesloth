@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import * as z from "zod/mini";
 import { fixture, replay } from "../test/replay";
 import { KEY, model, target } from "../test/targets";
-import { createLlm } from "./index";
+import { createLlm, filePart } from "./index";
 import type { Protocol, Target } from "./settings";
 import type { LlmEvent, StepEvent, StepRequest, StreamRequest } from "./types";
 
@@ -94,6 +94,65 @@ describe("one tool step per protocol", () => {
     expect(parts).toContainEqual(
       expect.objectContaining({ type: "tool-ping", state: "output-available", output: "pong" }),
     );
+  });
+});
+
+describe("an image and a PDF go inside the request, in each protocol's own form", () => {
+  const FORMS: Record<Protocol, unknown[]> = {
+    chat: [
+      { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw==" } },
+      {
+        type: "file",
+        file: { filename: "paper.pdf", file_data: "data:application/pdf;base64,JVBERg==" },
+      },
+    ],
+    responses: [
+      { type: "input_image", image_url: "data:image/png;base64,iVBORw==" },
+      {
+        type: "input_file",
+        filename: "paper.pdf",
+        file_data: "data:application/pdf;base64,JVBERg==",
+      },
+    ],
+    anthropic: [
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw==" } },
+      {
+        type: "document",
+        source: { type: "base64", media_type: "application/pdf", data: "JVBERg==" },
+      },
+    ],
+    gemini: [
+      { inlineData: { mimeType: "image/png", data: "iVBORw==" } },
+      { inlineData: { mimeType: "application/pdf", data: "JVBERg==" } },
+    ],
+  };
+  const content = [
+    { type: "text" as const, text: "before" },
+    filePart("image/png", "chart.png", "iVBORw=="),
+    filePart("application/pdf", "paper.pdf", "JVBERg=="),
+    { type: "text" as const, text: "What is this?" },
+  ];
+  test.each(["chat", "responses", "anthropic", "gemini"] as const)("%s", async (protocol) => {
+    const answered = replay({ body: fixture(TEXT[protocol]) });
+    const messages = [{ role: "user" as const, content }];
+    await ask(target({ protocol }), answered.fetch, { messages });
+    const stepped = replay({ body: fixture(TEXT[protocol]) });
+    await step(target({ protocol }), stepped.fetch, { messages });
+    for (const { body } of [...answered.requests, ...stepped.requests]) {
+      const turn = (
+        (body.messages ?? body.input ?? body.contents) as {
+          role: string;
+          [part: string]: unknown;
+        }[]
+      )
+        .filter((message) => message.role === "user")
+        .at(-1);
+      const parts = (turn?.content ?? turn?.parts) as unknown[];
+      expect(parts).toHaveLength(4);
+      expect(parts.slice(1, 3)).toMatchObject(FORMS[protocol]);
+      expect(JSON.stringify(parts[0])).toContain("before");
+      expect(JSON.stringify(parts[3])).toContain("What is this?");
+    }
   });
 });
 

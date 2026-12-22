@@ -1,8 +1,27 @@
-import type { ModelMessage, ToolApprovalConfiguration, ToolSet, UIMessage } from "ai";
+import type {
+  FilePart,
+  ModelMessage,
+  TextPart,
+  ToolApprovalConfiguration,
+  ToolSet,
+  UIMessage,
+} from "ai";
 
 /** Kept only to read call records saved before there was a single model. */
 export type Tier = "main" | "cheap";
-export type ChatMessage = { role: "user" | "assistant"; content: string };
+/** Parts only when an image or a PDF sits between the text. */
+export type UserContent = string | (TextPart | FilePart)[];
+export type ChatMessage =
+  { role: "user"; content: UserContent } | { role: "assistant"; content: string };
+
+/** An image or a PDF, sent inside the request as base64. */
+export const filePart = (mediaType: string, filename: string, data: string): FilePart => ({
+  type: "file",
+  mediaType,
+  filename,
+  // Untagged, the SDK would first try to read the string as a URL.
+  data: { type: "data", data },
+});
 
 export type Usage = {
   /** null when the provider did not report it; never guessed as 0. */

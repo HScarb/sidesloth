@@ -1,4 +1,4 @@
-import type { RecordedCall } from "@sidesloth/llm/testing";
+import { type RecordedCall, textOf } from "@sidesloth/llm/testing";
 import type { Chunk, PageDoc } from "@sidesloth/perception";
 import { expect } from "vitest";
 import { estimateTokens } from "../src/budget";
@@ -86,7 +86,7 @@ export const opts = (signal = new AbortController().signal) => ({
 export function requestTokens(call: RecordedCall) {
   return (
     estimateTokens(call.system) +
-    call.messages.reduce((n, m) => n + estimateTokens(m.content), 0) +
+    call.messages.reduce((n, m) => n + estimateTokens(textOf(m.content)), 0) +
     (call.maxOutputTokens ?? 0)
   );
 }

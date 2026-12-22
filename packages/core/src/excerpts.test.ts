@@ -1,4 +1,4 @@
-import { createFakeLlm } from "@sidesloth/llm/testing";
+import { createFakeLlm, textOf } from "@sidesloth/llm/testing";
 import { expect, test } from "vitest";
 import { drain, opts, requestTokens, shortDoc, zhDoc } from "../test/docs";
 import { CONTEXT_TOKENS } from "./budget";
@@ -54,7 +54,7 @@ test("excerpts go before the question, fenced, without changing the system promp
   );
   await drain(ask({ question: "Hi", docs: [], history: [] }, llm, opts()));
   const [withOne, without] = llm.calls;
-  const content = withOne?.messages[0]?.content ?? "";
+  const content = textOf(withOne?.messages[0]?.content);
   expect(content).toContain("<excerpt n=1 ");
   expect(content).toContain("Line one\nLine two");
   expect(content.match(/<\/excerpt>/g)).toHaveLength(1);

@@ -1,4 +1,4 @@
-import { createFakeLlm } from "@sidesloth/llm/testing";
+import { createFakeLlm, textOf } from "@sidesloth/llm/testing";
 import { describe, expect, test } from "vitest";
 import {
   drain,
@@ -69,7 +69,7 @@ describe("summarize", () => {
     ]);
     const llm = createFakeLlm([{ text: ["ok"] }]);
     await drain(summarize(hostile, llm, opts()));
-    const content = llm.calls[0]?.messages[0]?.content ?? "";
+    const content = textOf(llm.calls[0]?.messages[0]?.content);
     expect(content.match(/<\/page>/g)).toHaveLength(1);
     expect(content).toMatch(/<\/page>\n\nSummarize[^\n]*$/);
   });
@@ -77,7 +77,7 @@ describe("summarize", () => {
   test("a long page is summarized in groups by the same model without reasoning, then merged with it", async () => {
     const llm = createFakeLlm((req) => {
       if (req.reasoning) return { reasoning: "Inspect [1].", text: ["Merged [1] and [48]."] };
-      const labels = [...(req.messages[0]?.content ?? "").matchAll(/^\[(\d+)\]/gm)].map(
+      const labels = [...textOf(req.messages[0]?.content).matchAll(/^\[(\d+)\]/gm)].map(
         (m) => m[1],
       );
       return { text: [`Group covers ${labels.join(",")}.`], usage: { inputTokens: 10 } };
@@ -90,7 +90,7 @@ describe("summarize", () => {
     for (const group of groups) expect(group.maxOutputTokens).toBe(600);
     expect(groups.length).toBeGreaterThan(1);
     const seen = groups.flatMap((g) =>
-      [...(g.messages[0]?.content ?? "").matchAll(/^\[(\d+)\]/gm)].map((m) => Number(m[1])),
+      [...textOf(g.messages[0]?.content).matchAll(/^\[(\d+)\]/gm)].map((m) => Number(m[1])),
     );
     expect(seen).toEqual(longDoc.chunks.map((_, i) => i + 1));
     expect(new Set(seen).size).toBe(seen.length);
