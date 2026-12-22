@@ -5,6 +5,9 @@
       "path": "./packages/perception"
     },
     {
+      "path": "./packages/actions"
+    },
+    {
       "path": "./packages/adapters"
     },
     {

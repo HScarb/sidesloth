@@ -11,7 +11,8 @@
     "./extract": "./src/extract.ts",
     "./readability": "./src/extract-readability.ts",
     "./highlight": "./src/highlight.ts",
-    "./selection": "./src/selection.ts"
+    "./selection": "./src/selection.ts",
+    "./yield": "./src/yield.ts"
   },
   "scripts": {
     "test": "vitest run"

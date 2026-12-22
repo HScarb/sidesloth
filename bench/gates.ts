@@ -15,6 +15,10 @@ export const GATES = {
   highlightInjectMs: 50,
   /** Long tasks on the page while highlighting (reading itself is reported only). */
   pageLongTasksOutsideRead: 0,
+  /** actor.js injection on a page of 13,000 elements, P95. */
+  actorInjectMs: 50,
+  /** Long tasks on that page while it is looked at and a field is filled in. */
+  actorLongTasks: 0,
   /** Long tasks on a video page from its load until the summary box shows a saved summary. */
   videoLongTasks: 0,
   /** Long tasks in the side panel while a 4000 × 3000 photo is added. */

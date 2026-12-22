@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@sidesloth/actions": "workspace:*",
     "@sidesloth/adapters": "workspace:*",
     "@sidesloth/core": "workspace:*",
     "@sidesloth/llm": "workspace:*",

@@ -6,12 +6,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./budget": "./src/budget.ts",
+    "./tools": "./src/tools/table.ts",
     "./video": "./src/video.ts"
   },
   "scripts": {
     "test": "vitest run"
   },
   "dependencies": {
+    "@sidesloth/actions": "workspace:*",
     "@sidesloth/llm": "workspace:*",
     "@sidesloth/perception": "workspace:*",
     "ai": "7.1.5",

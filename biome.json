@@ -46,7 +46,7 @@
     },
     {
       "includes": [
-        "apps/extension/entrypoints/{reader,highlight,selection,capture,captions,video-box}.ts"
+        "apps/extension/entrypoints/{actor,reader,highlight,selection,capture,captions,video-box}.ts"
       ],
       "linter": {
         "rules": {

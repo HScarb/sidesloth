@@ -20,6 +20,7 @@ import {
   typeAndMeasure,
 } from "../lib/metrics.ts";
 import { conversation, seed } from "../lib/seed.ts";
+import { actions } from "./actions.ts";
 import { photo } from "./photo.ts";
 import { runtime } from "./runtime.ts";
 import { streaming } from "./stream.ts";
@@ -192,6 +193,7 @@ async function measure(build: string) {
       await inject(x, "en-mdn-array", "/reader.js"),
     ];
     const highlight = await inject(x, "zh-long-article", "/highlight.js");
+    const operated = await actions(x, runs);
     const box = await video(x);
     const added = await photo(x);
     return {
@@ -200,6 +202,7 @@ async function measure(build: string) {
       expanded,
       read,
       highlight,
+      operated,
       box,
       added,
       background,
@@ -246,6 +249,18 @@ function verdicts(r: Result) {
       value: r.highlight.longTasks,
       limit: GATES.pageLongTasksOutsideRead,
       ok: r.highlight.longTasks <= GATES.pageLongTasksOutsideRead,
+    },
+    {
+      gate: "actor.js inject P95",
+      value: r.operated.injectP95Ms,
+      limit: GATES.actorInjectMs,
+      ok: r.operated.injectP95Ms <= GATES.actorInjectMs,
+    },
+    {
+      gate: "page long tasks while it is operated",
+      value: r.operated.longTasks,
+      limit: GATES.actorLongTasks,
+      ok: r.operated.longTasks <= GATES.actorLongTasks,
     },
     {
       gate: "video page long tasks",

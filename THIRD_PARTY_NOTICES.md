@@ -920,6 +920,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Ported code: Playwright
+
+Source: https://github.com/microsoft/playwright  
+License: Apache-2.0 (see LICENSE)  
+Adapted at 3e38e4b in `packages/actions/src/names.ts`: roles and accessible names from
+`packages/injected/src/roleUtils.ts`.
+
+Playwright, Copyright (c) Microsoft Corporation. This software contains code derived from the Puppeteer project (https://github.com/puppeteer/puppeteer), available under the Apache 2.0 license (https://github.com/puppeteer/puppeteer/blob/master/LICENSE).
+
 ## Ported code: ZCode
 
 Source: https://github.com/zai-org/ZCode/tree/82a618d43999f50b22115cfba5d602ec2c6b9e8b/packages/ui/src
@@ -943,6 +952,46 @@ the Gemini model list rules of FetchGemini.
 MIT License
 
 Copyright (c) 2026 yetone
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Ported code: nanobrowser
+
+Source: https://github.com/nanobrowser/nanobrowser  
+License: Apache-2.0 (see LICENSE)  
+Adapted at 09ffdf4 from `src/browser-control/core`: the word lists of `interaction/classify.ts` in
+`packages/core/src/tools/classify.ts`, `perception/masking.ts` in `packages/actions/src/secrets.ts` and
+`perception/diff.ts` in `packages/actions/src/diff.ts`.
+
+## Ported code: page-agent
+
+Source: https://github.com/alibaba/page-agent  
+License: MIT  
+Adapted at d8dd334 in `packages/actions/src/perform.ts`: the order of a click's events and the ways to write
+into editors from `packages/page-controller/src/actions.ts`.
+
+```text
+MIT License
+
+Copyright (c) 2026 SimonLuvRamen
+Copyright (c) 2026 Alibaba Group Holding Limited
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
