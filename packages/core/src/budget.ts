@@ -26,9 +26,15 @@ export function cutToTokens(text: string, limit: number): string {
  * the model's context window when it is known. A large window never raises it,
  * so cost and speed stay as they are.
  */
-export function budgetFor(contextWindow: number | undefined, base = CONTEXT_TOKENS): number {
-  return contextWindow ? Math.min(base, Math.floor(contextWindow / 2)) : base;
+export function budgetFor(contextWindow: number | undefined): number {
+  return contextWindow ? Math.min(CONTEXT_TOKENS, Math.floor(contextWindow / 2)) : CONTEXT_TOKENS;
 }
+
+/** Most current models take at least this much; one that takes less says so, and Agent makes room. */
+const USUAL_WINDOW = 128_000;
+
+/** What an Agent request may come to: the model's context, less a fifth for its answer and for estimates that are off. */
+export const agentBudget = (contextWindow = USUAL_WINDOW) => Math.floor(contextWindow * 0.8);
 
 /** Tokens left for page content in one request after the fixed parts and the answer. */
 export function room(fixed: readonly string[], output = OUTPUT_TOKENS, budget = CONTEXT_TOKENS) {

@@ -1,10 +1,8 @@
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart } from "ai";
-import { budgetFor, estimateTokens } from "./budget";
+import { estimateTokens } from "./budget";
 import type { ChatMessage, ChatPart, StateSource } from "./chat";
 import { summaryRequest } from "./prompts";
 import type { Turn } from "./types";
-
-export const AGENT_CONTEXT_TOKENS = 32_000;
 
 function plain(text: string) {
   return text.replace(/\[\d+\]\(cite:\d+\)/g, "").trimEnd();
@@ -64,6 +62,9 @@ export function completedParts(parts: ChatPart[], resume: boolean) {
   return last.some(answered) ? parts : parts.slice(0, start);
 }
 
+const CLEARED = "Tool result cleared to save room. Read again if you need it.";
+const isMark = (part: ChatPart) => part.type === "data-trimmed";
+
 const sameSource = (a?: StateSource, b?: StateSource) =>
   !!a && !!b && a.provider === b.provider && a.model === b.model && a.protocol === b.protocol;
 
@@ -94,15 +95,17 @@ function attribute(value: string, limit: number) {
  * Reasoning and provider state go back only within
  * the current turn, and only to the model that wrote them: a partial set is
  * rejected too (an OpenAI item id without its reasoning item).
+ *
+ * A data-trimmed part clears everything before it: what tools returned, and
+ * reasoning with its provider state, which no longer fits what comes before
+ * it. Only its place counts, so every later request clears the same and the
+ * provider's cache holds until the next one is written.
  */
-function project(
-  messages: readonly ChatMessage[],
-  parts: ChatPart[],
-  keep: number,
-  source?: StateSource,
-) {
+function project(messages: readonly ChatMessage[], parts: ChatPart[], source?: StateSource) {
   const result: ModelMessage[] = [];
-  const outputs: { value: string }[] = [];
+  const logs = messages.map((message, i) => (i === messages.length - 1 ? parts : message.parts));
+  const marked = logs.findLastIndex((log) => log.some(isMark));
+  const mark = logs[marked]?.findLastIndex(isMark) ?? -1;
   for (const [index, message] of messages.entries()) {
     if (message.role === "user") {
       const tags = message.parts
@@ -116,7 +119,7 @@ function project(
     }
     const current = index === messages.length - 1;
     const status = "turn" in message.metadata ? message.metadata.turn.status : undefined;
-    const state =
+    const sameModel =
       current && "turn" in message.metadata && sameSource(message.metadata.source, source);
     const visible = current
       ? parts
@@ -131,7 +134,9 @@ function project(
       content = [];
       results = [];
     }
-    for (const p of visible) {
+    for (const [at, p] of visible.entries()) {
+      const cleared = index < marked || (index === marked && at < mark);
+      const state = sameModel && !cleared;
       if (p.type === "step-start") flush();
       if (p.type === "reasoning" && state)
         content.push({ type: "reasoning", text: p.text, providerOptions: p.providerMetadata });
@@ -172,37 +177,34 @@ function project(
         });
       } else {
         const raw = p.state === "output-available" ? String(p.output) : "Tool failed.";
-        const output = {
-          type: "text" as const,
-          value: current ? raw : raw.replace(/^\[\d+\] */gm, ""),
-        };
-        results.push({ type: "tool-result", toolCallId, toolName, output });
-        if (p.state === "output-available") outputs.push(output);
+        const value = cleared
+          ? `${CLEARED} ${raw.match(/^\[\d+\]/gm)?.join(" ") ?? ""}`
+          : current
+            ? raw
+            : raw.replace(/^\[\d+\] */gm, "");
+        results.push({
+          type: "tool-result",
+          toolCallId,
+          toolName,
+          output: { type: "text", value },
+        });
       }
     }
     flush();
     if (!current && status === "stopped")
       result.push({ role: "assistant", content: "（用户停止了这个回答）" });
   }
-  for (const output of outputs.slice(0, Math.max(0, outputs.length - keep))) {
-    output.value = `Tool result omitted. ${output.value.match(/^\[\d+\]/gm)?.join(" ") ?? ""}`;
-  }
-  return { messages: result, trimmed: outputs.length > keep };
+  return result;
 }
 
+/** The messages for the next step, and about how many tokens they come to. */
 export function contextFor(
   messages: readonly ChatMessage[],
   parts: ChatPart[],
   system: string,
-  retry: boolean,
-  opts: { contextTokens?: number; source?: StateSource } = {},
+  source?: StateSource,
 ) {
-  const budget = budgetFor(opts.contextTokens, AGENT_CONTEXT_TOKENS);
-  const fits = (context: ModelMessage[]) =>
-    estimateTokens(system) + estimateTokens(JSON.stringify(context)) <= budget;
-  let context = project(messages, parts, retry ? 0 : Infinity, opts.source);
-  if (fits(context.messages)) return context;
-  if (retry) return null;
-  context = project(messages, parts, 2, opts.source);
-  return fits(context.messages) ? context : null;
+  const context = project(messages, parts, source);
+  const size = estimateTokens(system) + estimateTokens(JSON.stringify(context));
+  return { messages: context, size };
 }

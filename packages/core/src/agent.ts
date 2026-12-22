@@ -1,6 +1,7 @@
 import type { CallRecord, Llm } from "@sidesloth/llm";
 import type { UIMessage } from "ai";
 import { agentTools, validCall } from "./agent-tools";
+import { agentBudget } from "./budget";
 import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState } from "./chat";
 import { createCitationRewriter } from "./citations";
 import { answered, completedParts, contextFor, isCall } from "./projection";
@@ -17,7 +18,7 @@ type AgentRequest = {
   signal: AbortSignal;
   outputLang: OutputLang;
   instructions?: string;
-  /** The model's context window when known: it only lowers the budget. */
+  /** The model's context window when known. */
   contextTokens?: number;
   /** The model this run calls; its own reasoning and provider state go back to it. */
   source?: StateSource;
@@ -112,7 +113,6 @@ async function run({
   let parts = completedParts(answer.parts, true);
   const waiting = () => parts.some((p) => isCall(p) && p.state === "approval-requested");
   if (waiting()) return { status: "waiting" };
-  let retry = false;
   const failed = (
     kind: Extract<TurnState, { status: "failed" }>["kind"],
     call?: CallRecord,
@@ -124,14 +124,25 @@ async function run({
     await update(parts, calls, true);
     return { status: "waiting" };
   }
+  const view = (shown = parts) => contextFor(messages, shown, system, source);
+  /** Clears all that was read so far for good; false when that frees nothing. */
+  const clear = async () => {
+    const marked: ChatPart[] = [...parts, { type: "data-trimmed", data: null }];
+    if (view(marked).size >= view().size) return false;
+    parts = marked;
+    await update(parts, calls, true);
+    return true;
+  };
+  // Clearing changes what the provider has cached, so it is done once, before
+  // a new answer starts, and leaves room for what that answer will read.
+  const budget = agentBudget(contextTokens);
+  const isNew = !parts.some(isCall);
+  if (view().size > (isNew ? (budget * 2) / 3 : budget)) await clear();
+  if (view().size > budget) return failed("full");
   for (let step = 0; step < MAX_STEPS; ) {
     if (signal.aborted) return stopped;
-    const context = contextFor(messages, parts, system, retry, { contextTokens, source });
-    if (!context) return failed("full");
-    if (context.trimmed && !parts.some((part) => part.type === "data-trimmed")) {
-      parts = [...parts, { type: "data-trimmed", data: null }];
-      await update(parts, calls, false);
-    }
+    const context = view();
+    runtime.setRoom(budget - context.size);
     const initialParts = parts.filter(isCall).filter((p) => p.state === "approval-responded");
     const read = stepReader(runtime.sources);
     let base = parts;
@@ -173,9 +184,8 @@ async function run({
     parts = runtime.annotate(overflow ? base : [...base, ...written]);
     await update(parts, calls, true);
     if (overflow) {
-      if (retry) return failed("full", call);
-      retry = true;
-      continue;
+      if (await clear()) continue;
+      return failed("full", call);
     }
     if (call.outcome === "failed") {
       const unsupported =
@@ -191,7 +201,6 @@ async function run({
       return text && call.finish === "stop" ? { status: "done" } : failed("error");
     }
     if (written.some((p) => isCall(p) && !answered(p))) return failed("error");
-    retry = false;
     step++;
   }
   return failed("steps");

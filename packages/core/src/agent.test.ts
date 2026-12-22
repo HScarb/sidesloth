@@ -7,7 +7,7 @@ import {
   type Target,
 } from "@sidesloth/llm";
 import { describe, expect, test, vi } from "vitest";
-import { longDoc, makeDoc, opts, shortDoc } from "../test/docs";
+import { expectOnlyAppends, longDoc, makeDoc, opts, shortDoc } from "../test/docs";
 import { estimateTokens } from "./budget";
 import {
   type AgentTab,
@@ -150,7 +150,15 @@ function setup(script: Step[], pages = [shortDoc]) {
     },
   };
   const last = () => saved.at(-1)?.parts ?? [];
-  return { input, requests, saved, updates, listed, last, run: () => runAgent(input) };
+  return {
+    input,
+    requests,
+    saved,
+    updates,
+    listed,
+    last,
+    run: (extra = {}) => runAgent({ ...input, ...extra }),
+  };
 }
 
 test("only current references can be read directly, with escaped one-line page tags", async () => {
@@ -493,41 +501,104 @@ test("an unfenced read result is a failure, including a changed tab", () => {
   expect(toolFailed(read("Part 1 of 2\n<page>\ntext\n</page>"))).toBe(false);
 });
 
-test("budget elides older outputs, keeps labels, retries provider overflow only once, never mutates stored results", async () => {
-  const full = { status: 400, message: "maximum context length exceeded" };
-  const s = setup([full, full, "unexpected"]);
-  const parts = Array.from(
-    { length: 3 },
-    (_, i): ChatPart => ({
+describe("a conversation that fills the model's context", () => {
+  const passage = (n: number, size: number): ChatPart[] => [
+    { type: "step-start" },
+    {
       type: "tool-read_tab",
-      toolCallId: `id-${i}`,
+      toolCallId: `id-${n}`,
       state: "output-available",
-      input: { tabId: i + 1 },
-      output: `<page>\n[${i + 1}] value-${i} ${"中".repeat(11000)}\n</page>`,
-    }),
-  );
-  s.input.messages = [user(), reply([{ type: "step-start" }, ...parts])];
-  expect(await s.run()).toMatchObject({ status: "failed", kind: "full" });
-  expect(s.requests).toHaveLength(2);
-  expect(s.requests[0]).not.toContain("value-0");
-  expect(s.requests[0]).toContain("[1]");
-  expect(s.requests[0]).toContain("value-1");
-  expect(s.requests[1]).not.toContain("value-1");
-  expect(s.requests[1]).not.toContain("value-2");
-  expect(JSON.stringify(s.last())).toContain("value-0");
-  expect(s.last().filter((part) => part.type === "data-trimmed")).toHaveLength(1);
-  expect(s.requests.join("")).not.toContain("data-trimmed");
-  const retry = setup([full, "answer"]);
-  retry.input.messages = [user(), reply([{ type: "step-start" }, ...parts.slice(0, 1)])];
-  await retry.run();
-  expect(retry.last().filter((part) => part.type === "data-trimmed")).toHaveLength(1);
-  const empty = setup([full, "answer"]);
-  await empty.run();
-  expect(empty.last().some((part) => part.type === "data-trimmed")).toBe(false);
-  const huge = setup([]);
-  huge.input.messages = [user("中".repeat(32_000)), reply()];
-  expect(await huge.run()).toMatchObject({ status: "failed", kind: "full" });
-  expect(huge.requests).toHaveLength(0);
+      input: { tabId: n },
+      output: `<page>\n[${n}] value-${n} ${"中".repeat(size)}\n</page>`,
+    },
+  ];
+  const marks = (parts: ChatPart[]) => parts.filter((p) => p.type === "data-trimmed").length;
+  const bodies = (requests: string[]) => requests.map((body) => JSON.parse(body));
+  const overflow = { status: 400, message: "maximum context length exceeded" };
+
+  test("a new question clears what earlier answers read, once, and keeps what was said", async () => {
+    const s = setup([[list], [read(1)], "New answer"]);
+    const earlier = reply([...passage(1, 3000), ...passage(2, 3000), text("Old answer")], {
+      status: "done",
+    });
+    s.input.messages = [user("Old question"), earlier, user("New question"), reply()];
+    expect(await s.run({ contextTokens: 10_000 })).toEqual({ status: "done" });
+    expect(s.requests[0]).not.toContain("value-");
+    for (const kept of ["Old question", "Old answer", "New question"])
+      expect(s.requests[0]).toContain(kept);
+    expect(marks(s.last())).toBe(1);
+    expect(s.requests.join("")).not.toContain("data-trimmed");
+    expectOnlyAppends(bodies(s.requests));
+
+    // The next question, after a restart, starts from what the last one sent.
+    const next = setup(["Third"]);
+    next.input.messages = [
+      ...s.input.messages.slice(0, 3),
+      reply(s.last(), { status: "done" }),
+      user("Third question"),
+      reply(),
+    ];
+    expect(await next.run({ contextTokens: 10_000 })).toEqual({ status: "done" });
+    expect(marks(next.last())).toBe(0);
+    expect(next.requests[0]).not.toContain("value-");
+  });
+
+  test("there is room up to the model's own context, and nothing is cleared below it", async () => {
+    const earlier = reply([...passage(1, 30_000), text("Old")], { status: "done" });
+    const large = setup(["ok"]);
+    large.input.messages = [user(), earlier, user(), reply()];
+    expect(await large.run({ contextTokens: 200_000 })).toEqual({ status: "done" });
+    expect(large.requests[0]).toContain("value-1");
+    const small = setup(["ok"]);
+    small.input.messages = [user(), earlier, user(), reply()];
+    expect(await small.run({ contextTokens: 32_000 })).toEqual({ status: "done" });
+    expect(small.requests[0]).not.toContain("value-1");
+  });
+
+  test("an answer never clears what it read itself; past the room left, the model is told to answer", async () => {
+    const page = makeDoc(
+      Array.from({ length: 12 }, (_, i) => ({
+        heading: `H${i}`,
+        paragraphs: ["中".repeat(1200)],
+      })),
+    );
+    const script = [1, 2, 3, 4, 5, 6].map((part) => [read(1, { part })]);
+    const s = setup([[list], ...script, "Answer"], [page]);
+    expect(await s.run({ contextTokens: 12_000 })).toEqual({ status: "done" });
+    expectOnlyAppends(bodies(s.requests));
+    expect(outputs(s.last()).at(-1)).toMatch(/no room/i);
+    expect(marks(s.last())).toBe(0);
+    for (const body of s.requests) expect(estimateTokens(body)).toBeLessThan(12_000);
+  });
+
+  test("a provider's overflow clears everything read and retries once, and the clearing lasts", async () => {
+    const s = setup([overflow, [list], "Answer"]);
+    s.input.messages = [user(), reply([...passage(1, 3000), ...passage(2, 3000)])];
+    expect(await s.run()).toEqual({ status: "done" });
+    expect(s.requests[0]).toContain("value-1");
+    for (const body of s.requests.slice(1)) expect(body).not.toContain("value-");
+    expectOnlyAppends(bodies(s.requests.slice(1)));
+    expect(marks(s.last())).toBe(1);
+    expect(JSON.stringify(s.last())).toContain("value-1");
+
+    const twice = setup([overflow, overflow, "unexpected"]);
+    twice.input.messages = [user(), reply(passage(1, 3000))];
+    expect(await twice.run()).toMatchObject({ status: "failed", kind: "full" });
+    expect(twice.requests).toHaveLength(2);
+    const nothing = setup([overflow, "unexpected"]);
+    expect(await nothing.run()).toMatchObject({ status: "failed", kind: "full" });
+    expect(nothing.requests).toHaveLength(1);
+  });
+
+  test("a question too long for the model is refused before anything is sent", async () => {
+    const huge = setup([]);
+    huge.input.messages = [user("中".repeat(32_000)), reply()];
+    expect(await huge.run({ contextTokens: 32_000 })).toMatchObject({
+      status: "failed",
+      kind: "full",
+    });
+    expect(huge.requests).toHaveLength(0);
+  });
 });
 
 test("the deadline also ends a run stalled on an approval preflight", async () => {

@@ -15,6 +15,10 @@ const MAX_LIST_CHARS = 16_000;
 const MAX_READ_TOKENS = 4000;
 const PART_TOKENS = 3000;
 const OUTLINE_TOKENS = 500;
+/** Below this a result says too little to be worth a call. */
+const LEAST_READ_TOKENS = 1000;
+const NO_ROOM =
+  "There is no room left in this answer to read more. Answer from what you have read, say what you did not get to, and that the reader can ask you to go on.";
 const TRUNCATED = "\n[truncated]";
 const END = "\n</page>";
 const MAX_CALLS = 8;
@@ -84,6 +88,7 @@ async function passages(
   { doc, documentId }: Snapshot,
   { tabId, part = 1, query }: ReadInput,
   sources: Source[],
+  room: number,
 ) {
   const chunks = numberChunks([doc]);
   const groups = query ? null : packGroups(chunks, PART_TOKENS);
@@ -92,7 +97,7 @@ async function passages(
     : retrieve(await buildIndex(chunks), chunks, query ?? "");
   if (!selected?.length) return groups ? "No such part." : "No matching passages.";
   let output = groups && groups.length > 1 && part === 1 ? outline(groups) : "";
-  let left = MAX_READ_TOKENS - estimateTokens(output) - 40;
+  let left = Math.min(room, MAX_READ_TOKENS) - estimateTokens(output) - 40;
   let shown = 0;
   for (const passage of selected) {
     const { chunk } = passage;
@@ -127,6 +132,7 @@ export function agentTools(
   let tabPart = parts.find((p) => p.type === "data-tabs");
   const approvals = new Map<string, Extract<ChatPart, { type: "data-approval" }>>();
   const skipped = new Set<number>();
+  let room = Infinity;
   for (const p of parts) {
     if (p.type === "data-approval") approvals.set(p.data.toolCallId, p);
     if (p.type === "tool-read_tab" && p.approval?.approved === false && !p.approval.isAutomatic) {
@@ -231,7 +237,10 @@ export function agentTools(
         if (typeof snapshot === "string") return snapshot;
         if (address(snapshot.doc.url) !== address(tab.url)) return "This tab has changed.";
         cache.set(tab.tabId, snapshot);
-        return passages(snapshot, input, sources);
+        if (room < LEAST_READ_TOKENS) return NO_ROOM;
+        const output = await passages(snapshot, input, sources, room);
+        room -= estimateTokens(output);
+        return output;
       },
     }),
   };
@@ -268,5 +277,9 @@ export function agentTools(
     }
     return result;
   }
-  return { tools, policy, recover, annotate, sources };
+  /** Tokens the next step's results may add. */
+  const setRoom = (tokens: number) => {
+    room = tokens;
+  };
+  return { tools, policy, recover, annotate, sources, setRoom };
 }
