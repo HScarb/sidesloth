@@ -21,6 +21,7 @@ import {
   type PageText,
   passages,
 } from "./tools/pages";
+import { actOutput } from "./tools/record";
 import {
   type ActInput,
   changesPages,
@@ -272,7 +273,12 @@ export function agentTools({ tabs, messages, signal }: Options) {
       return null;
     });
     signal.throwIfAborted();
-    if (!result) return { ...call, state: "output-error", errorText: "Tool failed." };
+    if (!result) {
+      // What was begun on a page may have been done: "failed" would invite another try.
+      const record = changesPages(part) ? records.get(toolCallId) : undefined;
+      if (record) return { ...call, state: "output-available", output: actOutput(record) };
+      return { ...call, state: "output-error", errorText: "Tool failed." };
+    }
     if ("denied" in result) return denied(choice ? undefined : DENIED_TAB);
     if ("ask" in result) {
       approvals.set(toolCallId, { type: "data-approval", data: result.ask });

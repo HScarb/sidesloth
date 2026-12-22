@@ -399,6 +399,36 @@ describe("an action is never lost and never done twice", () => {
     expect(s.outputs()[0]).toMatch(/^1 step: it is not known/);
   });
 
+  test("a browser call that throws in the middle of a step is not an invitation to try again", async () => {
+    const s = setup(steps(), undefined, () => {
+      throw new Error("The browser is shutting down");
+    });
+    expect(await s.run()).toEqual(done);
+    expect(s.done).toHaveLength(1);
+    expect(s.outputs()[0]).toMatch(/^1 step: it is not known whether this was done/);
+  });
+
+  test("a provider that gives every call the same id still gets every call done", async () => {
+    const same = (call: { name: string; arguments: string }) => [{ ...call, id: "call_0" }];
+    const s = setup([
+      same(look),
+      same(act(["fill", "a1", "1"])),
+      same(act(["fill", "a1", "2"])),
+      "ok",
+    ]);
+    expect(await s.run()).toEqual(done);
+    expect(s.done.map(({ step }) => step.value)).toEqual(["1", "2"]);
+    expect(s.outputs()).toEqual([
+      expect.stringContaining('= "1"'),
+      expect.stringContaining('= "2"'),
+    ]);
+    const { messages } = JSON.parse(s.requests[3] ?? "{}");
+    const ids = messages.flatMap(
+      (m: { tool_calls?: { id: string }[] }) => m.tool_calls?.map((c) => c.id) ?? [],
+    );
+    expect(new Set(ids).size).toBe(3);
+  });
+
   test("a worker that died between steps goes on with the next one", async () => {
     const s = setup(steps());
     await s.run();

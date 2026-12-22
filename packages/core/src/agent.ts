@@ -73,6 +73,18 @@ function isStuck(parts: ChatPart[]) {
   );
 }
 
+/**
+ * Some local servers call every tool call "call_0". What was done is kept by
+ * id, so one that this answer has already used gets a new one.
+ */
+function uniqueIds(parts: ChatPart[], base: readonly ChatPart[], step: number) {
+  const used = new Set(base.filter(isCall).map((p) => p.toolCallId));
+  if (!parts.some((p) => isCall(p) && used.has(p.toolCallId))) return parts;
+  return parts.map((p) =>
+    isCall(p) && used.has(p.toolCallId) ? { ...p, toolCallId: `${p.toolCallId}-${step}` } : p,
+  );
+}
+
 // SDK snapshots repeat the entire text. Rewrite only its new suffix.
 function stepReader(sources: Source[]) {
   const stable = new Map<number, ChatPart>();
@@ -214,7 +226,7 @@ async function run({
         break;
       }
       if (signal.aborted) continue;
-      written = read(event.parts);
+      written = uniqueIds(read(event.parts), base, calls.length);
       await update(runtime.annotate([...base, ...written]), calls, false);
     }
     if (signal.aborted || call?.outcome === "cancelled") return stopped;

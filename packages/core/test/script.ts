@@ -53,7 +53,7 @@ export function reply(
     parts,
   };
 }
-type Call = { name: string; arguments: string };
+type Call = { name: string; arguments: string; id?: string };
 export type Step =
   | { think: string; say: string | Call[] }
   | string
@@ -75,12 +75,12 @@ export function provider(script: Step[]) {
         `data: ${JSON.stringify({ id: "replay", model: "script", created: 0, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
       const stream = Array.isArray(step)
         ? step
-            .map((fn, index) =>
+            .map(({ id, ...fn }, index) =>
               chunk({
                 tool_calls: [
                   {
                     type: "function",
-                    id: `call-${requests.length}-${index}`,
+                    id: id ?? `call-${requests.length}-${index}`,
                     index,
                     function: fn,
                   },
