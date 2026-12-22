@@ -6,5 +6,13 @@
     "tsBuildInfoFile": ".wxt/check.tsbuildinfo"
   },
   "files": ["src/ui/work/Work.tsx"],
-  "include": [".wxt/wxt.d.ts", "*.ts", "entrypoints", "src", "e2e", "public/_locales/**/*.json"]
+  "include": [
+    ".wxt/wxt.d.ts",
+    "*.ts",
+    "entrypoints",
+    "src",
+    "e2e",
+    "eval",
+    "public/_locales/**/*.json"
+  ]
 }

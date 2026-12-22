@@ -16,6 +16,7 @@
     "bench": "node bench/perf/run.ts && node bench/perf/run.ts --self-test",
     "bench:memory": "node bench/report/memory.ts",
     "eval": "node bench/eval/run.ts",
+    "eval:actions": "pnpm build:e2e && playwright test apps/extension/eval --workers=1",
     "zip": "pnpm --filter @sidesloth/extension exec wxt zip && node scripts/check-build.mjs"
   },
   "devDependencies": {
