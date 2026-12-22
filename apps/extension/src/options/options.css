@@ -111,7 +111,7 @@ textarea {
 .defaults {
   margin: 0 28px 16px;
   display: grid;
-  grid-template-columns: minmax(0, 420px);
+  grid-template-columns: minmax(0, 1fr);
 }
 .defaults label {
   display: block;
@@ -120,12 +120,13 @@ textarea {
   margin-bottom: 4px;
 }
 .defaults select {
-  width: 100%;
+  width: min(420px, 100%);
 }
 .defaults .say {
   font-size: 0.78125rem;
   margin: 4px 0 0;
   color: var(--color-muted);
+  max-width: 46em;
 }
 .defaults .say.warn {
   color: var(--color-warn);
@@ -511,7 +512,7 @@ textarea.inp {
 .lane {
   position: relative;
   display: grid;
-  grid-template-columns: 148px minmax(0, 1fr) 150px 72px;
+  grid-template-columns: 148px minmax(0, 1fr) fit-content(150px) 72px;
   align-items: center;
   gap: 12px;
   padding: 7px 12px;
@@ -626,7 +627,7 @@ textarea.inp {
 }
 .key {
   display: grid;
-  grid-template-columns: minmax(90px, 160px) minmax(0, 1fr) minmax(0, 200px) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
   padding: 8px 8px 8px 12px;
@@ -1129,7 +1130,7 @@ details.adv[open] > summary .chev {
 /* Medium widths: navigation moves to the top. */
 @media (width < 1080px) {
   .lane {
-    grid-template-columns: 120px minmax(0, 1fr) 128px 64px;
+    grid-template-columns: 120px minmax(0, 1fr) fit-content(128px) 64px;
   }
 }
 @media (width < 940px) {

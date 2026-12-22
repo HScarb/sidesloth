@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { test } from "./fixtures";
-import { PROVIDER_ID } from "./models";
+import { PROVIDER_ID, providerSettings, storeModels } from "./models";
 import { clickPanel, panelValues } from "./panel";
 import { test as providerTest } from "./provider";
 
@@ -49,6 +49,28 @@ test("adding a key before its endpoint saves it without testing or showing it ag
   expect(await options.content()).toContain(KEY.slice(-4));
   expect(sent).toEqual([]);
   expect(logs.join("\n")).not.toContain(KEY);
+});
+
+test("the models page keeps key tails, addresses and help text readable", async ({
+  context,
+  extensionId,
+}) => {
+  const options = await context.newPage();
+  await options.setViewportSize({ width: 1100, height: 850 });
+  await options.goto(`chrome-extension://${extensionId}/options.html#/models`);
+  const url = "https://a-very-long-gateway-host.provider.test/api/compatible/v1";
+  await storeModels(options, providerSettings({ endpoints: { chat: url }, key: KEY }));
+  await options.reload();
+
+  // The masked key stays inside its own column instead of running into the status.
+  const tail = options.locator(".key .ktail");
+  expect(await tail.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  // An empty result column leaves its room to the address.
+  const lane = await options.locator('[data-lane="chat"] .url').boundingBox();
+  expect(lane?.width).toBeGreaterThan(200);
+  // The help text is not squeezed to the width of the select above it.
+  const help = await options.locator(".defaults .say").boundingBox();
+  expect(help?.width).toBeGreaterThan(420);
 });
 
 test("the gear opens the options page once and switches to it after that", async ({
