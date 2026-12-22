@@ -17,6 +17,7 @@ import { render } from "@solidjs/web";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { VIDEO_SETTINGS_KEY } from "../video/storage";
 import { OptionsApp } from "./OptionsApp";
 
 vi.mock("@sidesloth/llm", async (original) => ({
@@ -378,4 +379,20 @@ test("deleting all conversations asks first and sends the clear command", async 
   await click($("[data-clear-all]"));
   expect(sendMessage).toHaveBeenCalledWith("chat", { type: "clear" });
   expect(root.querySelector(".toast")?.textContent).toContain("options_cleared");
+});
+
+test("the video switches apply at once and follow changes made in the box", async () => {
+  location.hash = "#/data";
+  await seed([]);
+  await mount();
+  const checked = (name: string) => $(`[data-video-switch=${name}]`).getAttribute("aria-checked");
+  expect(["auto", "youtube", "bilibili"].map(checked)).toEqual(["true", "true", "true"]);
+  await click($("[data-video-switch=auto]"));
+  expect(await stored(VIDEO_SETTINGS_KEY)).toEqual({ auto: false, youtube: true, bilibili: true });
+  await fakeBrowser.storage.local.set({
+    [VIDEO_SETTINGS_KEY]: { auto: false, youtube: false, bilibili: true },
+  });
+  await settle();
+  expect(["auto", "youtube", "bilibili"].map(checked)).toEqual(["false", "false", "true"]);
+  expect(savebar()).toBeNull();
 });

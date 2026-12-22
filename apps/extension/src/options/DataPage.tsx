@@ -2,8 +2,9 @@ import { type Component, createSignal, Show, useContext } from "solid-js";
 import { Icon } from "../ui/Icon";
 import { msg } from "../ui/i18n";
 import { OptionsContext } from "./controller";
+import { VideoSwitches } from "./VideoSwitches";
 
-/** "Conversations and data": this version only deletes every conversation. */
+/** "Conversations and data": the video summary switches, and deleting everything kept. */
 export const DataPage: Component = () => {
   const options = useContext(OptionsContext);
   const [confirming, setConfirming] = createSignal(false);
@@ -25,6 +26,7 @@ export const DataPage: Component = () => {
         <p class="lead">{msg("options_data_lead")}</p>
       </header>
       <div class="work data-box">
+        <VideoSwitches onError={() => options.toast(msg("options_video_failed"))} />
         <div class="sec">
           <div class="sec-head">
             <h3>{msg("options_clear_title")}</h3>
