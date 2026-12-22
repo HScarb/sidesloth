@@ -206,6 +206,10 @@ test("the menu turns automatic summaries off and hides the box", async ({
   await box(page).getByRole("button", { name: "More", exact: true }).click();
   await box(page).getByRole("menuitem", { name: "Hide on this site" }).click();
   await expect(box(page).getByRole("button", { name: "Undo" })).toBeVisible();
+  await box(page).getByRole("button", { name: "Undo" }).click();
+  await expect(box(page).getByRole("button", { name: "Summarize", exact: true })).toBeVisible();
+  await box(page).getByRole("button", { name: "More", exact: true }).click();
+  await box(page).getByRole("menuitem", { name: "Hide on this site" }).click();
   await expect.poll(() => registered(panelTab)).toEqual(["video-bilibili"]);
   await page.goto(VIDEO_B);
   await page.waitForTimeout(500);

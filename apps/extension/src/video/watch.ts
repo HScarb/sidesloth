@@ -177,8 +177,9 @@ function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
       });
     },
     undo() {
-      tell({ type: "show", value: true });
-      start("auto");
+      // Starting before the setting is saved would find the site still hidden.
+      const saved = () => signal.aborted || start("auto");
+      ask({ type: "show", value: true }, () => undefined, saved);
     },
     settings: () => tell({ type: "options" }),
     ask: () => tell({ type: "panel" }),
