@@ -13,6 +13,8 @@ export type ModelPrefs = {
   protocol: Protocol | "auto";
   tools: Tri;
   reasoning: Tri;
+  images: Tri;
+  pdf: Tri;
   contextWindow: number | null;
   maxOutput: number | null;
   /** null: not sent. */
@@ -30,7 +32,7 @@ export type Model = {
   /** Still in the provider's most recent list. */
   listed: boolean;
   /** Only what the provider's own list says. */
-  info: { contextWindow?: number; reasoning?: boolean };
+  info: { contextWindow?: number; reasoning?: boolean; images?: boolean; pdf?: boolean };
   prefs: ModelPrefs;
 };
 export type ApiKey = { id: string; label: string; key: string; enabled: boolean };
@@ -101,6 +103,9 @@ const prefsSchema = z.object({
   protocol: z.union([protocol, z.literal("auto")]),
   tools: tri,
   reasoning: tri,
+  // Added later: settings saved without them must stay readable.
+  images: z._default(tri, "auto"),
+  pdf: z._default(tri, "auto"),
   contextWindow: positive,
   maxOutput: positive,
   temperature: z.nullable(z.number().check(z.minimum(0), z.maximum(2))),
@@ -117,6 +122,8 @@ const modelSchema = z.object({
   info: z.object({
     contextWindow: z.optional(z.int().check(z.positive())),
     reasoning: z.optional(z.boolean()),
+    images: z.optional(z.boolean()),
+    pdf: z.optional(z.boolean()),
   }),
   prefs: prefsSchema,
 });
@@ -185,6 +192,8 @@ export function defaultPrefs(): ModelPrefs {
     protocol: "auto",
     tools: "auto",
     reasoning: "auto",
+    images: "auto",
+    pdf: "auto",
     contextWindow: null,
     maxOutput: null,
     temperature: null,
@@ -216,6 +225,9 @@ export const toolSupport = (model: Model, status?: ModelStatus) =>
   tristate(model.prefs.tools, status?.toolCalls);
 export const reasoningSupport = (model: Model) =>
   tristate(model.prefs.reasoning, model.info.reasoning);
+/** undefined is unknown: the file is sent, and the provider may refuse it. */
+export const imageSupport = (model: Model) => tristate(model.prefs.images, model.info.images);
+export const pdfSupport = (model: Model) => tristate(model.prefs.pdf, model.info.pdf);
 export const contextWindowOf = (model: Model) =>
   model.prefs.contextWindow ?? model.info.contextWindow ?? null;
 

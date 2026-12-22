@@ -40,11 +40,8 @@ export function newModel(id: string, source: Model["source"], listed?: ListedMod
 }
 
 function infoOf(listed: ListedModel | undefined): Model["info"] {
-  if (!listed) return {};
-  return {
-    ...(listed.contextWindow !== undefined && { contextWindow: listed.contextWindow }),
-    ...(listed.reasoning !== undefined && { reasoning: listed.reasoning }),
-  };
+  const { id: _, ...info } = listed ?? { id: "" };
+  return info;
 }
 
 export type Merged = { models: Model[]; added: string[]; dropped: number };

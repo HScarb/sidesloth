@@ -503,6 +503,8 @@
   "options_capabilities": { "message": "能力" },
   "options_tools": { "message": "工具调用" },
   "options_reasoning": { "message": "推理" },
+  "options_images": { "message": "图片输入" },
+  "options_pdf": { "message": "PDF 输入" },
   "options_tri_auto": { "message": "自动" },
   "options_tri_yes": { "message": "支持" },
   "options_tri_no": { "message": "不支持" },

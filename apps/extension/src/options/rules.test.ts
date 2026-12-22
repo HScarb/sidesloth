@@ -37,7 +37,7 @@ test("a fresh list adds new models, keeps enabled missing ones unlisted and drop
     ],
     [
       { id: "kept", contextWindow: 8000 },
-      { id: "fresh", reasoning: true },
+      { id: "fresh", reasoning: true, images: true },
     ],
   );
   expect(merged.added).toEqual(["fresh"]);
@@ -49,7 +49,7 @@ test("a fresh list adds new models, keeps enabled missing ones unlisted and drop
     ["fresh", false, true],
   ]);
   expect(merged.models[0]?.info).toEqual({ contextWindow: 8000 });
-  expect(merged.models[3]?.info).toEqual({ reasoning: true });
+  expect(merged.models[3]?.info).toEqual({ reasoning: true, images: true });
 });
 
 test("a manual model that also appears in the list is left as it was", () => {

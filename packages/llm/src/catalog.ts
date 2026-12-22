@@ -9,10 +9,10 @@
 import { httpError, toLlmError } from "./errors";
 import { endpointOf } from "./gateway";
 import { secretsOf, shapeFetch } from "./request";
-import type { ApiKey, Protocol, Provider } from "./settings";
+import type { ApiKey, Model, Protocol, Provider } from "./settings";
 import type { LlmError } from "./types";
 
-export type ListedModel = { id: string; contextWindow?: number; reasoning?: boolean };
+export type ListedModel = { id: string } & Model["info"];
 export type ListResult = { ok: true; models: ListedModel[] } | { ok: false; error: LlmError };
 
 const MAX_PAGES = 20;
@@ -43,7 +43,15 @@ function listed(entry: Json, protocol: Protocol): ListedModel | null {
     id,
     ...(contextWindow !== undefined && { contextWindow }),
     ...(reasoning !== undefined && { reasoning }),
+    ...inputsOf(entry),
   };
+}
+
+/** OpenRouter's field. It reads PDFs for models that cannot, so a missing "file" proves nothing. */
+function inputsOf(entry: Json): Pick<ListedModel, "images" | "pdf"> {
+  const inputs = (entry.architecture as Json | null | undefined)?.input_modalities;
+  if (!Array.isArray(inputs)) return {};
+  return { images: inputs.includes("image"), ...(inputs.includes("file") && { pdf: true }) };
 }
 
 type Page = { entries: Json[]; next: string | null };

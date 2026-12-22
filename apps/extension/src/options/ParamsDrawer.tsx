@@ -76,7 +76,7 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const tri = (key: "tools" | "reasoning", label: MessageKey, auto: string) => (
+  const tri = (key: "tools" | "reasoning" | "images" | "pdf", label: MessageKey, auto: string) => (
     <div class="cap">
       <span class="lb">{msg(label)}</span>
       <fieldset class="seg">
@@ -220,6 +220,16 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
               "reasoning",
               "options_reasoning",
               msg("options_reasoning_auto", detected(props.model.info.reasoning)),
+            )}
+            {tri(
+              "images",
+              "options_images",
+              msg("options_reasoning_auto", detected(props.model.info.images)),
+            )}
+            {tri(
+              "pdf",
+              "options_pdf",
+              msg("options_reasoning_auto", detected(props.model.info.pdf)),
             )}
           </div>
           <div class="dr-grp">

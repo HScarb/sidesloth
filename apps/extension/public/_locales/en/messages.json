@@ -541,6 +541,8 @@
   "options_capabilities": { "message": "Capabilities" },
   "options_tools": { "message": "Tool calls" },
   "options_reasoning": { "message": "Reasoning" },
+  "options_images": { "message": "Image input" },
+  "options_pdf": { "message": "PDF input" },
   "options_tri_auto": { "message": "Auto" },
   "options_tri_yes": { "message": "Supported" },
   "options_tri_no": { "message": "Not supported" },

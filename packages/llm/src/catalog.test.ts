@@ -4,10 +4,12 @@ import { KEY, model, provider } from "../test/targets";
 import {
   deriveEndpoint,
   detect,
+  imageSupport,
   listModels,
   type Model,
   modelChoiceSchema,
   type Protocol,
+  pdfSupport,
   probeModel,
   providerSettingsSchema,
   resolveTarget,
@@ -356,5 +358,53 @@ describe("stored settings", () => {
     expect(
       resolveTarget({ version: 2, providers: [noReasoning] }, choice("vendor/model-a"))?.effort,
     ).toBeNull();
+  });
+});
+
+describe("what a model can read", () => {
+  test("comes from the list's own input modalities; a list without them says nothing", async () => {
+    const { fetch } = route([
+      [
+        "https://provider.test/v1/models",
+        {
+          body: JSON.stringify({
+            data: [
+              { id: "all", architecture: { input_modalities: ["text", "image", "file"] } },
+              { id: "text", architecture: { input_modalities: ["text"] } },
+              { id: "plain" },
+              { id: "odd", architecture: { input_modalities: "image" } },
+            ],
+          }),
+        },
+      ],
+    ]);
+    expect(await listModels(provider(), "chat", { fetch })).toEqual({
+      ok: true,
+      models: [
+        { id: "all", images: true, pdf: true },
+        // A relay may read a PDF for a model that cannot, so only its presence counts.
+        { id: "text", images: false },
+        { id: "plain" },
+        { id: "odd" },
+      ],
+    });
+  });
+
+  test("the reader's setting wins over the list; settings saved before it existed still load", () => {
+    const listed = { ...model("m"), info: { images: false, pdf: true } };
+    expect([imageSupport(listed), pdfSupport(listed)]).toEqual([false, true]);
+    const set = { ...listed, prefs: { ...listed.prefs, images: "yes", pdf: "no" } } as Model;
+    expect([imageSupport(set), pdfSupport(set)]).toEqual([true, false]);
+    expect(imageSupport(model("m"))).toBeUndefined();
+
+    const { images: _, pdf: __, ...prefs } = model("m").prefs;
+    const old = {
+      version: 2,
+      providers: [provider({ models: [{ ...model("m"), prefs } as Model] })],
+    };
+    expect(providerSettingsSchema.parse(old).providers[0]?.models[0]?.prefs).toMatchObject({
+      images: "auto",
+      pdf: "auto",
+    });
   });
 });
