@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sidesloth 视频总结框：交互方案</title>
+<style>
+/* 说明页自身的配色，固定不随方案切换 */
+:root {
+  --doc-bg: #f3f2ef; --doc-ink: #22201d; --doc-muted: #6b655f; --doc-line: #dcd8d1; --doc-card: #fff;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+[hidden] { display: none !important; }
+body { font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--doc-bg); color: var(--doc-ink); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 32px 24px 64px; }
+header.doc h1 { font-size: 26px; line-height: 1.3; margin: 0 0 6px; font-weight: 650; }
+header.doc p { margin: 0 0 4px; color: var(--doc-muted); max-width: 80ch; }
+
+.controls { display: grid; gap: 14px; margin: 22px 0 16px; }
+.group { display: flex; flex-wrap: wrap; gap: 8px; }
+.group > span { flex-basis: 100%; font-size: 13px; color: var(--doc-muted); margin-bottom: -2px; }
+.pick { display: grid; gap: 2px; max-width: 330px; padding: 9px 14px; border-radius: 12px; background: var(--doc-card); border: 1px solid var(--doc-line); text-align: left; }
+.pick:hover { border-color: #b9b2a8; }
+.pick[aria-pressed="true"] { border-color: var(--doc-ink); box-shadow: inset 0 0 0 1px var(--doc-ink); }
+.pick b { font-weight: 600; }
+.pick small { color: var(--doc-muted); font-size: 12px; line-height: 1.45; }
+.pick.slim { padding: 5px 12px; }
+.rec { font-size: 11px; padding: 0 6px; border-radius: 4px; background: #efe6d2; color: #6b5527; margin-left: 6px; font-weight: 500; }
+.row { display: flex; flex-wrap: wrap; gap: 14px 32px; }
+.try { font-size: 13px; color: var(--doc-muted); margin: 0 0 10px 2px; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* ---------- 模拟的视频网站 ---------- */
+.win { display: flex; height: 780px; border-radius: 12px; overflow: hidden; background: var(--pg); color: var(--pg-ink); box-shadow: 0 1px 2px #0000001a, 0 8px 24px -12px #00000040; }
+.win[data-theme="light"] { --pg: #fff; --pg-ink: #18191c; --pg-muted: #61666d; --pg-bar: #ececec; --pg-soft: #f4f4f4; }
+.win[data-theme="light"][data-site="bilibili"] { --pg: #f6f7f8; --pg-soft: #e9eaec; --pg-bar: #e3e5e7; }
+.win[data-theme="dark"] { color-scheme: dark; --pg: #141414; --pg-ink: #ececec; --pg-muted: #a3a3a3; --pg-bar: #2b2b2b; --pg-soft: #232323; }
+.site { flex: 1; min-width: 0; overflow-y: auto; container-type: inline-size; }
+.top { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 24px; }
+.top b { font-size: 16px; }
+.top .search { flex: 0 1 380px; height: 32px; margin: 0 auto; border-radius: 16px; background: var(--pg-soft); }
+.top .me { width: 30px; height: 30px; border-radius: 50%; background: var(--pg-bar); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); gap: 24px; align-items: start; padding: 8px 24px 32px; }
+[data-site="youtube"] .cols { --side: 402px; }
+[data-site="bilibili"] .cols { --side: 350px; }
+@container (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.main { display: grid; gap: 12px; }
+.main h2 { font-size: 19px; line-height: 1.4; margin: 0; font-weight: 600; }
+[data-site="bilibili"] .main h2, [data-site="bilibili"] .main .meta { order: -1; }
+[data-site="bilibili"] .main .meta { margin-top: -8px; }
+.meta { color: var(--pg-muted); font-size: 13px; }
+.bar { height: 10px; border-radius: 4px; background: var(--pg-bar); }
+
+.player { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #1b1c1d; color: #fff; }
+[data-site="bilibili"] .player { border-radius: 0; }
+.scene { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(20px, 5cqw, 44px); font-weight: 700; padding: 0 8%; text-align: center; color: #ffffffd9; }
+.cc { position: absolute; left: 6%; right: 6%; bottom: 58px; text-align: center; }
+.cc span { background: #000000b3; padding: 3px 10px; border-radius: 4px; font-size: 16px; }
+.ctl { position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: linear-gradient(transparent, #000000b0); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ctl button { background: none; border: 0; color: #fff; padding: 2px 6px; min-width: 44px; text-align: left; }
+.seek { flex: 1; accent-color: #fff; min-width: 0; }
+
+.rail { display: grid; gap: 14px; min-width: 0; }
+.up { display: flex; gap: 12px; align-items: center; }
+.up i { width: 44px; height: 44px; border-radius: 50%; background: var(--pg-bar); flex: none; }
+.danmu { padding: 10px 14px; border-radius: 6px; background: var(--pg-soft); font-size: 14px; }
+.next { display: grid; gap: 10px; }
+.next > span { font-size: 13px; color: var(--pg-muted); }
+.rec-item { display: grid; grid-template-columns: 148px 1fr; gap: 10px; text-align: left; background: none; border: 0; padding: 0; align-items: start; }
+.rec-item i { aspect-ratio: 16 / 9; border-radius: 8px; background: var(--pg-bar); display: grid; place-items: end; font: 11px/1 system-ui; padding: 6px; }
+.rec-item b { font-weight: 550; font-size: 14px; line-height: 1.4; }
+.rec-item:hover b { text-decoration: underline; }
+.rec-item small { color: var(--pg-muted); }
+
+/* ---------- 总结框和侧边栏：烟灰色板，取值同 palette.css ---------- */
+.ss {
+  --surface: #fff; --raised: #f4f4f2; --hover: #ebebe8; --ink: #222221; --muted: #676663; --divider: #e2e1de; --bubble: #efeeeb;
+  --action: #262625; --on-action: #fafaf8; --action-hover: #383836; --citation: #f3ecdd; --on-citation: #6b5527; --citation-hover: #eadfc8;
+  --run: #9c7b3e; --warn: #8a5a00; --border: #a09f9a;
+  color: var(--ink); background: var(--surface); font-size: 14px; line-height: 1.65;
+}
+[data-theme="dark"] .ss {
+  --surface: #1e1e1d; --raised: #282827; --hover: #31312f; --ink: #e6e5e2; --muted: #a09f9a; --divider: #3a3937; --bubble: #2d2d2b;
+  --action: #eae9e5; --on-action: #1e1e1d; --action-hover: #f6f5f2; --citation: #363024; --on-citation: #dcc08c; --citation-hover: #41392b;
+  --run: #cdaa6c; --warn: #e8c37c; --border: #62615d;
+}
+.card { position: relative; border: 1px solid var(--divider); border-radius: 12px; display: flex; flex-direction: column; max-height: min(420px, 55vh); min-width: 0; }
+/* 一开始写就占满高度，文字在框内滚动，不推动下面的内容 */
+.card.writing { height: min(420px, 55vh); }
+[data-site="bilibili"] .card { border-radius: 6px; }
+.head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; min-height: 46px; }
+.head svg.mark { width: 22px; height: 22px; flex: none; }
+.head strong { font-weight: 600; }
+.head .status { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.head .sp { flex: 1; }
+.ib { width: 28px; height: 28px; display: grid; place-items: center; background: none; border: 0; border-radius: 7px; color: var(--muted); flex: none; }
+.ib:hover { background: var(--hover); color: var(--ink); }
+.ib svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--run); flex: none; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+.tabs { display: flex; gap: 16px; padding: 0 14px; border-bottom: 1px solid var(--divider); }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 3px 0 7px; color: var(--muted); font-size: 13.5px; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+.site, .scroll { scrollbar-width: thin; }
+.scroll { overflow-y: auto; overscroll-behavior: contain; padding: 12px 8px 12px; min-height: 0; flex: 1; }
+.scroll .lead { margin: 0 6px 10px; }
+.item { display: grid; grid-template-columns: 50px 1fr; gap: 6px; padding: 5px 6px; border-radius: 8px; width: 100%; }
+.item.now { background: var(--raised); }
+.item p { margin: 0; }
+.item b { font-weight: 600; }
+.time { justify-self: start; align-self: start; margin-top: 2px; border: 0; border-radius: 5px; padding: 0 5px; background: var(--citation); color: var(--on-citation); font-size: 12px; line-height: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.time:hover { background: var(--citation-hover); text-decoration: underline; }
+.now .time { box-shadow: 0 0 0 1px var(--run); }
+.chap { margin-top: 8px; }
+.chap h3 { margin: 0; font-size: 14.5px; line-height: 23px; font-weight: 650; }
+.main-points { margin: 0 6px; padding-left: 18px; }
+.main-points li { margin: 5px 0; }
+.foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-top: 1px solid var(--divider); }
+.foot small { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn { border: 0; border-radius: 8px; padding: 4px 12px; background: var(--action); color: var(--on-action); font-size: 13px; white-space: nowrap; }
+.btn:hover { background: var(--action-hover); }
+.btn.quiet { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--border); }
+.btn.quiet:hover { background: var(--hover); }
+.note { display: flex; align-items: center; gap: 12px; padding: 0 12px 12px 14px; }
+.note p { margin: 0; flex: 1; }
+.note.warn p { color: var(--warn); }
+.menu { position: absolute; z-index: 2; top: 42px; right: 8px; width: 236px; padding: 5px; background: var(--surface); border: 1px solid var(--divider); border-radius: 10px; box-shadow: 0 8px 24px -8px #00000059; }
+.menu button { display: flex; gap: 8px; width: 100%; background: none; border: 0; border-radius: 6px; padding: 6px 8px; text-align: left; font-size: 13.5px; }
+.menu button:hover { background: var(--hover); }
+.menu .ck { width: 14px; }
+.toast { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--divider); font-size: 13px; }
+.toast span { flex: 1; }
+
+.panel { flex: 0 0 330px; border-left: 1px solid var(--divider); display: flex; flex-direction: column; min-height: 0; }
+.panel .log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.panel .me { align-self: end; background: var(--bubble); border-radius: 12px; padding: 6px 12px; max-width: 86%; }
+.panel p { margin: 0; }
+.panel .box { margin: 0 12px 12px; border: 1px solid var(--border); border-radius: 14px; padding: 9px 12px; color: var(--muted); }
+.panel .box b { display: block; font-weight: 500; color: var(--ink); font-size: 12.5px; }
+.panel .time { margin: 0 2px; }
+
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px 32px; margin-top: 28px; }
+.notes h2 { font-size: 16px; margin: 0 0 4px; }
+.notes ul { margin: 0; padding-left: 1.2em; }
+.notes li { margin: 4px 0; }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+@media (max-width: 760px) { .wrap { padding: 20px 12px 48px; } .win { height: 720px; } .panel { flex-basis: 78%; } .cols, .top { padding-inline: 14px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 256 256">
+    <path d="M248 83C248 38 232 22 188 22H129C57 22 8 70 8 137C8 200 54 234 128 234H188C232 234 248 218 248 174Z" fill="#827269" stroke="#2A282D" stroke-width="8"/>
+    <g transform="translate(117 134) rotate(-15) scale(1.17)">
+      <path fill="#FFFDF9" d="M0 -42C-38 -63 -80 -37 -80 1C-68 -5 -62 -16 -48 -18C-30 -21 -17 1 -29 15C-36 24 -49 31 -56 42C-41 52 -22 58 0 58C22 58 41 52 56 42C49 31 36 24 29 15C17 1 30 -21 48 -18C62 -16 68 -5 80 1C80 -37 38 -63 0 -42Z"/>
+      <path fill="#BCBBBD" d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"/>
+      <path fill="#BCBBBD" transform="scale(-1 1)" d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"/>
+      <ellipse fill="#222027" cx="-36" cy="5" rx="6.3" ry="7.1"/><ellipse fill="#222027" cx="36" cy="5" rx="6.3" ry="7.1"/>
+      <path fill="#222027" d="M-7.5 6.3C-7.5 1.5 7.5 1.5 7.5 6.3C7.5 9.2 2.9 12 0 12C-2.9 12 -7.5 9.2 -7.5 6.3Z"/>
+      <path fill="none" stroke="#222027" stroke-width="4.25" stroke-linecap="round" d="M-19 18C-16 26 -6 27 0 20C6 27 16 26 19 18"/>
+    </g>
+  </symbol>
+</svg>
+
+<div class="wrap">
+  <header class="doc">
+    <h1>视频总结框：打开视频，右栏自动出现总结</h1>
+    <p>位置和 Monica、Glarity 一样，在 YouTube 与 B 站的右栏里。“总结”讲整个视频，“章节”按时间点排，点时间视频就跳过去，播放到哪里就高亮到哪里。</p>
+    <p>视频、字幕和回答都是为演示写的，没有请求模型。播放按 8 倍速演示。</p>
+  </header>
+
+  <div class="controls" id="controls"></div>
+  <p class="try">可以试：切到“章节”，点前面的时间；点右栏里的另一个视频；打开 ⋯ 菜单；点“继续提问”。</p>
+
+  <div class="win" id="win" data-site="youtube" data-theme="light">
+    <div class="site">
+      <div class="top"><b id="siteName"></b><div class="search"></div><div class="me"></div></div>
+      <div class="cols">
+        <div class="main">
+          <div class="player">
+            <div class="scene" id="scene"></div>
+            <div class="cc"><span id="cc"></span></div>
+            <div class="ctl">
+              <button type="button" id="play"></button>
+              <input class="seek" id="seek" type="range" min="0" step="1" aria-label="播放位置">
+              <span id="clock"></span>
+            </div>
+          </div>
+          <h2 id="title">视频标题</h2>
+          <div class="meta" id="meta"></div>
+          <div class="bar" style="width:92%"></div><div class="bar" style="width:78%"></div><div class="bar" style="width:85%"></div>
+        </div>
+        <div class="rail">
+          <div class="up" id="up"><i></i><div><b id="author"></b><div class="meta">简介与关注按钮</div></div></div>
+          <section class="card ss" id="card" aria-label="视频总结"></section>
+          <div class="toast ss" id="toast" hidden></div>
+          <div class="danmu" id="danmu">弹幕列表</div>
+          <div class="next"><span>接下来播放</span><button type="button" class="rec-item" id="next"></button></div>
+        </div>
+      </div>
+    </div>
+    <aside class="panel ss" id="panel" aria-label="侧边栏" hidden></aside>
+  </div>
+
+  <div class="notes">
+    <div>
+      <h2>什么时候出现、什么时候花 token</h2>
+      <ul>
+        <li>只在 YouTube 播放页和 B 站视频页出现，其他网站没有。</li>
+        <li>自动总结只在标签页切到前台后开始。后台一次打开十个视频，不会同时总结十个。</li>
+        <li>同一个视频总结过就直接显示上次的结果，不再请求模型；点刷新才重新生成。</li>
+        <li>离开或换视频时，没写完的总结立即停止。</li>
+        <li>私享视频和超过 2 小时的视频，点了才总结。</li>
+      </ul>
+    </div>
+    <div>
+      <h2>没法总结时</h2>
+      <ul>
+        <li>框只留一句原因和下一步，不占右栏。</li>
+        <li>没有字幕时不拿简介或评论代替。</li>
+        <li>B 站要登录后才给 AI 字幕。</li>
+      </ul>
+    </div>
+    <div>
+      <h2>和侧边栏的关系</h2>
+      <ul>
+        <li>框里只放总结和章节，不放聊天输入框。</li>
+        <li>框最高 420 px，且不超过窗口高度的 55%；内容再长也只在框内滚动。</li>
+        <li>“继续提问”打开侧边栏，回答依据同一份字幕，也带时间。</li>
+        <li>隐藏后可以在设置页恢复。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const VIDEOS = {
+  house: {
+    title: "老房子冬天为什么总是冷？我拿热像仪拍了一整天", author: "住得明白", dur: 768, scene: "热量从哪里跑掉",
+    lead: "作者用热像仪检查一套九十年代的老房子，发现冷主要来自漏风，而不是墙薄。先堵缝、再处理窗户，最后才考虑墙体保温，花费最少、见效最快。",
+    main: [["冷的原因", "窗框四角、空调管孔和入户门底漏风，加上冷墙面带走体温。"], ["先做什么", "换密封条、填管孔、装门底条，材料费很低。"], ["窗户", "先贴隔热膜试一个冬天，只有变形关不严才值得换。"], ["效果", "夜间降温从 5℃ 减少到 2℃，但每天仍要通风。"]],
+    chapters: [
+      { t: 0, name: "先找出哪里在漏", points: [[22, "体感和温度计对不上", "室内有 19℃，坐在窗边仍然觉得冷，因为冷墙面在带走身体的热量。"], [96, "热像仪拍到的缝", "最冷的位置是窗框四角、空调管孔和入户门底，不是大面积的墙。"]] },
+      { t: 175, name: "三种漏风怎么堵", points: [[182, "窗缝", "老化的密封条换新，整套房子的材料费约六十元。"], [248, "管孔", "用发泡胶填满后再抹平，注意不要堵住排水管。"], [301, "门底", "加装自动升降的门底条，开门时不会刮地。"]] },
+      { t: 372, name: "窗户要不要换", points: [[380, "先贴膜试一冬", "单层玻璃贴隔热膜后，窗面温度升高约 4℃。"], [455, "什么情况值得换", "窗框变形、关不严时再换，否则回本要十年以上。"]] },
+      { t: 540, name: "改完之后的对比", points: [[552, "同样的室外温度", "堵缝后夜间降温从 5℃ 减少到 2℃。"], [655, "别忘了通风", "封得太严会积累湿气，每天仍要开窗十分钟。"]] },
+    ],
+    lines: [[0, "今天室外零下三度，我们来看看这套房子的热量去了哪里"], [22, "温度计显示十九度，可是坐在窗边还是觉得冷"], [58, "因为身边的墙和玻璃温度很低，身体在不停地散热"], [96, "打开热像仪，颜色越深的地方越冷"], [138, "你看，最冷的是窗框的四个角，还有空调管的孔"], [182, "先处理窗缝，把老化的密封条撕下来换新的"], [248, "管孔用发泡胶填满，等它干了再抹平"], [301, "门底这条缝，可以装一个会自动升降的门底条"], [380, "窗户先别急着换，贴一层膜试一个冬天"], [455, "窗框已经变形、关不严的，才值得换"], [552, "同样的室外温度，现在一晚上只降两度"], [655, "最后提醒一句，封得再好也要每天开窗通风"], [730, "下一期我们来看厨房的排风，再见"]],
+  },
+  coffee: {
+    title: "手冲咖啡的水温差五度，喝得出来吗？盲测十二人", author: "慢慢冲", dur: 500, scene: "88℃ 对 93℃",
+    lead: "十二个人盲测两种水温冲出的同一支豆子，八个人能分辨，但喜好各占一半。水温影响风味的方向，不决定好坏。",
+    main: [["喝得出来", "三杯选一杯，十二人里八人选对，高于瞎猜。"], ["没有高下", "高水温更厚更苦，低水温更酸更清爽，喜好各占一半。"], ["怎么用", "浅烘从 93℃ 开始，深烘降到 88℃ 左右。"]],
+    chapters: [
+      { t: 0, name: "实验怎么做", points: [[18, "只改变水温", "豆子、研磨度、粉水比和总时间全部固定。"], [75, "三杯选一杯不同", "每人喝三杯，其中两杯相同，找出不一样的那杯。"]] },
+      { t: 160, name: "结果", points: [[168, "八个人选对", "随机猜对的概率是三分之一，这个结果高于瞎猜。"], [260, "喜好各占一半", "高水温更苦、更厚；低水温更酸、更清爽。"]] },
+      { t: 345, name: "自己冲时怎么选", points: [[352, "浅烘用高温", "不容易萃取，93℃ 起步。"], [418, "深烘降温", "88℃ 左右可以减少焦苦味。"]] },
+    ],
+    lines: [[0, "水温差五度，到底喝不喝得出来"], [18, "我们把豆子、研磨和时间都固定，只改水温"], [75, "每个人喝三杯，其中有两杯是一样的"], [168, "十二个人里，八个人选对了"], [260, "可是问喜欢哪一杯，正好一半一半"], [352, "浅烘的豆子，水温可以高一点"], [418, "深烘的就降下来，八十八度左右"], [470, "你平时用多少度，可以在评论里告诉我"]],
+  },
+};
+const CONTROLS = [
+  { key: "site", row: 1, label: "网站", options: [["youtube", "YouTube"], ["bilibili", "B 站"]] },
+  { key: "theme", row: 1, label: "网站外观", options: [["light", "浅色"], ["dark", "深色"]] },
+  { key: "scenario", row: 1, label: "情况", options: [["ok", "正常"], ["long", "长视频"], ["huge", "超过 2 小时"], ["cached", "看过的视频"], ["none", "没有字幕"], ["login", "B 站未登录"], ["model", "没配置模型"], ["error", "请求失败"]] },
+];
+const ICONS = {
+  redo: "M13 8a5 5 0 1 1-1.6-3.7M13 2v3h-3", more: "M8 3.5v.01M8 8v.01M8 12.5v.01", up: "M4 10l4-4 4 4", down: "M4 6l4 4 4-4", close: "M4 4l8 8M12 4l-8 8", stop: "M5 5h6v6H5z",
+};
+const NOTES = {
+  none: { text: "这个视频没有字幕，无法总结。" },
+  login: { text: "登录 B 站后才能读取字幕。", action: "重新读取", fix: true },
+  model: { text: "还没有配置模型。", action: "去设置" },
+  error: { text: "模型服务商限流了，请稍后重试。", action: "重试", fix: true, warn: true },
+};
+const $ = (id) => document.getElementById(id);
+const state = { trigger: "auto", site: "youtube", theme: "light", scenario: "ok", video: "house", now: 0, playing: true, tab: "summary", collapsed: false, menu: false, hidden: false, copied: false };
+let gen = { status: "idle", chars: 0, mains: 0, items: 0, group: 0 };
+let run = 0;
+
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
+    else if (value !== false && value != null) el.setAttribute(key, value === true ? "" : value);
+  }
+  el.append(...children.flat().filter((child) => child != null && child !== false));
+  return el;
+}
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", ICONS[name]);
+  if (name === "more") path.setAttribute("stroke-width", "2.6");
+  svg.append(path);
+  return svg;
+}
+function mark() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "mark");
+  const use = document.createElementNS(svg.namespaceURI, "use");
+  use.setAttribute("href", "#mark");
+  svg.append(use);
+  return svg;
+}
+const iconButton = (name, label, onclick, extra = {}) => h("button", { type: "button", class: "ib", title: label, "aria-label": label, onclick, ...extra }, icon(name));
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const video = () => VIDEOS[state.video];
+const points = () => video().chapters.flatMap((c) => c.points);
+const time = (t) => h("button", { type: "button", class: "time", title: `跳到 ${clock(t)}`, onclick: (e) => { e.preventDefault(); seek(t); } }, clock(t));
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/* ---------- 生成过程（模拟） ---------- */
+async function generate(fresh = false) {
+  const mine = ++run;
+  const step = (next) => { if (mine !== run) return false; gen = { ...gen, ...next }; renderCard(); return true; };
+  state.tab = "summary"; state.collapsed = false; state.menu = false;
+  gen = { status: "reading", chars: 0, mains: 0, items: 0, group: 0 };
+  const total = video().lead.length;
+  if (state.scenario === "cached" && !fresh) return step({ status: "done", chars: total, mains: 99, items: 99, cached: true });
+  if (state.scenario === "model") return step({ status: "model" });
+  step({ status: "reading" });
+  await wait(700);
+  if (state.scenario === "none" || state.scenario === "login") return step({ status: state.scenario });
+  if (state.scenario === "long") for (let i = 0; i <= 5; i++) { if (!step({ status: "groups", group: i })) return; await wait(650); }
+  if (!step({ status: "writing" })) return;
+  for (let n = 0; n < total; n += 4) { if (!step({ chars: n })) return; await wait(45); if (state.scenario === "error" && n > 24) return step({ status: "error" }); }
+  for (let i = 0; i <= video().main.length; i++) { if (!step({ chars: total, mains: i })) return; await wait(260); }
+  for (let i = 0; i <= video().chapters.length; i++) { if (!step({ mains: 99, items: i })) return; await wait(450); }
+  step({ status: "done", items: 99 });
+}
+function open(auto = state.trigger === "auto") {
+  run++;
+  gen = { status: "idle", chars: 0, mains: 0, items: 0, group: 0 };
+  if ((auto && state.scenario !== "huge") || state.scenario === "cached") void generate();
+  else renderCard();
+}
+
+/* ---------- 总结框 ---------- */
+const busy = () => ["reading", "groups", "writing"].includes(gen.status);
+function statusText() {
+  if (gen.status === "reading") return "正在读取字幕";
+  if (gen.status === "groups") return `视频较长，分段总结 ${gen.group}/5`;
+  if (gen.status === "writing") return "正在总结";
+  return "";
+}
+function head() {
+  const full = ["writing", "done"].includes(gen.status);
+  return h("div", { class: "head" }, mark(), h("strong", {}, "视频总结"),
+    busy() && h("span", { class: "dot" }), h("span", { class: "status", role: "status" }, statusText()), h("span", { class: "sp" }),
+    busy() && iconButton("stop", "停止", () => { run++; gen = { ...gen, status: gen.chars ? "done" : "idle", mains: 99, items: 99 }; renderCard(); }),
+    gen.status === "done" && iconButton("redo", "重新生成", () => generate(true)),
+    iconButton("more", "更多", (e) => { e.stopPropagation(); state.menu = !state.menu; renderCard(); }, { "aria-haspopup": "menu", "aria-expanded": String(state.menu) }),
+    full && iconButton(state.collapsed ? "down" : "up", state.collapsed ? "展开" : "收起", () => { state.collapsed = !state.collapsed; renderCard(); }));
+}
+function menu() {
+  const site = state.site === "youtube" ? "YouTube" : "B 站";
+  return h("div", { class: "menu", role: "menu" },
+    h("button", { type: "button", role: "menuitemcheckbox", "aria-checked": String(state.trigger === "auto"), onclick: () => { state.menu = false; set("trigger", state.trigger === "auto" ? "manual" : "auto", false); } }, h("span", { class: "ck" }, state.trigger === "auto" ? "✓" : ""), "打开视频时自动总结"),
+    h("button", { type: "button", role: "menuitem", onclick: () => { state.menu = false; state.hidden = true; run++; renderCard(); } }, h("span", { class: "ck" }), `在${site === "YouTube" ? " YouTube " : " B 站"}上隐藏`));
+}
+function summary() {
+  const writing = gen.status === "writing";
+  return [
+    h("p", { class: "lead" }, writing ? video().lead.slice(0, gen.chars) : video().lead),
+    h("ul", { class: "main-points" }, video().main.slice(0, gen.mains).map(([key, text]) => h("li", {}, h("b", {}, `${key}：`), text))),
+  ];
+}
+function chapters() {
+  if (!gen.items) return [h("p", { class: "lead" }, "整体总结写完后开始写章节。")];
+  return video().chapters.slice(0, gen.items).flatMap((c) => [
+    h("div", { class: "item chap", "data-t": c.t }, time(c.t), h("h3", {}, c.name)),
+    ...c.points.map(([t, key, text]) => h("div", { class: "item", "data-t": t }, time(t), h("p", {}, h("b", {}, `${key}：`), text))),
+  ]);
+}
+function copyText() {
+  return `${video().title}\n\n${video().lead}\n${video().main.map(([key, text]) => `- ${key}：${text}`).join("\n")}\n\n${points().map(([t, key, text]) => `- ${clock(t)} ${key}：${text}`).join("\n")}`;
+}
+async function copy() {
+  await navigator.clipboard?.writeText(copyText()).catch(() => undefined);
+  state.copied = true; renderCard();
+  setTimeout(() => { state.copied = false; renderCard(); }, 1500);
+}
+function renderCard(keep) {
+  const card = $("card");
+  const top = keep ?? card.querySelector(".scroll")?.scrollTop ?? 0;
+  card.hidden = state.hidden;
+  card.classList.toggle("writing", gen.status === "writing" && !state.collapsed);
+  $("toast").hidden = !state.hidden;
+  const parts = [head()];
+  const note = NOTES[gen.status];
+  if (note) parts.push(h("div", { class: `note${note.warn ? " warn" : ""}`, role: "alert" }, h("p", {}, note.text), note.action && h("button", { type: "button", class: "btn quiet", onclick: () => { if (note.fix) { set("scenario", "ok", false); void generate(); } } }, note.action)));
+  else if (gen.status === "idle") parts.push(h("div", { class: "note" }, h("p", {}, state.scenario === "huge" ? "视频超过 2 小时，总结会多次请求模型。" : `读取字幕，总结这个 ${clock(video().dur)} 的视频。`), h("button", { type: "button", class: "btn", onclick: () => generate() }, "总结")));
+  else if ((gen.status === "writing" || gen.status === "done") && !state.collapsed) {
+    const tab = (id, label) => h("button", { type: "button", role: "tab", "aria-selected": String(state.tab === id), onclick: () => { state.tab = id; renderCard(0); } }, label);
+    parts.push(h("div", { class: "tabs", role: "tablist" }, tab("summary", "总结"), tab("chapters", "章节")));
+    parts.push(h("div", { class: "scroll", role: "tabpanel", tabindex: "0" }, state.tab === "summary" ? summary() : chapters()));
+    if (gen.status === "done") parts.push(h("div", { class: "foot" }, h("small", {}, gen.cached ? "上次的总结 · Claude Haiku" : "Claude Haiku"), h("button", { type: "button", class: "btn quiet", onclick: copy }, state.copied ? "已复制" : "复制"), h("button", { type: "button", class: "btn", onclick: () => { state.panel = true; renderPanel(); } }, "继续提问")));
+  }
+  if (state.menu) parts.push(menu());
+  card.replaceChildren(...parts);
+  const scroll = card.querySelector(".scroll");
+  if (scroll) scroll.scrollTop = top;
+  $("toast").replaceChildren(h("span", {}, "已隐藏，可以在设置页恢复。"), h("button", { type: "button", class: "btn quiet", onclick: () => { state.hidden = false; open(); } }, "撤销"));
+  sync();
+}
+function renderPanel() {
+  const panel = $("panel");
+  panel.hidden = !state.panel;
+  const [t, key, text] = points()[2];
+  panel.replaceChildren(h("div", { class: "head" }, mark(), h("strong", {}, "sidesloth"), h("span", { class: "sp" }), iconButton("close", "关闭侧边栏", () => { state.panel = false; renderPanel(); })),
+    h("div", { class: "log" }, h("p", { class: "me" }, `“${key}”具体是怎么说的？`), h("p", {}, text, time(t), " 视频里没有给出更多数据。")),
+    h("div", { class: "box" }, h("b", {}, video().title), "继续问这个视频"));
+}
+
+/* ---------- 播放器与页面 ---------- */
+function seek(t) { state.now = t; state.playing = true; sync(); }
+function sync() {
+  const v = video();
+  $("seek").max = v.dur; $("seek").value = state.now;
+  $("clock").textContent = `${clock(state.now)} / ${clock(v.dur)}`;
+  $("play").textContent = state.playing ? "暂停" : "播放";
+  $("cc").textContent = v.lines.findLast(([t]) => t <= state.now)?.[1] ?? "";
+  const rows = [...$("card").querySelectorAll("[data-t]")];
+  const current = rows.findLast((row) => Number(row.dataset.t) <= state.now);
+  for (const row of rows) row.classList.toggle("now", row === current);
+}
+function renderPage() {
+  const v = video(), other = VIDEOS[state.video === "house" ? "coffee" : "house"], bili = state.site === "bilibili";
+  $("win").dataset.site = state.site; $("win").dataset.theme = state.theme;
+  $("siteName").textContent = bili ? "哔哩哔哩" : "YouTube";
+  $("title").textContent = v.title; $("scene").textContent = v.scene; $("author").textContent = v.author;
+  $("meta").textContent = bili ? "12.6 万播放 · 2026-12-20" : `${v.author} · 12 万次观看 · 2 天前`;
+  $("up").hidden = !bili; $("danmu").hidden = !bili;
+  $("next").replaceChildren(h("i", {}, clock(other.dur)), h("span", {}, h("b", {}, other.title), h("br"), h("small", {}, other.author)));
+}
+function renderControls() {
+  const group = (c) => h("div", { class: "group", role: "group", "aria-label": c.label }, h("span", {}, c.label), c.options.map(([id, name, note, rec]) =>
+    h("button", { type: "button", class: `pick${note ? "" : " slim"}`, "aria-pressed": String(state[c.key] === id), onclick: () => set(c.key, id) }, h("b", {}, name, rec && h("span", { class: "rec" }, "建议")), note && h("small", {}, note))));
+  $("controls").replaceChildren(...CONTROLS.filter((c) => !c.row).map(group), h("div", { class: "row" }, CONTROLS.filter((c) => c.row).map(group)));
+}
+function set(key, value, restart = true) {
+  state[key] = value;
+  if (key === "scenario" && value === "login") state.site = "bilibili";
+  if (key === "site" && value === "youtube" && state.scenario === "login") state.scenario = "ok";
+  renderControls(); renderPage();
+  if (restart && ["trigger", "scenario"].includes(key)) { state.hidden = false; open(); } else renderCard();
+}
+$("play").addEventListener("click", () => { state.playing = !state.playing; sync(); });
+$("seek").addEventListener("input", (e) => { state.now = Number(e.target.value); sync(); });
+$("next").addEventListener("click", () => { state.video = state.video === "house" ? "coffee" : "house"; state.now = 0; renderPage(); if (state.panel) renderPanel(); open(); });
+document.addEventListener("click", (e) => { if (state.menu && !e.composedPath().some((n) => n.classList?.contains("menu"))) { state.menu = false; renderCard(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.menu) { state.menu = false; renderCard(); } });
+setInterval(() => { if (!state.playing) return; state.now = Math.min(state.now + 2, video().dur); if (state.now >= video().dur) state.playing = false; sync(); }, 250);
+
+renderControls(); renderPage(); renderPanel(); open();
+</script>
+</body>
+</html>
