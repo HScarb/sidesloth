@@ -129,14 +129,14 @@ test.each([
 
 test("leaving stops the model at once and nothing is saved", async () => {
   const { connect, llm, run, hold } = setup();
-  let release = () => undefined as void;
-  hold(new Promise((resolve) => (release = resolve)));
+  const held = Promise.withResolvers<void>();
+  hold(held.promise);
   const box = connect();
   box.send({ type: "start", mode: "auto", key: KEY_A });
   await vi.waitFor(() => expect(llm.calls).toHaveLength(1));
   const seen = box.events.length;
   box.leave();
-  release();
+  held.resolve();
   expect(llm.calls[0]?.signal.aborted).toBe(true);
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(box.events).toHaveLength(seen);

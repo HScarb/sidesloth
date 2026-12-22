@@ -10,7 +10,6 @@ export const html = `<!doctype html><title>Video</title>
 <style>
   html { background: #fff; font-size: 10px } html.night { background: #0f0f0f }
   body { margin: 0 } #columns { display: flex } #primary { flex: 1 } #secondary { width: 400px }
-  @media (max-width: 900px) { #secondary { display: none } }
 </style>
 <div id="top"></div>
 <ytd-watch-flexy><div id="columns">
@@ -34,6 +33,10 @@ export const html = `<!doctype html><title>Video</title>
     getAudioTrack: () => ({ captionTracks: [{ url: caption(id()) + "&pot=made-up&potc=1" }] }),
   });
   document.addEventListener("keydown", (event) => window.keys.push(event.key));
+  // Like the site, the side column goes away a moment after the window got narrow.
+  addEventListener("resize", () => setTimeout(() => {
+    document.getElementById("secondary").style.display = innerWidth <= 900 ? "none" : "";
+  }, 100));
   window.open_video = (url) => history.pushState(null, "", url);
 </script>`;
 

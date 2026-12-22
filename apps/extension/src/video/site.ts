@@ -5,10 +5,15 @@ import { PLAYING_VIDEO, type VideoSite } from "@sidesloth/adapters";
 const find = (selector: string) => document.querySelector<HTMLElement>(selector);
 const isShown = (node: HTMLElement | null) => !!node && getComputedStyle(node).display !== "none";
 
+const SERVER_RENDERED = "data-server-rendered";
+
 type Place = { parent: HTMLElement; before: Node | null };
 
 function placeOn(site: VideoSite): Place | null {
   if (site === "bilibili") {
+    // The page takes over server-rendered markup node by node. A stranger among
+    // them breaks that, and links in the column stop working for good.
+    if (find("#app")?.hasAttribute(SERVER_RENDERED)) return null;
     const up = find(".right-container-inner .up-panel-container");
     return up?.parentElement ? { parent: up.parentElement, before: up.nextSibling } : null;
   }
@@ -27,6 +32,17 @@ export function place(site: VideoSite, box: HTMLElement): boolean {
   return true;
 }
 
+/** The side column comes and goes with the window's width, a moment after the window changed. */
+export function followColumn(site: VideoSite, box: HTMLElement, signal: AbortSignal) {
+  const column = site === "youtube" && find("ytd-watch-flexy #secondary");
+  if (!column) return;
+  const observer = new ResizeObserver(() => {
+    if (box.isConnected) place(site, box);
+  });
+  observer.observe(column);
+  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+}
+
 const PLACE_MS = 15_000;
 
 /** Waits for the page to build its column, without polling. */
@@ -43,7 +59,11 @@ export function whenPlaced(site: VideoSite, box: HTMLElement, signal: AbortSigna
     });
     const timer = setTimeout(() => finish(false), PLACE_MS);
     signal.addEventListener("abort", () => finish(false), { once: true });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributeFilter: [SERVER_RENDERED],
+    });
   });
 }
 

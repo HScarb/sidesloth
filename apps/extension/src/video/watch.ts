@@ -12,7 +12,7 @@ import {
   type VideoFailure,
   type VideoRequest,
 } from "./protocol";
-import { isDark, mainVideo, place, whenAdEnds, whenPlaced } from "./site";
+import { followColumn, isDark, mainVideo, whenAdEnds, whenPlaced } from "./site";
 
 type Mode = Extract<VideoRequest, { type: "start" }>["mode"];
 
@@ -206,7 +206,7 @@ function followPage(site: VideoRef["site"], box: Box, signal: AbortSignal) {
     look.observe(node, { attributes: true });
   signal.addEventListener("abort", () => look.disconnect());
   const listen = { signal };
-  window.addEventListener("resize", () => box.host.isConnected && place(site, box.host), listen);
+  followColumn(site, box.host, signal);
   // Media events do not bubble; capturing them also survives a replaced player.
   document.addEventListener(
     "timeupdate",
