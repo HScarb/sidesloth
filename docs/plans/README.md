@@ -16,6 +16,7 @@
 | [YouTube 与 B 站的视频总结框](2026-12-22-video-captions.md) | in-progress | 2026-12-22 |
 | [偏好设置：语言、外观与系统提示词](2026-12-22-preferences.md) | in-progress | 2026-12-22 |
 | [省 token：让发过的内容按缓存价计费](2026-12-22-prompt-cache.md) | in-progress | 2026-12-22 |
+| [选中文字提问](2026-12-22-selection-excerpts.md) | draft | 2026-12-22 |
 
 ## 什么时候写计划
 
