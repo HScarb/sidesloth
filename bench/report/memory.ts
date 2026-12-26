@@ -89,7 +89,7 @@ async function sample(context: BrowserContext) {
 
 // Do not block Playwright while collecting process memory. A sampled peak is
 // a lower bound, especially on Windows where process enumeration is slower.
-async function withPeak<T>(context: BrowserContext, operation: () => Promise<T>) {
+export async function withPeak<T>(context: BrowserContext, operation: () => Promise<T>) {
   const before = await sample(context);
   let peak = before;
   let done = false;
@@ -304,34 +304,36 @@ async function withExtension() {
 }
 
 const toMB = (bytes: number) => Math.round((bytes / MB) * 10) / 10;
-const results = [];
-for (let round = 1; round <= rounds; round++) {
-  const base = await baseline();
-  const ext = await withExtension();
-  const row = {
-    round,
-    baselineMB: toMB(base),
-    extensionIdleMB: toMB(ext.idle),
-    extensionPeakMB: toMB(ext.peak),
-    afterCyclesMB: toMB(ext.after),
-    peakIncreaseMB: toMB(ext.peak - base),
-    idleIncreaseMB: toMB(ext.idle - base),
-    leftoverVsIdleMB: toMB(ext.after - ext.idle),
-    page: { before: ext.before, highlighted: ext.highlighted, afterCycles: ext.leftover },
-    extensionHeap: ext.heap,
-    chats: ext.chats,
-    outside: ext.outside,
-  };
-  results.push(row);
-  console.log(JSON.stringify(row));
+if (import.meta.main) {
+  const results = [];
+  for (let round = 1; round <= rounds; round++) {
+    const base = await baseline();
+    const ext = await withExtension();
+    const row = {
+      round,
+      baselineMB: toMB(base),
+      extensionIdleMB: toMB(ext.idle),
+      extensionPeakMB: toMB(ext.peak),
+      afterCyclesMB: toMB(ext.after),
+      peakIncreaseMB: toMB(ext.peak - base),
+      idleIncreaseMB: toMB(ext.idle - base),
+      leftoverVsIdleMB: toMB(ext.after - ext.idle),
+      page: { before: ext.before, highlighted: ext.highlighted, afterCycles: ext.leftover },
+      extensionHeap: ext.heap,
+      chats: ext.chats,
+      outside: ext.outside,
+    };
+    results.push(row);
+    console.log(JSON.stringify(row));
+  }
+  const out = join(root, "bench/results/memory");
+  mkdirSync(out, { recursive: true });
+  writeFileSync(
+    join(out, `memory-${Date.now()}.json`),
+    JSON.stringify(
+      { platform: process.platform, chromium: chromium.executablePath(), results },
+      null,
+      2,
+    ),
+  );
 }
-const out = join(root, "bench/results/memory");
-mkdirSync(out, { recursive: true });
-writeFileSync(
-  join(out, `memory-${Date.now()}.json`),
-  JSON.stringify(
-    { platform: process.platform, chromium: chromium.executablePath(), results },
-    null,
-    2,
-  ),
-);
