@@ -32,6 +32,7 @@ type Actions = {
   onCite: (source: Source | Excerpt) => void;
   onView: (image: Viewed) => void;
   onNew: () => void;
+  onRecording?: (id: string) => void;
   /** Opens the model menu: the answer needed tool calls the model does not make. */
   onChangeModel: () => void;
 };
@@ -40,6 +41,50 @@ const textOf = (message: ChatMessage) =>
     .filter((p) => p.type === "text")
     .map((p) => p.text)
     .join("\n\n");
+
+const RecordingLink: Component<Pick<Actions, "chat" | "onRecording"> & { id: string }> = (
+  props,
+) => {
+  const [status, setStatus] = createSignal<"available" | "deleted" | "failed">();
+  createEffect(
+    () => ({ id: props.id, version: props.chat.state.recordingsVersion }),
+    ({ id }) => {
+      let current = true;
+      // A reference never needs the timeline until the user follows its link.
+      void props.chat.recordingStore.recordingRow(id).then(
+        (row) => {
+          if (current) setStatus(row ? "available" : "deleted");
+        },
+        () => {
+          if (current) setStatus("failed");
+        },
+      );
+      return () => {
+        current = false;
+      };
+    },
+  );
+  return (
+    <Switch>
+      <Match when={status() === "available"}>
+        <button
+          type="button"
+          class="btn-ghost inline-flex items-center gap-1 self-start text-xs"
+          data-sent-recording={props.id}
+          onClick={() => props.onRecording?.(props.id)}
+        >
+          <Icon name="probe" size={14} />
+          {msg("history_recording_open")}
+        </button>
+      </Match>
+      <Match when={status()}>
+        <span class="text-xs text-muted">
+          {msg(status() === "deleted" ? "history_recording_deleted" : "history_recording_error")}
+        </span>
+      </Match>
+    </Switch>
+  );
+};
 
 const UserMessage: Component<
   Pick<Actions, "chat" | "onCite" | "onView"> & { message: ChatMessage }
@@ -391,6 +436,14 @@ export const MessageList: ParentComponent<Actions> = (props) => {
               const meta = message().metadata;
               return "turn" in meta ? meta : null;
             };
+            const recordingId = () => {
+              const meta = answer();
+              if (meta) {
+                if (meta.turn.status === "running" || meta.turn.status === "waiting") return;
+                return meta.recordingId;
+              }
+              return message().parts.find((part) => part.type === "data-recording")?.data.id;
+            };
             return (
               <article
                 data-role={message().role}
@@ -420,6 +473,13 @@ export const MessageList: ParentComponent<Actions> = (props) => {
                       model={meta().model}
                       last={message().id === last()}
                     />
+                  )}
+                </Show>
+                <Show when={recordingId()} keyed>
+                  {(id) => (
+                    <div class={message().role === "user" ? "text-end" : "text-start"}>
+                      <RecordingLink chat={props.chat} id={id} onRecording={props.onRecording} />
+                    </div>
                   )}
                 </Show>
               </article>

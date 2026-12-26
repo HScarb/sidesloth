@@ -382,6 +382,22 @@ test("deleting all conversations asks first and sends the clear command", async 
   expect(root.querySelector(".toast")?.textContent).toContain("options_cleared");
 });
 
+test("clearing API recordings asks separately and never sends the conversation command", async () => {
+  const { sendMessage } = await import("../platform/protocol");
+  vi.mocked(sendMessage).mockClear();
+  location.hash = "#/data";
+  await seed([]);
+  await mount();
+  await click(byText("options_recordings_title"));
+  expect($("[role=alertdialog]").textContent).toContain("options_recordings_confirm");
+  await click(byText("options_cancel"));
+  expect(sendMessage).not.toHaveBeenCalled();
+  await click(byText("options_recordings_title"));
+  await click($("[data-clear-recordings]"));
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith("chat", { type: "clear-recordings" });
+  expect($(".toast").textContent).toContain("options_recordings_cleared");
+});
+
 test("the video switches apply at once and follow changes made in the box", async () => {
   location.hash = "#/data";
   await seed([]);

@@ -1,5 +1,15 @@
-import { type Component, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import {
+  type Component,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onSettled,
+  Show,
+} from "solid-js";
+import type { Chat } from "../../chat/chat";
 import { changes, summarize } from "../../recording/report";
+import { evidence } from "../../recording/share";
 import type { Field, Row } from "../../recording/timeline";
 import { msg } from "../i18n";
 import type { Result } from "./client";
@@ -60,8 +70,90 @@ const Pager: Component<{ start: number; count: number; move: (start: number) => 
   </Show>
 );
 
-const Results: Component<{ result: Result }> = (props) => {
+function operation(row: Row) {
+  const step =
+    row.step === undefined
+      ? msg("history_recording_unlinked")
+      : `${msg("history_recording_step")} ${row.step}`;
+  return row.segment === undefined
+    ? row.step === undefined
+      ? msg("record_operation")
+      : step
+    : `${msg("history_recording_segment")} ${row.segment} · ${step}`;
+}
+
+type Props = { result: Result; chat?: Chat | undefined; onShared?: () => void };
+
+// The manual panel can stay open while another window clears the archive.
+const Results: Component<Props> = (props) => {
+  const [missing, setMissing] = createSignal<
+    "history_recording_deleted" | "history_recording_error"
+  >();
+  createEffect(
+    () => ({
+      id: props.result.savedId,
+      store: props.chat?.recordingStore,
+      version: props.chat?.state.recordingsVersion,
+    }),
+    ({ id, store }) => {
+      if (!id || !store) return;
+      let current = true;
+      void store.recordingRow(id).then(
+        (row) => {
+          if (current) setMissing(row ? undefined : "history_recording_deleted");
+        },
+        () => {
+          if (current) setMissing("history_recording_error");
+        },
+      );
+      return () => {
+        current = false;
+      };
+    },
+  );
+  return (
+    <Show when={missing()} fallback={<RecordingResults {...props} />}>
+      {(notice) => <p role="status">{msg(notice())}</p>}
+    </Show>
+  );
+};
+
+export const RecordingResults: Component<Props> = (props) => {
   const rows = () => props.result.rows;
+  const target = createMemo(() =>
+    props.result.savedId && !props.result.detached ? props.chat?.recordingRecipient() : null,
+  );
+  // The provider key is a private binding, never a label. A changed binding resets the selection.
+  const binding = createMemo(() => target()?.recipient);
+  const [selection, setSelection] = createSignal(() => ({
+    id: props.result.savedId,
+    recipient: binding(),
+    indices: [] as number[],
+  }));
+  const [rejected, setRejected] = createSignal(false);
+  const toggle = (at: number, checked: boolean) => {
+    setRejected(false);
+    setSelection((s) => ({
+      ...s,
+      indices: checked
+        ? [...s.indices, at].sort((a, b) => a - b)
+        : s.indices.filter((index) => index !== at),
+    }));
+  };
+  const preview = createMemo(() => {
+    if (!selection().indices.length) return "";
+    try {
+      return evidence(rows(), selection().indices);
+    } catch {
+      return null;
+    }
+  });
+  const attach = () => {
+    const { id, recipient, indices } = selection();
+    if (!id || !recipient || !preview()) return;
+    if (!props.chat?.shareRecording({ id, recipient, indices })) return setRejected(true);
+    props.onShared?.();
+  };
   const groups = createMemo(() => summarize(rows()));
   const [groupStart, setGroupStart] = createSignal(0);
   const [index, setIndex] = createSignal(0);
@@ -75,15 +167,18 @@ const Results: Component<{ result: Result }> = (props) => {
     });
   };
   return (
-    <div class="grid gap-3" data-record-result={props.result.reason}>
+    <div
+      class="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere"
+      data-record-result={props.result.reason}
+    >
       <div>
         <strong>{props.result.origin}</strong>
         <p role="status">
           {msg(`record_end_${props.result.reason}`)} · {rows().length}
         </p>
-        <p class="text-xs text-muted">
-          {msg("record_local")} {msg("record_lost")}
-        </p>
+        <Show when={props.result.savedId}>
+          <p class="text-xs text-muted">{msg("history_recording_saved")}</p>
+        </Show>
         <button
           type="button"
           data-record-export
@@ -115,23 +210,81 @@ const Results: Component<{ result: Result }> = (props) => {
         </section>
         <section>
           <h3 class="font-semibold">{msg("record_timeline")}</h3>
+          <Show when={target()}>
+            <p class="py-1 text-xs text-muted">{msg("history_recording_select")}</p>
+          </Show>
           <For each={page()}>
-            {(row, i) => (
-              <button
-                type="button"
-                class="menu-item block aria-current:bg-raised"
-                data-request={start() + i()}
-                aria-current={index() === start() + i() ? "true" : "false"}
-                onClick={() => select(start() + i())}
-              >
-                <span class="block text-xs text-muted">
-                  #{start() + i() + 1} · +{row.at.toFixed(1)} ms · {status(row)}
-                </span>
-                {row.method} {row.path}
-              </button>
-            )}
+            {(row, i) => {
+              const at = () => start() + i();
+              const checked = () => selection().indices.includes(at());
+              return (
+                <div class="flex items-center">
+                  <Show when={target()}>
+                    <input
+                      type="checkbox"
+                      class="mx-1 size-4 shrink-0"
+                      data-share-request={at()}
+                      aria-label={`R${at() + 1} ${row.method} ${row.path}`}
+                      checked={checked()}
+                      disabled={!checked() && selection().indices.length >= 20}
+                      onChange={(event) => toggle(at(), event.currentTarget.checked)}
+                    />
+                  </Show>
+                  <button
+                    type="button"
+                    class="menu-item block aria-current:bg-raised"
+                    data-request={at()}
+                    aria-current={index() === at() ? "true" : "false"}
+                    onClick={() => select(at())}
+                  >
+                    <span class="block text-xs text-muted">
+                      #{at() + 1} · +{row.at.toFixed(1)} ms · {status(row)}
+                      <Show when={row.segment !== undefined || row.step !== undefined}>
+                        {" "}
+                        · {operation(row)}
+                      </Show>
+                    </span>
+                    {row.method} {row.path}
+                  </button>
+                </div>
+              );
+            }}
           </For>
           <Pager start={start()} count={rows().length} move={setIndex} />
+          <Show when={selection().indices.length}>
+            <div class="mt-2 grid min-w-0 grid-cols-1 gap-2 rounded-lg bg-raised p-2 text-xs">
+              <strong>
+                {msg("history_recording_preview")}: {target()?.label}
+              </strong>
+              <Show
+                when={preview()}
+                fallback={
+                  <p role="alert" class="text-error">
+                    {msg("history_recording_limit")}
+                  </p>
+                }
+              >
+                <code class="whitespace-pre-wrap" data-share-preview>
+                  {preview()}
+                </code>
+                <button type="button" class="btn-primary" data-share-recording onClick={attach}>
+                  {msg("history_recording_attach")} ({selection().indices.length}/20)
+                </button>
+              </Show>
+              <Show when={rejected()}>
+                <p role="alert" class="text-error">
+                  {msg("history_recording_rejected")}
+                </p>
+              </Show>
+              <button
+                type="button"
+                class="btn-ghost"
+                onClick={() => setSelection((s) => ({ ...s, indices: [] }))}
+              >
+                {msg("record_clear")}
+              </button>
+            </div>
+          </Show>
         </section>
         <Show when={rows()[index()]}>
           {(row) => (
@@ -146,7 +299,7 @@ const Results: Component<{ result: Result }> = (props) => {
                   #{index() + 1} {row().method} {row().path}
                 </h3>
                 <p>
-                  {msg("record_operation")} · +{row().at.toFixed(1)} ms · {status(row())}
+                  {operation(row())} · +{row().at.toFixed(1)} ms · {status(row())}
                 </p>
               </div>
               <div data-changes>
