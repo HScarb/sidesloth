@@ -10,9 +10,18 @@ test("the build keeps exactly the approved permissions, including tabs", () => {
   expect(() => verifyDist({ ...base, permissions: withoutTabs }, {})).toThrow(/permissions/);
 });
 
+test("manual recording adds only optional, non-blocking webRequest", () => {
+  verifyDist({ ...base, optional_permissions: ["webRequest"] }, {});
+  expect(base.permissions).not.toContain("webRequest");
+  expect(base.permissions).not.toContain("webRequestBlocking");
+});
+
 test.each([
   { permissions: [...base.permissions, "history"] },
-  { optional_permissions: ["debugger"] },
+  { permissions: [...base.permissions, "webRequest"] },
+  { optional_permissions: undefined },
+  { optional_permissions: ["webRequest", "webRequestBlocking"] },
+  { optional_permissions: ["webRequest", "debugger"] },
   { optional_host_permissions: ["<all_urls>"] },
   { host_permissions: ["https://example.test/*"] },
   { content_scripts: [{ matches: ["<all_urls>"], js: ["reader.js"] }] },

@@ -28,7 +28,8 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
   `new Function`、字符串形式的 `setTimeout`。模型生成的 JS 只能走 `chrome.userScripts`，
   核心流程不依赖它。
 - **不声明 `debugger` 权限**（它不能放进 `optional_permissions`，会触发高危安装提示）。
-  API 逆向用导入的脱敏 HAR。manifest 的任何权限变化都要 owner 同意。
+  保留导入脱敏 HAR 的路线。[手动录制](docs/plans/2026-12-26-api-recording.md)只用可选 `webRequest`，
+  逐次确认，限时在本机观察指定标签页顶层文档的同源请求，不阻断、不扩大主机范围。manifest 的任何权限变化都要 owner 同意。
 - **隐私**：只做 BYOK，无后端、无计费、无遥测。网络请求只发往用户配置的模型服务商和
   用户正在处理的站点。key 存 `chrome.storage.local`，不同步，可选口令加密。
 - **性能**：manifest 不声明全站 content script，用户打开侧边栏或发起任务时才用
