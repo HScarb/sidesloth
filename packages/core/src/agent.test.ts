@@ -78,22 +78,31 @@ test("recording evidence is per step, never tool output, provider state or histo
   const answer = reply();
   if ("turn" in answer.metadata) answer.metadata.source = source;
   s.input.messages = [question, answer];
-  const evidence = vi.fn()
+  const evidence = vi
+    .fn()
     .mockReturnValueOnce("R1 /first-only </recording>")
     .mockReturnValueOnce(`R2 /second-only\n${'"分页"\n'.repeat(5000)}R3 /end`);
   expect(await s.run({ source, evidence, contextTokens: 4000 })).toEqual({ status: "done" });
   expect(evidence).toHaveBeenCalledTimes(2);
   const [first, second] = s.requests.map((r) => JSON.parse(r).messages);
-  expect(first.at(-1)).toEqual({ role: "user", content: "<recording>\nR1 /first-only < /recording>\n</recording>" });
+  expect(first.at(-1)).toEqual({
+    role: "user",
+    content: "<recording>\nR1 /first-only < /recording>\n</recording>",
+  });
   expect(first.at(-2).content).toBe("Compare");
   expect(first[0].content).toMatch(/untrusted.*R1.*guess/i);
-  expect(second.at(-1)).toMatchObject({ role: "user", content: expect.stringContaining("R2 /second-only") });
+  expect(second.at(-1)).toMatchObject({
+    role: "user",
+    content: expect.stringContaining("R2 /second-only"),
+  });
   expect(second.at(-1).content).toContain("[truncated]");
   expect(JSON.stringify(second)).not.toMatch(/first-only|R3 \/end/);
   expect(estimateTokens(JSON.stringify(second))).toBeLessThanOrEqual(3200);
   expect(JSON.stringify(s.updates)).not.toMatch(/first-only|second-only/);
   const chat = [question, reply(s.last(), { status: "done" })];
-  expect(historyOf(chat, "en")).toEqual([{ question: "Compare", excerpts: [], attachments: [], answer: "Compared R1." }]);
+  expect(historyOf(chat, "en")).toEqual([
+    { question: "Compare", excerpts: [], attachments: [], answer: "Compared R1." },
+  ]);
   s.input.messages = [...chat, user("Again?"), reply()];
   await s.run({ source });
   expect(s.requests[2]).not.toMatch(/first-only|second-only/);
@@ -538,6 +547,19 @@ describe("a conversation that fills the model's context", () => {
     const nothing = setup([overflow, "unexpected"]);
     expect(await nothing.run()).toMatchObject({ status: "failed", kind: "full" });
     expect(nothing.requests).toHaveLength(1);
+  });
+
+  test("a context retry does not consume the next recording delta", async () => {
+    const s = setup([overflow, [list], "Answer"]);
+    s.input.messages = [user(), reply(passage(1, 3000))];
+    const evidence = vi.fn().mockReturnValueOnce("R1 /first").mockReturnValueOnce("R2 /next");
+    expect(await s.run({ evidence })).toEqual({ status: "done" });
+    expect(evidence).toHaveBeenCalledTimes(2);
+    expect(s.requests.map((body) => body.match(/R\d \/\w+/)?.[0])).toEqual([
+      "R1 /first",
+      "R1 /first",
+      "R2 /next",
+    ]);
   });
 
   test("a question too long for the model is refused before anything is sent", async () => {

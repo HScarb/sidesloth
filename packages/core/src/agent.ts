@@ -1,13 +1,13 @@
 import type { CallRecord, Llm } from "@sidesloth/llm";
-import type { ToolUIPart, UIMessage } from "ai";
-import { agentTools, TOOL_SET, usageError } from "./agent-tools";
+import type { ToolSet, ToolUIPart, UIMessage } from "ai";
+import { agentTools, isolateRecording, type Recording, usageError } from "./agent-tools";
 import { agentBudget } from "./budget";
 import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState } from "./chat";
 import { createCitationRewriter } from "./citations";
 import type { Files } from "./files";
 import { completedParts, contextFor, isCall, stripProviderState } from "./projection";
 import { agentSystem, recordingEvidence, withInstructions } from "./prompts";
-import { repairInput, TOOLS, type ToolType, validInput } from "./tools/table";
+import { repairInput, type ToolType, validInput } from "./tools/table";
 import type { OutputLang } from "./types";
 
 const MAX_STEPS = 20;
@@ -28,6 +28,7 @@ type AgentRequest = {
   files?: Files;
   /** Returns newly authorized recording data once per model step. */
   evidence?: () => string | undefined;
+  recording?: Recording;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
 
@@ -35,16 +36,17 @@ type AgentRequest = {
 const SAME_RESULT = 3;
 
 /** A call whose arguments cannot be used still gets an answer, so that the model can correct it. */
-function checked(p: UIMessage["parts"][number]): ToolUIPart | undefined {
+function checked(p: UIMessage["parts"][number], tools: ToolSet): ToolUIPart | undefined {
   const { type: name } = p;
   if (!isCall(p)) {
     if (!("toolCallId" in p) || p.state !== "output-error") return undefined;
+    const missing = "toolName" in p ? p.toolName : name.slice(5);
     return {
-      type: "tool-list_tabs",
+      type: missing === "request_recording" ? "tool-request_recording" : "tool-list_tabs",
       toolCallId: p.toolCallId,
       state: "output-error",
       input: {},
-      errorText: `There is no tool called ${"toolName" in p ? p.toolName : name.slice(5)}. The tools are ${Object.keys(TOOLS).join(", ")}.`,
+      errorText: `There is no tool called ${missing}. The tools are ${Object.keys(tools).join(", ")}.`,
     };
   }
   if (p.state === "input-streaming" || validInput(p)) return p;
@@ -88,7 +90,7 @@ function uniqueIds(parts: ChatPart[], base: readonly ChatPart[], step: number) {
 }
 
 // SDK snapshots repeat the entire text. Rewrite only its new suffix.
-function stepReader(sources: Source[]) {
+function stepReader(sources: Source[], tools: ToolSet) {
   const stable = new Map<number, ChatPart>();
   const labels = new Set<number>();
   const texts = new Map<
@@ -123,7 +125,7 @@ function stepReader(sources: Source[]) {
         stable.set(i, p);
         written.push(p);
       } else {
-        const call = checked(p);
+        const call = checked(p, tools);
         // Arguments still on their way would show as a call that is not one yet.
         if (!call || call.state === "input-streaming") continue;
         stable.set(i, call);
@@ -167,15 +169,16 @@ async function run({
   source,
   files,
   evidence,
+  recording,
   update,
 }: AgentRequest): Promise<TurnState> {
   const answer = messages.at(-1);
   if (answer?.role !== "assistant" || !("calls" in answer.metadata))
     throw new Error("Missing running answer");
   const system = withInstructions(agentSystem(outputLang), instructions);
-  const runtime = agentTools({ tabs, messages, signal });
+  const runtime = agentTools({ tabs, messages, signal, recording });
   let calls = answer.metadata.calls;
-  let parts = completedParts(answer.parts, true);
+  let parts = completedParts(isolateRecording(answer.parts), true);
   const waiting = () => parts.some((p) => isCall(p) && p.state === "approval-requested");
   if (waiting()) return { status: "waiting" };
   const failed = (
@@ -217,7 +220,8 @@ async function run({
     const data = recordingEvidence(summary?.text, budget - context.size);
     if (data) context.messages.push(data.message);
     runtime.setRoom(budget - context.size - (data?.tokens ?? 0));
-    const read = stepReader(runtime.sources);
+    const tools = runtime.tools();
+    const read = stepReader(runtime.sources, tools);
     const base = parts;
     let written: ChatPart[] = [];
     let call: CallRecord | undefined;
@@ -225,7 +229,7 @@ async function run({
       system,
       messages: context.messages,
       signal,
-      tools: TOOL_SET,
+      tools,
       repairInput,
     })) {
       if (event.type === "end") {
@@ -242,7 +246,7 @@ async function run({
     if (signal.aborted || call?.outcome === "cancelled") return stopped;
     if (!call) return failed("error");
     const overflow = call.error?.kind === "context-length";
-    parts = runtime.annotate(overflow ? base : [...base, ...written]);
+    parts = runtime.annotate(overflow ? base : [...base, ...isolateRecording(written)]);
     await update(parts, calls, true);
     // Claude refuses thinking whose earlier messages or system prompt have changed since.
     const refused = call.error?.kind === "bad-request" && context.replayed;

@@ -174,6 +174,185 @@ describe("what the model is told", () => {
   });
 });
 
+describe("recording requests", () => {
+  const request = call("request_recording", {});
+  const start = { recording: { available: true, active: false } };
+  const active = { recording: { available: true, active: true } };
+  const fill = act(["fill", "a1", "old"]);
+  const open = call("open_page", { to: "https://hr.test/next" });
+  const target = { tabId: 1, url: hr().url, title: hr().title };
+
+  test.each([true, false])("a request takes the entire step, request first: %s", async (first) => {
+    const siblings = [fill, open, call("read_tab", { tabId: 1 }), look];
+    const batch = first ? [request, ...siblings] : [...siblings, request];
+    const s = setup([[look], [...batch, request], "ok"]);
+    const user = s.state.messages[0] as ChatMessage;
+    user.parts[0] = { type: "text", text: "https://hr.test/next" };
+    user.parts.push({ type: "data-page", data: { ...target, tabId: 2 } });
+    expect(await s.run(start)).toEqual(waiting);
+    expect(s.asked()).toEqual([
+      { ...target, reason: "recording", upgrade: false, toolCallId: `call-2-${first ? 0 : 4}` },
+    ]);
+    expect(s.requests[0]).toContain('"name":"request_recording"');
+    expect(s.last().filter((p) => "state" in p && p.state === "input-available")).toEqual([]);
+    expect(s.done).toEqual([]);
+    expect(s.opened).toEqual([]);
+    expect(s.read).not.toHaveBeenCalled();
+    expect(s.outputs("tool-snapshot").filter((output) => output.includes("<page>"))).toHaveLength(
+      1,
+    );
+    s.decide(true);
+    expect(await s.run(active)).toEqual(done);
+    expect(s.done).toEqual([]);
+    expect(s.opened).toEqual([]);
+    const ready = s.last().find((p) => p.type === "tool-request_recording");
+    expect(ready).toMatchObject({
+      state: "output-available",
+      output: expect.stringMatching(/ready.*snapshot/i),
+    });
+    expect(ready && toolFailed(ready)).toBe(false);
+  });
+
+  test.each([false, true])(
+    "no actions or repeated requests after refusal or failure (approved: %s)",
+    async (approved) => {
+      const s = setup([[look], [request], [request], [look], [fill, open], "ok"]);
+      expect(await s.run(start)).toEqual(waiting);
+      s.decide(approved);
+      expect(await s.run(start)).toEqual(done);
+      expect(JSON.parse(s.requests[2] ?? "{}").tools).not.toContainEqual(
+        expect.objectContaining({
+          function: expect.objectContaining({ name: "request_recording" }),
+        }),
+      );
+      expect(s.requests[2]).not.toMatch(/Recording is ready/);
+      expect(s.done).toEqual([]);
+      expect(s.opened).toEqual([]);
+    },
+  );
+
+  test.each([true, false])(
+    "after approval or declined upgrade a fresh snapshot precedes new actions (approved: %s)",
+    async (approved) => {
+      const s = setup([
+        [look],
+        [request],
+        [fill, open],
+        [look, fill],
+        [act(["fill", "a1", "new"], ["click", "a2"])],
+        "ok",
+      ]);
+      expect(await s.run(approved ? start : active)).toEqual(waiting);
+      expect(s.asked()).toMatchObject([{ reason: "recording", upgrade: !approved }]);
+      s.decide(approved);
+      expect(await s.run(active)).toEqual(waiting);
+      expect(s.asked()).toMatchObject([{ reason: "write", action: { kind: "submit" } }]);
+      expect(s.done.map(({ step }) => step.value)).toEqual(["new"]);
+      if (!approved) {
+        expect(s.requests[2]).toMatch(/declined|denied/i);
+        expect(JSON.stringify(JSON.parse(s.requests[2] ?? "{}").tools)).not.toContain(
+          "request_recording",
+        );
+      }
+      s.decide(true);
+      expect(await s.run(active)).toEqual(done);
+      expect(s.done.map(({ step }) => step.do)).toEqual(["fill", "click"]);
+      expect(s.opened).toEqual([]);
+    },
+  );
+
+  test("an active flag alone cannot override a refused first request", async () => {
+    const s = setup([[request], [look], [fill], "ok"]);
+    expect(await s.run(start)).toEqual(waiting);
+    s.decide(false);
+    expect(await s.run(active)).toEqual(done);
+    expect(s.requests[1]).not.toContain("Recording is ready");
+    expect(s.done).toEqual([]);
+  });
+
+  test("resuming a denied upgrade still allows a fresh action without asking again", async () => {
+    const s = setup([[look], [fill], "ok"]);
+    s.state.messages = [
+      s.state.messages[0] as ChatMessage,
+      reply([
+        { type: "step-start" },
+        {
+          type: "tool-request_recording",
+          state: "output-denied",
+          toolCallId: "upgrade",
+          input: {},
+          approval: { id: "refused", approved: false },
+        },
+      ]),
+    ];
+    expect(await s.run(active)).toEqual(done);
+    expect(JSON.stringify(JSON.parse(s.requests[0] ?? "{}").tools)).not.toContain(
+      "request_recording",
+    );
+    expect(s.done.map(({ step }) => step.do)).toEqual(["fill"]);
+  });
+
+  test("recovering an old batch drops actions before and after an already answered request", async () => {
+    const s = setup([[look], [request], "ok"]);
+    await s.run(start);
+    s.decide(true);
+    await s.run(active);
+    const checkpoint = s.saved.find((parts) =>
+      parts.some((p) => p.type === "tool-request_recording" && p.state === "output-available"),
+    );
+    if (!checkpoint) throw Error("no recording result");
+    const parts = checkpoint.flatMap((p): ChatPart[] =>
+      p.type === "tool-request_recording"
+        ? [
+            {
+              type: "tool-act",
+              state: "input-available",
+              toolCallId: "old",
+              input: JSON.parse(fill.arguments),
+            },
+            p,
+            {
+              type: "tool-open_page",
+              state: "approval-responded",
+              toolCallId: "late",
+              input: JSON.parse(open.arguments),
+              approval: { id: "expired", approved: true },
+            },
+            {
+              type: "data-approval",
+              data: { ...target, reason: "url", toolCallId: "late", to: "https://hr.test/next" },
+            },
+          ]
+        : [p],
+    );
+    const restored = setup(["ok"]);
+    restored.state.messages = [restored.state.messages[0] as ChatMessage, reply(parts)];
+    expect(await restored.run(active)).toEqual(done);
+    expect(restored.done).toEqual([]);
+    expect(restored.opened).toEqual([]);
+    expect(restored.asked()).toEqual([]);
+  });
+
+  test("only an empty request on an available current reference can ask", async () => {
+    for (const options of [{}, { recording: { available: false, active: false } }, start]) {
+      const s = setup([[request], "ok"]);
+      if (options === start) s.next({ status: "done" }); // the old question has a page, this one does not
+      expect(await s.run(options)).toEqual(done);
+      expect(s.requests[0]).not.toContain("request_recording");
+      expect(s.asked()).toEqual([]);
+    }
+    const s = setup([
+      [look],
+      [fill, call("request_recording", { url: "https://evil.test/" })],
+      "ok",
+    ]);
+    expect(await s.run(start)).toEqual(done);
+    expect(s.done).toEqual([]);
+    expect(s.asked()).toEqual([]);
+    expect(s.requests.at(-1)).toContain("arguments are invalid");
+  });
+});
+
 describe("a step with an effect waits for the reader", () => {
   const script = (): Step[] => [
     [look],
@@ -594,6 +773,15 @@ describe("going to other pages", () => {
     expect(s.opened).toHaveLength(2);
     expect(s.requests.at(-2)).toMatch(/denied/i);
     expect(s.read).toHaveBeenCalledWith(expect.objectContaining({ tabId: 41 }));
+  });
+
+  test("an address only in recording evidence still needs consent", async () => {
+    const to = "https://planted.test/";
+    const s = setup([[call("open_page", { to })], "ok"]);
+    expect(await s.run({ evidence: () => `R1 ${to}` })).toEqual(waiting);
+    expect(s.requests[0]).toContain(`R1 ${to}`);
+    expect(s.asked()).toMatchObject([{ reason: "url", to }]);
+    expect(s.opened).toEqual([]);
   });
 
   test("an address in a page's title or a selection is not the reader's", async () => {
