@@ -80,6 +80,13 @@
 - 所选模型的工具调用能力是"不支持"（设置或最近测试）时模式切回问答、Agent 开关锁上，输入框下面说明原因并给"换一个模型"
   （打开菜单）；没有可用模型时按钮显示"选择模型"，发送不可用，下面给"打开设置添加服务商"。回答下方的模型名是开始回答时的显示名称。
 
+### 手动录制 API 请求
+
+- `+` 和模式菜单之间的录制按钮打开[设置卡](../../apps/extension/src/ui/recording/RecordingPanel.tsx)。[面板控制器](../../apps/extension/src/ui/recording/client.ts)每次创建一个独立的[端口](../../apps/extension/src/recording/protocol.ts)，不依赖模型或 `chat` 订阅。首次点击授权只申请可选 `webRequest`，不顺带开始录制。新授权在 Chromium 160 当前会话可能不派发请求；后台在 `storage.session` 记录 `recording:restart` 布尔值，提示完全退出并重开浏览器，不自动重启或续录。
+- [后台入口](../../apps/extension/entrypoints/background.ts)只把本扩展侧栏的端口交给 [serveRecording](../../apps/extension/src/recording/serve.ts)。检查设置和开始时各核对一次[目标与站点权限](../../apps/extension/src/recording/target.ts)，与页面操作共用 `claim`。只在确认后监听。选刷新时至多刷新一次，核验同一窗口、标签、地址的新文档后才接收事件；此前的请求不回填。标准与自定义只按选项读取数据，选到响应结构时须明确去掉它或取消。正式扩展不改页面网络函数。
+- [时间线](../../apps/extension/src/recording/timeline.ts)只接收顶层文档同源 Fetch/XHR。未知路径段替为 `:redacted`，敏感路径跳过。只保留白名单参数和标头，不保存原始事件。进行中只发送计数，结束时一次返回脱敏结果；[摘要与差异](../../apps/extension/src/recording/report.ts)只比较两次都已知且路径明确的参数。[结果页](../../apps/extension/src/ui/recording/Results.tsx)分页展示，导出同一份结果。只在本机内存中使用，不写会话库、不发送给模型。
+- 端口代表一次录制。切换标签不迁移目标，切换会话不归入草稿。用户停止、换文档、撤权、移窗、关闭标签或达到 10 分钟或 500 条上限，释放端口、占用、监听与定时器。字段长度限制使 500 条结果小于 5 MiB。未完成的请求标为不完整，放弃或关栏丢弃结果；意外断线提示中断，不重连。
+
 ## 状态与生命周期
 
 - Enter 发送，Shift+Enter 换行，输入法组字时不发。草稿只在面板内，普通发送等后台回执成功、草稿仍是原版才清空。
@@ -108,6 +115,8 @@
 [后台对话与 Agent](agent-runtime.md)。
 
 ## 验证
+
+- 手动录制：`pnpm --dir apps/extension exec vitest run src/recording src/ui/recording`。生产构建后运行 `pnpm exec playwright test apps/extension/e2e/recording/manual.spec.ts --workers=1`，用同一临时配置启动两次 Chromium，核对授权、刷新、真实下载、关栏与撤权。
 
 - `pnpm --dir apps/extension exec vitest run src/ui src/chat`：[面板交互](../../apps/extension/src/ui/ChatView.test.tsx)、
   [Markdown 流式更新](../../apps/extension/src/ui/markdown.test.tsx)、
