@@ -4,6 +4,9 @@ import { browser } from "wxt/browser";
 import { site } from "../platform/page-access";
 import type { Failure } from "./protocol";
 
+// Chromium 160 may grant webRequest but not deliver events until the next session.
+export const pendingGrant = "recording:restart";
+
 export type Target = {
   tabId: number;
   windowId: number;
@@ -31,18 +34,22 @@ export async function target(
   windowId: number,
   signal: AbortSignal,
   confirmed = false,
+  expected?: Target,
+  resume = false,
 ): Promise<Target | Failure> {
-  const [win, tabs] = await Promise.all([
+  const [win, tab] = await Promise.all([
     browser.windows.get(windowId),
-    browser.tabs.query({ windowId, active: true }),
+    expected && resume
+      ? browser.tabs.get(expected.tabId)
+      : browser.tabs.query({ windowId, active: true }).then(([active]) => active),
   ]);
-  const tab = tabs[0];
   const url = tab?.url;
   const origin = url && site(url);
   if (
     win.type !== "normal" ||
     win.incognito ||
     !tab?.id ||
+    (!resume && !tab.active) ||
     tab.windowId !== windowId ||
     tab.incognito ||
     tab.discarded ||
@@ -52,6 +59,11 @@ export async function target(
     !origin
   )
     return "unavailable";
+  if (
+    expected &&
+    (windowId !== expected.windowId || tab.id !== expected.tabId || origin !== expected.origin)
+  )
+    return "changed";
   if (sensitive(url)) return "sensitive";
   const { protocol, hostname } = new URL(origin);
   // Chromium match patterns do not isolate ports. The timeline compares full origins too.
@@ -74,8 +86,10 @@ export async function target(
         : "ready";
     },
   });
+  signal.throwIfAborted();
   if (frame?.result === "sensitive") return "sensitive";
   if (frame?.frameId !== 0 || !frame.documentId || frame.result !== "ready") return "changed";
+  if (resume && frame.documentId !== expected?.documentId) return "changed";
   return {
     tabId: tab.id,
     windowId,
