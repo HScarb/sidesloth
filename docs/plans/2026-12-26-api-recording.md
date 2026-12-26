@@ -168,7 +168,7 @@ superseded-by: none
 
 - 标准路径：服务端收到的请求与测试操作相符。一次刷新后，目标页的两次 POST 分别得到 `page: 1` 和 `page: 2`，分类与分页大小不变；另有一条 XHR。另一窗口、iframe、不同端口的请求均未进入结果。关闭刷新开关，连续启停 20 次后未留网络监听。没有额外的站点请求。
 - 覆盖缺口：测试驱动等待加载和首个请求结束，再核验新文档。服务端看到初始化请求，录制结果没有；这是当前绑定时机的限制，**不是浏览器必然漏掉首屏**。本次只认测试站两个路径和有限字段，[投影测试](../../apps/extension/src/recording/timeline.test.ts)覆盖 64 种选项，不代表任意站点都能安全采集。
-- [增强实验](../../apps/extension/e2e/recording/schema.spec.ts)：只看页面自己调用 `Response.json()` 解析后的第一个合格结构，两个允许字段可区分 `array/number` 和 `null/string`，不复制流、不保留值。重复读取、解析失败和取消的结果与无增强时一致；停止后还原原函数。它会多一次 Promise 回调，未证明时序透明；不覆盖 XHR 响应、文本解析或未读响应。**不开放详细采集。**
+- [增强实验](../../apps/extension/e2e/recording/schema.spec.ts)：只看页面自己调用 `Response.json()` 解析后的第一个合格结构，两个允许字段可区分 `array/number` 和 `null/string`，不复制流、不保留值。重复读取、解析失败和取消的结果与无增强时一致；停止后还原原函数。增强启用后，顶层文档的 `fetch` 用 `WeakSet` 标记本轮返回的响应，`json()` 只接受这些对象；绑定前取得的响应和 iframe 自己发起的响应不提供候选。`fetch` 和合格的 `json()` 都可能增加一次 Promise 回调，未证明时序透明；不覆盖 XHR 响应、文本解析或未读响应。**不开放详细采集。**
 - `pnpm check`、`pnpm test`（538）、`pnpm build`、`pnpm test:e2e`（89，含 6 条实验用例）、`pnpm size`、`pnpm bench` 通过，`pnpm bench:memory` 完成三轮。生产包后台 343.22 kB、侧栏 95.88 kB gzip；冷启动 P95 54.4 ms，输入到绘制 P95 48 ms。生产包不含实验，以上不是对录制开销的测量。
 - 未验收：可选权限申请与撤销、Chrome / Edge 手动操作、后台中断和长时间静置、增强层并发和慢消费下的峰值内存、页面长任务及完整时序。生产接入仍受下方未决项约束。
 

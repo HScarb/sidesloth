@@ -25,7 +25,7 @@ test("a JSON read yields only an endpoint candidate; read errors, cancellation a
   worker,
 }) => {
   await page.goto(`${site.origin}/gallery`);
-  const original = await page.evaluateHandle(() => Response.prototype.json);
+  const original = await page.evaluateHandle(() => ({ json: Response.prototype.json, fetch }));
   const baseline = await reads(page);
   expect(baseline).toMatchObject({
     used: true,
@@ -41,10 +41,39 @@ test("a JSON read yields only an endpoint candidate; read errors, cancellation a
   expect(rows).toHaveLength(3);
   expect(JSON.stringify(rows)).not.toContain("PRIVATE");
   expect(rows.every((row) => !("schema" in row))).toBe(true);
-  expect(await page.evaluate((fn) => Response.prototype.json === fn, original)).toBe(true);
+  expect(await page.evaluate((fn) => Response.prototype.json === fn.json, original)).toBe(true);
+  expect(await page.evaluate((fn) => fetch === fn.fetch, original)).toBe(true);
   expect(await worker.evaluate(() => Trial.listening())).toBe(false);
   expect(site.hits.filter((url) => url.startsWith("/api/list"))).toHaveLength(6);
 });
+
+for (const source of ["before binding", "in an iframe"]) {
+  test(`a response fetched ${source} cannot supply the gallery candidate`, async ({
+    site,
+    page,
+    worker,
+  }) => {
+    await page.goto(`${site.origin}/gallery`);
+    const before =
+      source === "before binding"
+        ? await page.evaluateHandle(() => fetch("/api/list?empty"))
+        : null;
+    await worker.evaluate(() => Trial.prepare(false, true));
+    await worker.evaluate(() => Trial.bind());
+    const types = await page.evaluate(async (old) => {
+      const child = window.frames[0] as Window & typeof globalThis;
+      const outside = old ?? (await child.fetch("/api/list?empty"));
+      const first = await Response.prototype.json.call(outside);
+      const current = await (await fetch("/api/list?page=2")).json();
+      return [typeof first.total, typeof current.total];
+    }, before);
+    expect(types).toEqual(["string", "number"]);
+    await expect.poll(() => worker.evaluate(() => Trial.completed())).toBe(1);
+    const { rows, candidate } = await worker.evaluate(() => Trial.stop());
+    expect(rows).toMatchObject([{ path: "/api/list", query: { page: 2 } }]);
+    expect(candidate).toEqual({ path: "/api/list", fields: { items: "array", total: "number" } });
+  });
+}
 
 test("field types come from the actual JSON, not the endpoint name", async ({
   site,

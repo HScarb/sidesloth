@@ -4,12 +4,24 @@ export function install(origin: string, key: string) {
   const slot = Symbol.for(key);
   if (location.href !== `${origin}/gallery` || Reflect.has(window, slot)) return false;
   const original = Response.prototype.json;
+  const originalFetch = window.fetch;
+  const observed = new WeakSet<Response>();
   let active = true;
   let matched: Record<string, string> | undefined;
 
+  // A page can call its reader on a response from another frame or an earlier fetch.
+  function track(this: unknown, ...args: Parameters<typeof fetch>) {
+    const pending = Reflect.apply(originalFetch, this, args);
+    if (!active || matched || (this != null && this !== window)) return pending;
+    return pending.then((response) => {
+      if (active && !matched) observed.add(response);
+      return response;
+    });
+  }
+
   function read(this: Response) {
     const result = original.call(this);
-    if (!active || matched || !this.url) return result;
+    if (!active || matched || !observed.has(this) || !this.url) return result;
     const url = new URL(this.url);
     const size = Number(this.headers.get("content-length"));
     if (
@@ -39,6 +51,7 @@ export function install(origin: string, key: string) {
     active = false;
     clearTimeout(timer);
     window.removeEventListener("pagehide", stop);
+    if (window.fetch === track) window.fetch = originalFetch;
     if (Response.prototype.json === read) Response.prototype.json = original;
     if (Reflect.get(window, slot) === stop) Reflect.deleteProperty(window, slot);
     return matched;
@@ -46,6 +59,7 @@ export function install(origin: string, key: string) {
   const timer = setTimeout(stop, 30_000);
   window.addEventListener("pagehide", stop);
   Reflect.set(window, slot, stop);
+  window.fetch = track;
   Response.prototype.json = read;
   return true;
 }
