@@ -48,7 +48,7 @@ function ask(asked: Asked, tabId = page.tabId) {
     },
     parts: [
       {
-        type: "tool-act",
+        type: asked.reason === "recording" ? "tool-request_recording" : "tool-act",
         toolCallId: "t",
         state: "approval-requested",
         input: {},
@@ -64,6 +64,13 @@ function ask(asked: Asked, tabId = page.tabId) {
   dispose = shown.dispose;
   return shown;
 }
+
+test("a recording request can be refused without opening the recording offer", () => {
+  const { el, click, chat } = ask({ reason: "recording", upgrade: false });
+  expect(el.querySelector("fieldset")?.textContent).toContain("hr.test");
+  click("[data-skip=recording]");
+  expect(chat.decide).toHaveBeenCalledExactlyOnceWith("reply", "ask", false);
+});
 
 test("a submission shows what the page would send, and each of the three answers is its own", () => {
   const { el, click, chat } = ask({ reason: "write", action: submit });

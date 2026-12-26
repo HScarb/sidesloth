@@ -102,10 +102,109 @@
   "tabs_search": { "message": "搜索本窗口的标签页" },
   "tabs_full": { "message": "已满 5 个" },
   "add_open": { "message": "添加网页、截图或文件" },
+  "options_recordings_title": { "message": "删除所有 API 录制" },
+  "options_recordings_hint": {
+    "message": "录制单独保存在本机。达到 100 MiB 时，最早的录制会先被清理。删除对话不会删除录制。"
+  },
+  "options_recordings_confirm": {
+    "message": "停止所有录制及其 Agent 任务，并删除已保存的 API 录制？此操作无法撤销。对话和回答会保留，已发给服务商的内容无法撤回。"
+  },
+  "options_recordings_cleared": { "message": "已删除所有 API 录制" },
+  "options_recordings_failed": { "message": "未能删除录制，请重试。" },
+  "history_chats": { "message": "会话" },
+  "history_recordings": { "message": "API 录制" },
+  "history_keep_recordings": { "message": "关联的 API 录制会保留。" },
+  "history_related_recordings": { "message": "此会话关联的录制" },
+  "history_all_recordings": { "message": "全部 API 录制" },
+  "history_back_recordings": { "message": "返回录制列表" },
+  "history_no_recordings": { "message": "这里还没有录制。" },
+  "history_recording_error": { "message": "无法读取录制历史，请重新打开。" },
+  "history_recording_deleted": { "message": "录制已删除" },
+  "history_recording_open": { "message": "查看 API 录制" },
+  "history_recording_source": { "message": "来源会话" },
+  "history_recording_references": { "message": "引用会话" },
+  "history_recording_delete": { "message": "删除录制" },
+  "history_recording_confirm": {
+    "message": "删除这段录制？此操作无法撤销。对话和回答会保留，已发给服务商的内容无法撤回。"
+  },
+  "history_recording_delete_failed": { "message": "未能删除这段录制，请重试。" },
+  "history_recording_saved": { "message": "已保存到本机的「API 录制」。" },
+  "history_recording_segment": { "message": "录制分段" },
+  "history_recording_step": { "message": "可能相关的动作步骤" },
+  "history_recording_unlinked": { "message": "未关联动作" },
+  "history_recording_select": {
+    "message": "选择仅本轮使用的请求（最多 20 条）。点击发送消息后，才会发出所选摘要。"
+  },
+  "history_recording_preview": { "message": "脱敏摘要预览，接收方" },
+  "history_recording_attach": { "message": "将所选摘要加入草稿" },
+  "history_recording_limit": { "message": "请减少选择。摘要不能超过 20 条请求或 8,192 个字符。" },
+  "history_recording_rejected": { "message": "无法加入草稿，请检查草稿和所选模型后重试。" },
   "record_open": { "message": "录制 API 请求" },
   "record_stop": { "message": "停止录制" },
+  "record_save_failed": { "message": "录制未能保存到本机。关闭前请先下载脱敏 JSON。" },
+  "record_manual": { "message": "我来操作" },
+  "record_agent": { "message": "Agent 操作" },
+  "record_agent_share": {
+    "message": "仅限本轮回答，Agent 会把上述字段的脱敏摘要发给 $MODEL$。",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "record_background": {
+    "message": "关栏后 Agent 会继续，工具栏会显示录制标记。等待审批时暂停，停止后结果保存在本机。"
+  },
+  "record_queue_reload": { "message": "发送时刷新并录制" },
+  "record_queue": { "message": "发送时录制" },
+  "record_refresh_continue": { "message": "刷新并继续" },
+  "record_continue": { "message": "录制并继续" },
+  "record_ask": {
+    "message": "Agent 申请在 $SITE$ 录制 API 请求。",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "record_ask_upgrade": {
+    "message": "Agent 申请为 $SITE$ 增加录制字段。",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "record_request_hint": {
+    "message": "请先核对录制范围再批准。选择“我来操作”会停止 Agent 并打开手动设置。"
+  },
+  "record_review_settings": { "message": "核对录制设置" },
+  "record_upgrade_hint": {
+    "message": "保留原字段，请至少再选一项。只对后续请求生效，不刷新页面。"
+  },
+  "record_add_fields": { "message": "增加字段并继续" },
+  "record_paused": { "message": "Agent 录制已暂停" },
+  "record_agent_live": { "message": "Agent 录制中" },
+  "record_stop_agent": { "message": "停止 Agent" },
+  "record_remove": { "message": "移除录制引用或待录制标记" },
+  "record_review": { "message": "本地 API 录制。请先选择要发送的请求。" },
+  "record_preview": { "message": "预览并选择" },
+  "record_selected": {
+    "message": "点击发送，仅本轮将 $ROWS$ 的摘要发给 $MODEL$。",
+    "placeholders": { "rows": { "content": "$1" }, "model": { "content": "$2" } }
+  },
+  "record_pending": {
+    "message": "点击发送后录制 $SITE$（$FIELDS$），仅本轮将脱敏摘要发给 $MODEL$。",
+    "placeholders": {
+      "site": { "content": "$1" },
+      "fields": { "content": "$2" },
+      "model": { "content": "$3" }
+    }
+  },
+  "record_pending_reload": {
+    "message": "点击发送后刷新并录制 $SITE$（$FIELDS$），可能丢失未保存的内容。仅本轮将脱敏摘要发给 $MODEL$。",
+    "placeholders": {
+      "site": { "content": "$1" },
+      "fields": { "content": "$2" },
+      "model": { "content": "$3" }
+    }
+  },
+  "record_expired": { "message": "待录制授权已失效。请移除标记，重新核对录制设置。" },
+  "record_mismatch": {
+    "message": "请切到 Agent 模式并附上 $SITE$ 的原标签页，或移除待录制标记。",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "step_request_recording": { "message": "申请录制 API 请求" },
   "record_scope": {
-    "message": "请只在有权调试的网页上使用。我来操作，仅录制此标签页顶层文档的同源 Fetch/XHR 请求。"
+    "message": "请只在有权调试的网页上使用。仅录制此标签页顶层文档的同源 Fetch/XHR 请求。"
   },
   "record_target": {
     "message": "切换标签页不会转移录制。要换目标，请先取消，再从目标页重新打开。"
@@ -129,8 +228,10 @@
   "record_reload": { "message": "开始前刷新页面" },
   "record_unsaved": { "message": "刷新可能丢失未保存的内容。核对新页面期间可能漏掉初始化请求。" },
   "record_no_reload": { "message": "刷新此页可能触发视频自动总结，只能不刷新录制。" },
-  "record_local": { "message": "脱敏结果仅保留在本机面板内存中，不写入会话历史，不发给模型。" },
-  "record_lost": { "message": "关闭侧边栏将丢失本次录制。" },
+  "record_local": {
+    "message": "停止或到达上限后，脱敏结果自动保存在本机。只有选好摘要并点击发送后，模型才会收到，仅限当轮回答。"
+  },
+  "record_lost": { "message": "手动录制中关闭侧边栏将丢失这段录制。" },
   "record_start": { "message": "开始录制" },
   "record_reload_start": { "message": "刷新并录制" },
   "record_inspecting": { "message": "正在核对当前标签页…" },
@@ -697,7 +798,7 @@
   "options_clear_hint": {
     "message": "删除历史里的全部对话，包括 Agent 读到的页面内容，以及保存的视频总结。正在生成的回答会先停止。已经发给模型服务商的内容不能撤回。"
   },
-  "options_clear_confirm": { "message": "删除全部对话？删除后不能恢复。" },
+  "options_clear_confirm": { "message": "删除全部对话？删除后不能恢复。API 录制会保留。" },
   "options_clear_all": { "message": "删除全部" },
   "options_cleared": { "message": "已删除所有对话" },
   "options_clear_failed": { "message": "对话没能删除，再试一次。" },

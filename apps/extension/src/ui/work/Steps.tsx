@@ -109,6 +109,8 @@ function describeAction(call: Tool, active: boolean, { chat, message }: Context)
 }
 
 function describe(call: Tool, active: boolean, context: Context) {
+  if (call.type === "tool-request_recording")
+    return { icon: "agent" as const, verb: msg("step_request_recording"), main: "" };
   if (call.type === "tool-list_tabs")
     return {
       icon: "tabs" as const,

@@ -9,7 +9,7 @@ await setUpPage(
   () =>
     !document.querySelector("textarea")?.value &&
     !document.querySelector(
-      '[data-ref], [data-excerpt], [data-file], [data-record][aria-expanded="true"], [data-record-live]',
+      '[data-ref], [data-excerpt], [data-file], [data-record-draft], [data-record][aria-expanded="true"], [data-record-live]',
     ),
 );
 const root = document.getElementById("root");

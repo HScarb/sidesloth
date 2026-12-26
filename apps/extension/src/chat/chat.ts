@@ -23,6 +23,7 @@ import { MAX_PAGES } from "../platform/chat-schema";
 import { EXCERPT_CHARS, MAX_EXCERPTS } from "../platform/excerpt-limits";
 import { site } from "../platform/page-access";
 import {
+  type CaptureRequest,
   type Command,
   changeSchema,
   inboxKey,
@@ -37,8 +38,9 @@ import { msg } from "../ui/i18n";
 import { createCapture } from "./capture";
 import { createFiles } from "./files";
 import { allowPage, createPage } from "./page";
+import { createRecordingDraft } from "./recordings";
 import { subscribe } from "./stream-text";
-import type { ChatDeps, ChatState } from "./types";
+import type { ActiveRecording, ChatDeps, ChatState } from "./types";
 
 const PAGE_SIZE = 50;
 const MODE = "panel:mode";
@@ -128,6 +130,14 @@ export function createChat(deps: ChatDeps) {
   let modeRead = 0;
   let historyOpen = false;
   let historyRead = 0;
+  let recordingsRead = 0;
+  const recording = createRecordingDraft(
+    deps,
+    (draft) => update({ recording: draft }),
+    setIncludePage,
+    () => (support === false ? "qa" : mode),
+    () => sending || disposed,
+  );
 
   function setIncludePage(include: boolean) {
     if (include && refs.length >= MAX_PAGES) return;
@@ -264,6 +274,7 @@ export function createChat(deps: ChatDeps) {
 
   function reset(next: string | null) {
     selection.abort();
+    recording.clear();
     selection = new AbortController();
     disconnect();
     readNumber++;
@@ -399,6 +410,8 @@ export function createChat(deps: ChatDeps) {
     const mine = selection;
     const chosen = kind === "summary" || support === false ? "qa" : (requested ?? mode);
     const attached = kind === "summary" || includePage;
+    const draft = recording.current();
+    if ((kind === "summary" && draft) || !recording.valid(draft, chosen, attached)) return false;
     const active = deps.page.current();
     const tab = attached ? active : null;
     if (kind === "summary" && refs.some((ref) => ref.tabId !== active?.tabId)) return false;
@@ -447,6 +460,7 @@ export function createChat(deps: ChatDeps) {
       const sent = kind === "summary" ? [] : files.list();
       for (const { url: _, blob: __, tokens: ___, ...data } of sent)
         parts.push({ type: "data-file", data });
+      if (draft && "id" in draft) parts.push({ type: "data-recording", data: { id: draft.id } });
       const message: ChatMessage = {
         id: crypto.randomUUID(),
         role: "user",
@@ -456,12 +470,23 @@ export function createChat(deps: ChatDeps) {
       const destination = id ?? crypto.randomUUID();
       const ids = sent.map((file) => file.id);
       if (ids.length) await deps.store.addFiles(destination, sent);
-      const reply = await command({ type: "send", id: destination, message });
+      // A model change, a lost offer or a different chat while storing files cancels this send.
+      if (mine.signal.aborted || !recording.valid(draft, chosen, attached)) {
+        if (ids.length) await deps.store.removeFiles(ids).catch(() => undefined);
+        return false;
+      }
+      const reply = await command({
+        type: "send",
+        id: destination,
+        message,
+        ...(draft && ("id" in draft ? { share: draft.share } : { capture: draft.capture })),
+      });
       // After "failed" the message may have been saved, and would need them.
       if (ids.length && !reply.ok && reply.reason !== "failed")
         await deps.store.removeFiles(ids).catch(() => undefined);
       if (mine.signal.aborted) return false;
       if (!reply.ok) {
+        if (draft && draft === recording.current()) recording.invalidate();
         update({ error: reply.reason === "failed" ? "not-sent" : reply.reason });
         return false;
       }
@@ -470,7 +495,10 @@ export function createChat(deps: ChatDeps) {
         update({ conversationId: id });
         void remember();
       }
-      setIncludePage(true);
+      if (draft === recording.current()) {
+        recording.clear();
+        setIncludePage(true);
+      }
       // Keep what was added while the command was on its way.
       setExcerpts(excerpts.filter((excerpt) => !added.includes(excerpt)));
       if (ids.length) files.remove(ids);
@@ -520,9 +548,24 @@ export function createChat(deps: ChatDeps) {
   }
 
   /** self: not approved, because the reader has done it on the page. */
-  async function decide(answerId: string, approvalId: string, approved: boolean, self = false) {
+  async function decide(
+    answerId: string,
+    approvalId: string,
+    approved: boolean,
+    self = false,
+    request?: CaptureRequest,
+  ) {
     const page = pending(answerId, approvalId);
     if (!id || !page) return;
+    if (approved && page.reason === "recording") {
+      if (
+        !request ||
+        request.recipient !== recording.recordingRecipient()?.recipient ||
+        (page.upgrade && request.reload)
+      )
+        return;
+      return act({ type: "decide", id, answerId, approvalId, approved, capture: request });
+    }
     const { signal } = selection;
     if (approved && (page.reason === "grant" || page.reason === "load")) {
       const user = messages.at(-2)?.metadata;
@@ -544,10 +587,40 @@ export function createChat(deps: ChatDeps) {
     }
   }
 
+  async function refreshRecordings() {
+    const mine = ++recordingsRead;
+    const reply = await command({ type: "running" });
+    if (mine === recordingsRead && !disposed && reply.ok)
+      update({ recordings: reply.recordings ?? [] });
+  }
+
+  async function stopRecording({
+    id: owner,
+    answerId,
+    runId,
+  }: Pick<ActiveRecording, "id" | "answerId" | "runId">) {
+    const mine = selection;
+    const reply = await command({ type: "stop", id: owner, answerId, runId });
+    if (mine.signal.aborted) return false;
+    if (!reply.ok) {
+      update({ error: "not-sent" });
+      return false;
+    }
+    void refreshRecordings();
+    if (id === owner) await reload();
+    return !mine.signal.aborted;
+  }
+
   function changed(value: unknown) {
     const parsed = changeSchema.safeParse(value);
     if (!parsed.success) return;
     const notice = parsed.data;
+    if ("recordings" in notice) {
+      setState((s) => {
+        s.recordingsVersion = (s.recordingsVersion ?? 0) + 1;
+      });
+      return void refreshRecordings();
+    }
     if ("cleared" in notice || ("deleted" in notice && notice.deleted === id)) {
       void selectConversation(null);
     } else if ("id" in notice && notice.id === id && !detach) {
@@ -560,6 +633,7 @@ export function createChat(deps: ChatDeps) {
     const channel = new BroadcastChannel("sidesloth-chats");
     channel.onmessage = (event) => changed(event.data);
     ready = restore();
+    void refreshRecordings();
     void openInbox().catch(() => undefined);
     const read = ++modeRead;
     void browser.storage.local
@@ -583,6 +657,7 @@ export function createChat(deps: ChatDeps) {
     };
     browser.storage.onChanged.addListener(onStorage);
     return () => {
+      recording.clear();
       disposed = true;
       capture.stop();
       files.clear();
@@ -600,6 +675,17 @@ export function createChat(deps: ChatDeps) {
     state,
     ...page,
     models: deps.models,
+    recordingStore: deps.store,
+    recordingRecipient: recording.recordingRecipient,
+    attachRecording: recording.attachRecording,
+    shareRecording: recording.shareRecording,
+    configureRecording: recording.configureRecording,
+    removeRecording: recording.clear,
+    expireRecording: recording.invalidate,
+    get draftSignal() {
+      return selection.signal;
+    },
+    stopRecording,
     /** Takes effect at once, for every window: the choice is global. */
     async selectModel(ref: ModelRef) {
       update({ error: null });

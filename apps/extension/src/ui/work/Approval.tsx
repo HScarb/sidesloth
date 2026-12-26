@@ -2,13 +2,22 @@
 // from the page or the address by code; nothing the model wrote is repeated.
 import { parseUrl } from "@sidesloth/actions/url";
 import type { ChatDataParts, PageAction } from "@sidesloth/core";
-import { type Component, createSignal, For, onSettled, type ParentComponent, Show } from "solid-js";
+import {
+  type Component,
+  createSignal,
+  For,
+  onSettled,
+  type ParentComponent,
+  Show,
+  useContext,
+} from "solid-js";
 import type { Chat } from "../../chat/chat";
 import { Icon } from "../Icon";
 import { type MessageKey, msg } from "../i18n";
+import { RecordingActions } from "../recording/client";
 
 type Approval = ChatDataParts["approval"];
-export type Request = { id: string; page: Approval };
+export type Request = { id: string; page: Approval; answerId: string; runId: string };
 type Reason<T extends Approval["reason"]> = Extract<Approval, { reason: T }>;
 type Decide = (id: string, allow: boolean, self?: boolean) => Promise<void>;
 
@@ -249,6 +258,58 @@ const Address: Component<{ id: string; page: Reason<"url">; onDecide: Decide }> 
   </Card>
 );
 
+const Recording: Component<{
+  request: Request;
+  page: Reason<"recording">;
+  chat: Chat;
+  onDecide: Decide;
+}> = (props) => {
+  const recording = useContext(RecordingActions);
+  const origin = () => parseUrl(props.page.url)?.origin ?? "";
+  const target = () => ({
+    origin: origin(),
+    tabId: props.page.tabId,
+    answerId: props.request.answerId,
+  });
+  return (
+    <Card icon="agent">
+      <p class="font-medium wrap-anywhere">
+        {msg(props.page.upgrade ? "record_ask_upgrade" : "record_ask", origin())}
+      </p>
+      <Hint>{msg("record_request_hint")}</Hint>
+      <Actions
+        reason="recording"
+        actions={[
+          {
+            id: "allow",
+            label: msg("record_review_settings"),
+            primary: true,
+            run: () =>
+              recording.review({
+                ...target(),
+                approvalId: props.request.id,
+                upgrade: props.page.upgrade,
+              }),
+          },
+          {
+            id: "self",
+            label: msg("record_manual"),
+            run: () => {
+              const id = props.chat.state.conversationId;
+              if (id) return recording.takeOver({ ...target(), id, runId: props.request.runId });
+            },
+          },
+          {
+            id: "skip",
+            label: msg("confirm_deny"),
+            run: () => props.onDecide(props.request.id, false),
+          },
+        ]}
+      />
+    </Card>
+  );
+};
+
 export const ApprovalCard: Component<{ request: Request; chat: Chat; onDecide: Decide }> = (
   props,
 ) => {
@@ -260,6 +321,16 @@ export const ApprovalCard: Component<{ request: Request; chat: Chat; onDecide: D
     <>
       <Show when={as("grant") ?? as("load")}>
         <Access request={props.request} onDecide={props.onDecide} />
+      </Show>
+      <Show when={as("recording")}>
+        {(page) => (
+          <Recording
+            request={props.request}
+            page={page()}
+            chat={props.chat}
+            onDecide={props.onDecide}
+          />
+        )}
       </Show>
       <Show when={as("write")}>
         {(page) => (

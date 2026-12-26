@@ -116,10 +116,117 @@
   "tabs_search": { "message": "Search tabs in this window" },
   "tabs_full": { "message": "5 at most" },
   "add_open": { "message": "Add tabs, a screenshot or files" },
+  "options_recordings_title": { "message": "Delete all API recordings" },
+  "options_recordings_hint": {
+    "message": "Recordings are saved separately on this device. At 100 MiB, the oldest recordings are removed first. Deleting chats doesn’t delete recordings."
+  },
+  "options_recordings_confirm": {
+    "message": "Stop all recordings and their Agent tasks, and delete all saved API recordings? This can’t be undone. Chats and answers will remain. Data already sent to providers can’t be recalled."
+  },
+  "options_recordings_cleared": { "message": "All API recordings deleted" },
+  "options_recordings_failed": { "message": "Couldn’t delete the recordings. Try again." },
+  "history_chats": { "message": "Chats" },
+  "history_recordings": { "message": "API recordings" },
+  "history_keep_recordings": { "message": "API recordings will be kept." },
+  "history_related_recordings": { "message": "Recordings linked to this chat" },
+  "history_all_recordings": { "message": "All API recordings" },
+  "history_back_recordings": { "message": "Back to recordings" },
+  "history_no_recordings": { "message": "No recordings here yet." },
+  "history_recording_error": { "message": "Couldn’t load recording history. Try reopening it." },
+  "history_recording_deleted": { "message": "Recording deleted" },
+  "history_recording_open": { "message": "View API recording" },
+  "history_recording_source": { "message": "Original chat" },
+  "history_recording_references": { "message": "Referenced in" },
+  "history_recording_delete": { "message": "Delete recording" },
+  "history_recording_confirm": {
+    "message": "Delete this recording? This can’t be undone. Chats and answers will remain. Data already sent to providers can’t be recalled."
+  },
+  "history_recording_delete_failed": { "message": "Couldn’t delete this recording. Try again." },
+  "history_recording_saved": { "message": "Saved on this device in API recordings." },
+  "history_recording_segment": { "message": "Segment" },
+  "history_recording_step": { "message": "Possibly related to step" },
+  "history_recording_unlinked": { "message": "No step linked" },
+  "history_recording_select": {
+    "message": "Select requests for this turn only (up to 20). Nothing is sent until you send the message."
+  },
+  "history_recording_preview": { "message": "Redacted preview for" },
+  "history_recording_attach": { "message": "Add selection to draft" },
+  "history_recording_limit": {
+    "message": "Select fewer requests. The preview can’t exceed 20 requests or 8,192 characters."
+  },
+  "history_recording_rejected": {
+    "message": "Couldn’t add this selection. Check the draft and selected model, then try again."
+  },
   "record_open": { "message": "Record API requests" },
   "record_stop": { "message": "Stop recording" },
+  "record_save_failed": {
+    "message": "Couldn’t save this recording locally. Download the redacted JSON before closing."
+  },
+  "record_manual": { "message": "I’ll operate the page" },
+  "record_agent": { "message": "Let Agent operate" },
+  "record_agent_share": {
+    "message": "For this answer only, Agent will send redacted summaries of the fields above to $MODEL$.",
+    "placeholders": { "model": { "content": "$1" } }
+  },
+  "record_background": {
+    "message": "Closing the panel won’t stop Agent. The toolbar indicates recording. Recording pauses for approvals, and results are saved locally when it stops."
+  },
+  "record_queue_reload": { "message": "Reload and record when I send" },
+  "record_queue": { "message": "Record when I send" },
+  "record_refresh_continue": { "message": "Reload and continue" },
+  "record_continue": { "message": "Record and continue" },
+  "record_ask": {
+    "message": "Agent requests API recording on $SITE$.",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "record_ask_upgrade": {
+    "message": "Agent requests more recording fields on $SITE$.",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "record_request_hint": {
+    "message": "Review the scope before approving. Taking over stops Agent and opens manual settings."
+  },
+  "record_review_settings": { "message": "Review settings" },
+  "record_upgrade_hint": {
+    "message": "Keep the current fields and add at least one more for future requests only. The page won’t reload."
+  },
+  "record_add_fields": { "message": "Add fields and continue" },
+  "record_paused": { "message": "Agent recording paused" },
+  "record_agent_live": { "message": "Agent recording" },
+  "record_stop_agent": { "message": "Stop Agent" },
+  "record_remove": { "message": "Remove recording from draft" },
+  "record_review": { "message": "Local API recording. Select requests before sending." },
+  "record_preview": { "message": "Preview and select" },
+  "record_selected": {
+    "message": "Click Send to share $ROWS$ with $MODEL$ for this answer only.",
+    "placeholders": { "rows": { "content": "$1" }, "model": { "content": "$2" } }
+  },
+  "record_pending": {
+    "message": "Click Send to record $SITE$ ($FIELDS$) and share redacted results with $MODEL$ for this answer.",
+    "placeholders": {
+      "site": { "content": "$1" },
+      "fields": { "content": "$2" },
+      "model": { "content": "$3" }
+    }
+  },
+  "record_pending_reload": {
+    "message": "Click Send to reload and record $SITE$ ($FIELDS$). Unsaved changes may be lost. Share redacted results with $MODEL$ for this answer.",
+    "placeholders": {
+      "site": { "content": "$1" },
+      "fields": { "content": "$2" },
+      "model": { "content": "$3" }
+    }
+  },
+  "record_expired": {
+    "message": "Recording offer expired. Remove it and review the settings again."
+  },
+  "record_mismatch": {
+    "message": "Select Agent and include the original tab on $SITE$, or remove this recording.",
+    "placeholders": { "site": { "content": "$1" } }
+  },
+  "step_request_recording": { "message": "Request API recording" },
   "record_scope": {
-    "message": "Only record pages you’re authorized to debug. You operate this tab. Only same-origin Fetch/XHR from its top-level page is in scope."
+    "message": "Only record pages you’re authorized to debug. Only same-origin Fetch/XHR from this tab’s top-level page is in scope."
   },
   "record_target": {
     "message": "Switching tabs won’t move the recording. To change targets, cancel and open it again."
@@ -152,9 +259,9 @@
     "message": "Reloading this page could trigger an automatic video summary. Recording is available without a reload."
   },
   "record_local": {
-    "message": "Redacted data stays in this panel, not in chat history or model requests."
+    "message": "Redacted results are saved locally when you stop or reach a limit. Only summaries you select and send go to the model for one answer."
   },
-  "record_lost": { "message": "Closing the side panel discards the recording." },
+  "record_lost": { "message": "Closing the panel during manual recording discards the recording." },
   "record_start": { "message": "Start recording" },
   "record_reload_start": { "message": "Reload and record" },
   "record_inspecting": { "message": "Checking this tab…" },
@@ -763,7 +870,9 @@
   "options_clear_hint": {
     "message": "Deletes every conversation in the history, including page content Agent mode read, and the saved video summaries. Answers being written are stopped first. What was already sent to model providers cannot be taken back."
   },
-  "options_clear_confirm": { "message": "Delete all conversations? This cannot be undone." },
+  "options_clear_confirm": {
+    "message": "Delete all conversations? This cannot be undone. API recordings will be kept."
+  },
   "options_clear_all": { "message": "Delete all" },
   "options_cleared": { "message": "All conversations deleted" },
   "options_clear_failed": { "message": "The conversations could not be deleted. Try again." },
