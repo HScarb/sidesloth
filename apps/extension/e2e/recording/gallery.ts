@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test as base, chromium, type Worker } from "@playwright/test";
 import { build } from "vite";
 
-async function gallery() {
+export async function gallery() {
   const hits: string[] = [];
   const server = createServer((request, response) => {
     const url = request.url ?? "";
