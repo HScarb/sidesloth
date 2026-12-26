@@ -182,7 +182,10 @@ export const fence = (text: string) =>
 /** Only for this model call. Keep complete lines so a cut cannot change a parameter value. */
 export function recordingEvidence(text: string | undefined, limit: number) {
   if (!text) return;
-  const message = (content: string) => ({ role: "user" as const, content: `<recording>\n${content}\n</recording>` });
+  const message = (content: string) => ({
+    role: "user" as const,
+    content: `<recording>\n${content}\n</recording>`,
+  });
   const cost = (part: ReturnType<typeof message>) => estimateTokens(`,${JSON.stringify(part)}`);
   let room = limit - cost(message("[truncated]"));
   if (room < 0) return;

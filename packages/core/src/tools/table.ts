@@ -43,6 +43,7 @@ export const TOOLS = {
   snapshot: snapshotInput,
   act: actInput,
   open_page: openInput,
+  request_recording: z.strictObject({}),
 } as const;
 export type ToolName = keyof typeof TOOLS;
 export type ToolType = `tool-${ToolName}`;
@@ -77,7 +78,7 @@ function parsed(value: unknown) {
 /** Small models put brackets around a ref and quotes around everything. The spelling is mended, never the meaning. */
 export function repairInput(name: string, text: string): string | null {
   const input = parsed(text);
-  if (!(name in TOOLS) || !isRecord(input)) return null;
+  if (!(name in TOOLS) || name === "request_recording" || !isRecord(input)) return null;
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (value === null) continue;

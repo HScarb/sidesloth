@@ -8,7 +8,6 @@ import type {
   ChatMessage,
   ChatPart,
   PageContext,
-  PageRef,
   Source,
 } from "./chat";
 import { answered, isCall, numbered, pageContext, typedAddresses } from "./projection";
@@ -21,7 +20,7 @@ import {
   type PageText,
   passages,
 } from "./tools/pages";
-import { actOutput } from "./tools/record";
+import { actOutput, LOOK } from "./tools/record";
 import {
   type ActInput,
   changesPages,
@@ -39,7 +38,36 @@ const DENIED_TAB = "User denied this tab. Do not retry.";
 const WAITING =
   "Not run: an earlier call is waiting for the user. Ask again if it is still needed.";
 
+const REQUEST = "tool-request_recording";
+const READY = `Recording is ready. ${LOOK} Decide on new actions only after seeing it.`;
+const UNAVAILABLE = "Recording unavailable. Do not retry or operate the page.";
+const DECLINED = "User denied recording. Do not retry or operate the page.";
+
+/** A recording request owns its whole step, even if it already has a result at recovery. */
+export function isolateRecording(parts: ChatPart[]) {
+  const last = parts.findLastIndex((p) => p.type === REQUEST);
+  if (last < 0) return parts;
+  const start = parts.slice(0, last).findLastIndex((p) => p.type === "step-start");
+  const first = parts.findIndex((p, i) => i > start && p.type === REQUEST);
+  const end = parts.findIndex((p, i) => i > last && p.type === "step-start");
+  return parts.map((p, i): ChatPart => {
+    if (i === first || (end >= 0 && i >= end) || !isCall(p) || answered(p)) return p;
+    // No older unfinished call can be allowed to overtake the request either.
+    const { type, toolCallId, input, callProviderMetadata } = p;
+    return {
+      type,
+      toolCallId,
+      input: input ?? {},
+      state: "output-error",
+      errorText: "Not run. Request recording in a separate step.",
+      ...(callProviderMetadata && { callProviderMetadata }),
+    };
+  });
+}
+
 const DESCRIPTIONS = {
+  request_recording:
+    "Ask the user to start API recording on the first tab attached to this question, or to expand an active recording. Call alone, only for requested API research. Never retry a refusal.",
   list_tabs: "List open tabs in this window with their tabId, title, URL, load and access status.",
   read_tab:
     "Read a referenced or listed tab. Use a 1-based part (default 1) or query for relevant passages. Cite only the [numbers] returned.",
@@ -58,6 +86,7 @@ const DESCRIPTIONS = {
 
 /** The arguments a call should have had, for a model that got them wrong. */
 const USAGE = {
+  request_recording: "{}",
   list_tabs: "{}",
   read_tab: '{"tabId":12,"part":1} or {"tabId":12,"query":"words"}',
   snapshot: '{} or {"tabId":12} or {"find":"words"} or {"ref":"a12"}',
@@ -83,10 +112,19 @@ export const TOOL_SET: ToolSet = {
   open_page: { description: DESCRIPTIONS.open_page, inputSchema: TOOLS.open_page },
 };
 
+const WITH_RECORDING: ToolSet = {
+  ...TOOL_SET,
+  request_recording: {
+    description: DESCRIPTIONS.request_recording,
+    inputSchema: TOOLS.request_recording,
+  },
+};
+
 export function toolFailed(part: ChatPart) {
   if (!isCall(part)) return false;
   if (part.state === "output-error") return true;
   if (part.state !== "output-available" || part.type === "tool-list_tabs") return false;
+  if (part.type === REQUEST) return part.output !== READY;
   if (typeof part.output !== "string") return true;
   // The steps start with their number; anything else says why there are none, or which failed.
   if (part.type === "tool-act") return !/^\d/.test(part.output);
@@ -95,18 +133,32 @@ export function toolFailed(part: ChatPart) {
 
 const isDenied = (p: ToolUIPart) => p.approval?.approved === false && !p.approval.isAutomatic;
 
+export type Recording = { active: boolean; available: boolean };
+
 type Options = {
   tabs: AgentTabs;
+  recording?: Recording;
   /** The conversation, ending with the answer being written. */
   messages: readonly ChatMessage[];
   signal: AbortSignal;
 };
 
 /** One run only: re-inspect before every read, even if its snapshot is cached. */
-export function agentTools({ tabs, messages, signal }: Options) {
+export function agentTools({ tabs, messages, signal, recording }: Options) {
   const parts = messages.at(-1)?.parts ?? [];
-  const refs: PageRef[] =
-    messages.at(-2)?.parts.flatMap((p) => (p.type === "data-page" ? [p.data] : [])) ?? [];
+  const user = messages.at(-2);
+  const refs =
+    user?.role === "user"
+      ? user.parts.flatMap((p) => (p.type === "data-page" ? [p.data] : []))
+      : [];
+  const target = refs[0];
+  let refused = parts.some(
+    (p) =>
+      p.type === REQUEST &&
+      (p.state === "output-denied" || (p.state === "output-available" && toolFailed(p))),
+  );
+  const canAsk = () => target && recording?.available && !refused;
+  const tools = () => (canAsk() ? WITH_RECORDING : TOOL_SET);
   const cache = new Map<number, PageText>();
   let sourcePart = parts.find((p) => p.type === "data-sources");
   const sources: Source[] = [...numbered(messages)];
@@ -214,6 +266,27 @@ export function agentTools({ tabs, messages, signal }: Options) {
   /** Runs one call as far as it goes without the reader. */
   async function run(part: ToolUIPart, choice?: Choice): Promise<Settled> {
     const id = part.toolCallId;
+    if (part.type === REQUEST) {
+      if (!target || !TOOLS.request_recording.safeParse(part.input).success)
+        return { output: UNAVAILABLE };
+      if (part.state === "approval-responded") {
+        const asked = choice?.approval;
+        if (
+          choice?.answer === "allow" &&
+          recording?.active &&
+          asked?.reason === "recording" &&
+          asked.tabId === target.tabId &&
+          asked.url === target.url
+        )
+          return { output: READY };
+        refused = true;
+        return part.approval.approved ? { output: UNAVAILABLE } : { denied: true };
+      }
+      if (!canAsk()) return { output: UNAVAILABLE };
+      return {
+        ask: { ...target, toolCallId: id, reason: "recording", upgrade: !!recording?.active },
+      };
+    }
     if (part.type === "tool-act") return pages.act(id, part.input as ActInput, choice);
     if (part.type === "tool-open_page") return pages.open(id, part.input as OpenInput, choice);
     if (part.type === "tool-list_tabs") return { output: await list() };
@@ -247,7 +320,7 @@ export function agentTools({ tabs, messages, signal }: Options) {
     };
   }
 
-  async function settled(part: ToolUIPart, nth: number, waits: boolean): Promise<ToolUIPart> {
+  async function settled(part: ToolUIPart, nth: number, skip?: string): Promise<ToolUIPart> {
     const { type, toolCallId, input, title, callProviderMetadata } = part;
     const call = {
       type,
@@ -266,7 +339,7 @@ export function agentTools({ tabs, messages, signal }: Options) {
       },
     });
     if (nth > MAX_CALLS) return denied(TOO_MANY);
-    if (waits) return { ...call, state: "output-available", output: WAITING };
+    if (skip) return { ...call, state: "output-available", output: skip };
     const choice = choiceOf(part);
     const result = await run(part, choice).catch((error: unknown): null => {
       if (signal.aborted) throw error;
@@ -279,7 +352,18 @@ export function agentTools({ tabs, messages, signal }: Options) {
       if (record) return { ...call, state: "output-available", output: actOutput(record) };
       return { ...call, state: "output-error", errorText: "Tool failed." };
     }
-    if ("denied" in result) return denied(choice ? undefined : DENIED_TAB);
+    if ("denied" in result) {
+      if (type === REQUEST && part.state === "approval-responded") {
+        const upgrade = choice?.approval.reason === "recording" && choice.approval.upgrade;
+        const reason = upgrade ? `User denied the upgrade. Do not retry. ${LOOK}` : DECLINED;
+        return {
+          ...call,
+          state: "output-denied",
+          approval: { id: part.approval.id, approved: false, reason },
+        };
+      }
+      return denied(choice ? undefined : DENIED_TAB);
+    }
     if ("ask" in result) {
       approvals.set(toolCallId, { type: "data-approval", data: result.ask });
       return { ...call, state: "approval-requested", approval: { id: crypto.randomUUID() } };
@@ -298,11 +382,41 @@ export function agentTools({ tabs, messages, signal }: Options) {
     const open = (p: ChatPart): p is ToolUIPart =>
       isCall(p) && !answered(p) && p.state !== "input-streaming";
     let nth = 0;
+    // Rebuild the barrier from checkpoints too. A snapshot in the action's own
+    // batch has not reached the model, so it cannot authorize that action.
+    let blocked = false;
+    let viewed = !recording?.active;
+    let fresh = viewed;
     const queue = original.flatMap((p) => {
-      if (p.type === "step-start") nth = 0;
+      if (p.type === "step-start") {
+        nth = 0;
+        fresh = viewed;
+      }
       if (!isCall(p)) return [];
       nth++;
-      return open(p) ? [{ part: p, nth }] : [];
+      if (p.type === REQUEST) {
+        // A declined upgrade still has the earlier recording, unlike an initial refusal.
+        blocked ||=
+          !recording?.active ||
+          (p.state === "output-denied" && p.approval.reason === DECLINED) ||
+          (p.state === "output-available" && toolFailed(p));
+        fresh = viewed = false;
+      }
+      if (
+        !viewed &&
+        p.type === "tool-snapshot" &&
+        p.state === "output-available" &&
+        String(p.output).startsWith(`Tab ${target?.tabId},`) &&
+        !toolFailed(p)
+      )
+        viewed = true;
+      if (!open(p)) return [];
+      const needsView =
+        changesPages(p) || (p.type === "tool-snapshot" && (p.input as SnapshotInput).ref);
+      let skip: string | undefined;
+      if (changesPages(p) && blocked) skip = UNAVAILABLE;
+      else if (needsView && !fresh) skip = LOOK;
+      return [{ part: p, nth, skip }];
     });
     for (const { part } of queue) {
       expected.delete(part.toolCallId);
@@ -311,11 +425,11 @@ export function agentTools({ tabs, messages, signal }: Options) {
       if (tabId && url) expected.set(part.toolCallId, { tabId, url });
     }
     let asked: ToolUIPart | undefined;
-    for (const { part, nth } of queue) {
+    for (const { part, nth, skip } of queue) {
       signal.throwIfAborted();
       // Nothing overtakes an action, and no action is taken ahead of an answer.
       const waits = !!asked && (changesPages(asked) || changesPages(part));
-      const next = await settled(part, nth, waits);
+      const next = await settled(part, nth, waits ? WAITING : skip);
       if (next.state === "approval-requested") asked ??= part;
       current = current.map((p) => (open(p) && p.toolCallId === part.toolCallId ? next : p));
       await store(current);
@@ -364,5 +478,5 @@ export function agentTools({ tabs, messages, signal }: Options) {
   const setRoom = (tokens: number) => {
     room = tokens;
   };
-  return { settle, annotate, sources, setRoom };
+  return { settle, annotate, sources, setRoom, tools };
 }
