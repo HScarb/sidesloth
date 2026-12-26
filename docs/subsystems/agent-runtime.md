@@ -7,7 +7,7 @@
 
 - [chat.ts](../../packages/core/src/chat.ts) 的 `ChatMessage` 是带本地 metadata 和 data parts 的 AI SDK UIMessage。
   [chat-schema](../../apps/extension/src/platform/chat-schema.ts) 只接受实际使用的消息、工具与状态，面板不加载 AI SDK 来校验。
-- [createChatStore](../../apps/extension/src/platform/chat-store.ts) 用 IndexedDB `sidesloth` v3。`conversations` 每个 UUID 一条，
+- [createChatStore](../../apps/extension/src/platform/chat-store.ts) 用 IndexedDB `sidesloth` v4。`conversations` 每个 UUID 一条，
   数组顺序就是对话顺序。首问（或总结标题）与所带页面确定标题和网站。对话只有后台写，空对话不建记录。每条记录自己的 `version` 是 2，和数据库版本无关。
   `list` 复合索引按更新时间、状态、标题、网站排列；历史、淘汰和启动检查只遍历键，最多保留最近 300 段。
 - 附件：消息里的 `data-file` 只有说明，内容是同名 id 的 Blob，在 v3 新增的 `attachments` 里，面板在发送前写入。随对话删除、淘汰、清空一起删；
@@ -18,20 +18,20 @@
 ## 运行路径
 
 [后台入口](../../apps/extension/entrypoints/background.ts) 只接受本扩展 `sidepanel.html` 的[命令与订阅](../../apps/extension/src/platform/protocol.ts)。
-同一会话的命令和检查点排在同一条 Promise 链，模型请求本身不占队列。`send` 先停旧运行，保存用户消息与空回答才回执。
+设置页仅可发 `clear` 和 `clear-recordings`。同一会话的命令和检查点排在同一条 Promise 链，模型请求本身不占队列。`send` 先停旧运行，保存用户消息与空回答才回执。
 `stop` 核对回答和运行号；`decide` 核对回答和仍在等待的审批号；`resume` 只能继续中断或步数、时长耗尽的末条回答。
 过期操作不改变对话。`delete` 先终止运行，`clear` 等待各会话已排队的写入，再终止全部运行、清库和各窗口的选择。
 每次写入完成后通过 `sidesloth-chats` 广播变更，不在广播里传正文。
 
 - [execute](../../apps/extension/src/runtime/execute.ts) 将[固定流程](fixed-flows.md)的来源、进度、文字与结束事件转成回答。
-  发送命令和 IndexedDB 共用 `messageSchema`：一段文字、零至五个有序 `data-page` 和零至十个 `data-excerpt`（选段）和零至五个 `data-file`，总结恰好一页、不带选段和附件。旧单页消息无需迁移。
+  发送命令和 IndexedDB 共用 `messageSchema`：一段文字、零至五个有序 `data-page` 和零至十个 `data-excerpt`（选段）和零至五个 `data-file`，外加至多一个 `data-recording` 引用；总结恰好一页、不带选段和附件。旧单页消息无需迁移。
   问答并行读页，重新生成时仍按原标签页和网址（忽略片段）复核，关闭、移动或导航后不读替代页面。
   部分失败时用成功的页面回答，`turn.skippedPages` 保存失败页编号、标题和原因；全部失败且没有选段和附件才返回 `pageError`，不调用模型；有就只凭它们回答。
   附件由 [loadFiles](../../packages/core/src/files.ts) 从新到旧读到上限，见[固定流程](fixed-flows.md)；已知模型读不了的跳过。
 - [runAgent](../../packages/core/src/agent.ts) 每步通过[网关](model-gateway.md)发出一次模型请求。模型这一步写完后，由
   [agentTools](../../packages/core/src/agent-tools.ts) 的 `settle` 按顺序逐个执行调用，每个结果存一次盘；继续中断的回答时也先走它，再请求模型。
   前面的动作在等用户时，同一步里后面的调用不执行。参数无效的调用保留下来，把哪个参数错了、应该怎么写作为结果发给模型。
-  工具有 `list_tabs`、`read_tab`，以及[操作网页](page-actions.md)的 `snapshot`、`act`、`open_page`。浏览器操作由
+  工具有 `list_tabs`、`read_tab`、有引用页时的 `request_recording`，以及[操作网页](page-actions.md)的 `snapshot`、`act`、`open_page`。浏览器操作由
   [createAgentTabs](../../apps/extension/src/platform/agent-tabs.ts) 注入。只列本窗口；未授权网址去掉查询与片段，
   完整列表留本地复核。用户消息中每个引用对应一行 `<page>`，含编号、标题和网址，不预读正文；选段以 `<excerpt>` 附上全文。本轮引用和 `list_tabs` 列出的标签页可用 `read_tab`，
   读页前重查窗口、网址、权限和加载状态。一次运行内复用快照；
@@ -47,6 +47,13 @@
   （Claude 的签名绑定它之前的内容），清理后重发一次。继续或审批后所选模型变了，
   [运行时](../../apps/extension/src/runtime/runtime.ts) 先用 `stripProviderState` 去掉已有的这些内容，再记下新的 `source`。
   压缩不改本机原文。读过的正文与列出的标签页信息随对话留在本机，详见[隐私说明](../privacy.md)。
+
+### 录制与逐轮授权
+
+- v4 新增 `recordings`（元数据、来源和列表索引）、`recordingRows`（脱敏明细）和 `recordingLinks`（会话与所引用录制）。不改旧会话格式或附件。完成时一次写入有界的结果；按完成时间淘汰，独立预算 100 MiB。删除、淘汰或清空会话只解除关联。`clear-recordings` 先停止录制与相关运行，再清元数据和明细，保留会话文字和引用占位。[存档校验](../../apps/extension/src/recording/archive.ts)对写入、读回的字段和值再次检查。
+- 手动引用在用户消息只存 ID；所选行号、接收方绑定仅在本次 `send` 命令上。运行时核对服务商、模型、协议和地址，按 ID 读取并重建[预览摘要](../../apps/extension/src/recording/share.ts)（最多 20 条、8,192 字符），交给当次执行。历史附件、用户输入、工具输出均不含这份摘要。重试和继续不重新装载。
+- [Agent 录制](../../apps/extension/src/runtime/recordings.ts)以会话和回答为单位，回答元数据只额外记 `recordingId`，授权只在本次后台生命周期有效。`request_recording({})` 只能申请本轮首个引用页。整批先剔除夹带的调用。审批通过或预配置发送后，先消费一次性面板提案，重验文档、权限、占用和接收方，再让 [capture](../../apps/extension/src/recording/capture.ts) 就绪。首拒结束本轮，拒绝升级不撤销原选择。启动或恢复失败不执行待处理的调用。
+- 等待时暂停网络观察、释放当前运行，保留撤权和页面变更保护。恢复不再刷新，增加段号。每一步实际动作前重验，只有请求起止均在同一步内才标记可能相关。每次模型调用前只取新增或状态改变的事实。关栏不停止，停止后归档；工作线程中断后没有录制授权，原任务终止，不自动恢复。
 
 ## 状态与生命周期
 

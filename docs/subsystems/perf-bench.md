@@ -8,7 +8,7 @@
 [run.ts](../../bench/perf/run.ts) 用 [launch](../../bench/lib/launch.ts) 以全新临时配置把
 `apps/extension/.output/chrome-mv3` 装进 Playwright Chromium；流式场景用 `pnpm build:e2e` 单独构建的 `chrome-mv3-e2e` 和另一份临时配置。夹具页由路由在本机返回，除流式场景的本机服务商接口外，其他网络请求一律拦下并计为失败。
 
-[seed](../../bench/lib/seed.ts) 在打开面板前写入 IndexedDB v2 的 `conversations` 表和 `list` 索引，单段会话还会写入 `storage.session` 的 `panel:conversation:<windowId>`。回放检查实际渲染的消息数量与末尾问题，避免 500 / 1000 条消息测成空白面板。Agent 夹具每条回答有三次 `read_tab`，每次保留 16,000 字中文正文，取自本地长文夹具。
+[seed](../../bench/lib/seed.ts) 在打开面板前写入 IndexedDB v4 的 `conversations` 表和 `list` 索引，单段会话还会写入 `storage.session` 的 `panel:conversation:<windowId>`。回放检查实际渲染的消息数量与末尾问题，避免 500 / 1000 条消息测成空白面板。Agent 夹具每条回答有三次 `read_tab`，每次保留 16,000 字中文正文，取自本地长文夹具。
 
 [metrics](../../bench/lib/metrics.ts) 在页面里注册长任务和 Event Timing 观察器（`durationThreshold: 16`，默认的 104ms
 会漏掉 50 到 104ms 的输入）。低于 16ms 的交互不会上报，所以 metrics 另外在页面里数实际到达的输入（按 `input` 事件数字符：Playwright 输入中文时不产生按键事件）与点击：
@@ -42,6 +42,8 @@
 [runtime](../../bench/perf/runtime.ts) 每次点击图标后从同源扩展页读取真实侧栏的时间标记，关闭后等该视图消失再测下一次。其他场景直接用标签页打开 `sidepanel.html`。历史场景在页面内对实际 `runtime.sendMessage` 到回调计时，不另发探测消息。
 
 [streaming](../../bench/perf/stream.ts) 只在本机随机端口提供 OpenAI 兼容 SSE，持续分片发送长 Markdown；开始前写入 `providers` 与 `model-choice`，否则面板读到"还没有选择模型"，场景会空过。点击发送后由后台请求，面板接收快照和补丁。重载后等工具正文与原文逐字相符再打字；两次打字前后都检查回答确实增长，且只有一次模型请求。测完点停止、关闭浏览器、关闭本机服务并撤销发送定时器。
+
+[录制专项](../../bench/recording.ts)：生产构建后另跑 `node bench/recording.ts`。用临时配置首次授权、重启，开关真实侧栏 20 次，检查网络监听和意外归档；分别对未录制、手动、关栏后的 Agent 测大响应、慢读取和并发，记录整个浏览器的采样峰值和长任务。采样值是峰值下界，不代替 `pnpm bench` 的性能门槛。
 
 结果写到 `bench/results/perf/`（不进仓库），CI 作为 artifact 上传。`--repeat N` 连跑 N 次看离散度。
 
