@@ -84,8 +84,15 @@
 
 - `+` 和模式菜单之间的录制按钮打开[设置卡](../../apps/extension/src/ui/recording/RecordingPanel.tsx)。[面板控制器](../../apps/extension/src/ui/recording/client.ts)每次创建一个独立的[端口](../../apps/extension/src/recording/protocol.ts)，不依赖模型或 `chat` 订阅。首次点击授权只申请可选 `webRequest`，不顺带开始录制。新授权在 Chromium 160 当前会话可能不派发请求；后台在 `storage.session` 记录 `recording:restart` 布尔值，提示完全退出并重开浏览器，不自动重启或续录。
 - [后台入口](../../apps/extension/entrypoints/background.ts)只把本扩展侧栏的端口交给 [serveRecording](../../apps/extension/src/recording/serve.ts)。检查设置和开始时各核对一次[目标与站点权限](../../apps/extension/src/recording/target.ts)，与页面操作共用 `claim`。只在确认后监听。选刷新时至多刷新一次，核验同一窗口、标签、地址的新文档后才接收事件；此前的请求不回填。标准与自定义只按选项读取数据，选到响应结构时须明确去掉它或取消。正式扩展不改页面网络函数。
-- [时间线](../../apps/extension/src/recording/timeline.ts)只接收顶层文档同源 Fetch/XHR。未知路径段替为 `:redacted`，敏感路径跳过。只保留白名单参数和标头，不保存原始事件。进行中只发送计数，结束时一次返回脱敏结果；[摘要与差异](../../apps/extension/src/recording/report.ts)只比较两次都已知且路径明确的参数。[结果页](../../apps/extension/src/ui/recording/Results.tsx)分页展示，导出同一份结果。只在本机内存中使用，不写会话库、不发送给模型。
-- 端口代表一次录制。切换标签不迁移目标，切换会话不归入草稿。用户停止、换文档、撤权、移窗、关闭标签或达到 10 分钟或 500 条上限，释放端口、占用、监听与定时器。字段长度限制使 500 条结果小于 5 MiB。未完成的请求标为不完整，放弃或关栏丢弃结果；意外断线提示中断，不重连。
+- [时间线](../../apps/extension/src/recording/timeline.ts)只接收顶层文档同源 Fetch/XHR。未知路径段替为 `:redacted`，敏感路径跳过。只保留白名单参数和标头，不保存原始事件。进行中只发送计数，结束时一次返回脱敏结果；[摘要与差异](../../apps/extension/src/recording/report.ts)只比较两次都已知且路径明确的参数。[结果页](../../apps/extension/src/ui/recording/Results.tsx)分页展示，导出同一份结果。正常停止或到限后由后台保存，失败时有提示，仍可导出。关栏不删除已完成的记录。
+- 端口代表一次录制。切换标签不迁移目标，切换会话不归入草稿。用户停止、换文档、撤权、移窗、关闭标签或达到 10 分钟或 500 条上限，释放端口、占用、监听与定时器。字段长度限制使 500 条结果小于 5 MiB。未完成的请求标为不完整，在手动录制中放弃或关栏丢弃本次结果；意外断线提示中断，不重连。
+- [历史抽屉](../../apps/extension/src/ui/HistoryView.tsx)默认显示会话。切到 [API 录制](../../apps/extension/src/ui/recording/HistoryRecordings.tsx) 分页取索引；[详情](../../apps/extension/src/ui/recording/HistoryDetail.tsx)才读时间线，可回到来源或引用会话。删除需确认；会话中的已删除录制不再提供跳转。
+- 手动结果只向原[草稿](../../apps/extension/src/chat/recordings.ts)放可移除的本地引用，不顺带附上当前页。逐条选中后预览摘要和接收方，加入草稿，点击发送才授权；Enter 和建议项不会代发。切换模型要重新选择。切换会话不能接收旧草稿的结果。
+
+### Agent 录制
+
+- 在 Agent 模式的同一设置卡预配置，或在审批卡中核对申请。待录制标记持有一次性授权提案；发送或批准时后台重验，未就绪没有动作。升级只能新增字段，不重复刷新。[运行标记](../../apps/extension/src/ui/recording/Indicators.tsx)提供停止和接手，后者先结束 Agent，再显示默认不刷新的手动设置。
+- 关栏后任务继续，工具栏显示 `REC`；只有暂停中的录制时显示 `Ⅱ`。重开面板用 `running` 读取当前任务，不借用聊天订阅。批准、暂停、归档和中断见[后台录制](agent-runtime.md#录制与逐轮授权)。
 
 ## 状态与生命周期
 
@@ -116,7 +123,7 @@
 
 ## 验证
 
-- 手动录制：`pnpm --dir apps/extension exec vitest run src/recording src/ui/recording`。生产构建后运行 `pnpm exec playwright test apps/extension/e2e/recording/manual.spec.ts --workers=1`，用同一临时配置启动两次 Chromium，核对授权、刷新、真实下载、关栏与撤权。
+- 录制：[生产联动用例](../../apps/extension/e2e/recording/linked.spec.ts)核对预览与实际发送、追问、关栏、升级和后台强制中断。`pnpm --dir apps/extension exec vitest run src/recording src/ui/recording`。生产构建后运行 `pnpm exec playwright test apps/extension/e2e/recording --workers=1`，用同一临时配置启动两次 Chromium，核对授权、刷新、真实下载、关栏与撤权。
 
 - `pnpm --dir apps/extension exec vitest run src/ui src/chat`：[面板交互](../../apps/extension/src/ui/ChatView.test.tsx)、
   [Markdown 流式更新](../../apps/extension/src/ui/markdown.test.tsx)、

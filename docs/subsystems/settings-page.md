@@ -42,7 +42,7 @@
 - "偏好设置"（[PreferencesPage](../../apps/extension/src/options/PreferencesPage.tsx)）：每项改动立即写入，不经过保存条；系统提示词停止输入 400 ms
   后写入，离开输入框或页面时补存。各项的作用见下一节。
 - "对话与数据"上方是[视频总结](video-summary.md)的三个开关（[VideoSwitches](../../apps/extension/src/options/VideoSwitches.tsx)），立即生效，不经过保存栏。
-- "对话与数据"（[DataPage](../../apps/extension/src/options/DataPage.tsx)）先确认，再向后台发 `clear`；后台只接受设置页的 `clear`，
+- "对话与数据"（[DataPage](../../apps/extension/src/options/DataPage.tsx)）分别确认后发送 `clear`（删除对话，保留录制）或 `clear-recordings`（停止录制任务并清空录制，保留对话）。后台只接受设置页的这两种命令，
   其他命令仍只接受侧边栏（[background](../../apps/extension/entrypoints/background.ts) 的 `accepts`，按 origin 加 pathname 核对，
   忽略 hash）。
 
@@ -54,7 +54,7 @@
   `data-text-size`，并跟随系统明暗。它读的是 `localStorage` 里的副本，由 [setUpPage](../../apps/extension/src/ui/page-setup.ts) 按存储改正；
   存储读不到时副本不动。样式只看 `data-theme`，不写 `prefers-color-scheme`；字号一律用 rem。
 - **界面语言**：`chrome.i18n` 不能在运行时换语言。选了固定语言时，[i18n.ts](../../apps/extension/src/ui/i18n.ts) 读包内对应的 `messages.json`，
-  `msg()` 改查它；读不到就用浏览器的语言。换语言要重新加载页面：设置页立即加载，侧边栏在输入框有文字，或添加了标签页、选段、文件时不加载，
+  `msg()` 改查它；读不到就用浏览器的语言。换语言要重新加载页面：设置页立即加载，侧边栏在输入框有文字，或添加了标签页、选段、文件、录制草稿或正在操作录制面板时不加载，
   下次打开生效。[视频总结框](video-summary.md)向后台要文案。后台每次生成总结标题时现读。
 - **回答语言与系统提示词**：每次运行开始时读取，见[固定流程](fixed-flows.md)。
 
