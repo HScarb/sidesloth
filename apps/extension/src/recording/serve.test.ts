@@ -2,15 +2,17 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Browser } from "wxt/browser";
 import { fakeBrowser as api } from "wxt/testing/fake-browser";
 import { claim } from "../platform/page-actor";
+import type { Recording } from "./archive";
+import { createCapture } from "./capture";
 import type { Update } from "./protocol";
-import { onRecordingGrant, serveRecording } from "./serve";
+import { consumeOffer, discardManual, onRecordingGrant, serveRecording } from "./serve";
 
 const inspect = { type: "inspect", windowId: 7 };
 const start = { type: "start", fields: ["query", "body", "metrics"], reload: true };
 const flush = () => vi.advanceTimersByTimeAsync(0);
 const origin = "https://gallery.test";
 
-function panel() {
+function panel(save?: (record: Recording) => Promise<void>) {
   const updates: Update[] = [];
   let send = (_: unknown) => {};
   let leave = () => {};
@@ -30,11 +32,11 @@ function panel() {
       removeListener: vi.fn(),
     },
   };
-  serveRecording(port as unknown as Browser.runtime.Port);
+  serveRecording(port as unknown as Browser.runtime.Port, save);
   return { updates, send, leave, last: () => updates.at(-1) };
 }
 
-function setup(url = `${origin}/gallery`) {
+function setup(url = `${origin}/gallery`, save?: (record: Recording) => Promise<void>) {
   vi.useFakeTimers();
   const tab = {
     id: 35,
@@ -85,7 +87,7 @@ function setup(url = `${origin}/gallery`) {
       async () =>
         ({ os: "win", arch: "x86-64", nacl_arch: "x86-64" }) as Browser.runtime.PlatformInfo,
     );
-  const connection = panel();
+  const connection = panel(save);
   connection.send(inspect);
   return { ...connection, tab, state, reload, before, inject, headers, ping };
 }
@@ -94,6 +96,285 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   api.reset();
+});
+
+function token(update?: Update) {
+  if (update?.type !== "ready" || !update.token) throw new Error("missing offer");
+  return update.token;
+}
+
+test("each panel gets a one-use offer, invalidated by disconnect or a manual start", async () => {
+  const first = setup();
+  const other = panel();
+  const manual = panel();
+  other.send(inspect);
+  manual.send(inspect);
+  await flush();
+  const a = token(first.last());
+  const b = token(other.last());
+  const c = token(manual.last());
+  expect(new Set([a, b, c]).size).toBe(3);
+  first.leave();
+  expect(consumeOffer(a)).toBeUndefined();
+  expect(consumeOffer(b)).toMatchObject({ tabId: 35, windowId: 7, documentId: "first", origin });
+  expect(consumeOffer(b)).toBeUndefined();
+  other.send(start);
+  manual.send({ ...start, reload: false });
+  expect(consumeOffer(c)).toBeUndefined();
+  await flush();
+  expect(first.reload).not.toHaveBeenCalled();
+  expect(manual.last()?.type).toBe("live");
+  manual.leave();
+});
+
+test("manual stop saves once with the original conversation before returning the result", async () => {
+  setup().leave();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const save = vi.fn((_record: Recording) => promise);
+  const { last, send } = panel(save);
+  send({ ...inspect, conversationId: "source" });
+  await flush();
+  send({ ...start, reload: false });
+  await flush();
+  send({ type: "stop" });
+  send({ type: "stop" });
+  expect(save).toHaveBeenCalledOnce();
+  const record = save.mock.calls[0]?.[0];
+  expect(record).toEqual({
+    id: expect.any(String),
+    createdAt: expect.any(Number),
+    fields: start.fields,
+    origin,
+    conversationId: "source",
+    reason: "stopped",
+    rows: [],
+  });
+  expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
+  expect(last()?.type).toBe("live");
+  resolve();
+  await flush();
+  expect(last()).toEqual({ type: "result", rows: [], reason: "stopped", savedId: record?.id });
+});
+
+test("a failed timeout save leaves local results available without a saved id", async () => {
+  const { last, send } = setup(undefined, async () => {
+    throw new Error("PRIVATE");
+  });
+  await flush();
+  send({ ...start, reload: false });
+  await flush();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(last()).toEqual({ type: "result", rows: [], reason: "timeout", saveFailed: true });
+});
+
+test("clearing stops live manual work and invalidates other offers without saving", async () => {
+  const first = setup();
+  const save = vi.fn(async () => {});
+  const manual = panel(save);
+  manual.send(inspect);
+  await flush();
+  const a = token(first.last());
+  manual.send({ ...start, reload: false });
+  await flush();
+  expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(true);
+  discardManual();
+  manual.send({ type: "stop" });
+  expect(consumeOffer(a)).toBeUndefined();
+  expect(save).not.toHaveBeenCalled();
+  expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+async function offer() {
+  const fixture = setup();
+  await flush();
+  const page = consumeOffer(token(fixture.last()));
+  fixture.leave();
+  if (!page) throw new Error("no target");
+  return { ...fixture, page, end: vi.fn(), owner: new AbortController() };
+}
+
+const request = (requestId: string, documentId = "first") => ({
+  requestId,
+  documentId,
+  tabId: 35,
+  frameId: 0,
+  parentFrameId: -1,
+  type: "xmlhttprequest" as const,
+  method: "POST",
+  timeStamp: 100,
+  initiator: origin,
+  url: `${origin}/api/list?page=2`,
+  requestBody: { formData: { page: ["3"] } },
+});
+
+test("automatic limit saves only the selected facts, without an implicit conversation", async () => {
+  const save = vi.fn(async (_record: Recording) => {});
+  const { send, before, last } = setup(undefined, save);
+  await flush();
+  send({ ...start, reload: false, fields: [] });
+  await flush();
+  for (let i = 0; i < 500; i++) before.mock.calls[0]?.[0](request(String(i)));
+  await flush();
+  const record = save.mock.calls[0]?.[0];
+  expect(save).toHaveBeenCalledOnce();
+  expect(record).not.toHaveProperty("conversationId");
+  expect(record?.rows).toHaveLength(500);
+  expect(record?.rows[0]).toEqual({
+    phase: "operation",
+    method: "POST",
+    path: "/api/list",
+    at: 0,
+    status: "incomplete",
+  });
+  expect(last()).toMatchObject({ type: "result", reason: "limit", savedId: record?.id });
+});
+
+test("agent shares the run claim, reloads once, and resumes with upgraded fields only after a gap", async () => {
+  const { page, end, owner, before, reload, tab, state, ping } = await offer();
+  const capture = createCapture(page, ["query"], true, end);
+  expect(capture.upgrade(["query", "body"])).toBe(false);
+  const ready = capture.start(owner.signal);
+  await flush();
+  expect(await capture.start(owner.signal)).toBe(false);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(before.mock.calls[0]?.[2]).toEqual([]);
+  const early = before.mock.calls[0]?.[0];
+  early?.(request("early", "second"));
+  state.documentId = "second";
+  await api.tabs.onUpdated.trigger(35, { status: "complete" }, tab);
+  expect(await ready).toBe(true);
+  expect(capture.page.documentId).toBe("second");
+  expect(claim(35, owner.signal)).toBe(true);
+  expect(capture.upgrade(["query", "body"])).toBe(false);
+  capture.step(1);
+  early?.(request("pending", "second"));
+  expect(capture.rows).toHaveLength(1);
+  expect(capture.rows[0]).not.toHaveProperty("body");
+  capture.pause();
+  owner.abort();
+  expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
+  await vi.advanceTimersByTimeAsync(35_000);
+  expect(ping).not.toHaveBeenCalled();
+  expect(capture.upgrade(["body"])).toBe(false);
+  expect(capture.upgrade(["query", "schema"])).toBe(false);
+  expect(capture.upgrade(["query", "query"])).toBe(false);
+  expect(capture.upgrade(["query", "body"])).toBe(true);
+  expect(capture.fields).toEqual(["query", "body"]);
+  const next = new AbortController();
+  expect(await capture.start(next.signal)).toBe(true);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(before.mock.calls[1]?.[2]).toEqual(["requestBody"]);
+  early?.(request("stale", "second"));
+  const completed = vi.mocked(api.webRequest.onCompleted.addListener).mock.calls;
+  capture.step(2);
+  const current = request("new", "second");
+  before.mock.calls[1]?.[0](current);
+  const response: Browser.webRequest.OnCompletedDetails = {
+    ...current,
+    statusCode: 200,
+    statusLine: "HTTP/1.1 200 OK",
+    fromCache: false,
+    documentLifecycle: "active",
+    frameType: "outermost_frame",
+  };
+  completed[0]?.[0](response);
+  expect(capture.rows[1]?.status).toBe("incomplete");
+  completed[1]?.[0](response);
+  expect(capture.stop()).toMatchObject([
+    { segment: 1, status: "incomplete", query: { page: 2 } },
+    { segment: 2, step: 2, status: 200, body: { page: 3 } },
+  ]);
+  next.abort();
+  expect(end).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each(["revoked", "navigation", "closed", "timeout", "occupied", "document", "permission"])(
+  "paused agent still stops exactly once on %s, and cannot be restarted",
+  async (cause) => {
+    const { page, end, owner, tab, state, before } = await offer();
+    const capture = createCapture(page, [], false, end);
+    expect(await capture.start(owner.signal)).toBe(true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    owner.abort();
+    expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
+    const other = new AbortController();
+    expect(claim(35, other.signal)).toBe(true);
+    if (cause !== "occupied") other.abort();
+    if (cause === "revoked")
+      vi.mocked(api.permissions.onRemoved.addListener).mock.calls[0]?.[0]({
+        origins: ["<all_urls>"],
+      });
+    if (cause === "navigation") await api.tabs.onUpdated.trigger(35, { status: "loading" }, tab);
+    if (cause === "closed")
+      await api.tabs.onRemoved.trigger(35, { windowId: 7, isWindowClosing: false });
+    if (cause === "timeout") await vi.advanceTimersByTimeAsync(595_000);
+    if (cause === "document") state.documentId = "unexpected";
+    if (cause === "permission") state.allowed = false;
+    const resume = new AbortController();
+    expect(await capture.start(resume.signal)).toBe(false);
+    resume.abort();
+    other.abort();
+    expect(end).toHaveBeenCalledOnce();
+    if (cause === "timeout") expect(end).toHaveBeenCalledWith("timeout");
+    if (cause === "revoked" || cause === "permission") expect(end).toHaveBeenCalledWith("revoked");
+    expect(capture.upgrade(["query"])).toBe(false);
+    expect(before).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+
+test("an activation during the initial probe cancels the reload", async () => {
+  const { page, owner, reload, before, inject } = await offer();
+  const capture = createCapture(page, [], true, vi.fn());
+  const held = Promise.withResolvers<void>();
+  inject.mockImplementationOnce(async () => {
+    await held.promise;
+    return [{ documentId: "first", frameId: 0, result: "ready" }];
+  });
+  const ready = capture.start(owner.signal);
+  await flush();
+  await api.tabs.onActivated.trigger({ windowId: 7, tabId: 36 });
+  held.resolve();
+  await flush();
+  owner.abort();
+  expect(await ready).toBe(false);
+  expect(reload).not.toHaveBeenCalled();
+  expect(before).not.toHaveBeenCalled();
+});
+
+test("an agent uses runtime keepalive and resumes on the same now-background tab", async () => {
+  const { page, owner, tab, ping } = await offer();
+  const capture = createCapture(page, [], false, vi.fn());
+  expect(await capture.start(owner.signal)).toBe(true);
+  await vi.advanceTimersByTimeAsync(35_000);
+  owner.abort();
+  tab.active = false;
+  vi.mocked(api.tabs.query).mockImplementation(async () => [{ ...tab, active: true, id: 36 }]);
+  const next = new AbortController();
+  const ready = await capture.start(next.signal);
+  capture.stop();
+  next.abort();
+  expect(ready).toBe(true);
+  expect(ping).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("the request limit is shared by all agent segments", async () => {
+  const { page, end, owner, before } = await offer();
+  const capture = createCapture(page, [], false, end);
+  expect(await capture.start(owner.signal)).toBe(true);
+  for (let n = 0; n < 499; n++) before.mock.calls[0]?.[0](request(String(n)));
+  owner.abort();
+  const next = new AbortController();
+  expect(await capture.start(next.signal)).toBe(true);
+  before.mock.calls[1]?.[0](request("last"));
+  before.mock.calls[1]?.[0](request("late"));
+  expect(end).toHaveBeenCalledExactlyOnceWith("limit");
+  expect(capture.stop()).toHaveLength(500);
+  next.abort();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 test("a fresh grant invalidates even an earlier offer, without a reload or observation", async () => {
@@ -138,7 +419,14 @@ test("the request limit ends observation immediately, keeping the pending calls 
 test("a duplicate click cannot refresh twice or mix the old page into the new timeline", async () => {
   const { last, send, state, reload, before, headers, tab } = setup();
   await flush();
-  expect(last()).toEqual({ type: "ready", origin, reloadAllowed: true });
+  expect(last()).toEqual({
+    type: "ready",
+    origin,
+    reloadAllowed: true,
+    tabId: 35,
+    documentId: "first",
+    token: expect.any(String),
+  });
   expect(before).not.toHaveBeenCalled();
   send(start);
   send(start);
@@ -214,7 +502,8 @@ test.each(["permission", "document", "sensitive", "schema", "occupied", "video"]
 test.each(["revocation", "all hosts", "close panel", "move", "timeout", "navigation", "discard"])(
   "stops on %s; releases lock, timers and listeners",
   async (action) => {
-    const { send, last, leave, before, headers, ping, tab } = setup();
+    const save = vi.fn(async () => {});
+    const { send, last, leave, before, headers, ping, tab } = setup(undefined, save);
     await flush();
     send({ ...start, reload: false, fields: ["requestHeaders"] });
     await flush();
@@ -241,6 +530,7 @@ test.each(["revocation", "all hosts", "close panel", "move", "timeout", "navigat
     if (action === "timeout") await vi.advanceTimersByTimeAsync(565_000);
     if (action === "close panel") leave();
     if (action === "discard") send({ type: "discard" });
+    expect(save).toHaveBeenCalledTimes(action === "timeout" ? 1 : 0);
     expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
     expect(api.webRequest.onSendHeaders.hasListeners()).toBe(false);
     expect(api.webRequest.onCompleted.hasListeners()).toBe(false);
