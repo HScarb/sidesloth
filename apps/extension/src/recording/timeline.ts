@@ -108,6 +108,7 @@ export function timeline(scope: Scope, fields: readonly Field[]) {
 
   return {
     enhance: selected.has("schema"),
+    completed: () => rows.filter((row) => row.status !== "incomplete").length,
     start(e: Request) {
       pending.delete(e.requestId);
       const url = pathOf(e);
