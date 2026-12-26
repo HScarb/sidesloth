@@ -88,6 +88,23 @@ test("field types come from the actual JSON, not the endpoint name", async ({
   expect(candidate).toEqual({ path: "/api/list", fields: { items: "null", total: "string" } });
 });
 
+test("stopping after a reload keeps confirmed requests without a stale candidate", async ({
+  site,
+  page,
+  worker,
+}) => {
+  await page.goto(`${site.origin}/gallery`);
+  await worker.evaluate(() => Trial.prepare(false, true));
+  await worker.evaluate(() => Trial.bind());
+  await page.evaluate(async () => (await fetch("/api/list?page=2")).json());
+  await expect.poll(() => worker.evaluate(() => Trial.completed())).toBe(1);
+  await page.reload();
+  const { rows, candidate } = await worker.evaluate(() => Trial.stop());
+  expect(rows).toMatchObject([{ path: "/api/list", query: { page: 2 }, status: 200 }]);
+  expect(candidate).toBeUndefined();
+  expect(await worker.evaluate(() => Trial.listening())).toBe(false);
+});
+
 test("large JSON, text consumption, foreign responses and another tab yield no candidate", async ({
   site,
   other,
