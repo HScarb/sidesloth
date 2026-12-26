@@ -619,6 +619,17 @@ export function createChat(deps: ChatDeps) {
       setState((s) => {
         s.recordingsVersion = (s.recordingsVersion ?? 0) + 1;
       });
+      const draft = recording.current();
+      if (draft && "id" in draft) {
+        void deps.store.recordingRow(draft.id).then(
+          (row) => {
+            if (!row && recording.current() === draft) recording.clear();
+          },
+          () => {
+            if (recording.current() === draft) update({ error: "history-error" });
+          },
+        );
+      }
       return void refreshRecordings();
     }
     if ("cleared" in notice || ("deleted" in notice && notice.deleted === id)) {

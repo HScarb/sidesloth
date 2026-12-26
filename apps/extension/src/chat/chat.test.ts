@@ -195,6 +195,25 @@ test("reopening discovers paused recordings in other chats and a broadcast refre
   await vi.waitFor(() => expect(chat.state.recordings?.[0]?.paused).toBe(false));
 });
 
+test("deleting a recording retires its draft but a late lookup cannot clear a new one", async () => {
+  const { chat } = await setup();
+  const pending = Promise.withResolvers<undefined>();
+  const lookup = vi.spyOn(store, "recordingRow").mockReturnValueOnce(pending.promise);
+  chat.attachRecording("first");
+  channel.postMessage({ recordings: true });
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalledWith("first"));
+  chat.attachRecording("second");
+  pending.resolve(undefined);
+  await tick();
+  flush();
+  expect(chat.state.recording).toEqual({ id: "second" });
+  channel.postMessage({ recordings: true });
+  await vi.waitFor(() => {
+    flush();
+    expect(chat.state.recording).toBeUndefined();
+  });
+});
+
 test("a local recording requires preview and shares only its reference once without a page", async () => {
   const { chat } = await setup();
   chat.attachRecording("saved");
