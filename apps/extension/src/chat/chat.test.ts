@@ -151,6 +151,9 @@ async function setup(initial: ModelsRead = modelsRead()) {
     return createChat({ page: page.adapter, store, models, frames: paint.frames });
   });
   await tick();
+  // Opening now asks once about recordings. Other assertions concern commands after mounting.
+  expect(handle.mock.calls.at(-1)?.[0]).toEqual({ type: "running" });
+  handle.mockClear();
   return { page, paint, chat, setModels };
 }
 
@@ -164,6 +167,173 @@ async function streaming() {
 }
 
 const other = { ...B, loaded: true, access: "granted" as const };
+
+const activeRecording = {
+  id: "another",
+  answerId: "answer",
+  runId: "run",
+  origin: "https://a.test",
+  tabId: 1,
+  fields: ["body" as const],
+  paused: true,
+};
+
+test("reopening discovers paused recordings in other chats and a broadcast refreshes them", async () => {
+  handle.mockResolvedValueOnce({ ok: true, recordings: [activeRecording] });
+  const { chat } = await setup();
+  flush();
+  expect(chat.state.recordings).toEqual([activeRecording]);
+  await chat.stopRecording(activeRecording);
+  expect(handle).toHaveBeenCalledWith({
+    type: "stop",
+    id: "another",
+    answerId: "answer",
+    runId: "run",
+  });
+  handle.mockResolvedValueOnce({ ok: true, recordings: [{ ...activeRecording, paused: false }] });
+  channel.postMessage({ recordings: true });
+  await vi.waitFor(() => expect(chat.state.recordings?.[0]?.paused).toBe(false));
+});
+
+test("a local recording requires preview and shares only its reference once without a page", async () => {
+  const { chat } = await setup();
+  chat.attachRecording("saved");
+  expect(await chat.ask("Review")).toBe(false);
+  const share = {
+    id: "saved",
+    indices: [3],
+    recipient: chat.recordingRecipient()?.recipient ?? "",
+  };
+  expect(chat.shareRecording(share)).toBe(true);
+  expect(await chat.ask("Review")).toBe(true);
+  expect(handle.mock.calls.at(-1)?.[0]).toMatchObject({
+    share,
+    message: {
+      parts: [
+        { type: "text", text: "Review" },
+        { type: "data-recording", data: { id: "saved" } },
+      ],
+    },
+  });
+  expect(await chat.ask("Again")).toBe(true);
+  const next = handle.mock.calls.at(-1)?.[0];
+  expect(next).not.toHaveProperty("share");
+  expect(next?.type === "send" && next.message.parts.some((p) => p.type === "data-recording")).toBe(
+    false,
+  );
+});
+
+test("switching provider endpoints invalidates the selection even after switching back", async () => {
+  const { chat, setModels } = await setup();
+  const share = {
+    id: "saved",
+    indices: [0],
+    recipient: chat.recordingRecipient()?.recipient ?? "",
+  };
+  expect(chat.shareRecording(share)).toBe(true);
+  setModels(modelsRead([testProvider({ endpoints: { chat: "https://another.test" } })]));
+  flush();
+  expect(chat.shareRecording(share)).toBe(false);
+  setModels(modelsRead());
+  flush();
+  expect(await chat.ask("Review")).toBe(false);
+  await chat.newConversation();
+  flush();
+  expect(chat.state.recording).toBeUndefined();
+});
+
+test("preconfigured capture needs Agent and the inspected tab, and releases the offer on reset or send", async () => {
+  const { chat, page } = await setup();
+  const capture = {
+    token: "offer",
+    fields: ["body" as const],
+    reload: true,
+    recipient: chat.recordingRecipient()?.recipient ?? "",
+  };
+  const release = vi.fn();
+  const configure = () => chat.configureRecording(capture, A.tabId, "https://a.test", release);
+  expect(configure()).toBe(false);
+  chat.setMode("agent");
+  chat.setIncludePage(false);
+  expect(configure()).toBe(true);
+  expect(release).not.toHaveBeenCalled();
+  page.switchTo(B.tabId);
+  expect(await chat.ask("Go")).toBe(false);
+  await chat.newConversation();
+  expect(release).toHaveBeenCalledOnce();
+  page.switchTo(A.tabId);
+  expect(configure()).toBe(true);
+  expect(await chat.ask("Go")).toBe(true);
+  expect(handle.mock.calls.at(-1)?.[0]).toMatchObject({
+    capture,
+    message: {
+      metadata: { mode: "agent" },
+      parts: [{ type: "text" }, { type: "data-page", data: A }],
+    },
+  });
+  expect(release).toHaveBeenCalledTimes(2);
+});
+
+test("an old port cannot invalidate a newer offer and losing the current one blocks send", async () => {
+  const { chat } = await setup();
+  chat.setMode("agent");
+  const release = vi.fn();
+  const capture = {
+    token: "first",
+    fields: [],
+    reload: false,
+    recipient: chat.recordingRecipient()?.recipient ?? "",
+  };
+  expect(chat.configureRecording(capture, 1, activeRecording.origin, release)).toBe(true);
+  expect(
+    chat.configureRecording({ ...capture, token: "second" }, 1, activeRecording.origin, release),
+  ).toBe(true);
+  chat.expireRecording("first");
+  expect(release).toHaveBeenCalledOnce();
+  chat.expireRecording("second");
+  expect(release).toHaveBeenCalledTimes(2);
+  expect(await chat.ask("Go")).toBe(false);
+  expect(handle).not.toHaveBeenCalled();
+});
+
+test("recording approvals require a matching offer and recipient and upgrades cannot refresh", async () => {
+  const request = answer({ status: "waiting" });
+  request.parts = [
+    {
+      type: "tool-request_recording",
+      toolCallId: "tool",
+      state: "approval-requested",
+      approval: { id: "approval" },
+      input: {},
+    },
+    {
+      type: "data-approval",
+      data: { ...A, reason: "recording", upgrade: true, toolCallId: "tool" },
+    },
+  ];
+  await store.put({ ...conversation("a", "waiting"), messages: [user, request] });
+  const { chat } = await setup();
+  await chat.selectConversation("a");
+  const capture = {
+    token: "offer",
+    fields: ["body" as const],
+    reload: false,
+    recipient: chat.recordingRecipient()?.recipient ?? "",
+  };
+  await chat.decide("answer", "approval", true);
+  await chat.decide("answer", "approval", true, false, { ...capture, reload: true });
+  await chat.decide("answer", "approval", true, false, { ...capture, recipient: "another" });
+  expect(handle).not.toHaveBeenCalled();
+  await chat.decide("answer", "approval", true, false, capture);
+  expect(handle).toHaveBeenCalledExactlyOnceWith({
+    type: "decide",
+    id: "a",
+    answerId: "answer",
+    approvalId: "approval",
+    approved: true,
+    capture,
+  });
+});
 
 test("the picker checks each origin once without probing and a refused grant never adds a tab", async () => {
   const { chat } = await setup();
@@ -405,7 +575,7 @@ test("changing the active tab leaves the current conversation on screen", async 
   expect(page.calls.read).toHaveLength(0);
 });
 
-test("a window restores its own selection without waking the worker; a new window starts blank", async () => {
+test("a window restores its own selection without subscribing to finished answers; a new window starts blank", async () => {
   await store.put(conversation("a"));
   const { chat } = await setup();
   await chat.selectConversation("a");

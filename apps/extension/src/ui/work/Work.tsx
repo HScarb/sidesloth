@@ -33,8 +33,14 @@ export const Work: Component<{
       const record = props.message.parts.find(
         (part) => part.type === "data-approval" && part.data.toolCallId === call.toolCallId,
       );
-      if (record?.type === "data-approval")
-        result.push({ id: call.approval.id, page: record.data });
+      const meta = props.message.metadata;
+      if (record?.type === "data-approval" && "runId" in meta)
+        result.push({
+          id: call.approval.id,
+          page: record.data,
+          answerId: props.message.id,
+          runId: meta.runId,
+        });
     }
     return result;
   });

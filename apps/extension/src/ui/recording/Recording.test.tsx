@@ -1,3 +1,4 @@
+import type { ChatMessage } from "@sidesloth/core";
 import { flush } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Browser } from "wxt/browser";
@@ -46,31 +47,227 @@ async function setup() {
     fakeBrowser.permissions;
   const request = vi.spyOn(permissions, "request").mockResolvedValue(true);
   const connect = vi.spyOn(fakeBrowser.runtime, "connect");
-  vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key) => key);
+  vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key, values) =>
+    [key, ...(values ?? [])].join(" "),
+  );
   const view = panel({}, modelsRead([], { selected: null, effort: {} }));
+  Object.assign(view.chat, { recordingRecipient: () => null });
   dispose = view.dispose;
   const { el, click } = view;
   const find = (selector: string) => el.querySelector<HTMLInputElement>(selector);
   expect(find("[data-no-model]")).not.toBeNull();
   expect(connect).not.toHaveBeenCalled();
-  const open = async (reloadAllowed = true, needsGrant = false) => {
+  const open = async (reloadAllowed = true, needsGrant = false, selector = "[data-record]") => {
     const current = port();
     connect.mockReturnValueOnce(
       current as unknown as ReturnType<typeof fakeBrowser.runtime.connect>,
     );
-    click("[data-record]");
+    click(selector);
     await vi.waitFor(() =>
       expect(current.postMessage).toHaveBeenCalledExactlyOnceWith({
         type: "inspect",
         windowId: win?.id,
+        ...(view.chat.state.conversationId && { conversationId: view.chat.state.conversationId }),
       }),
     );
-    current.emit(needsGrant ? { type: "grant", origin } : { type: "ready", origin, reloadAllowed });
+    current.emit(
+      needsGrant
+        ? { type: "grant", origin }
+        : { type: "ready", origin, reloadAllowed, token: "offer", tabId: 3, documentId: "doc" },
+    );
     await vi.waitFor(() => expect(find("[data-record-start]")).not.toBeNull());
     return current;
   };
   return { ...view, find, request, open };
 }
+
+const running = {
+  id: "chat",
+  answerId: "reply",
+  runId: "run",
+  origin,
+  tabId: 3,
+  fields: ["body" as const],
+  paused: true,
+};
+const recipient = "PRIVATE_BINDING";
+async function agent() {
+  const view = await setup();
+  view.updateModels(modelsRead());
+  view.set((s) => {
+    s.mode = "agent";
+    s.conversationId = "chat";
+    s.target = { tabId: 3, url: `${origin}/catalog`, title: "Gallery" };
+  });
+  Object.assign(view.chat, { recordingRecipient: () => ({ label: "Example / test", recipient }) });
+  flush();
+  return view;
+}
+
+test("preconfiguration retains its offer but does not refresh, start or send", async () => {
+  const { el, click, open, chat, find } = await agent();
+  const configureRecording = vi.fn(() => true);
+  Object.assign(chat, { configureRecording });
+  const current = await open();
+  click("[data-record-agent]");
+  expect(find("[data-record-recipient]")?.textContent).toContain("Example / test");
+  expect(el.textContent).not.toContain(recipient);
+  click("[data-record-start]");
+  expect(configureRecording).toHaveBeenCalledExactlyOnceWith(
+    { fields, reload: true, recipient, token: "offer" },
+    3,
+    origin,
+    expect.any(Function),
+  );
+  expect(find("[data-record-panel]")).toBeNull();
+  expect(current.postMessage).toHaveBeenCalledOnce();
+  expect(current.disconnect).not.toHaveBeenCalled();
+  expect(chat.ask).not.toHaveBeenCalled();
+});
+
+test("approval upgrade keeps earlier fields, needs an addition and cannot refresh", async () => {
+  const { set, click, find, open, chat } = await agent();
+  const request = {
+    id: "reply",
+    role: "assistant",
+    metadata: {
+      mode: "agent",
+      runId: "run",
+      createdAt: 1,
+      updatedAt: 2,
+      calls: [],
+      model: "test",
+      turn: { status: "waiting" },
+    },
+    parts: [
+      {
+        type: "tool-request_recording",
+        toolCallId: "call",
+        input: {},
+        state: "approval-requested",
+        approval: { id: "approval" },
+      },
+      {
+        type: "data-approval",
+        data: {
+          reason: "recording",
+          toolCallId: "call",
+          url: origin,
+          title: "Gallery",
+          tabId: 3,
+          upgrade: true,
+        },
+      },
+    ],
+  } as ChatMessage;
+  set((s) => {
+    s.messages = [request];
+    s.recordings = [running];
+  });
+  flush();
+  const current = await open(true, false, "[data-allow=recording]");
+  expect(find("[data-reload]")).toBeNull();
+  expect(find("[data-record-start]")?.disabled).toBe(true);
+  click("[data-preset=custom]");
+  click("[data-clear-fields]");
+  expect(find("[data-field=body]")?.checked).toBe(true);
+  expect(find("[data-field=body]")?.disabled).toBe(true);
+  click("[data-field=requestHeaders]");
+  click("[data-apply-fields]");
+  click("[data-record-start]");
+  expect(chat.decide).toHaveBeenCalledExactlyOnceWith("reply", "approval", true, false, {
+    fields: ["body", "requestHeaders"],
+    reload: false,
+    recipient,
+    token: "offer",
+  });
+  expect(current.postMessage).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(current.disconnect).toHaveBeenCalledOnce());
+});
+
+test("a paused recording can be taken over only after Agent stops; manual start is a separate click", async () => {
+  const { set, find, open, chat } = await agent();
+  const stop = Promise.withResolvers<boolean>();
+  const stopRecording = vi.fn(() => stop.promise);
+  Object.assign(chat, { stopRecording });
+  set((s) => {
+    s.recordings = [running];
+  });
+  flush();
+  expect(find("[data-record-agent-live]")?.textContent).toContain("record_paused");
+  const pending = open(true, false, "[data-record-takeover]");
+  expect(stopRecording).toHaveBeenCalledWith(running);
+  expect(fakeBrowser.runtime.connect).not.toHaveBeenCalled();
+  stop.resolve(true);
+  const current = await pending;
+  expect(find("[data-reload]")?.checked).toBe(false);
+  expect(find("[data-record-agent]")).toBeNull();
+  expect(current.postMessage).toHaveBeenCalledOnce();
+  expect(chat.ask).not.toHaveBeenCalled();
+});
+
+test("switching away and back cannot attach a late manual result to another draft", async () => {
+  const { chat, open, click, find } = await agent();
+  const attachRecording = vi.fn();
+  const original = new AbortController();
+  Object.assign(chat, { attachRecording, draftSignal: original.signal });
+  const current = await open();
+  click("[data-record-start]");
+  current.emit({ type: "live", count: 1 });
+  original.abort();
+  current.emit({
+    type: "result",
+    reason: "stopped",
+    savedId: "saved",
+    rows: [{ at: 1, method: "GET", phase: "operation", status: 200, path: "/api/list" }],
+  });
+  await vi.waitFor(() => expect(find("[data-request]")).not.toBeNull());
+  expect(find("[data-share-request]")).toBeNull();
+  expect(attachRecording).not.toHaveBeenCalled();
+});
+
+test("a local reference cannot go out on Enter or on a suggestion, and send shows its recipient", async () => {
+  const { set, chat, el, click, type, input, find } = await agent();
+  set((s) => {
+    s.recording = { id: "saved" };
+    s.includePage = false;
+  });
+  flush();
+  type("Review");
+  expect(find("[data-send]")?.disabled).toBe(true);
+  expect(find("[data-suggestion]")).toBeNull();
+  set((s) => {
+    s.recording = { id: "saved", indices: [3], label: "Example / test" };
+  });
+  flush();
+  expect(el.querySelector("[data-record-draft]")?.textContent).toMatch(/R4.*Example/);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(chat.ask).not.toHaveBeenCalled();
+  click("[data-send]");
+  expect(chat.ask).toHaveBeenCalledWith("Review", "agent");
+});
+
+test("saved manual results add only a removable local reference to the original draft", async () => {
+  const { click, open, chat } = await setup();
+  const attachRecording = vi.fn();
+  Object.assign(chat, { attachRecording });
+  const current = await open();
+  click("[data-record-start]");
+  current.emit({ type: "live", count: 1 });
+  click("[data-record]");
+  current.emit({ type: "result", reason: "stopped", savedId: "saved", rows: [] });
+  expect(attachRecording).toHaveBeenCalledExactlyOnceWith("saved");
+  expect(chat.ask).not.toHaveBeenCalled();
+});
+
+test("when local storage fails the result stays exportable and does not claim to be saved", async () => {
+  const { click, open, find } = await setup();
+  const current = await open();
+  click("[data-record-start]");
+  current.emit({ type: "result", reason: "limit", saveFailed: true, rows: [] });
+  await vi.waitFor(() => expect(find("[data-record-result=limit]")).not.toBeNull());
+  expect(find("[data-record-panel]")?.textContent).toContain("record_save_failed");
+});
 
 test("without a key, inspect first and request permission once in the final click; never start after denial", async () => {
   const { find, open, request, el } = await setup();

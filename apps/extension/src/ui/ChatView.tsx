@@ -25,7 +25,8 @@ import { MessageList } from "./MessageList";
 import { type MenuControls, ModelMenu } from "./ModelMenu";
 import { ModeMenu } from "./ModeMenu";
 import { PageDetails } from "./PageDetails";
-import { createRecording } from "./recording/client";
+import { createRecording, RecordingActions } from "./recording/client";
+import { AgentRecordings, pendingConsent, RecordingChip } from "./recording/Indicators";
 import { mention, type Picker, type PickerAction, TabPicker } from "./TabPicker";
 
 /** Other text files can still be dropped or pasted: what counts is their content. */
@@ -47,7 +48,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   let historyButton!: HTMLButtonElement;
   let plus!: HTMLButtonElement;
   let recordButton!: HTMLButtonElement;
-  const recording = createRecording();
+  const recording = createRecording(() => props.chat);
   const isRecording = createMemo(() => !!recording.live());
   const recordLabel = () => msg(isRecording() ? "record_stop" : "record_open");
   createEffect(isRecording, (live) => {
@@ -62,6 +63,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   let fileInput!: HTMLInputElement;
   const [viewing, setViewing] = createSignal<Viewed | null>(null);
   const [history, setHistory] = createSignal(false);
+  const [recordingId, setRecordingId] = createSignal<string>();
+  const showHistory = (id?: string) => {
+    setPage(false);
+    setRecordingId(id);
+    setHistory(true);
+  };
   const [page, setPage] = createSignal(false);
   const [draft, setDraft] = createSignal("");
   const [picker, setPicker] = createSignal<Picker | null>(null);
@@ -69,7 +76,11 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   const refs = createMemo(() => state().refs.filter((ref) => ref.tabId !== state().target?.tabId));
   const count = () => refs().length + Number(state().includePage);
   const single = () =>
-    state().includePage && !refs().length && !state().excerpts.length && !state().files.length;
+    !state().recording &&
+    state().includePage &&
+    !refs().length &&
+    !state().excerpts.length &&
+    !state().files.length;
   /** The page's selection, until it is added; removing or sending it offers it again. */
   const offered = createMemo(() => {
     const text = state().selection?.text;
@@ -206,7 +217,14 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   };
   const stop = () => running() || (status() === "waiting" && !draft().trim());
   const canSend = (selection: Mode) => {
-    if (running() || state().sending || state().addingFiles || blocked().length) return false;
+    if (
+      running() ||
+      state().sending ||
+      state().addingFiles ||
+      blocked().length ||
+      pendingConsent(props.chat)
+    )
+      return false;
     if (
       state().includePage &&
       ((needsGrant() && selection === "qa") ||
@@ -332,67 +350,73 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
             </aside>
           )}
         </Show>
-        <MessageList
-          chat={props.chat}
-          onCite={cite}
-          onView={setViewing}
-          onNew={() => select()}
-          onChangeModel={openMenu}
-        >
-          <div class="mt-auto grid gap-2.5 pb-1">
-            <img
-              class="on-light"
-              src="/brand/mark.svg"
-              width="44"
-              height="44"
-              alt={msg("app_name")}
-            />
-            <img
-              class="on-dark"
-              src="/brand/mark-dark.svg"
-              width="44"
-              height="44"
-              alt={msg("app_name")}
-            />
-            <h2 class="mt-1 text-[1.0625rem] leading-snug font-semibold">{msg("empty_title")}</h2>
-            <p class="text-[0.8125rem] text-muted">{msg("empty_hint")}</p>
-            <div class="mt-1 grid gap-0.5">
-              <Show when={single()}>
-                <button
-                  type="button"
-                  data-suggestion="summary"
-                  class="suggestion"
-                  disabled={!state().includePage || state().sending}
-                  onClick={summarize}
-                >
-                  <Icon name="list" />
-                  {msg("summarize_page")}
-                </button>
+        <AgentRecordings chat={props.chat} manual={isRecording()} onTakeOver={recording.takeOver} />
+        <RecordingActions value={recording}>
+          <MessageList
+            chat={props.chat}
+            onRecording={showHistory}
+            onCite={cite}
+            onView={setViewing}
+            onNew={() => select()}
+            onChangeModel={openMenu}
+          >
+            <div class="mt-auto grid gap-2.5 pb-1">
+              <img
+                class="on-light"
+                src="/brand/mark.svg"
+                width="44"
+                height="44"
+                alt={msg("app_name")}
+              />
+              <img
+                class="on-dark"
+                src="/brand/mark-dark.svg"
+                width="44"
+                height="44"
+                alt={msg("app_name")}
+              />
+              <h2 class="mt-1 text-[1.0625rem] leading-snug font-semibold">{msg("empty_title")}</h2>
+              <p class="text-[0.8125rem] text-muted">{msg("empty_hint")}</p>
+              <Show when={!state().recording}>
+                <div class="mt-1 grid gap-0.5">
+                  <Show when={single()}>
+                    <button
+                      type="button"
+                      data-suggestion="summary"
+                      class="suggestion"
+                      disabled={!state().includePage || state().sending}
+                      onClick={summarize}
+                    >
+                      <Icon name="list" />
+                      {msg("summarize_page")}
+                    </button>
+                  </Show>
+                  <button
+                    type="button"
+                    data-suggestion="qa"
+                    class="suggestion"
+                    disabled={!state().includePage || state().sending}
+                    onClick={() => suggest("qa")}
+                  >
+                    <Icon name="qa" />
+                    {msg("suggest_question")}
+                  </button>
+                  <button
+                    type="button"
+                    data-suggestion="agent"
+                    class="suggestion"
+                    disabled={unsupported() || state().sending}
+                    onClick={() => suggest("agent")}
+                  >
+                    <Icon name="agent" />
+                    {msg("suggest_agent")}
+                    <span class="agent-tag ml-auto">{msg("mode_agent")}</span>
+                  </button>
+                </div>
               </Show>
-              <button
-                type="button"
-                data-suggestion="qa"
-                class="suggestion"
-                disabled={!state().includePage || state().sending}
-                onClick={() => suggest("qa")}
-              >
-                <Icon name="qa" />
-                {msg("suggest_question")}
-              </button>
-              <button
-                type="button"
-                data-suggestion="agent"
-                class="suggestion"
-                disabled={unsupported() || state().sending}
-                onClick={() => suggest("agent")}
-              >
-                <Icon name="agent" />
-                {msg("suggest_agent")}
-                <span class="agent-tag ml-auto">{msg("mode_agent")}</span>
-              </button>
             </div>
-          </div>
-        </MessageList>
+          </MessageList>
+        </RecordingActions>
         <Show when={fallback()?.id === state().conversationId && fallback()?.note}>
           {(note) => (
             <aside
@@ -471,8 +495,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               aria-label={msg("history_title")}
               aria-expanded={history() ? "true" : "false"}
               onClick={() => {
-                setPage(false);
-                setHistory(true);
+                showHistory();
               }}
             >
               <Icon name="history" size={17} />
@@ -507,6 +530,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 />
               )}
             </Show>
+            <RecordingChip chat={props.chat} review={showHistory} />
             <Excerpts chat={props.chat} onCite={cite} />
             <DraftFiles
               chat={props.chat}
@@ -547,13 +571,14 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   const last = refs().at(-1);
                   if (file) props.chat.removeFiles([file.id]);
                   else if (excerpt) props.chat.removeExcerpt(excerpt.n);
+                  else if (state().recording) props.chat.removeRecording();
                   else if (last) props.chat.removeRef(last.tabId);
                   else if (state().includePage) props.chat.setIncludePage(false);
                   return;
                 }
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
-                  void send(event.currentTarget.value.trim(), mode());
+                  if (!state().recording) void send(event.currentTarget.value.trim(), mode());
                 }
               }}
             />
@@ -611,7 +636,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   aria-label={recordLabel()}
                   aria-expanded={recording.panel() ? "true" : "false"}
                   title={recordLabel()}
-                  disabled={state().capturing && !isRecording()}
+                  disabled={(state().capturing || state().sending) && !isRecording()}
                   onClick={() => {
                     if (isRecording()) return recording.stop();
                     setPage(false);
@@ -696,6 +721,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                     state().sending ||
                     state().addingFiles ||
                     blocked().length > 0 ||
+                    pendingConsent(props.chat) ||
                     noModel()
                   }
                   onClick={() => send(draft().trim(), mode())}
@@ -753,7 +779,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
       <Show when={recording.panel()}>
         {(panel) => (
           <Loading>
-            <RecordingPanel state={panel()} onStart={recording.start} onClose={closeRecording} />
+            <RecordingPanel
+              chat={props.chat}
+              state={panel()}
+              onStart={recording.start}
+              onClose={closeRecording}
+            />
           </Loading>
         )}
       </Show>
@@ -771,7 +802,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
       </Show>
       <Show when={history()}>
         <Loading>
-          <HistoryView chat={props.chat} onSelect={select} onClose={closeHistory} />
+          <HistoryView
+            recordingId={recordingId()}
+            chat={props.chat}
+            onSelect={select}
+            onClose={closeHistory}
+          />
         </Loading>
       </Show>
     </div>
