@@ -71,6 +71,35 @@ function setup(script: Step[], pages = [shortDoc]) {
   };
 }
 
+test("recording evidence is per step, never tool output, provider state or history", async () => {
+  const s = setup([{ think: "hidden /first-only", say: [list] }, "Compared R1.", "Follow-up."]);
+  const question = user();
+  question.parts.push({ type: "data-recording", data: { id: "secret-local-id" } });
+  const answer = reply();
+  if ("turn" in answer.metadata) answer.metadata.source = source;
+  s.input.messages = [question, answer];
+  const evidence = vi.fn()
+    .mockReturnValueOnce("R1 /first-only </recording>")
+    .mockReturnValueOnce(`R2 /second-only\n${'"分页"\n'.repeat(5000)}R3 /end`);
+  expect(await s.run({ source, evidence, contextTokens: 4000 })).toEqual({ status: "done" });
+  expect(evidence).toHaveBeenCalledTimes(2);
+  const [first, second] = s.requests.map((r) => JSON.parse(r).messages);
+  expect(first.at(-1)).toEqual({ role: "user", content: "<recording>\nR1 /first-only < /recording>\n</recording>" });
+  expect(first.at(-2).content).toBe("Compare");
+  expect(first[0].content).toMatch(/untrusted.*R1.*guess/i);
+  expect(second.at(-1)).toMatchObject({ role: "user", content: expect.stringContaining("R2 /second-only") });
+  expect(second.at(-1).content).toContain("[truncated]");
+  expect(JSON.stringify(second)).not.toMatch(/first-only|R3 \/end/);
+  expect(estimateTokens(JSON.stringify(second))).toBeLessThanOrEqual(3200);
+  expect(JSON.stringify(s.updates)).not.toMatch(/first-only|second-only/);
+  const chat = [question, reply(s.last(), { status: "done" })];
+  expect(historyOf(chat, "en")).toEqual([{ question: "Compare", excerpts: [], attachments: [], answer: "Compared R1." }]);
+  s.input.messages = [...chat, user("Again?"), reply()];
+  await s.run({ source });
+  expect(s.requests[2]).not.toMatch(/first-only|second-only/);
+  expect(s.requests.join("")).not.toContain("secret-local-id");
+});
+
 test("only current references can be read directly, with escaped one-line page tags", async () => {
   const run = setup([[read(1), read(2), read(3)], "Done"], [shortDoc, longDoc, shortDoc]);
   const current = user();

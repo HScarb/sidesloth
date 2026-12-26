@@ -142,6 +142,7 @@ export type ChatMetadata = { mode: Mode; createdAt: number } & (
       runId: string;
       turn: TurnState;
       source?: StateSource;
+      recordingId?: string;
     }
 );
 export type ChatDataParts = {
@@ -149,6 +150,8 @@ export type ChatDataParts = {
   page: PageRef;
   excerpt: Excerpt;
   file: Attachment;
+  /** User message only. The summary never travels with the reference. */
+  recording: { id: string };
   sources: Source[];
   // Keep full tab identities local for navigation checks across approvals.
   tabs: AgentTab[];
@@ -156,6 +159,7 @@ export type ChatDataParts = {
       | { reason: "grant" | "load" }
       | { reason: "site"; sites: string[] }
       | { reason: "url"; to: string }
+      | { reason: "recording"; upgrade: boolean }
       | { reason: "write"; action: PageAction }
     );
   context: PageContext;

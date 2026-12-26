@@ -11,6 +11,7 @@ import { type Files, withFiles } from "./files";
 import {
   askSystem,
   generalSystem,
+  recordingEvidence,
   renderPassages,
   withExcerpts,
   withInstructions,
@@ -91,6 +92,8 @@ function conversation(pages: string, turns: readonly Turn[], files: Files): Chat
 export async function* ask(
   input: {
     question: string;
+    /** Authorized recording summary, not part of the question or its history. */
+    evidence?: string;
     excerpts?: readonly Excerpt[];
     docs: readonly PageDoc[];
     history: readonly Turn[];
@@ -110,7 +113,9 @@ export async function* ask(
     opts.instructions,
   );
   const fixed = [system, ...turns.flatMap((t) => [withExcerpts(t.question, t.excerpts), t.answer])];
-  const limit = room(fixed, OUTPUT_TOKENS, budget);
+  const available = room(fixed, OUTPUT_TOKENS, budget);
+  const evidence = recordingEvidence(input.evidence, available);
+  const limit = available - (evidence?.tokens ?? 0);
   const all = numberChunks(input.docs);
   let chosen = all;
   if (estimateTokens(renderPassages(all)) > limit) {
@@ -132,12 +137,14 @@ export async function* ask(
   yield { type: "sources", sources: chosen.map(toCitation) };
   const rewriter = createCitationRewriter(new Set(chosen.map((p) => p.label)));
   const calls: CallRecord[] = [];
+  const messages = conversation(renderPassages(chosen), turns, input.files ?? new Map());
+  if (evidence) messages.splice(-1, 0, evidence.message);
   const call = yield* answer(
     llm,
     {
       reasoning: true,
       system,
-      messages: conversation(renderPassages(chosen), turns, input.files ?? new Map()),
+      messages,
       maxOutputTokens: OUTPUT_TOKENS,
       signal: opts.signal,
     },
