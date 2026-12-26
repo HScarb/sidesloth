@@ -8,4 +8,5 @@ export { type Files, filesOf, loadFiles } from "./files";
 export { excerptsOf, historyOf, stripProviderState } from "./projection";
 export { summaryRequest } from "./prompts";
 export { summarize } from "./summarize";
+export { isBank } from "./tools/banks";
 export type { AnswerEvent, Citation, FlowOptions, OutputLang, Turn } from "./types";
