@@ -31,7 +31,7 @@ test("grant once, restart, then record, export and revoke without a model", asyn
   const errors: string[] = [];
   async function session(run: (panel: Page, page: Page) => Promise<void>) {
     const context = await chromium.launchPersistentContext(profile, {
-      channel: "chromium",
+      channel: process.env.SIDESLOTH_RECORDING_EDGE === "1" ? "msedge" : "chromium",
       args: [
         `--disable-extensions-except=${extension}`,
         `--load-extension=${extension}`,
