@@ -14,6 +14,8 @@ export type Row = {
   path: string;
   at: number;
   status: number | "failed" | "incomplete";
+  step?: number;
+  segment?: number;
   query?: Params;
   body?: Params;
   requestHeaders?: Record<string, string>;
@@ -21,8 +23,8 @@ export type Row = {
   metrics?: { durationMs: number; declaredBytes?: number };
 };
 
-const methods = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
-const routes =
+export const methods = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+export const routes =
   /^(api|v[1-3]|list|filters|items|products|categories|search|results|details|data|query|graphql|posts|articles|images|feed|catalog)$/;
 // Skip sensitive and encoded routes entirely, before projecting any fields.
 const sensitive =
@@ -50,7 +52,7 @@ function route(address: string, origin: string) {
   return { url, path };
 }
 
-function parameters(read: (key: string) => unknown) {
+export function parameters(read: (key: string) => unknown) {
   const result: Params = {};
   for (const key of ["page", "pageSize", "offset", "limit"]) {
     const value = read(key);
@@ -131,7 +133,7 @@ function projectHeaders(headers: Headers, request: boolean) {
 
 // ASCII JSON per row: path ≤16 × 11, two 6-key parameter sets ≤256, projected headers
 // ≤640, fixed fields and metrics ≤512 bytes. Even 500 × 2 KiB stays below 5 MiB.
-const maxRows = 500;
+export const maxRows = 500;
 
 // The browser requestId identifies a request. This additional check rejects changed
 // URLs even when their redacted paths match, without keeping the original string.
@@ -141,10 +143,12 @@ function urlTag(url: string) {
   return hash;
 }
 
-type Pending = { row: Row; start: number; tag: number; sent: boolean };
+type Action = { step: number } | undefined;
+type Pending = { row: Row; start: number; tag: number; sent: boolean; action: Action };
 
-export function timeline(scope: Scope, fields: readonly Field[]) {
-  const selected = new Set(fields);
+export function timeline(scope: Scope, fields: readonly Field[], segment?: number) {
+  let selected = new Set(fields);
+  let action: Action;
   const rows: Row[] = [];
   // null cuts off a reused ID until stop. Only accepted starts can allocate entries.
   const pending = new Map<string, Pending | null>();
@@ -187,6 +191,19 @@ export function timeline(scope: Scope, fields: readonly Field[]) {
   return {
     enhance: selected.has("schema"),
     completed: () => completed,
+    get rows(): readonly Row[] {
+      return rows;
+    },
+    step(n: number | undefined) {
+      // Identity, not the number: even a repeated step may have an unobserved gap.
+      action = n !== undefined && Number.isSafeInteger(n) && n >= 0 ? { step: n } : undefined;
+    },
+    resume(fields: readonly Field[]) {
+      for (const id of pending.keys()) pending.set(id, null);
+      action = undefined;
+      selected = new Set(fields);
+      if (segment !== undefined) segment++;
+    },
     get count() {
       return rows.length;
     },
@@ -209,6 +226,7 @@ export function timeline(scope: Scope, fields: readonly Field[]) {
         at: e.timeStamp - first,
         status: "incomplete",
       };
+      if (segment !== undefined) row.segment = segment;
       if (selected.has("query")) {
         const query = parameters((key) => {
           const values = target.url.searchParams.getAll(key);
@@ -221,7 +239,13 @@ export function timeline(scope: Scope, fields: readonly Field[]) {
         if (value) row.body = value;
       }
       rows.push(row);
-      pending.set(e.requestId, { row, start: e.timeStamp, tag: urlTag(e.url), sent: false });
+      pending.set(e.requestId, {
+        row,
+        start: e.timeStamp,
+        tag: urlTag(e.url),
+        sent: false,
+        action,
+      });
     },
     sent(e: Request & { requestHeaders?: Headers }) {
       const entry = current(e);
@@ -247,6 +271,7 @@ export function timeline(scope: Scope, fields: readonly Field[]) {
       const entry = current(e);
       if (!entry) return;
       const { row, start } = entry;
+      if (action && entry.action === action) row.step = action.step;
       const code = e.statusCode;
       row.status =
         e.error === undefined &&

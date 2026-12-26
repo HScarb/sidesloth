@@ -262,6 +262,31 @@ it("never joins different requests that project to the same path or retries afte
   expect(run.completed()).toBe(1);
 });
 
+it("links only requests completed within one action; resumed segments use the original clock", () => {
+  const run = timeline(scope, [], 1);
+  const sameStep = { ...event, requestId: "same" };
+  const pending = { ...event, requestId: "pending" };
+  const next = { ...event, requestId: "next", timeStamp: 1250 };
+  run.step(1);
+  run.start(event);
+  run.start(sameStep);
+  run.finish({ ...sameStep, statusCode: 200 });
+  run.step(undefined);
+  run.step(1);
+  run.finish({ ...event, statusCode: 200 });
+  run.start(pending);
+  run.resume(["query"]);
+  run.finish({ ...pending, statusCode: 200 });
+  run.start(next);
+  run.finish({ ...next, statusCode: 200 });
+  expect(run.stop().map((r) => [r.at, r.segment, r.step, r.status, r.query])).toEqual([
+    [0, 1, undefined, 200, undefined],
+    [0, 1, 1, 200, undefined],
+    [0, 1, undefined, "incomplete", undefined],
+    [250, 2, undefined, 200, { page: 1 }],
+  ]);
+});
+
 it("keeps concurrent calls and redirect hops separate; stop freezes unfinished calls", () => {
   const run = timeline(scope, standard);
   const other = { ...event, requestId: "second", timeStamp: 1002 };
