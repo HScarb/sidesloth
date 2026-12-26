@@ -19,6 +19,7 @@
 | [选中文字提问](2026-12-22-selection-excerpts.md) | in-progress | 2026-12-22 |
 | [加号菜单：网页、截图与文件](2026-12-22-composer-attachments.md) | in-progress | 2026-12-22 |
 | [Agent 操作网页（M2）](2026-12-22-page-actions.md) | in-progress | 2026-12-22 |
+| [API 请求录制：手动操作与 Agent 调研](2026-12-26-api-recording.md) | in-progress | 2026-12-26 |
 
 ## 什么时候写计划
 
