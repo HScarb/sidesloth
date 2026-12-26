@@ -85,12 +85,14 @@ function observe(
       network.onErrorOccurred.removeListener(finish);
       const target = await probe?.catch(() => undefined);
       if (target) {
-        const [frame] = await chrome.scripting.executeScript({
-          target,
-          world: "MAIN",
-          func: uninstall,
-          args: [key],
-        });
+        const [frame] = await chrome.scripting
+          .executeScript({ target, world: "MAIN", func: uninstall, args: [key] })
+          .catch((error: unknown) => {
+            // A reload already removed the probe. Never retry on the replacement document.
+            if (error instanceof Error && error.message.startsWith("No document with id "))
+              return [];
+            throw error;
+          });
         const shape = candidate(frame?.result);
         if (shape && rows.some((row) => row.path === shape.path)) return { rows, candidate: shape };
       }
