@@ -83,6 +83,7 @@ const assistantMetadata = z.strictObject({
   updatedAt: count,
   work: z.optional(z.object({ activeMs: count, thoughts: z.array(count) })),
   runId: id,
+  recordingId: z.optional(id),
   turn: turnSchema,
   source: z.optional(z.object({ provider: id, model: id, protocol: id })),
 });
@@ -141,6 +142,10 @@ const attachment: z.ZodMiniType<Attachment> = z.object({
   bytes: count,
   kept: z.optional(z.int().check(z.minimum(1), z.maximum(99))),
 });
+const recordingPart = z.strictObject({
+  type: z.literal("data-recording"),
+  data: z.strictObject({ id }),
+});
 const filePart = z.object({ type: z.literal("data-file"), id: dataId, data: attachment });
 const pageAction: z.ZodMiniType<PageAction> = z.object({
   do: z.string(),
@@ -161,6 +166,7 @@ const approvalPart = z.object({
     z.object({ ...asked, reason: z.enum(["grant", "load"]) }),
     z.object({ ...asked, reason: z.literal("site"), sites: z.array(z.string()) }),
     z.object({ ...asked, reason: z.literal("url"), to: z.url() }),
+    z.object({ ...asked, reason: z.literal("recording"), upgrade: z.boolean() }),
     z.object({ ...asked, reason: z.literal("write"), action: pageAction }),
   ]),
 });
@@ -271,17 +277,20 @@ export const partSchema: z.ZodMiniType<ChatPart> = z.union([
   pagePart,
   excerptPart,
   filePart,
+  recordingPart,
   toolPart,
 ]);
 const userParts = z
-  .array(z.discriminatedUnion("type", [text, pagePart, excerptPart, filePart]))
+  .array(z.discriminatedUnion("type", [text, pagePart, excerptPart, filePart, recordingPart]))
   .check(
     z.refine((parts) => {
+      const recordings = parts.filter((part) => part.type === "data-recording").length;
       const pages = parts.filter((part) => part.type === "data-page").length;
       const excerpts = parts.flatMap((part) => (part.type === "data-excerpt" ? [part.data] : []));
       const files = parts.flatMap((part) => (part.type === "data-file" ? [part.data] : []));
       return (
-        parts.length - pages - excerpts.length - files.length === 1 &&
+        recordings <= 1 &&
+        parts.length - pages - excerpts.length - files.length - recordings === 1 &&
         pages <= MAX_PAGES &&
         excerpts.length <= MAX_EXCERPTS &&
         new Set(excerpts.map(({ n }) => n)).size === excerpts.length &&
