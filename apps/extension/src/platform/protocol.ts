@@ -1,28 +1,67 @@
 import type { ChatMetadata, ChatPart } from "@sidesloth/core";
 import { defineExtensionMessaging } from "@webext-core/messaging";
 import * as z from "zod/mini";
+import { detailed } from "../recording/timeline";
 import { messageSchema, metadataSchema, partSchema, turnSchema } from "./chat-schema";
 
 const id = z.string().check(z.minLength(1));
 const answer = { id, answerId: id };
+const share = z.strictObject({
+  id,
+  recipient: id,
+  indices: z.array(z.int().check(z.minimum(0), z.maximum(499))).check(
+    z.minLength(1),
+    z.maxLength(20),
+    z.refine((list) => new Set(list).size === list.length),
+  ),
+});
+const fields = z.array(z.enum(detailed)).check(
+  z.maxLength(5),
+  z.refine((list) => !list.includes("schema") && new Set(list).size === list.length),
+);
+const capture = z.strictObject({ token: id, fields, reload: z.boolean(), recipient: id });
+export type Share = z.infer<typeof share>;
+export type CaptureRequest = z.infer<typeof capture>;
+const recording = z.object({
+  ...answer,
+  runId: id,
+  origin: z.url(),
+  tabId: z.int(),
+  fields,
+  paused: z.boolean(),
+});
 export const commandSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("send"), id, message: messageSchema }),
+  z.object({
+    type: z.literal("send"),
+    id,
+    message: messageSchema,
+    share: z.optional(share),
+    capture: z.optional(capture),
+  }),
   z.object({ type: z.literal("stop"), ...answer, runId: id }),
   z.object({
     type: z.literal("decide"),
     ...answer,
     approvalId: id,
     approved: z.boolean(),
+    capture: z.optional(capture),
     /** Not approved, because the reader has done it by hand. */
     self: z.optional(z.boolean()),
   }),
   z.object({ type: z.literal("resume"), ...answer, windowId: z.int() }),
   z.object({ type: z.literal("delete"), id }),
   z.object({ type: z.literal("clear") }),
+  z.object({ type: z.literal("clear-recordings") }),
+  z.object({ type: z.literal("delete-recording"), id }),
   z.object({ type: z.literal("running") }),
 ]);
 export const replySchema = z.union([
-  z.object({ ok: z.literal(true), turn: z.optional(turnSchema), running: z.optional(z.array(id)) }),
+  z.object({
+    ok: z.literal(true),
+    turn: z.optional(turnSchema),
+    running: z.optional(z.array(id)),
+    recordings: z.optional(z.array(recording)),
+  }),
   z.object({
     ok: z.literal(false),
     reason: z.enum(["busy", "failed", "no-provider", "settings-unreadable"]),
@@ -80,6 +119,7 @@ export const changeSchema = z.union([
   z.object({ id, status: z.string(), updatedAt: z.number() }),
   z.object({ deleted: id }),
   z.object({ cleared: z.literal(true) }),
+  z.object({ recordings: z.literal(true) }),
 ]);
 export type Progress = z.infer<typeof progress>;
 export type ChatEvent = z.infer<typeof eventSchema>;

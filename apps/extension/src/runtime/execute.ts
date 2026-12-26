@@ -96,7 +96,16 @@ export async function execute(job: Execution): Promise<TurnState> {
   const files = await loadFiles(messages, (file) => readFile(file, job), readableBy(target));
   if (mode === "agent") {
     const tabs = createAgentTabs(windowId, signal, onRead);
-    return runAgent({ messages, llm, tabs, files, update, source: sourceOf(target), ...opts });
+    return runAgent({
+      messages,
+      llm,
+      tabs,
+      files,
+      update,
+      evidence: job.evidence,
+      source: sourceOf(target),
+      ...opts,
+    });
   }
 
   const pages = user.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : []));
@@ -119,7 +128,8 @@ export async function execute(job: Execution): Promise<TurnState> {
   }
   const excerpts = excerptsOf(user);
   const attachments = filesOf(user);
-  if (!docs.length && !excerpts.length && !attachments.length && skippedPages[0])
+  const evidence = job.evidence?.();
+  if (!docs.length && !excerpts.length && !attachments.length && !evidence && skippedPages[0])
     return { status: "failed", kind: "error", pageError: skippedPages[0].error };
   const partial = skippedPages.length ? { skippedPages } : {};
   const flow =
@@ -128,6 +138,7 @@ export async function execute(job: Execution): Promise<TurnState> {
       : ask(
           {
             question,
+            evidence,
             excerpts,
             attachments,
             files,
