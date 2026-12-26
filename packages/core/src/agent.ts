@@ -5,8 +5,8 @@ import { agentBudget } from "./budget";
 import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState } from "./chat";
 import { createCitationRewriter } from "./citations";
 import type { Files } from "./files";
-import { completedParts, contextFor, isCall } from "./projection";
-import { agentSystem, withInstructions } from "./prompts";
+import { completedParts, contextFor, isCall, stripProviderState } from "./projection";
+import { agentSystem, recordingEvidence, withInstructions } from "./prompts";
 import { repairInput, TOOLS, type ToolType, validInput } from "./tools/table";
 import type { OutputLang } from "./types";
 
@@ -26,6 +26,8 @@ type AgentRequest = {
   source?: StateSource;
   /** What is in the attached files. */
   files?: Files;
+  /** Returns newly authorized recording data once per model step. */
+  evidence?: () => string | undefined;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
 
@@ -164,6 +166,7 @@ async function run({
   contextTokens,
   source,
   files,
+  evidence,
   update,
 }: AgentRequest): Promise<TurnState> {
   const answer = messages.at(-1);
@@ -205,10 +208,15 @@ async function run({
   const isNew = !parts.some(isCall);
   if (view().size > (isNew ? (budget * 2) / 3 : budget)) await clear();
   if (view().size > budget) return failed("full");
+  let summary: { step: number; text?: string } | undefined;
   for (let step = 0; step < MAX_STEPS; ) {
     if (signal.aborted) return stopped;
     const context = view();
-    runtime.setRoom(budget - context.size);
+    // Retrying this step after clearing context must not consume the next delta.
+    if (evidence && summary?.step !== step) summary = { step, text: evidence() };
+    const data = recordingEvidence(summary?.text, budget - context.size);
+    if (data) context.messages.push(data.message);
+    runtime.setRoom(budget - context.size - (data?.tokens ?? 0));
     const read = stepReader(runtime.sources);
     const base = parts;
     let written: ChatPart[] = [];
@@ -226,7 +234,9 @@ async function run({
         break;
       }
       if (signal.aborted) continue;
-      written = uniqueIds(read(event.parts), base, calls.length);
+      const next = read(event.parts);
+      // Hidden reasoning and signatures can depend on data we must not replay.
+      written = uniqueIds(data ? stripProviderState(next) : next, base, calls.length);
       await update(runtime.annotate([...base, ...written]), calls, false);
     }
     if (signal.aborted || call?.outcome === "cancelled") return stopped;
