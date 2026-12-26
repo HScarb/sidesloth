@@ -9,6 +9,7 @@ test("a toolbar or menu click opens the clicked tab's panel within the user gest
     .spyOn(fakeBrowser.storage.local, "setAccessLevel")
     .mockResolvedValue(undefined);
   vi.spyOn(fakeBrowser.permissions.onRemoved, "addListener").mockImplementation(() => {});
+  vi.spyOn(fakeBrowser.permissions.onAdded, "addListener").mockImplementation(() => {});
   vi.spyOn(fakeBrowser.runtime.onConnect, "addListener").mockImplementation(() => {});
   const menu = vi
     .spyOn(fakeBrowser.contextMenus.onClicked, "addListener")
