@@ -94,7 +94,11 @@ export default defineBackground(() => {
 
   const channel = new BroadcastChannel("sidesloth-chats");
   const store = createChatStore();
+  // Never leave a badge from a previous worker on an interrupted run.
+  const badge = (text: string) => void browser.action.setBadgeText({ text }).catch(() => undefined);
+  badge("");
   const runtime = createRuntime({
+    badge,
     store,
     target: loadTarget,
     execute,
