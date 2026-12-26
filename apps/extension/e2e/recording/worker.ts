@@ -1,5 +1,6 @@
 import type { Browser, browser } from "wxt/browser";
 import { standard, timeline } from "../../src/recording/timeline";
+import { candidate, install, uninstall } from "./schema";
 
 declare const chrome: typeof browser;
 // Compiled into a separate test worker for this server's ephemeral port only.
@@ -19,8 +20,28 @@ async function documentAt(tabId: number, windowId: number) {
   return frame.documentId;
 }
 
-function observe(tabId: number, windowId: number, previous: string, reload: boolean) {
+function observe(
+  tabId: number,
+  windowId: number,
+  previous: string,
+  reload: boolean,
+  schema: boolean,
+) {
   let run: ReturnType<typeof timeline> | undefined;
+  let stopped = false;
+  let probe: Promise<Browser.scripting.InjectionTarget> | undefined;
+  const key = crypto.randomUUID();
+  async function enable(documentId: string) {
+    const target = { tabId, documentIds: [documentId] };
+    const [frame] = await chrome.scripting.executeScript({
+      target,
+      world: "MAIN",
+      func: install,
+      args: [GALLERY, key],
+    });
+    if (frame?.result !== true) throw new Error("Gallery probe unavailable");
+    return target;
+  }
   const start = (e: Browser.webRequest.OnBeforeRequestDetails): undefined => {
     run?.start(e);
   };
@@ -42,35 +63,55 @@ function observe(tabId: number, windowId: number, previous: string, reload: bool
   return {
     async bind() {
       const documentId = await documentAt(tabId, windowId);
-      if (run || (previous === documentId) === reload)
+      if (stopped || run || (previous === documentId) === reload)
         throw new Error("Unexpected gallery document");
       // No event from before validation is buffered for later attribution.
-      run = timeline({ tabId, documentId, origin: GALLERY }, standard);
+      run = timeline(
+        { tabId, documentId, origin: GALLERY },
+        schema ? [...standard, "schema"] : standard,
+      );
+      if (run.enhance) {
+        probe = enable(documentId);
+        await probe;
+      }
     },
     completed: () => run?.completed() ?? 0,
-    stop() {
+    async stop() {
+      stopped = true;
       const rows = run?.stop() ?? [];
       network.onBeforeRequest.removeListener(start);
       network.onBeforeRedirect.removeListener(finish);
       network.onCompleted.removeListener(finish);
       network.onErrorOccurred.removeListener(finish);
-      return rows;
+      const target = await probe?.catch(() => undefined);
+      if (target) {
+        const [frame] = await chrome.scripting.executeScript({
+          target,
+          world: "MAIN",
+          func: uninstall,
+          args: [key],
+        });
+        const shape = candidate(frame?.result);
+        if (shape && rows.some((row) => row.path === shape.path)) return { rows, candidate: shape };
+      }
+      return { rows };
     },
   };
 }
 
 let active: ReturnType<typeof observe> | undefined;
-export async function prepare(reload: boolean) {
+export async function prepare(reload: boolean, schema = false) {
   const tabs = await chrome.tabs.query({ url: `${GALLERY}/gallery` });
   const tab = tabs[0];
   if (tabs.length !== 1 || !tab?.id) throw new Error("Expected one gallery");
   const previous = await documentAt(tab.id, tab.windowId);
   if (active) throw new Error("Already recording");
-  active = observe(tab.id, tab.windowId, previous, reload);
+  const session = observe(tab.id, tab.windowId, previous, reload, schema);
+  active = session;
   try {
     if (reload) await chrome.tabs.reload(tab.id);
   } catch (error) {
-    stop();
+    if (session === active) await stop();
     throw error;
   }
 }
@@ -81,16 +122,17 @@ export async function bind() {
   try {
     await session.bind();
   } catch (error) {
-    if (session === active) stop();
+    if (session === active) await stop();
     throw error;
   }
 }
 
 export const completed = () => active?.completed() ?? 0;
-export function stop() {
+export async function stop() {
   const session = active;
+  if (!session) throw new Error("No recording");
   active = undefined;
-  return session?.stop() ?? [];
+  return session.stop();
 }
 export function listening() {
   return [

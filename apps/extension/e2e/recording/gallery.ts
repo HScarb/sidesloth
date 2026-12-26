@@ -15,7 +15,14 @@ async function gallery() {
     if (url.startsWith("/api/")) {
       response.setHeader("Content-Type", "application/json");
       response.setHeader("Access-Control-Allow-Origin", "*");
-      response.end(JSON.stringify({ items: [{ title: "PRIVATE" }], total: 7, token: "PRIVATE" }));
+      if (url.endsWith("?malformed")) return response.end("{");
+      if (url.endsWith("?empty")) return response.end('{"items":null,"total":"0","PRIVATE":true}');
+      if (url.endsWith("?stream")) {
+        response.write("{");
+        return;
+      }
+      const token = url.endsWith("?large") ? "x".repeat(512 * 1024) : "PRIVATE";
+      response.end(JSON.stringify({ items: [{ title: "PRIVATE" }], total: 7, token }));
     } else {
       response.setHeader("Content-Type", "text/html");
       response.end(

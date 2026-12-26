@@ -54,7 +54,8 @@ test("only the revalidated gallery tab contributes pagination after one refresh"
       }),
   );
   await expect.poll(() => worker.evaluate(() => Trial.completed())).toBe(3);
-  const rows = await worker.evaluate(() => Trial.stop());
+  const { rows, candidate } = await worker.evaluate(() => Trial.stop());
+  expect(candidate).toBeUndefined();
   expect(rows).toHaveLength(3);
   for (const [i, row] of rows.slice(0, 2).entries()) {
     expect(row).toMatchObject({
@@ -114,7 +115,7 @@ test("without refresh, 20 start and stop cycles leave no listeners or page reque
     await worker.evaluate(() => Trial.prepare(false));
     await worker.evaluate(() => Trial.bind());
     expect(await worker.evaluate(() => Trial.listening())).toBe(true);
-    expect(await worker.evaluate(() => Trial.stop())).toEqual([]);
+    expect(await worker.evaluate(() => Trial.stop())).toEqual({ rows: [] });
     expect(await worker.evaluate(() => Trial.listening())).toBe(false);
   }
   expect(site.hits).toHaveLength(3);
