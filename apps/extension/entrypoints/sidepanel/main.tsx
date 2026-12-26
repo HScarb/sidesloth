@@ -4,11 +4,13 @@ import { App } from "../../src/ui/App";
 import { setUpPage } from "../../src/ui/page-setup";
 import "../../src/ui/styles.css";
 
-// Text being written and what was added to it exist only in this page.
+// Drafts, recording settings and results exist only in this page.
 await setUpPage(
   () =>
     !document.querySelector("textarea")?.value &&
-    !document.querySelector("[data-ref], [data-excerpt], [data-file]"),
+    !document.querySelector(
+      '[data-ref], [data-excerpt], [data-file], [data-record][aria-expanded="true"], [data-record-live]',
+    ),
 );
 const root = document.getElementById("root");
 if (root) render(() => <App />, root);

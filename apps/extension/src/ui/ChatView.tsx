@@ -25,12 +25,14 @@ import { MessageList } from "./MessageList";
 import { type MenuControls, ModelMenu } from "./ModelMenu";
 import { ModeMenu } from "./ModeMenu";
 import { PageDetails } from "./PageDetails";
+import { createRecording } from "./recording/client";
 import { mention, type Picker, type PickerAction, TabPicker } from "./TabPicker";
 
 /** Other text files can still be dropped or pasted: what counts is their content. */
 const ACCEPT =
   "image/png,image/jpeg,image/webp,image/gif,application/pdf,text/*,.md,.csv,.tsv,.json,.jsonl,.xml,.yaml,.yml,.toml,.log,.sql,.ts,.tsx,.py,.go,.rs,.java";
 const HistoryView = lazy(() => import("./HistoryView"));
+const RecordingPanel = lazy(() => import("./recording/RecordingPanel"));
 type Fallback = Exclude<CitationOutcome, "shown">;
 const fallbackText: Record<Fallback["fallback"], MessageKey> = {
   "not-found": "cite_not_found",
@@ -44,6 +46,19 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   let input!: HTMLTextAreaElement;
   let historyButton!: HTMLButtonElement;
   let plus!: HTMLButtonElement;
+  let recordButton!: HTMLButtonElement;
+  const recording = createRecording();
+  const isRecording = createMemo(() => !!recording.live());
+  const recordLabel = () => msg(isRecording() ? "record_stop" : "record_open");
+  createEffect(isRecording, (live) => {
+    if (live) recordButton.focus();
+  });
+  const closeRecording = () => {
+    recording.close();
+    onSettled(() => {
+      recordButton.focus();
+    });
+  };
   let fileInput!: HTMLInputElement;
   const [viewing, setViewing] = createSignal<Viewed | null>(null);
   const [history, setHistory] = createSignal(false);
@@ -268,7 +283,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
         setPage(false);
     };
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || recording.panel()) return;
       if (viewing()) {
         setViewing(null);
         input.focus();
@@ -289,7 +304,34 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   });
   return (
     <div class="relative h-dvh overflow-hidden text-sm leading-[1.65]">
-      <div class="flex h-full min-h-0 flex-col" inert={history() || !!viewing()}>
+      <div
+        class="flex h-full min-h-0 flex-col"
+        inert={history() || !!viewing() || !!recording.panel()}
+      >
+        <Show when={recording.live()}>
+          {(live) => (
+            <aside
+              data-record-live
+              class="flex items-center gap-2 border-b border-divider bg-raised px-3 py-1 text-xs"
+            >
+              <span class="run-dot" />
+              <div class="min-w-0 flex-1">
+                <p class="truncate" title={live().origin}>
+                  {msg("record_live")} · {live().count} · {live().origin}
+                </p>
+                <p class="text-muted">{msg("record_lost")}</p>
+              </div>
+              <button
+                type="button"
+                class="btn-ghost shrink-0"
+                data-record-discard
+                onClick={closeRecording}
+              >
+                {msg("record_discard")}
+              </button>
+            </aside>
+          )}
+        </Show>
         <MessageList
           chat={props.chat}
           onCite={cite}
@@ -385,12 +427,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               <button
                 type="button"
                 data-summarize
-                class="quick-action"
+                class="quick-action min-w-0 shrink max-[380px]:px-1.5"
                 disabled={state().sending}
                 onClick={summarize}
               >
                 <Icon name="list" size={14} />
-                {msg("summarize_page")}
+                <span class="truncate">{msg("summarize_page")}</span>
               </button>
             </Show>
             <Show when={offered()}>
@@ -558,6 +600,50 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                     event.currentTarget.value = "";
                   }}
                 />
+                <button
+                  ref={recordButton}
+                  type="button"
+                  data-record
+                  class={[
+                    "group relative icon-btn size-8 rounded-full",
+                    { "text-error": isRecording() },
+                  ]}
+                  aria-label={recordLabel()}
+                  aria-expanded={recording.panel() ? "true" : "false"}
+                  title={recordLabel()}
+                  disabled={state().capturing && !isRecording()}
+                  onClick={() => {
+                    if (isRecording()) return recording.stop();
+                    setPage(false);
+                    setPicker(null);
+                    void recording.open();
+                  }}
+                >
+                  <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24">
+                    <path
+                      d="m6 5-5 7 5 7m12-14 5 7-5 7"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                    <rect
+                      x="8"
+                      y="8"
+                      width="8"
+                      height="8"
+                      rx={isRecording() ? 1 : 4}
+                      fill="currentColor"
+                    />
+                  </svg>
+                  <span
+                    aria-hidden="true"
+                    class="pointer-events-none absolute bottom-full left-0 z-10 hidden rounded-md bg-action px-2 py-1 text-xs whitespace-nowrap text-on-action group-hover:block group-focus-visible:block"
+                  >
+                    {recordLabel()}
+                  </span>
+                </button>
                 <ModeMenu
                   mode={mode()}
                   agentLocked={unsupported()}
@@ -664,6 +750,13 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
           </Switch>
         </div>
       </div>
+      <Show when={recording.panel()}>
+        {(panel) => (
+          <Loading>
+            <RecordingPanel state={panel()} onStart={recording.start} onClose={closeRecording} />
+          </Loading>
+        )}
+      </Show>
       <DropZone onFiles={addFiles} />
       <Show when={viewing()}>
         {(image) => (

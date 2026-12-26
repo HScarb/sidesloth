@@ -116,6 +116,97 @@
   "tabs_search": { "message": "Search tabs in this window" },
   "tabs_full": { "message": "5 at most" },
   "add_open": { "message": "Add tabs, a screenshot or files" },
+  "record_open": { "message": "Record API requests" },
+  "record_stop": { "message": "Stop recording" },
+  "record_scope": {
+    "message": "Only record pages you’re authorized to debug. You operate this tab. Only same-origin Fetch/XHR from its top-level page is in scope."
+  },
+  "record_target": {
+    "message": "Switching tabs won’t move the recording. To change targets, cancel and open it again."
+  },
+  "record_standard": { "message": "Standard" },
+  "record_detailed": { "message": "Detailed" },
+  "record_custom": { "message": "Custom" },
+  "record_fixed": {
+    "message": "Always included: method, redacted path, status, relative time and phase."
+  },
+  "record_basic_only": { "message": "Custom · Basic information only" },
+  "record_query": { "message": "URL parameters" },
+  "record_body": { "message": "Request body parameters" },
+  "record_metrics": { "message": "Duration and size" },
+  "record_requestHeaders": { "message": "Request headers" },
+  "record_responseHeaders": { "message": "Response headers" },
+  "record_schema": { "message": "Response structure" },
+  "record_all": { "message": "Select all" },
+  "record_clear": { "message": "Clear all" },
+  "record_apply": { "message": "Apply" },
+  "record_no_schema": {
+    "message": "Response structure is unavailable. Continue without it or cancel."
+  },
+  "record_consent": { "message": "Remove response structure and keep only the remaining fields" },
+  "record_reload": { "message": "Reload the page before recording" },
+  "record_unsaved": {
+    "message": "Reloading may lose unsaved changes. Early requests may be missed while the new page is verified."
+  },
+  "record_no_reload": {
+    "message": "Reloading this page could trigger an automatic video summary. Recording is available without a reload."
+  },
+  "record_local": {
+    "message": "Redacted data stays in this panel, not in chat history or model requests."
+  },
+  "record_lost": { "message": "Closing the side panel discards the recording." },
+  "record_start": { "message": "Start recording" },
+  "record_reload_start": { "message": "Reload and record" },
+  "record_inspecting": { "message": "Checking this tab…" },
+  "record_asking": { "message": "Waiting for browser permission…" },
+  "record_preparing": {
+    "message": "Preparing to record. Wait for recording to start before using the page."
+  },
+  "record_live": { "message": "Recording" },
+  "record_discard": { "message": "Discard" },
+  "record_stopping": { "message": "Stopping recording…" },
+  "record_error_unavailable": {
+    "message": "Cannot record this tab. Open a regular web page with site access and try again."
+  },
+  "record_error_sensitive": { "message": "Recording is disabled on sensitive pages." },
+  "record_enable": { "message": "Grant recording permission" },
+  "record_first": {
+    "message": "The browser needs to restart after granting access. This step won’t refresh or record the page."
+  },
+  "record_error_restart": {
+    "message": "Permission granted. Save your work, fully quit and reopen the browser, then start recording again. No page was refreshed or recorded."
+  },
+  "record_error_permission": { "message": "Permission was not granted. Recording did not start." },
+  "record_error_changed": {
+    "message": "The target changed. Check the tab and open recording again."
+  },
+  "record_error_busy": { "message": "Another task is using this tab. Try again when it finishes." },
+  "record_error_interrupted": {
+    "message": "Recording was interrupted. No results are available. Start a new recording to try again."
+  },
+  "record_results": { "message": "Recording results" },
+  "record_end_stopped": { "message": "Recording stopped" },
+  "record_end_limit": { "message": "Stopped at the recording limit (500 requests or 5 MiB)" },
+  "record_end_timeout": { "message": "Stopped at the 10-minute limit" },
+  "record_end_changed": { "message": "Stopped because the target changed or closed" },
+  "record_end_revoked": { "message": "Stopped because access was revoked" },
+  "record_end_interrupted": { "message": "Recording interrupted. Showing partial results" },
+  "record_delete": { "message": "Close and discard" },
+  "record_export": { "message": "Download redacted JSON" },
+  "record_empty": {
+    "message": "No matching requests were observed. Early or cached requests may be missing."
+  },
+  "record_endpoints": { "message": "Endpoints" },
+  "record_timeline": { "message": "Request timeline" },
+  "record_previous": { "message": "Previous" },
+  "record_next": { "message": "Next" },
+  "record_operation": { "message": "Manual operation" },
+  "record_failed": { "message": "Failed" },
+  "record_incomplete": { "message": "Incomplete" },
+  "record_length": { "message": "Declared length" },
+  "record_unknown": { "message": "Unknown" },
+  "record_changes": { "message": "Changes since the previous call to this endpoint" },
+  "record_no_changes": { "message": "No parameter changes could be confirmed." },
   "files_upload": { "message": "Upload files" },
   "capture_page": { "message": "Take a screenshot" },
   "capture_unsupported": { "message": "Not on this page" },
@@ -747,7 +838,7 @@
   "prefs_language": { "message": "Interface language" },
   "prefs_language_browser": { "message": "Browser language" },
   "prefs_language_hint": {
-    "message": "If you are writing a message in the side panel, it switches the next time you open it. The box on video pages follows the site’s theme and keeps its text size."
+    "message": "If a draft or API recording is open, the side panel switches languages next time you open it. The box on video pages follows the site’s theme and keeps its text size."
   },
   "prefs_answers": { "message": "Answers" },
   "prefs_answer_language": { "message": "Answer language" },
