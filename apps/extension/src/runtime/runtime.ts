@@ -10,6 +10,8 @@ import { type CallRecord, displayName, endpointOf, type Target } from "@sideslot
 import type { ChatStore, Conversation } from "../platform/chat-store";
 import type { ChangeNotice, ChatEvent, Command, Progress, Reply } from "../platform/protocol";
 import type { TargetRead } from "../platform/settings";
+import { discardManual } from "../recording/serve";
+import { evidence, recipient } from "../recording/share";
 import { subscription } from "./subscription";
 
 export const sourceOf = (target: Target): StateSource => ({
@@ -25,6 +27,7 @@ export type Execution = {
   onRead(origin: string): void;
   /** What is in an attached file; undefined when it is no longer stored. */
   file(id: string): Promise<Blob | undefined>;
+  evidence?(): string | undefined;
   progress(value: Progress): void;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
@@ -171,7 +174,12 @@ export function createRuntime(options: Options) {
     }
   }
 
-  async function start(chat: Conversation, answer: Answer, target: Target): Promise<Reply> {
+  async function start(
+    chat: Conversation,
+    answer: Answer,
+    target: Target,
+    summary?: string,
+  ): Promise<Reply> {
     if (runs.size >= 3) return { ok: false, reason: "busy" };
     const { id } = chat;
     const run: Run = {
@@ -207,6 +215,12 @@ export function createRuntime(options: Options) {
       messages: chat.messages,
       signal,
       file: store.file,
+      evidence: () => {
+        if (signal.aborted) return;
+        const text = summary;
+        summary = undefined;
+        return text;
+      },
       onRead: (origin) => run.origins.add(origin),
       progress(value) {
         if (!signal.aborted) run.stream.update(run.answer, value);
@@ -251,6 +265,11 @@ export function createRuntime(options: Options) {
   async function handle(cmd: Extract<Command, { id: string }>): Promise<Reply> {
     const { id } = cmd;
     const active = runs.get(id);
+    if (cmd.type === "delete-recording") {
+      await store.deleteRecording(id);
+      notify({ recordings: true });
+      return ok();
+    }
     if (cmd.type === "delete") {
       if (active) close(active);
       await store.delete(id);
@@ -337,6 +356,25 @@ export function createRuntime(options: Options) {
     if (settings.status !== "ok") return { ok: false, reason: "settings-unreadable" };
     const { target } = settings;
     if (!target) return { ok: false, reason: "no-provider" };
+    let summary: string | undefined;
+    if (cmd.type === "send") {
+      const ref = user.parts.find((part) => part.type === "data-recording");
+      const { share } = cmd;
+      if (ref || share) {
+        if (
+          !ref ||
+          !share ||
+          ref.data.id !== share.id ||
+          cmd.capture ||
+          user.metadata.kind === "summary" ||
+          share.recipient !== recipient(target)
+        )
+          return failure;
+        const saved = await store.recording(share.id);
+        if (!saved) return failure;
+        summary = evidence(saved.rows, share.indices);
+      }
+    }
     const source = sourceOf(target);
     // Reasoning and provider state from another model would be rejected by this one.
     const previous = last?.metadata.source;
@@ -371,6 +409,7 @@ export function createRuntime(options: Options) {
       { ...chat, status: "running", updatedAt: now, messages: [...chat.messages, answer] },
       answer,
       target,
+      summary,
     );
   }
 
@@ -381,8 +420,15 @@ export function createRuntime(options: Options) {
         await barrier;
         return { ok: true, running: [...runs.keys()] };
       }
-      if (cmd.type !== "clear") return await serial(cmd.id, () => handle(cmd));
+      if (cmd.type !== "clear" && cmd.type !== "clear-recordings")
+        return await serial(cmd.id, () => handle(cmd));
       const clearing = Promise.all([barrier, ...queues.values()]).then(async () => {
+        if (cmd.type === "clear-recordings") {
+          discardManual();
+          await store.clearRecordings();
+          notify({ recordings: true });
+          return;
+        }
         for (const run of runs.values()) close(run);
         await store.clear();
         await options.clearSelections();

@@ -47,9 +47,12 @@ export const fromPanel = (sender?: { id?: string; url?: string }) =>
 export const fromOptions = (sender?: { id?: string; url?: string }) =>
   fromPage(sender, "/options.html");
 
-/** The side panel may send any command; the options page may only delete every conversation. */
+/** The side panel may send any command; the options page may only clear conversations or recordings. */
 export function accepts(sender: { id?: string; url?: string } | undefined, command: Command) {
-  return fromPanel(sender) || (fromOptions(sender) && command.type === "clear");
+  return (
+    fromPanel(sender) ||
+    (fromOptions(sender) && (command.type === "clear" || command.type === "clear-recordings"))
+  );
 }
 
 /** The worker never keeps a chosen language: it is read each time a title is needed. */
@@ -90,8 +93,9 @@ export default defineBackground(() => {
     .catch(() => undefined);
 
   const channel = new BroadcastChannel("sidesloth-chats");
+  const store = createChatStore();
   const runtime = createRuntime({
-    store: createChatStore(),
+    store,
     target: loadTarget,
     execute,
     ping: () => void browser.runtime.getPlatformInfo(),
@@ -122,7 +126,11 @@ export default defineBackground(() => {
         openOptions,
         openPanel,
       });
-    if (port.name === RECORDING_PORT && fromPanel(port.sender)) return serveRecording(port);
+    if (port.name === RECORDING_PORT && fromPanel(port.sender))
+      return serveRecording(port, async (record) => {
+        await store.saveRecording(record);
+        channel.postMessage({ recordings: true });
+      });
     if (port.name !== "chat" || !fromPanel(port.sender)) {
       port.disconnect();
       return;
