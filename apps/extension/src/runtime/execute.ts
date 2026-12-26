@@ -95,7 +95,7 @@ export async function execute(job: Execution): Promise<TurnState> {
   };
   const files = await loadFiles(messages, (file) => readFile(file, job), readableBy(target));
   if (mode === "agent") {
-    const tabs = createAgentTabs(windowId, signal, onRead);
+    const tabs = createAgentTabs(windowId, signal, onRead, job.beforeAction);
     return runAgent({
       messages,
       llm,
@@ -103,6 +103,10 @@ export async function execute(job: Execution): Promise<TurnState> {
       files,
       update,
       evidence: job.evidence,
+      recording: {
+        active: !!job.beforeAction,
+        available: user.parts.some((p) => p.type === "data-page"),
+      },
       source: sourceOf(target),
       ...opts,
     });

@@ -50,7 +50,11 @@ export async function waitLoaded(tabId: number, signal: AbortSignal) {
 
 type Target = { tabId: number; documentId: string; url: string; title: string };
 
-export function createAgentPage(target: Target, signal: AbortSignal): AgentPage {
+export function createAgentPage(
+  target: Target,
+  signal: AbortSignal,
+  beforeAction?: (tabId: number) => Promise<void>,
+): AgentPage {
   const { tabId, documentId } = target;
   let editor = false;
 
@@ -137,6 +141,7 @@ export function createAgentPage(target: Target, signal: AbortSignal): AgentPage 
     write: Write = editor && step.do === "fill" ? "select" : "insert",
     waited = 0,
   ): Promise<Outcome> {
+    if (beforeAction) await beforeAction(tabId);
     if (step.do === "wait" && step.value) return waitFor(step.value);
     const wasLoading = (await statusOf(tabId)) === "loading";
     const result: Performed | PageFailure = await ask(

@@ -12,6 +12,14 @@ import type { ChangeNotice, ChatEvent, Command, Progress, Reply } from "../platf
 import type { TargetRead } from "../platform/settings";
 import { discardManual } from "../recording/serve";
 import { evidence, recipient } from "../recording/share";
+import {
+  actionNumber,
+  archive,
+  type Session,
+  sessionFor,
+  status,
+  verifyAction,
+} from "./recordings";
 import { subscription } from "./subscription";
 
 export const sourceOf = (target: Target): StateSource => ({
@@ -28,6 +36,7 @@ export type Execution = {
   /** What is in an attached file; undefined when it is no longer stored. */
   file(id: string): Promise<Blob | undefined>;
   evidence?(): string | undefined;
+  beforeAction?(tabId?: number): Promise<void>;
   progress(value: Progress): void;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
@@ -39,6 +48,7 @@ type Options = {
   notify(change: ChangeNotice): void;
   clearSelections(): Promise<void>;
   ping(): void;
+  badge?(text: string): void;
   summaryTitle(title: string): Promise<string>;
 };
 
@@ -114,6 +124,24 @@ function transition(answer: Answer, turn: TurnState, starts?: Map<number, number
 export function createRuntime(options: Options) {
   const { store, notify } = options;
   const runs = new Map<string, Run>();
+  const sessions = new Map<string, Session>();
+  function changed() {
+    options.badge?.(
+      [...sessions.values()].some((s) => !s.paused) ? "REC" : sessions.size ? "Ⅱ" : "",
+    );
+    notify({ recordings: true });
+  }
+  async function end(id: string, discard = false) {
+    const session = sessions.get(id);
+    if (!session) return;
+    sessions.delete(id);
+    changed();
+    if (discard) session.capture.stop();
+    else {
+      await archive(store, id, session);
+      notify({ recordings: true });
+    }
+  }
   const queues = new Map<string, Promise<unknown>>();
   let barrier: Promise<void> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -127,11 +155,16 @@ export function createRuntime(options: Options) {
   async function recover() {
     void store.sweepFiles().catch(() => undefined);
     for (const row of await store.list()) {
-      if (row.status !== "running") continue;
+      if (row.status !== "running" && row.status !== "waiting") continue;
       // Preserve an unreadable record for explicit deletion; do not block other chats.
       const chat = await store.get(row.id).catch(() => undefined);
       const last = lastAnswer(chat);
-      if (chat && last) await save(replace(chat, transition(last, { status: "interrupted" })));
+      if (!chat || !last) continue;
+      // A persisted ID is not permission to run a pending action in a new worker.
+      if (last.metadata.recordingId)
+        await save(replace(chat, transition(decide(last, { approved: false }), stopped)));
+      else if (row.status === "running")
+        await save(replace(chat, transition(last, { status: "interrupted" })));
     }
   }
 
@@ -161,6 +194,19 @@ export function createRuntime(options: Options) {
 
   async function finish(run: Run, turn: TurnState) {
     if (runs.get(run.chat.id) !== run) return;
+    const session = sessions.get(run.chat.id);
+    if (session) {
+      session.capture.pause();
+      session.paused = true;
+      if (turn.status === "waiting") changed();
+      else {
+        try {
+          await end(run.chat.id);
+        } catch {
+          turn = failed;
+        }
+      }
+    }
     const final = transition(
       turn.status === "stopped" ? decide(run.answer, { approved: false }) : run.answer,
       turn,
@@ -179,6 +225,7 @@ export function createRuntime(options: Options) {
     answer: Answer,
     target: Target,
     summary?: string,
+    session?: Session,
   ): Promise<Reply> {
     if (runs.size >= 3) return { ok: false, reason: "busy" };
     const { id } = chat;
@@ -201,16 +248,33 @@ export function createRuntime(options: Options) {
             : [];
       for (const { url } of pages) run.origins.add(new URL(url).origin);
     }
+    if (session) {
+      session.runId = answer.metadata.runId;
+      sessions.set(id, session);
+      changed();
+    }
     runs.set(id, run);
     timer ??= setInterval(options.ping, 20_000);
     try {
       await save(chat);
     } catch (error) {
       close(run);
+      await end(id, true);
       throw error;
     }
     const { signal } = run.abort;
+    const beforeAction = session
+      ? async (tabId?: number) => {
+          try {
+            await verifyAction(session, signal, tabId);
+          } catch (error) {
+            run.abort.abort();
+            throw error;
+          }
+        }
+      : undefined;
     const job: Execution = {
+      beforeAction,
       target,
       messages: chat.messages,
       signal,
@@ -219,7 +283,7 @@ export function createRuntime(options: Options) {
         if (signal.aborted) return;
         const text = summary;
         summary = undefined;
-        return text;
+        return text ?? session?.evidence();
       },
       onRead: (origin) => run.origins.add(origin),
       progress(value) {
@@ -251,11 +315,20 @@ export function createRuntime(options: Options) {
           await serial(id, async () => {
             if (!signal.aborted) await save(record);
           });
+          if (session && !signal.aborted) session.capture.step(actionNumber(parts));
         }
       },
     };
-    void options
-      .execute(job)
+    async function execute() {
+      if (session) {
+        if (!(await session.capture.start(signal)) || signal.aborted) return stopped;
+        session.started = true;
+        session.paused = false;
+        changed();
+      }
+      return options.execute(job);
+    }
+    void execute()
       .catch(() => failed)
       .then((turn) => serial(id, () => finish(run, signal.aborted ? stopped : turn)))
       .catch(() => undefined);
@@ -272,6 +345,7 @@ export function createRuntime(options: Options) {
     }
     if (cmd.type === "delete") {
       if (active) close(active);
+      await end(id);
       await store.delete(id);
       notify({ deleted: id });
       return ok();
@@ -297,8 +371,10 @@ export function createRuntime(options: Options) {
       const text = user.parts.find((part) => part.type === "text")?.text;
       if (!text || (user.metadata.kind === "summary" && (!page || user.metadata.mode !== "qa")))
         return failure;
-      if (chat && last?.metadata.turn.status === "waiting")
+      if (chat && last?.metadata.turn.status === "waiting") {
+        await end(id);
         chat = replace(chat, transition(decide(last, { approved: false }), stopped));
+      }
       chat ??= {
         id,
         version: 2,
@@ -318,6 +394,7 @@ export function createRuntime(options: Options) {
       if (!chat || !last || !turn || cmd.answerId !== last.id) return ok(turn);
       if (cmd.type === "stop") {
         if (turn.status !== "waiting" || cmd.runId !== last.metadata.runId) return ok(turn);
+        await end(id);
         await save(replace(chat, transition(decide(last, { approved: false }), stopped)));
         return ok(stopped);
       }
@@ -330,13 +407,25 @@ export function createRuntime(options: Options) {
           )
         )
           return ok(turn);
+        const recording = last.parts.find(
+          (p) =>
+            p.type === "tool-request_recording" &&
+            p.state === "approval-requested" &&
+            p.approval.id === cmd.approvalId,
+        );
+        if (!!cmd.capture !== (!!recording && cmd.approved)) return failure;
         const next = decide(last, cmd, cmd.approvalId);
+        if (recording && !cmd.approved && !sessions.has(id)) {
+          await save(replace(chat, transition(decide(next, { approved: false }), stopped)));
+          return ok(stopped);
+        }
         if (next.parts.some((p) => "state" in p && p.state === "approval-requested")) {
           await save(replace(chat, transition(next, turn)));
           return ok(turn);
         }
         parts = next.parts;
       } else {
+        if (last.metadata.recordingId) return failure;
         if (turn.status !== "interrupted" && !(turn.status === "failed" && turn.kind === "steps"))
           return ok(turn);
         if (last.metadata.mode === "agent") parts = last.parts;
@@ -405,11 +494,35 @@ export function createRuntime(options: Options) {
         turn: { status: "running" },
       },
     };
+    let session = sessions.get(id);
+    if (session && (session.answerId !== answer.id || session.recipient !== recipient(target)))
+      return failure;
+    if (cmd.type !== "send" && last?.metadata.recordingId && !session) return failure;
+    if (cmd.type !== "resume" && cmd.capture) {
+      if (cmd.capture.recipient !== recipient(target) || runs.size >= 3) return failure;
+      const proposed = sessionFor(
+        user,
+        cmd.capture,
+        answer.id,
+        (reason) => {
+          const current = sessions.get(id);
+          if (!current || current.answerId !== answer.id) return;
+          current.reason = reason;
+          runs.get(id)?.abort.abort();
+          void command({ type: "stop", id, answerId: answer.id, runId: current.runId });
+        },
+        session,
+      );
+      if (!proposed) return failure;
+      session = proposed;
+    }
+    if (session) answer.metadata.recordingId = session.recordingId;
     return start(
       { ...chat, status: "running", updatedAt: now, messages: [...chat.messages, answer] },
       answer,
       target,
       summary,
+      session,
     );
   }
 
@@ -418,18 +531,32 @@ export function createRuntime(options: Options) {
       barrier ??= recover();
       if (cmd.type === "running") {
         await barrier;
-        return { ok: true, running: [...runs.keys()] };
+        const recordings = Array.from(sessions, ([id, s]) => status(id, s));
+        return { ok: true, running: [...runs.keys()], ...(recordings.length && { recordings }) };
       }
       if (cmd.type !== "clear" && cmd.type !== "clear-recordings")
         return await serial(cmd.id, () => handle(cmd));
       const clearing = Promise.all([barrier, ...queues.values()]).then(async () => {
         if (cmd.type === "clear-recordings") {
           discardManual();
+          for (const id of [...sessions.keys()]) {
+            const run = runs.get(id);
+            run?.abort.abort();
+            await end(id, true);
+            if (run) await finish(run, stopped);
+            else {
+              const chat = await store.get(id);
+              const last = lastAnswer(chat);
+              if (chat && last)
+                await save(replace(chat, transition(decide(last, { approved: false }), stopped)));
+            }
+          }
           await store.clearRecordings();
           notify({ recordings: true });
           return;
         }
         for (const run of runs.values()) close(run);
+        for (const id of sessions.keys()) await end(id);
         await store.clear();
         await options.clearSelections();
         notify({ cleared: true });
