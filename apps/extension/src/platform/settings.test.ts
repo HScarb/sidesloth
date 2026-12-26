@@ -125,6 +125,7 @@ test("install and update delete the old single-provider keys", async () => {
   vi.spyOn(fakeBrowser.storage.local, "setAccessLevel").mockResolvedValue(undefined);
   vi.spyOn(fakeBrowser.sidePanel, "setPanelBehavior").mockResolvedValue(undefined);
   vi.spyOn(fakeBrowser.permissions.onRemoved, "addListener").mockImplementation(() => {});
+  vi.spyOn(fakeBrowser.permissions.onAdded, "addListener").mockImplementation(() => {});
   vi.spyOn(fakeBrowser.runtime.onConnect, "addListener").mockImplementation(() => {});
   Object.assign(fakeBrowser.scripting, {
     getRegisteredContentScripts: vi.fn(async () => []),
