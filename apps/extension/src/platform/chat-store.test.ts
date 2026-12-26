@@ -237,6 +237,9 @@ test("references track the current user parts and agent answers, separate from t
     ...answer,
     metadata: { ...answer.metadata, mode: "agent", recordingId: "r" },
   };
+  const bad = { ...agent, metadata: { ...agent.metadata, recordingId: "https://a.test/?secret" } };
+  await expect(store.put(conversation({ id: "bad", messages: [bad] }))).rejects.toThrow();
+  expect(await store.get("bad")).toBeUndefined();
   const chat = conversation({ id: "user", messages: [ref, { ...ref, id: "second" }] });
   await store.put(chat);
   await store.put(conversation({ id: "agent", messages: [agent] }));
@@ -298,6 +301,7 @@ test("recordings reject unexpected or unselected data before saving and after re
   const db = await openDB(name);
   try {
     await db.put("recordingRows", [{ ...record.rows[0], cookie: "forbidden" }], "r");
+    expect(await store.recordingRow("r")).toEqual((await store.recordings(1))[0]);
     await expect(store.recording("r")).rejects.toThrow();
     const header = await db.get("recordings", "r");
     await db.put("recordings", { ...header, origin: "https://a.test/?secret" });

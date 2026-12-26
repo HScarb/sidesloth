@@ -130,9 +130,11 @@ function references(messages: ChatMessage[]) {
   for (const { role, metadata, parts } of messages) {
     if (role === "user") {
       for (const part of parts) if (part.type === "data-recording") ids.add(part.data.id);
-    } else if ("recordingId" in metadata && metadata.recordingId) ids.add(metadata.recordingId);
+    } else if ("recordingId" in metadata && metadata.recordingId !== undefined) {
+      ids.add(metadata.recordingId);
+    }
   }
-  return [...ids];
+  return ids.size ? parseRecordingIds([...ids]) : [];
 }
 
 async function detach(tx: ChatWrite, id?: string) {
@@ -320,6 +322,7 @@ export function createChatStore(dbName = DB_NAME) {
     },
     /** Sources and references, excluding the placeholders left by removed recordings. */
     async conversationRecordings(id: string): Promise<string[]> {
+      if (!id) return []; // The empty index key means no source, not a conversation.
       const tx = (await connect()).transaction(["recordings", "recordingLinks"]);
       const history = tx.objectStore("recordings");
       const [sources, refs] = await Promise.all([
