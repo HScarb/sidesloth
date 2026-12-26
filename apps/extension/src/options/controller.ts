@@ -6,10 +6,9 @@ import { createDrafts } from "./drafts";
 import { createProbes } from "./probes";
 import { createOptionsState } from "./state";
 
-/** Deletes every conversation through the background's clear command. */
-export async function clearChats(): Promise<boolean> {
+async function clearData(type: "clear" | "clear-recordings"): Promise<boolean> {
   try {
-    const reply = replySchema.parse(await sendMessage("chat", { type: "clear" }));
+    const reply = replySchema.parse(await sendMessage("chat", { type }));
     return reply.ok;
   } catch {
     return false;
@@ -44,7 +43,7 @@ export function createOptions() {
     };
   });
 
-  return { ...store, ...drafts, ...probes, clearChats };
+  return { ...store, ...drafts, ...probes, clearData };
 }
 
 export type Options = ReturnType<typeof createOptions>;

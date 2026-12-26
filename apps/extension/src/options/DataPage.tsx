@@ -1,22 +1,28 @@
-import { type Component, createSignal, Show, useContext } from "solid-js";
+import { type Component, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { Icon } from "../ui/Icon";
 import { msg } from "../ui/i18n";
 import { OptionsContext } from "./controller";
 import { VideoSwitches } from "./VideoSwitches";
 
-/** "Conversations and data": the video summary switches, and deleting everything kept. */
+const sections = ["clear", "clear-recordings"] as const;
+type Section = (typeof sections)[number];
+
 export const DataPage: Component = () => {
   const options = useContext(OptionsContext);
-  const [confirming, setConfirming] = createSignal(false);
+  const [confirming, setConfirming] = createSignal<Section | null>(null);
   const [busy, setBusy] = createSignal(false);
 
-  const clear = async () => {
+  const clear = async (section: Section) => {
     setBusy(true);
-    const ok = await options.clearChats();
+    const ok = await options.clearData(section);
     if (options.isClosed()) return;
     setBusy(false);
-    setConfirming(false);
-    options.toast(msg(ok ? "options_cleared" : "options_clear_failed"));
+    setConfirming(null);
+    options.toast(
+      section === "clear"
+        ? msg(ok ? "options_cleared" : "options_clear_failed")
+        : msg(ok ? "options_recordings_cleared" : "options_recordings_failed"),
+    );
   };
 
   return (
@@ -27,45 +33,68 @@ export const DataPage: Component = () => {
       </header>
       <div class="work data-box">
         <VideoSwitches onError={() => options.toast(msg("options_video_failed"))} />
-        <div class="sec">
-          <div class="sec-head">
-            <h3>{msg("options_clear_title")}</h3>
-          </div>
-          <p class="hint data-hint">{msg("options_clear_hint")}</p>
-          <Show
-            when={confirming()}
-            fallback={
-              <button type="button" class="btn btn-secondary" onClick={() => setConfirming(true)}>
-                <Icon name="trash" size={15} />
-                {msg("options_clear_title")}
-              </button>
-            }
-          >
-            <div
-              class="confirm data-confirm"
-              role="alertdialog"
-              aria-label={msg("options_confirm")}
-            >
-              <p>{msg("options_clear_confirm")}</p>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                onClick={() => setConfirming(false)}
-              >
-                {msg("options_cancel")}
-              </button>
-              <button
-                type="button"
-                class="btn btn-danger btn-sm"
-                data-clear-all
-                disabled={busy()}
-                onClick={() => void clear()}
-              >
-                {msg("options_clear_all")}
-              </button>
-            </div>
-          </Show>
-        </div>
+        <For each={sections}>
+          {(section) => {
+            const chats = section === "clear";
+            const title = msg(chats ? "options_clear_title" : "options_recordings_title");
+            let cancel!: HTMLButtonElement;
+            let trigger!: HTMLButtonElement;
+            return (
+              <div class="sec">
+                <div class="sec-head">
+                  <h3>{title}</h3>
+                </div>
+                <p class="hint data-hint">
+                  {msg(chats ? "options_clear_hint" : "options_recordings_hint")}
+                </p>
+                <Show
+                  when={confirming() === section}
+                  fallback={
+                    <button
+                      ref={trigger}
+                      type="button"
+                      class="btn btn-secondary"
+                      disabled={busy()}
+                      onClick={() => {
+                        setConfirming(section);
+                        onSettled(() => cancel.focus());
+                      }}
+                    >
+                      <Icon name="trash" size={15} />
+                      {title}
+                    </button>
+                  }
+                >
+                  <div class="confirm data-confirm" role="alertdialog" aria-label={title}>
+                    <p>{msg(chats ? "options_clear_confirm" : "options_recordings_confirm")}</p>
+                    <button
+                      ref={cancel}
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      disabled={busy()}
+                      onClick={() => {
+                        setConfirming(null);
+                        onSettled(() => trigger.focus());
+                      }}
+                    >
+                      {msg("options_cancel")}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger btn-sm"
+                      data-clear-all={chats ? "" : undefined}
+                      data-clear-recordings={chats ? undefined : ""}
+                      disabled={busy()}
+                      onClick={() => void clear(section)}
+                    >
+                      {msg("options_clear_all")}
+                    </button>
+                  </div>
+                </Show>
+              </div>
+            );
+          }}
+        </For>
       </div>
     </>
   );
