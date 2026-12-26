@@ -161,6 +161,17 @@ superseded-by: none
 [主线 CI](https://github.com/HScarb/sidesloth/actions/runs/51287091930)在 `1530fa1` 的 E2E 有两项失败，bench 被跳过。实施前重新核对，不把已有失败当通过。
 后台当时为 343.22/360 kB gzip；[现有门槛](../../bench/gates.ts)不放宽：侧栏 <200 kB gzip、冷启动 P95 ≤300 ms、输入到绘制 P95 ≤64 ms、录制引入的网页长任务为零。新注入产物单独计量。增强失败时可停用增强，不影响普通会话和已保存的脱敏结果。
 
+### 阶段 0 实测 · 2026-12-26
+
+`extension/api-recording`，本地 Windows、Node 24.12.0，干净提交 `3d8e92e`，基线 `1530fa1`。
+[Playwright 用例](../../apps/extension/e2e/recording/recording.spec.ts)单独构建一个只允许访问 `127.0.0.1` 的临时 MV3 扩展。复现：`pnpm exec playwright test apps/extension/e2e/recording --workers=1`。**这不是正式扩展的录制入口。**
+
+- 标准路径：服务端收到的请求与测试操作相符。一次刷新后，目标页的两次 POST 分别得到 `page: 1` 和 `page: 2`，分类与分页大小不变；另有一条 XHR。另一窗口、iframe、不同端口的请求均未进入结果。关闭刷新开关，连续启停 20 次后未留网络监听。没有额外的站点请求。
+- 覆盖缺口：测试驱动等待加载和首个请求结束，再核验新文档。服务端看到初始化请求，录制结果没有；这是当前绑定时机的限制，**不是浏览器必然漏掉首屏**。本次只认测试站两个路径和有限字段，[投影测试](../../apps/extension/src/recording/timeline.test.ts)覆盖 64 种选项，不代表任意站点都能安全采集。
+- [增强实验](../../apps/extension/e2e/recording/schema.spec.ts)：只看页面自己调用 `Response.json()` 解析后的第一个合格结构，两个允许字段可区分 `array/number` 和 `null/string`，不复制流、不保留值。重复读取、解析失败和取消的结果与无增强时一致；停止后还原原函数。它会多一次 Promise 回调，未证明时序透明；不覆盖 XHR 响应、文本解析或未读响应。**不开放详细采集。**
+- `pnpm check`、`pnpm test`（538）、`pnpm build`、`pnpm test:e2e`（89，含 6 条实验用例）、`pnpm size`、`pnpm bench` 通过，`pnpm bench:memory` 完成三轮。生产包后台 343.22 kB、侧栏 95.88 kB gzip；冷启动 P95 54.4 ms，输入到绘制 P95 48 ms。生产包不含实验，以上不是对录制开销的测量。
+- 未验收：可选权限申请与撤销、Chrome / Edge 手动操作、后台中断和长时间静置、增强层并发和慢消费下的峰值内存、页面长任务及完整时序。生产接入仍受下方未决项约束。
+
 ## 参考
 
 - [v1 设计](2026-12-16-v1-design.md) §1、§2、§9；[后台执行](2026-12-21-background-agent-runtime.md)；[附件](2026-12-22-composer-attachments.md)；[后台对话与 Agent](../subsystems/agent-runtime.md)。
