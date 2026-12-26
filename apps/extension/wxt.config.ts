@@ -22,6 +22,7 @@ export default defineConfig({
       "contextMenus",
       "favicon",
     ],
+    optional_permissions: ["webRequest"],
     host_permissions: ["<all_urls>"],
   },
 });
