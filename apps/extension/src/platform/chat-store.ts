@@ -1,10 +1,18 @@
 import type { ChatMessage } from "@sidesloth/core";
 import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB } from "idb";
 import * as z from "zod/mini";
+import {
+  parseRecording,
+  parseRecordingIds,
+  parseRecordingRow,
+  type Recording,
+  type RecordingRow,
+} from "../recording/archive";
 import { messageSchema } from "./chat-schema";
 
 export const DB_NAME = "sidesloth";
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
+const RECORDING_BYTES = 100 * 1024 * 1024;
 /** The format of one conversation record; the database may gain stores without changing it. */
 const RECORD_VERSION = 2;
 export const MAX_CONVERSATIONS = 300;
@@ -39,6 +47,18 @@ export type StoredFile = {
 };
 
 interface ChatDB extends DBSchema {
+  recordings: {
+    key: string;
+    value: RecordingRow & { bytes: number; conversationId: string };
+    indexes: {
+      list: [number, string, number, string, string, number, string[], string];
+      source: string;
+    };
+  };
+  // Source changes never read or rewrite the request timelines.
+  recordingRows: { key: string; value: Recording["rows"] };
+  // Derived from messages, including references whose recording has been deleted.
+  recordingLinks: { key: string; value: string[]; indexes: { recording: string } };
   conversations: {
     key: string;
     value: Conversation;
@@ -82,13 +102,52 @@ function upgrade(db: IDBPDatabase<ChatDB>, oldVersion: number) {
     store.createIndex("conversation", "conversationId");
     store.createIndex("age", ["createdAt", "bytes"]);
   }
+  if (oldVersion < 4) {
+    const history = db.createObjectStore("recordings", { keyPath: "id" });
+    history.createIndex("list", [
+      "createdAt",
+      "id",
+      "bytes",
+      "origin",
+      "reason",
+      "count",
+      "fields",
+      "conversationId",
+    ]);
+    history.createIndex("source", "conversationId");
+    db.createObjectStore("recordingRows");
+    db.createObjectStore("recordingLinks").createIndex("recording", "", { multiEntry: true });
+  }
 }
 
-const BOTH = ["conversations", "attachments"] as const;
-type Both = IDBPTransaction<ChatDB, typeof BOTH, "readwrite">;
+const CHATS = ["conversations", "attachments", "recordingLinks"] as const;
+const CHAT_WRITE = [...CHATS, "recordings"] as const;
+const ARCHIVE = ["recordings", "recordingRows"] as const;
+type ChatWrite = IDBPTransaction<ChatDB, typeof CHAT_WRITE, "readwrite">;
 
-async function remove(tx: Both, id: string) {
+function references(messages: ChatMessage[]) {
+  const ids = new Set<string>();
+  for (const { role, metadata, parts } of messages) {
+    if (role === "user") {
+      for (const part of parts) if (part.type === "data-recording") ids.add(part.data.id);
+    } else if ("recordingId" in metadata && metadata.recordingId) ids.add(metadata.recordingId);
+  }
+  return [...ids];
+}
+
+async function detach(tx: ChatWrite, id?: string) {
+  const source = tx.objectStore("recordings").index("source");
+  let cursor = await source.openCursor(id ?? IDBKeyRange.lowerBound("", true));
+  while (cursor) {
+    await cursor.update({ ...cursor.value, conversationId: "" });
+    cursor = await cursor.continue();
+  }
+}
+
+async function remove(tx: ChatWrite, id: string) {
   await tx.objectStore("conversations").delete(id);
+  await tx.objectStore("recordingLinks").delete(id);
+  await detach(tx, id);
   const files = tx.objectStore("attachments");
   for (const key of await files.index("conversation").getAllKeys(id)) await files.delete(key);
 }
@@ -124,10 +183,15 @@ export function createChatStore(dbName = DB_NAME) {
     async put(record: Conversation) {
       if (record.messages.length === 0) return;
       const header = headerSchema.parse(record);
-      const tx = (await connect()).transaction(BOTH, "readwrite");
+      const tx = (await connect()).transaction(CHAT_WRITE, "readwrite");
       const save = async () => {
         const store = tx.objectStore("conversations");
-        await store.put({ ...header, messages: record.messages });
+        const links = tx.objectStore("recordingLinks");
+        const ids = references(record.messages);
+        await Promise.all([
+          store.put({ ...header, messages: record.messages }),
+          ids.length ? links.put(ids, header.id) : links.delete(header.id),
+        ]);
         const index = store.index("list");
         let extra = (await index.count()) - MAX_CONVERSATIONS;
         if (extra <= 0) return;
@@ -153,12 +217,121 @@ export function createChatStore(dbName = DB_NAME) {
       return rows;
     },
     async delete(id: string) {
-      const tx = (await connect()).transaction(BOTH, "readwrite");
+      const tx = (await connect()).transaction(CHAT_WRITE, "readwrite");
       await Promise.all([remove(tx, id), tx.done]);
     },
     async clear() {
-      const tx = (await connect()).transaction(BOTH, "readwrite");
-      await Promise.all([...BOTH.map((name) => tx.objectStore(name).clear()), tx.done]);
+      const tx = (await connect()).transaction(CHAT_WRITE, "readwrite");
+      await Promise.all([
+        ...CHATS.map((name) => tx.objectStore(name).clear()),
+        detach(tx),
+        tx.done,
+      ]);
+    },
+    async saveRecording(record: Recording) {
+      const checked = parseRecording(record);
+      // The archive schema permits only ASCII. 500 bounded rows fit below the 5 MiB cap.
+      const bytes = JSON.stringify(checked).length;
+      const { rows, conversationId, ...header } = checked;
+      const tx = (await connect()).transaction([...ARCHIVE, "conversations"] as const, "readwrite");
+      const save = async () => {
+        const history = tx.objectStore("recordings");
+        const details = tx.objectStore("recordingRows");
+        const source =
+          conversationId && (await tx.objectStore("conversations").getKey(conversationId));
+        await Promise.all([
+          history.add({ ...header, count: rows.length, bytes, conversationId: source ?? "" }),
+          details.add(rows, header.id),
+        ]);
+        let left = RECORDING_BYTES;
+        let cursor = await history.index("list").openKeyCursor(null, "prev");
+        while (cursor) {
+          left -= cursor.key[2];
+          if (left < 0) {
+            await history.delete(cursor.primaryKey);
+            await details.delete(cursor.primaryKey);
+          }
+          cursor = await cursor.continue();
+        }
+      };
+      await Promise.all([save(), tx.done]);
+    },
+    async recording(id: string): Promise<Recording | undefined> {
+      const tx = (await connect()).transaction(ARCHIVE);
+      const raw = await tx.objectStore("recordings").get(id);
+      if (raw === undefined) return undefined;
+      const { count, ...header } = parseRecordingRow(raw);
+      const rows = await tx.objectStore("recordingRows").get(id);
+      if (rows?.length !== count) throw new Error("Incomplete recording");
+      return parseRecording({ ...header, rows });
+    },
+    async recordingRow(id: string): Promise<RecordingRow | undefined> {
+      const raw = await (await connect()).get("recordings", id);
+      return raw === undefined ? undefined : parseRecordingRow(raw);
+    },
+    async recordings(limit: number, offset = 0): Promise<RecordingRow[]> {
+      if (
+        !Number.isSafeInteger(limit) ||
+        limit < 0 ||
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        offset > 0xffffffff
+      )
+        throw new RangeError("Invalid recording page");
+      const page: RecordingRow[] = [];
+      if (limit === 0) return page;
+      const tx = (await connect()).transaction("recordings");
+      let cursor = await tx.store.index("list").openKeyCursor(null, "prev");
+      if (cursor && offset) cursor = await cursor.advance(offset);
+      while (cursor) {
+        const [createdAt, id, bytes, origin, reason, count, fields, conversationId] = cursor.key;
+        page.push(
+          parseRecordingRow({
+            createdAt,
+            id,
+            bytes,
+            origin,
+            reason,
+            count,
+            fields,
+            conversationId,
+          }),
+        );
+        if (page.length === limit) break;
+        cursor = await cursor.continue();
+      }
+      return page;
+    },
+    async deleteRecording(id: string) {
+      const tx = (await connect()).transaction(ARCHIVE, "readwrite");
+      await Promise.all([...ARCHIVE.map((name) => tx.objectStore(name).delete(id)), tx.done]);
+    },
+    async clearRecordings() {
+      const tx = (await connect()).transaction(ARCHIVE, "readwrite");
+      await Promise.all([...ARCHIVE.map((name) => tx.objectStore(name).clear()), tx.done]);
+    },
+    /** References only. The original source, if any, is on the recording header. */
+    async recordingConversations(id: string): Promise<string[]> {
+      const tx = (await connect()).transaction(["recordings", "recordingLinks"]);
+      if (!(await tx.objectStore("recordings").getKey(id))) return [];
+      return parseRecordingIds(
+        await tx.objectStore("recordingLinks").index("recording").getAllKeys(id),
+      );
+    },
+    /** Sources and references, excluding the placeholders left by removed recordings. */
+    async conversationRecordings(id: string): Promise<string[]> {
+      const tx = (await connect()).transaction(["recordings", "recordingLinks"]);
+      const history = tx.objectStore("recordings");
+      const [sources, refs] = await Promise.all([
+        history.index("source").getAllKeys(id),
+        tx.objectStore("recordingLinks").get(id),
+      ]);
+      const ids = new Set(parseRecordingIds(sources));
+      const live = await Promise.all(
+        parseRecordingIds(refs ?? []).map((key) => history.getKey(key)),
+      );
+      for (const key of live) if (key) ids.add(key);
+      return [...ids];
     },
     /** Stores a message's files, then drops the oldest ones over the total. */
     async addFiles(conversationId: string, files: readonly { id: string; blob: Blob }[]) {
@@ -186,7 +359,7 @@ export function createChatStore(dbName = DB_NAME) {
     },
     /** Files whose message was never saved, such as when the browser quit in between. */
     async sweepFiles() {
-      const tx = (await connect()).transaction(BOTH, "readwrite");
+      const tx = (await connect()).transaction(["conversations", "attachments"], "readwrite");
       const sweep = async () => {
         const files = tx.objectStore("attachments");
         const young = IDBKeyRange.lowerBound([Date.now() - ORPHAN_MS, 0]);

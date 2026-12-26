@@ -3,6 +3,7 @@ import { Blob as NodeBlob } from "node:buffer";
 import type { ChatMessage } from "@sidesloth/core";
 import { openDB } from "idb";
 import { expect, test, vi } from "vitest";
+import type { Recording } from "../recording/archive";
 import { messageSchema, partSchema, turnSchema } from "./chat-schema";
 import {
   type Conversation,
@@ -82,8 +83,8 @@ test("opening a v1 database replaces both old stores with the current ones", asy
   await store.put(conversation());
   const upgraded = await openDB(name);
   try {
-    expect(upgraded.version).toBe(3);
-    expect([...upgraded.objectStoreNames]).toEqual(["attachments", "conversations"]);
+    expect(upgraded.version).toBe(4);
+    expect(upgraded.objectStoreNames.contains("messages")).toBe(false);
     expect(await upgraded.getAllKeys("conversations")).toEqual(["c"]);
     expect(
       await upgraded.getAllKeysFromIndex("conversations", "list", [
@@ -114,6 +115,196 @@ test("opening a v2 database keeps every conversation", async () => {
   expect(await store.get("c")).toEqual(conversation());
   await store.addFiles("c", [{ id: "f", blob: blobOf("x") }]);
   expect(await (await store.file("f"))?.text()).toBe("x");
+});
+
+function recording(id = "r", createdAt = 1): Recording {
+  return {
+    id,
+    createdAt,
+    origin: "https://a.test",
+    fields: ["query"],
+    reason: "stopped",
+    rows: [
+      { phase: "operation", method: "GET", path: "/api", at: 0, status: 200, query: { page: 2 } },
+    ],
+  };
+}
+
+test("upgrading a populated v3 database keeps v2 chats, the history index and attached bytes", async () => {
+  const name = freshName();
+  const old = await openDB(name, 3, {
+    upgrade(db) {
+      const chats = db.createObjectStore("conversations", { keyPath: "id" });
+      chats.createIndex("list", ["updatedAt", "status", "title", "host"]);
+      const files = db.createObjectStore("attachments", { keyPath: "id" });
+      files.createIndex("conversation", "conversationId");
+      files.createIndex("age", ["createdAt", "bytes"]);
+    },
+  });
+  const chat = conversation();
+  await old.put("conversations", chat);
+  await old.put("attachments", {
+    id: "f",
+    conversationId: "c",
+    createdAt: 1,
+    bytes: 1,
+    blob: blobOf("x"),
+  });
+  old.close();
+  const store = createChatStore(name);
+  expect(await store.get("c")).toEqual(chat);
+  expect(await store.list()).toMatchObject([{ id: "c", title: chat.title }]);
+  expect(await (await store.file("f"))?.text()).toBe("x");
+  const upgraded = await openDB(name);
+  try {
+    expect(upgraded.version).toBe(4);
+    expect(await upgraded.get("conversations", "c")).toEqual(chat);
+  } finally {
+    upgraded.close();
+  }
+  await store.saveRecording(recording());
+  expect(await store.recording("r")).toEqual(recording());
+  await store.delete("c");
+  expect(await store.file("f")).toBeUndefined();
+});
+
+test("recordings paginate by completion using only index keys, without making an empty chat", async () => {
+  const store = createChatStore(freshName());
+  await store.saveRecording({ ...recording(), conversationId: "unsent" });
+  expect(await store.list()).toEqual([]);
+  expect(await store.recording("r")).toEqual(recording());
+  expect(await store.conversationRecordings("")).toEqual([]);
+  await store.put(conversation());
+  await store.saveRecording({ ...recording("new", 3), conversationId: "c" });
+  await store.saveRecording(recording("middle", 2));
+  const reads = [
+    vi.spyOn(IDBObjectStore.prototype, "get"),
+    vi.spyOn(IDBObjectStore.prototype, "getAll"),
+    vi.spyOn(IDBObjectStore.prototype, "openCursor"),
+    vi.spyOn(IDBIndex.prototype, "openCursor"),
+    vi.spyOn(IDBIndex.prototype, "getAll"),
+  ];
+  try {
+    expect(await store.recordings(1)).toEqual([
+      { ...recording("new", 3), rows: undefined, count: 1, conversationId: "c" },
+    ]);
+    expect((await store.recordings(2, 1)).map((r) => r.id)).toEqual(["middle", "r"]);
+    expect(await store.recordings(2, 3)).toEqual([]);
+    expect(await store.recordings(0)).toEqual([]);
+    await expect(store.recordings(-1)).rejects.toThrow();
+    await expect(store.recordings(1, 0.5)).rejects.toThrow();
+    for (const read of reads) expect(read).not.toHaveBeenCalled();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("chat deletion, capacity eviction and clear unlink sources without touching request data", async () => {
+  const store = createChatStore(freshName());
+  for (const id of ["old", "gone", "kept"]) {
+    await store.put(conversation({ id, updatedAt: id === "old" ? 1 : 2 }));
+    await store.saveRecording({ ...recording(id), conversationId: id });
+  }
+  await store.delete("gone");
+  expect(await store.recording("gone")).toEqual(recording("gone"));
+  for (let i = 0; i < MAX_CONVERSATIONS - 1; i++)
+    await store.put(conversation({ id: `n${i}`, updatedAt: i + 10 }));
+  expect(await store.recording("old")).toEqual(recording("old"));
+  expect((await store.recording("kept"))?.conversationId).toBe("kept");
+  await store.clear();
+  expect(await store.recording("kept")).toEqual(recording("kept"));
+  expect((await store.recordings(3)).map((r) => r.conversationId)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+test("references track the current user parts and agent answers, separate from the source", async () => {
+  const store = createChatStore(freshName());
+  await store.put(conversation());
+  await store.saveRecording({ ...recording(), conversationId: "c" });
+  expect(await store.recordingConversations("r")).toEqual([]);
+  expect(await store.conversationRecordings("c")).toEqual(["r"]);
+  const ref: ChatMessage = {
+    ...question,
+    parts: [
+      { type: "text", text: "why?" },
+      { type: "data-recording", data: { id: "r" } },
+    ],
+  };
+  const agent: ChatMessage = {
+    ...answer,
+    metadata: { ...answer.metadata, mode: "agent", recordingId: "r" },
+  };
+  const chat = conversation({ id: "user", messages: [ref, { ...ref, id: "second" }] });
+  await store.put(chat);
+  await store.put(conversation({ id: "agent", messages: [agent] }));
+  expect((await store.recordingConversations("r")).sort()).toEqual(["agent", "user"]);
+  expect(await store.conversationRecordings("user")).toEqual(["r"]);
+  await store.put(conversation({ id: "agent" }));
+  expect(await store.recordingConversations("r")).toEqual(["user"]);
+  await store.delete("c");
+  expect(await store.recordingConversations("r")).toEqual(["user"]);
+  await store.deleteRecording("r");
+  expect(await store.recordingConversations("r")).toEqual([]);
+  expect(await store.conversationRecordings("user")).toEqual([]);
+  expect(await store.get("user")).toEqual(chat);
+});
+
+test("recordings over 100 MiB evict the earliest completion, not the earliest insert or read", async () => {
+  const name = freshName();
+  const store = createChatStore(name);
+  await store.saveRecording(recording("second", 2));
+  await store.saveRecording(recording("first", 1));
+  const db = await openDB(name);
+  try {
+    for (const id of ["first", "second"]) {
+      const header = await db.get("recordings", id);
+      await db.put("recordings", { ...header, bytes: 50 * 1024 * 1024 });
+    }
+    expect(await store.recording("first")).toBeDefined();
+    await store.saveRecording(recording("third", 3));
+    expect(await store.recording("first")).toBeUndefined();
+    expect(await db.getAllKeys("recordingRows")).toEqual(["second", "third"]);
+    expect((await store.recordings(5)).map((r) => r.id)).toEqual(["third", "second"]);
+  } finally {
+    db.close();
+  }
+});
+
+test("a clear or deletion queued behind an unfinished save cannot be undone by that save", async () => {
+  const store = createChatStore(freshName());
+  await store.put(conversation());
+  await store.addFiles("c", [{ id: "f", blob: blobOf("x") }]);
+  await Promise.all([
+    store.saveRecording({ ...recording(), conversationId: "c" }),
+    store.clearRecordings(),
+  ]);
+  expect(await store.recording("r")).toBeUndefined();
+  expect(await store.get("c")).toEqual(conversation());
+  expect(await (await store.file("f"))?.text()).toBe("x");
+  await Promise.all([store.saveRecording(recording("other")), store.deleteRecording("other")]);
+  expect(await store.recordings(1)).toEqual([]);
+});
+
+test("recordings reject unexpected or unselected data before saving and after reading", async () => {
+  const name = freshName();
+  const store = createChatStore(name);
+  const record = recording();
+  await expect(store.saveRecording({ ...record, fields: [] })).rejects.toThrow();
+  expect(await store.recordings(1)).toEqual([]);
+  await store.saveRecording(record);
+  const db = await openDB(name);
+  try {
+    await db.put("recordingRows", [{ ...record.rows[0], cookie: "forbidden" }], "r");
+    await expect(store.recording("r")).rejects.toThrow();
+    const header = await db.get("recordings", "r");
+    await db.put("recordings", { ...header, origin: "https://a.test/?secret" });
+    await expect(store.recordings(1)).rejects.toThrow();
+  } finally {
+    db.close();
+  }
 });
 
 test("files go with their conversation: deleted, pushed out by newer ones, or all cleared", async () => {

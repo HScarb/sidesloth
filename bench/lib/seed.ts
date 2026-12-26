@@ -105,13 +105,32 @@ export function seed(page: Page, messages: ChatMessage[], count = 1) {
       };
       const key = `panel:conversation:${(await chrome.windows.getCurrent()).id}`;
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("sidesloth", 3);
-        request.onupgradeneeded = () => {
-          const store = request.result.createObjectStore("conversations", { keyPath: "id" });
-          store.createIndex("list", ["updatedAt", "status", "title", "host"]);
-          const files = request.result.createObjectStore("attachments", { keyPath: "id" });
-          files.createIndex("conversation", "conversationId");
-          files.createIndex("age", ["createdAt", "bytes"]);
+        const request = indexedDB.open("sidesloth", 4);
+        request.onupgradeneeded = ({ oldVersion }) => {
+          const db = request.result;
+          if (oldVersion < 2) {
+            const store = db.createObjectStore("conversations", { keyPath: "id" });
+            store.createIndex("list", ["updatedAt", "status", "title", "host"]);
+          }
+          if (oldVersion < 3) {
+            const files = db.createObjectStore("attachments", { keyPath: "id" });
+            files.createIndex("conversation", "conversationId");
+            files.createIndex("age", ["createdAt", "bytes"]);
+          }
+          const history = db.createObjectStore("recordings", { keyPath: "id" });
+          history.createIndex("list", [
+            "createdAt",
+            "id",
+            "bytes",
+            "origin",
+            "reason",
+            "count",
+            "fields",
+            "conversationId",
+          ]);
+          history.createIndex("source", "conversationId");
+          db.createObjectStore("recordingRows");
+          db.createObjectStore("recordingLinks").createIndex("recording", "", { multiEntry: true });
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
