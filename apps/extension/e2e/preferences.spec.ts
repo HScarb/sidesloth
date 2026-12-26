@@ -65,6 +65,12 @@ test("the largest text fits a 320 px panel without scrolling sideways", async ({
         .map((el) => el.outerHTML.slice(0, 120)),
     );
   expect(await overflow(panelTab)).toEqual([]);
+  await panelTab.locator("[data-add]").focus();
+  await panelTab.keyboard.press("Tab");
+  const record = panelTab.locator("[data-record]");
+  await expect(record).toBeFocused();
+  await expect(record.locator("span")).toBeVisible();
+  expect(await overflow(panelTab)).toEqual([]);
   await options.setViewportSize({ width: 400, height: 700 });
   expect(await overflow(options)).toEqual([]);
 });

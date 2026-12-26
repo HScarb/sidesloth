@@ -168,7 +168,36 @@
   .model-menu {
     @apply absolute bottom-[calc(100%+6px)] left-0 z-20 grid w-64 max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-divider bg-input p-1 text-[0.8125rem] shadow-lg;
   }
+}
 
+/* Anchor both menus to the whole toolbar when the trigger is too far right. */
+@media (width < 36rem) {
+  span:has(> :is([data-mode-menu], [data-model-menu])) {
+    position: static;
+  }
+
+  .model-menu {
+    max-width: 100%;
+  }
+
+  [data-model-list] {
+    right: 0;
+    left: auto;
+  }
+}
+
+@media (width < 24rem) {
+  :is([data-add], [data-record]) {
+    width: 30px;
+  }
+
+  [data-mode-menu] > span,
+  [data-model-menu] .effort-tag {
+    display: none;
+  }
+}
+
+@layer components {
   .menu-label {
     @apply px-2 pt-1.5 pb-0.5 text-xs text-muted;
   }
