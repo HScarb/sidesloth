@@ -3,7 +3,7 @@ import type { AssistantModelMessage, ModelMessage, ToolModelMessage, ToolUIPart 
 import { estimateTokens, MEDIA_TOKENS } from "./budget";
 import type { ChatMessage, ChatPart, Excerpt, PageContext, Source, StateSource } from "./chat";
 import { type Files, filesOf, withFiles } from "./files";
-import { attribute, summaryRequest, withExcerpts } from "./prompts";
+import { attribute, summaryRequest, videoQuestion, withExcerpts } from "./prompts";
 import { actOutput, withoutPage } from "./tools/record";
 import { changesPages, isToolType } from "./tools/table";
 import type { Turn } from "./types";
@@ -186,6 +186,7 @@ function project(
   parts: ChatPart[],
   source: StateSource | undefined,
   files: Files,
+  videoSummary?: string,
 ) {
   const result: ModelMessage[] = [];
   const logs = messages.map((message, i) => (i === messages.length - 1 ? parts : message.parts));
@@ -208,7 +209,13 @@ function project(
           tags.join(""),
           filesOf(message),
           files,
-          withExcerpts(messageText(message), excerptsOf(message)),
+          withExcerpts(
+            videoQuestion(
+              messageText(message),
+              index === messages.length - 2 ? videoSummary : undefined,
+            ),
+            excerptsOf(message),
+          ),
         ),
       });
       continue;
@@ -310,8 +317,9 @@ export function contextFor(
   system: string,
   source?: StateSource,
   files: Files = new Map(),
+  videoSummary?: string,
 ) {
-  const context = project(messages, parts, source, files);
+  const context = project(messages, parts, source, files, videoSummary);
   let media = 0;
   const text = JSON.stringify(context.messages, (_, value) => {
     if (value?.type !== "file") return value;

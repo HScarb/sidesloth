@@ -6,7 +6,7 @@ import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState }
 import { createCitationRewriter } from "./citations";
 import type { Files } from "./files";
 import { completedParts, contextFor, isCall, stripProviderState } from "./projection";
-import { agentSystem, recordingEvidence, withInstructions } from "./prompts";
+import { agentSystem, recordingEvidence, VIDEO_CONTEXT_RULE, withInstructions } from "./prompts";
 import { repairInput, type ToolType, validInput } from "./tools/table";
 import type { OutputLang } from "./types";
 
@@ -28,6 +28,7 @@ type AgentRequest = {
   files?: Files;
   /** Returns newly authorized recording data once per model step. */
   evidence?: () => string | undefined;
+  videoSummary?: string;
   recording?: Recording;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
@@ -169,13 +170,17 @@ async function run({
   source,
   files,
   evidence,
+  videoSummary,
   recording,
   update,
 }: AgentRequest): Promise<TurnState> {
   const answer = messages.at(-1);
   if (answer?.role !== "assistant" || !("calls" in answer.metadata))
     throw new Error("Missing running answer");
-  const system = withInstructions(agentSystem(outputLang), instructions);
+  const system = withInstructions(
+    agentSystem(outputLang) + (videoSummary ? VIDEO_CONTEXT_RULE : ""),
+    instructions,
+  );
   const runtime = agentTools({ tabs, messages, signal, recording });
   let calls = answer.metadata.calls;
   let parts = completedParts(isolateRecording(answer.parts), true);
@@ -196,7 +201,7 @@ async function run({
   await settle();
   if (signal.aborted) return stopped;
   if (waiting()) return { status: "waiting" };
-  const view = (shown = parts) => contextFor(messages, shown, system, source, files);
+  const view = (shown = parts) => contextFor(messages, shown, system, source, files, videoSummary);
   /** Clears all that was read so far for good; false when that frees nothing. */
   const clear = async () => {
     const marked: ChatPart[] = [...parts, { type: "data-trimmed", data: null }];
@@ -240,7 +245,11 @@ async function run({
       if (signal.aborted) continue;
       const next = read(event.parts);
       // Hidden reasoning and signatures can depend on data we must not replay.
-      written = uniqueIds(data ? stripProviderState(next) : next, base, calls.length);
+      written = uniqueIds(
+        data || videoSummary ? stripProviderState(next) : next,
+        base,
+        calls.length,
+      );
       await update(runtime.annotate([...base, ...written]), calls, false);
     }
     if (signal.aborted || call?.outcome === "cancelled") return stopped;
