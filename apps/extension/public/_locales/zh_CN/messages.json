@@ -361,12 +361,7 @@
   "history_recording_segment": { "message": "录制分段" },
   "history_recording_step": { "message": "可能相关的动作步骤" },
   "history_recording_unlinked": { "message": "未关联动作" },
-  "history_recording_select": {
-    "message": "选择本轮要发送的请求（最多 20 条）。请先检查原文中的私人信息，点击发送消息后才会发出。"
-  },
   "history_recording_preview": { "message": "请求原文预览，接收方" },
-  "history_recording_attach": { "message": "将所选请求加入草稿" },
-  "history_recording_limit": { "message": "预览不能超过 20 条请求或 8,192 个字符。请减少选择。" },
   "history_recording_rejected": { "message": "无法加入草稿，请检查草稿和所选模型后重试。" },
   "record_open": { "message": "录制 API 请求" },
   "record_stop": { "message": "停止录制" },
@@ -493,7 +488,65 @@
   "record_file": { "message": "未录制文件内容" },
   "record_export": { "message": "下载 JSON" },
   "record_empty": { "message": "未观察到符合条件的请求。缓存请求可能未被记录。" },
-  "record_endpoints": { "message": "接口汇总" },
+  "record_detail": { "message": "请求详情" },
+  "record_detail_close": { "message": "关闭详情" },
+  "record_detail_expand": { "message": "展开详情" },
+  "record_detail_restore": { "message": "恢复分栏" },
+  "record_detail_check": { "message": "选择当前请求" },
+  "record_prev_request": { "message": "上一条请求" },
+  "record_next_request": { "message": "下一条请求" },
+  "record_copy_raw": { "message": "复制请求原文" },
+  "record_general": { "message": "常规" },
+  "record_payload": { "message": "载荷" },
+  "record_headers": { "message": "标头" },
+  "record_raw": { "message": "原文" },
+  "record_url": { "message": "请求 URL" },
+  "record_method": { "message": "方法" },
+  "record_status": { "message": "状态" },
+  "record_start_time": { "message": "起始时间" },
+  "record_duration": { "message": "耗时" },
+  "record_not_recorded": { "message": "未采集" },
+  "record_selected_count": {
+    "message": "已选 $COUNT$ 条",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "record_select_all": {
+    "message": "全选 $COUNT$ 条",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "record_preview_text": { "message": "原文预览" },
+  "record_cite": { "message": "引用到对话" },
+  "record_cite_current": { "message": "引用此请求" },
+  "record_cite_batches": { "message": "分批引用" },
+  "record_batch_hint": {
+    "message": "每批最多 20 条、8,192 字符。核对后选择一批加入草稿，不会自动发送。"
+  },
+  "record_cite_batch": { "message": "引用本批" },
+  "record_row_oversize": {
+    "message": "$ROW$ 单条超过 8,192 字符，无法引用。",
+    "placeholders": { "row": { "content": "$1" } }
+  },
+  "record_replace_confirm": { "message": "替换草稿中已有的录制？已输入的文字会保留。" },
+  "record_replace": { "message": "替换录制" },
+  "record_select_page": { "message": "全选本页" },
+  "record_search": { "message": "筛选名称或 URL" },
+  "record_name": { "message": "名称" },
+  "record_waterfall": { "message": "瀑布图" },
+  "record_no_matches": { "message": "没有匹配的请求" },
+  "record_reset_filters": { "message": "清除筛选" },
+  "record_page_size": { "message": "每页条数" },
+  "record_per_page": {
+    "message": "$COUNT$ 条/页",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "record_jump": { "message": "跳至" },
+  "record_request_count": {
+    "message": "$COUNT$ 个请求",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "record_export_confirm": { "message": "导出整段录制？筛选和勾选不影响导出范围。" },
+  "record_saved": { "message": "已保存到本机" },
+  "record_info": { "message": "录制信息" },
   "record_timeline": { "message": "请求时间线" },
   "record_previous": { "message": "上一页" },
   "record_next": { "message": "下一页" },

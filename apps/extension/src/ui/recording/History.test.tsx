@@ -154,6 +154,8 @@ test("history starts with chats; the recording tab pages only headers and opens 
   const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   click("[data-record-export]");
+  expect(create).not.toHaveBeenCalled();
+  click("[data-confirm-export]");
   const { origin, fields, reason } = header;
   const download = create.mock.calls[0]?.[0] as Blob;
   expect(JSON.parse(await download.text())).toEqual({
@@ -296,6 +298,74 @@ function preview(requests: Row[] = rows) {
   return { shareRecording, setRecipient, done };
 }
 
+test("one timeline opens details on demand and keeps original request numbers across filters and pages", () => {
+  const { shareRecording } = preview(
+    rows.map((row, i) => ({
+      ...row,
+      path: i % 2 ? "/api/checks" : row.path,
+      metrics: { durationMs: 12 },
+    })),
+  );
+  expect(root.querySelectorAll("[data-endpoint]")).toHaveLength(0);
+  expect(root.querySelector("[data-request-detail]")).toBeNull();
+  expect(root.querySelectorAll("[data-request]")).toHaveLength(12);
+  expect(root.querySelector("[data-waterfall]")).not.toBeNull();
+  click("[data-select-page]");
+  expect(root.querySelectorAll("[data-share-request]:checked")).toHaveLength(12);
+  const jump = root.querySelector<HTMLInputElement>("[data-jump]");
+  if (!jump) throw Error("Missing page input");
+  jump.focus();
+  jump.value = "2";
+  jump.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  flush();
+  click('[data-request="13"]');
+  expect(root.querySelector("[data-request-detail]")?.textContent).toContain("checks");
+  click("[data-detail-close]");
+  expect(root.querySelector("[data-request-detail]")).toBeNull();
+  click('[data-share-request="13"]');
+  expect(root.querySelector<HTMLInputElement>("[data-select-page]")?.indeterminate).toBe(true);
+  const search = root.querySelector<HTMLInputElement>("[data-record-search]");
+  if (!search) throw Error("Missing search input");
+  search.value = "CHECKS";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  flush();
+  expect(root.querySelector('[data-request="0"]')).toBeNull();
+  expect(root.querySelectorAll("[data-share-request]:checked")).toHaveLength(7);
+  click("[data-record-clear]");
+  click("[data-select-all]");
+  click("[data-share-recording]");
+  expect(shareRecording).toHaveBeenCalledWith({
+    id: "saved",
+    recipient: "private-url",
+    indices: rows.flatMap((_, i) => (i % 2 ? [i] : [])),
+  });
+});
+
+test("changing page size keeps the inspected row; implicit matches require review even for one request", () => {
+  const { shareRecording } = preview(
+    rows.map((row, i) => ({ ...row, status: i === 20 ? 403 : 200 })),
+  );
+  expect(root.querySelector("[data-waterfall]")).toBeNull();
+  click("[data-record-next]");
+  click('[data-request="20"]');
+  const pick = (selector: string, value: string) => {
+    const select = root.querySelector<HTMLSelectElement>(selector);
+    if (!select) throw Error(selector);
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    flush();
+  };
+  pick(".rec-pager select", "20");
+  expect(root.querySelectorAll("[data-request]")).toHaveLength(4);
+  expect(root.querySelector('[data-request="20"][aria-current=true]')).not.toBeNull();
+  pick("[data-record-status]", "4");
+  expect(root.querySelectorAll("[data-request]")).toHaveLength(1);
+  expect(root.querySelector("[data-request-detail]")).toBeNull();
+  click("[data-share-recording]");
+  expect(shareRecording).not.toHaveBeenCalled();
+  expect(root.querySelector("[data-share-preview]")?.textContent).toMatch(/^R21 /);
+});
+
 test("old history retains only stored fields and never infers a change on a masked path", () => {
   const old: Row = {
     at: 0,
@@ -307,19 +377,19 @@ test("old history retains only stored fields and never infers a change on a mask
   };
   preview([old, { ...old, body: { page: 2 } }]);
   click('[data-request="1"]');
-  expect(root.querySelector("[data-request-detail]")?.textContent).toMatch(/:redacted.*page.*2/s);
+  expect(root.querySelector("[data-request-detail]")?.textContent).toContain(":redacted");
   expect(root.querySelector("[data-changes]")?.textContent).toContain("record_no_changes");
+  click("[data-record-tab=payload]");
+  expect(root.querySelector("[data-request-detail]")?.textContent).toMatch(/page.*2/s);
 });
 
-test("endpoints, requests, checkboxes, details and the selected preview identify each actual site", () => {
+test("requests, checkboxes, details and the selected preview identify each actual site", () => {
   const other = "https://second.gallery.test:8443";
   const visits = rows.slice(0, 3).map((row, i) => (i === 1 ? { ...row, origin: other } : row));
   preview(visits);
   expect(root.textContent).toContain("record_coverage");
-  const endpoints = root.querySelectorAll("[data-endpoint]");
-  expect(endpoints).toHaveLength(2);
+  expect(root.querySelectorAll("[data-request]")).toHaveLength(3);
   for (const [i, origin] of [header.origin, other].entries()) {
-    expect(endpoints[i]?.textContent).toContain(`${origin} · POST /api/list`);
     expect(root.querySelector(`[data-request="${i}"]`)?.textContent).toContain(origin);
     expect(root.querySelector(`[data-share-request="${i}"]`)?.getAttribute("aria-label")).toContain(
       origin,
@@ -328,6 +398,7 @@ test("endpoints, requests, checkboxes, details and the selected preview identify
     expect(root.querySelector("[data-request-detail]")?.textContent).toContain(origin);
     click(`[data-share-request="${i}"]`);
   }
+  click("[data-record-preview]");
   const text = root.querySelector("[data-share-preview]")?.textContent;
   expect(text).toBe(evidence(visits, [0, 1], header.origin));
   expect(text).toContain(header.origin);
@@ -341,11 +412,14 @@ test("when only the second site made requests, export and details distinguish it
   const requests = rows.slice(0, 1).map((row) => ({ ...row, origin }));
   preview(requests);
   expect(root.textContent).toContain(`record_start_origin: ${header.origin}`);
-  for (const selector of ["[data-endpoint]", "[data-request]", "[data-request-detail]"])
+  click('[data-request="0"]');
+  for (const selector of ["[data-request]", "[data-request-detail]"])
     expect(root.querySelector(selector)?.textContent).toContain(origin);
   const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   click("[data-record-export]");
+  expect(create).not.toHaveBeenCalled();
+  click("[data-confirm-export]");
   const download = create.mock.calls[0]?.[0] as Blob;
   expect(JSON.parse(await download.text())).toMatchObject({
     origin: header.origin,
@@ -355,12 +429,13 @@ test("when only the second site made requests, export and details distinguish it
 
 test("preview only selected requests for this provider, and reset the selection on a model change", () => {
   const { shareRecording, setRecipient, done } = preview();
-  expect(root.textContent).toContain("history_recording_saved");
+  expect(root.textContent).toContain("record_saved");
   expect(root.querySelector('[data-request="1"]')?.textContent).toMatch(/segment 2.*step 4/);
   expect(root.querySelector('[data-request="0"]')?.textContent).toContain(
     "history_recording_unlinked",
   );
   click('[data-share-request="1"]');
+  click("[data-record-preview]");
   expect(root.textContent).toContain("Provider A");
   expect(root.innerHTML).not.toContain("private-url");
   expect(root.querySelector("[data-share-preview]")?.textContent).toBe(
@@ -390,20 +465,35 @@ test("a detached manual result can be exported but cannot attach to a different 
   expect(root.querySelector("[data-share-request]")).toBeNull();
 });
 
-test("an over-budget preview across pages cannot be added to the draft", () => {
-  const { shareRecording } = preview(rows.map((row) => ({ ...row, body: "a".repeat(410) })));
-  for (let i = 0; i < 20; i++) {
-    if (i === 8 || i === 16) {
-      [...root.querySelectorAll("button")]
-        .find((button) => button.textContent === "record_next")
-        ?.click();
-      flush();
-    }
-    click(`[data-share-request="${i}"]`);
-  }
-  expect(root.querySelector('[data-share-request="20"]:disabled')).not.toBeNull();
-  expect(root.textContent).toContain("history_recording_limit");
-  expect(root.querySelector("[data-share-preview]")).toBeNull();
-  expect(root.querySelector("[data-share-recording]:enabled")).toBeNull();
+test("selecting all pages keeps every request until a complete batch is chosen", () => {
+  const requests = rows.map((row) => ({ ...row, body: "a".repeat(410) }));
+  const { shareRecording } = preview(requests);
+  click("[data-select-all]");
+  click("[data-record-next]");
+  expect(root.querySelectorAll("[data-share-request]:checked")).toHaveLength(12);
+  click("[data-share-recording]");
   expect(shareRecording).not.toHaveBeenCalled();
+  click("[data-batch-next]");
+  const text = root.querySelector("[data-share-preview]")?.textContent ?? "";
+  expect(text.length).toBeLessThanOrEqual(8192);
+  const indices = text.split("\n").map((line) => Number(line.slice(1, line.indexOf(" "))) - 1);
+  expect(indices[0]).toBeGreaterThan(0);
+  expect(text).toBe(evidence(requests, indices, header.origin));
+  click("[data-share-batch]");
+  expect(shareRecording).toHaveBeenCalledExactlyOnceWith({
+    id: "saved",
+    recipient: "private-url",
+    indices,
+  });
+});
+
+test("an open request can be cited directly without selecting its neighbours", () => {
+  const { shareRecording } = preview();
+  click('[data-request="0"]');
+  click("[data-share-recording]");
+  expect(shareRecording).toHaveBeenCalledExactlyOnceWith({
+    id: "saved",
+    recipient: "private-url",
+    indices: [0],
+  });
 });

@@ -413,7 +413,7 @@ test("distinguishes empty, missing and unavailable fields and pages large raw te
     status: 200,
     query: "",
   } as const;
-  const body = `<img src=x>\n${"a".repeat(12000)}END_OF_BODY`;
+  const body = `${"<img src=x>\n".padEnd(4095, "a")}\u{20000}${"a".repeat(8000)}END_OF_BODY`;
   current.emit({
     type: "result",
     reason: "stopped",
@@ -424,6 +424,8 @@ test("distinguishes empty, missing and unavailable fields and pages large raw te
         requestHeaders: [
           ["X-Test", "first"],
           ["X-Test", "second"],
+          ...Array.from({ length: 6 }, (_, i): [string, string] => ["X-Test", String(i)]),
+          ["X-Test", "last value"],
         ],
         responseHeaders: [["Binary", [0, 255]]],
       },
@@ -433,28 +435,130 @@ test("distinguishes empty, missing and unavailable fields and pages large raw te
       { ...request, body: { unavailable: "limit" } },
     ] satisfies Extract<Row, { format: 2 }>[],
   });
-  await vi.waitFor(() => expect(find("[data-request-detail]")).not.toBeNull());
+  await vi.waitFor(() => expect(find("[data-request]")).not.toBeNull());
+  expect(find("[data-request-detail]")).toBeNull();
+  click('[data-request="0"]');
   const detail = () => find("[data-request-detail]")?.textContent;
-  expect(detail()).toContain("record_field_empty");
+  expect(document.activeElement).toBe(find("[data-detail-close]"));
+  expect(find("[data-detail-prev]")?.disabled).toBe(true);
+  expect(detail()).toContain(`${origin}/items/%2F`);
   expect(detail()).toContain("record_unknown");
+  expect(detail()).not.toContain("<img");
+  click("[data-record-tab=headers]");
   expect(detail()).toMatch(/X-Test.*first.*X-Test.*second/s);
   expect(detail()).toMatch(/Binary.*0.*255/s);
+  expect(detail()).not.toContain("last value");
+  click("[data-field-value=requestHeaders] button:last-of-type");
+  expect(detail()).toContain("last value");
+  click("[data-record-tab=payload]");
+  expect(detail()).toContain("record_field_empty");
   expect(detail()).toContain("<img src=x>\n");
   expect(find("[data-request-detail] img")).toBeNull();
   expect(detail()).not.toContain("END_OF_BODY");
   const text = () => find('[data-field-value="body"] code')?.textContent ?? "";
   let displayed = text();
+  expect(displayed).not.toMatch(/[\ud800-\udbff]$/);
   for (let i = 0; i < 16 && displayed.length < body.length; i++) {
     click('[data-field-value="body"] button:last-of-type');
     displayed += text();
   }
   expect(displayed === body).toBe(true);
-  for (const [index, key] of ["field_empty", "file", "unreadable", "limit"].entries()) {
-    click(`[data-request="${index + 1}"]`);
+  for (const key of ["field_empty", "file", "unreadable", "limit"]) {
+    click("[data-detail-next]");
     expect(text()).toBe(`record_${key}`);
   }
+  expect(find("[data-detail-next]")?.disabled).toBe(true);
   click('[data-request="0"]');
   expect(text().startsWith("<img src=x>")).toBe(true);
+  click("[data-record-tab=raw]");
+  expect(detail()).not.toContain("END_OF_BODY");
+  expect(find("[data-request-detail] img")).toBeNull();
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  click("[data-detail-copy]");
+  const line = copy.mock.calls[0]?.[0] ?? "";
+  expect(line).toMatch(/^R1 /);
+  expect(JSON.parse(line.slice(3))).toMatchObject({ origin, body, query: "" });
+  expect(line).not.toContain("<img");
+  click("[data-detail-close]");
+  expect(find("[data-request-detail]")).toBeNull();
+});
+
+test("detail navigation keeps original row numbers, tabs and checks but not stale clipboard results", async () => {
+  const { click, find, chat, open, el } = await agent();
+  Object.assign(chat, { attachRecording: vi.fn() });
+  const current = await open();
+  click("[data-record-start]");
+  const first = {
+    at: 0,
+    phase: "operation",
+    method: "POST",
+    path: "/:redacted",
+    status: 200,
+  } as const;
+  const other = "https://second.test";
+  current.emit({
+    type: "result",
+    reason: "stopped",
+    savedId: "saved",
+    rows: [
+      { ...first, body: { page: 1 } },
+      { ...first, method: "GET", path: "/skip" },
+      {
+        ...first,
+        format: 2,
+        origin: other,
+        path: "/submit",
+        step: 3,
+        segment: 2,
+        metrics: { durationMs: 2.5, declaredBytes: 0 },
+        body: [
+          ["tag", "first"],
+          ["tag", "second"],
+        ],
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(find("[data-request]")).not.toBeNull());
+  const method = el.querySelector<HTMLSelectElement>("[data-record-method]");
+  if (!method) throw Error("Missing method filter");
+  method.value = "POST";
+  method.dispatchEvent(new Event("change", { bubbles: true }));
+  flush();
+  const key = (selector: string, key: string) => {
+    find(selector)?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    flush();
+  };
+  const detail = () => find("[data-request-detail]")?.textContent;
+  click('[data-request="0"]');
+  click("[data-detail-expand]");
+  expect(find("[data-detail-expand]")?.title).toBe("record_detail_restore");
+  key("[data-record-tab=general]", "ArrowRight");
+  expect(document.activeElement).toBe(find("[data-record-tab=payload]"));
+  expect(detail()).toMatch(/page.*1/);
+  const pending = Promise.withResolvers<void>();
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockReturnValueOnce(pending.promise);
+  click("[data-detail-copy]");
+  key("[data-detail-copy]", "ArrowDown");
+  expect(detail()).toMatch(/R3.*tag.*first.*tag.*second/s);
+  pending.resolve();
+  await pending.promise;
+  flush();
+  expect(detail()).not.toContain("copied");
+  click("[data-detail-check]");
+  expect(find('[data-share-request="2"]')?.checked).toBe(true);
+  click("[data-record-tab=general]");
+  expect(detail()).toContain(`${other}/submit`);
+  expect(detail()).toMatch(/2\.5 ms.*0 B.*segment 2.*step 3/s);
+  copy.mockRejectedValueOnce(Error("Denied"));
+  click("[data-detail-copy]");
+  await vi.waitFor(() => expect(detail()).toContain("copy_failed"));
+  expect(copy.mock.calls[1]?.[0]).toMatch(/^R3 .*second.test/);
+  key("[data-detail-close]", "ArrowUp");
+  expect(detail()).toContain("R1");
+  expect(find("[data-detail-check]")?.checked).toBe(false);
+  key("[data-detail-close]", "Escape");
+  expect(find("[data-request-detail]")).toBeNull();
+  expect(document.activeElement).toBe(find('[data-request="0"]'));
 });
 
 test("switching chats keeps recording independent; stop once and export the same paged raw evidence", async () => {
@@ -491,20 +595,28 @@ test("switching chats keeps recording independent; stop once and export the same
   current.emit({ type: "result", reason: "limit", rows });
   current.drop();
   await vi.waitFor(() => expect(find("[data-record-result=limit]")).not.toBeNull());
-  expect(el.querySelectorAll("[data-endpoint]")).toHaveLength(1);
-  expect(el.querySelectorAll("[data-request]").length).toBeLessThan(50);
+  expect(el.querySelectorAll("[data-endpoint]")).toHaveLength(0);
+  expect(el.querySelectorAll("[data-request]")).toHaveLength(12);
+  expect(find("[data-request-detail]")).toBeNull();
   click('[data-request="1"]');
   expect(find("[data-changes]")?.textContent).toMatch(/page.*1.*2/);
-  const detail = find("[data-request-detail]")?.textContent;
-  expect(detail).toContain("record_unknown");
-  expect(detail).toContain(rows[1]?.query);
-  expect(detail).toContain(rows[1]?.body);
-  expect(detail).not.toContain("record_requestHeaders");
-  expect(el.textContent).toContain("record_export_warning");
+  const detail = () => find("[data-request-detail]")?.textContent;
+  expect(detail()).toContain("record_unknown");
+  expect(detail()).toContain(`${origin}/api/%2F/list${rows[1]?.query}`);
+  click("[data-record-tab=payload]");
+  expect(detail()).toMatch(/tag.*one.*tag.*\+.*empty/s);
+  expect(detail()).toContain(rows[1]?.body);
+  expect(detail()).not.toContain("record_requestHeaders");
+  click("[data-record-tab=headers]");
+  expect(detail()).toContain("record_not_recorded");
+  click("[data-detail-close]");
   const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
   const revoke = vi.spyOn(URL, "revokeObjectURL");
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   click("[data-record-export]");
+  expect(create).not.toHaveBeenCalled();
+  expect(el.textContent).toContain("record_export_warning");
+  click("[data-confirm-export]");
   const blob = create.mock.calls[0]?.[0] as Blob;
   expect(JSON.parse(await blob.text())).toEqual({ origin, fields, reason: "limit", rows });
   await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:test"));

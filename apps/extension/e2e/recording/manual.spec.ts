@@ -105,21 +105,23 @@ async function recordAcrossPages(panel: Page, second: Page, site: Site, b: strin
   await saved.first().click();
   await expect(panel.locator("[data-record-result=stopped]")).toBeVisible();
   await expect(panel.locator("[data-request]")).toHaveCount(8);
-  const endpoints = panel.locator("[data-endpoint]");
-  await expect(endpoints).toHaveCount(3);
-  await expect(endpoints.filter({ hasText: a })).toContainText("× 5");
-  await expect(endpoints.filter({ hasText: b })).toContainText("× 2");
-  await expect(endpoints.filter({ hasText: c })).toContainText("× 1");
+  const requests = panel.locator("[data-request]");
+  await expect(panel.locator("[data-endpoint], [data-request-detail]")).toHaveCount(0);
+  await expect(requests.filter({ hasText: a })).toHaveCount(5);
+  await expect(requests.filter({ hasText: b })).toHaveCount(2);
+  await expect(requests.filter({ hasText: c })).toHaveCount(1);
   await panel.locator('[data-request="4"]').click();
   await expect(panel.locator("[data-request-detail]")).toContainText(b);
   await expect(panel.locator("[data-changes]")).not.toContainText("page:");
-  await panel.locator('[data-request="5"]').click();
+  await panel.locator("[data-detail-next]").click();
   await expect(panel.locator("[data-changes]")).toContainText(/page.*4.*6/);
+  await panel.locator("[data-detail-close]").click();
   await panel.locator('[data-request="7"]').click();
   await expect(panel.locator("[data-changes]")).toContainText(/page.*5.*8/);
 
   const download = panel.waitForEvent("download");
   await panel.locator("[data-record-export]").click();
+  await panel.locator("[data-confirm-export]").click();
   const text = readFileSync(await (await download).path(), "utf8");
   expect(text).not.toMatch(/PRIVATE|\/(start|next|spa|remote|return|alternate)/);
   const result = JSON.parse(text) as { rows: { origin?: string }[] };
@@ -197,6 +199,7 @@ test("first launch records and exports without a restart or a model", async () =
       await expect(panel.locator("[data-record-result]")).not.toContainText("PRIVATE");
       const download = panel.waitForEvent("download");
       await panel.locator("[data-record-export]").click();
+      await panel.locator("[data-confirm-export]").click();
       const text = readFileSync(await (await download).path(), "utf8");
       expect(text).not.toMatch(/PRIVATE|requestHeaders|responseHeaders|schema/);
       expect(JSON.parse(text)).toMatchObject({
@@ -253,6 +256,9 @@ test("first launch records and exports without a restart or a model", async () =
       );
       await list(page, 3);
       expect(await panelValues(panel, "[data-request]")).toHaveLength(2);
+      expect(await panelValues(panel, "[data-request-detail]")).toEqual([]);
+      await clickPanel(panel, '[data-request="0"]');
+      await clickPanel(panel, '[data-record-tab="headers"]');
       expect(await panelValues(panel, "[data-request-detail]")).toEqual([
         expect.stringContaining("application/json"),
       ]);
