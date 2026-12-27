@@ -5,7 +5,14 @@ import type { LanguageModel, ModelMessage } from "ai";
 import * as z from "zod/mini";
 import { toLlmError } from "./errors";
 import { secretsOf, shapeFetch } from "./request";
-import { type Protocol, parseExtraBody, reasoningSupport, type Target } from "./settings";
+import {
+  type Effort,
+  modelInfo,
+  parseExtraBody,
+  type Protocol,
+  reasoningSupport,
+  type Target,
+} from "./settings";
 import type {
   CallRecord,
   Llm,
@@ -71,11 +78,14 @@ function languageModel(sdk: Sdk, target: Target, fetch: typeof globalThis.fetch)
   }
 }
 
-function providerOptions(target: Target): Record<string, Record<string, never>> | undefined {
+function providerOptions(
+  target: Target,
+  effort?: Effort,
+): Record<string, Record<string, never>> | undefined {
   switch (target.protocol) {
     case "responses": {
       // The SDK only lets models it recognizes reason; the user's setting says otherwise.
-      const forceReasoning = reasoningSupport(target.model) ?? (target.effort ? true : undefined);
+      const forceReasoning = reasoningSupport(target.model) ?? (effort ? true : undefined);
       // OpenAI keeps answers on its servers by default; the privacy promise says it must not.
       return {
         openai: { store: false, ...(forceReasoning !== undefined && { forceReasoning }) },
@@ -104,8 +114,16 @@ export function outputLimit(target: Target, base: number | undefined) {
   return limit;
 }
 
-const isDeepSeekThinking = ({ model }: Target) =>
-  /deepseek-(?:flash|v[4-9])/i.test(model.id) && reasoningSupport(model) !== false;
+const DEEPSEEK_THINKING = /\bdeepseek[-_. ](?:flash|v[4-9])\b/i;
+function isDeepSeekThinking({ model }: Target) {
+  const info = modelInfo(model);
+  return (
+    reasoningSupport(model) !== false &&
+    (DEEPSEEK_THINKING.test(model.id) ||
+      DEEPSEEK_THINKING.test(info.family ?? "") ||
+      DEEPSEEK_THINKING.test(info.name ?? ""))
+  );
+}
 
 /**
  * DeepSeek answers 400 when a request with tools leaves out the reasoning of
@@ -124,12 +142,22 @@ function withReasoning(target: Target, messages: readonly ModelMessage[]): Model
   );
 }
 
-/** DeepSeek's V4 models think unless told not to; saying nothing is not enough. */
-function withoutThinking(target: Target) {
-  const { protocol } = target;
-  return isDeepSeekThinking(target) && (protocol === "chat" || protocol === "anthropic")
-    ? { thinking: { type: "disabled" } }
-    : undefined;
+/** The SDK handles portable levels. DeepSeek defaults to thinking and its
+ * Messages endpoint reads output_config.effort, not Claude's token budget. */
+function reasoningOptions(
+  target: Target,
+  requested: boolean,
+): { effort?: Effort; body?: Record<string, unknown> } {
+  const effort = requested ? (target.effort ?? undefined) : undefined;
+  if (target.protocol === "gemini" || !isDeepSeekThinking(target)) return { effort };
+  const level = requested ? effort : "none";
+  if (!level || (level === "none" && modelInfo(target.model).alwaysThinks)) return {};
+  if (target.protocol === "responses") return { effort: level };
+  if (level === "none") return { body: { thinking: { type: "disabled" } } };
+  const thinking = { type: "enabled" };
+  return target.protocol === "anthropic"
+    ? { body: { thinking, output_config: { effort: level } } }
+    : { effort: level, body: { thinking } };
 }
 
 const NO_USAGE: Usage = { inputTokens: null, outputTokens: null, cachedInputTokens: null };
@@ -212,13 +240,14 @@ async function* invoke(
   if (!req.signal.aborted) {
     try {
       const sdk = await loadSdk();
+      const options = reasoningOptions(target, reasoning);
       const fetch = shapeFetch({
         provider,
         protocol,
         endpoint: endpointOf(target),
         send,
         extraBody: {
-          ...(!reasoning && !probe && withoutThinking(target)),
+          ...options.body,
           ...parseExtraBody(model.prefs.extraBody),
         },
       });
@@ -229,8 +258,8 @@ async function* invoke(
         maxOutputTokens: limit,
         temperature: model.prefs.temperature ?? undefined,
         topP: model.prefs.topP ?? undefined,
-        reasoning: reasoning && target.effort ? target.effort : undefined,
-        providerOptions: providerOptions(target),
+        reasoning: options.effort,
+        providerOptions: providerOptions(target, options.effort),
         maxRetries: 1,
         abortSignal: req.signal,
         stopWhen: sdk.ai.isStepCount(1),
@@ -284,7 +313,7 @@ async function* invoke(
   }
   const aborted = req.signal.aborted;
   // A provider may ignore required and return plain text with HTTP 200. The
-  // SDK flags that response; for this probe it is evidence of no tool calls.
+  // SDK flags that response; it confirms connectivity, not tool support.
   const ignoredChoice =
     probe === "required" &&
     failure instanceof Error &&
@@ -337,7 +366,25 @@ export async function probeText(
 }
 
 export type ModelTest =
-  { ok: true; ms: number; toolCalls: boolean; protocol: Protocol } | { ok: false; error: LlmError };
+  | { ok: true; ms: number; toolCalls?: boolean; protocol: Protocol }
+  | { ok: false; error: LlmError };
+
+// A rejected tool_choice, schema, or combination of options says nothing
+// about whether the model can call tools. Only accept an explicit refusal.
+function toolsUnsupported(message: string) {
+  const text = message
+    .trim()
+    .toLowerCase()
+    .replace(/["'`]/g, "")
+    .replace(/\b(?:tool[ _-](?:use|calls?|calling)|function[ _-]calling)\b/g, "tools");
+  return (
+    /\b(?:does not|doesnt|cannot) support tools[.!]?$/.test(text) ||
+    /^tools (?:is |are )?(?:not supported|unsupported)(?: (?:by|for|with|on) this model)?[.!]?$/.test(
+      text,
+    ) ||
+    /^unsupported (?:parameter: )?tools[.!]?$/.test(text)
+  );
+}
 
 /** Test a model without granting the probe any executable tools. */
 export async function testModel(
@@ -352,20 +399,22 @@ export async function testModel(
   };
   const { protocol } = target;
   for (const choice of ["required", "auto"] as const) {
-    let toolCalls = false;
+    let ping = false;
     for await (const event of invoke(target, opts.fetch, request, choice)) {
       if (event.type === "parts") {
-        toolCalls ||= event.parts.some(
-          (p) => p.type === "tool-ping" && p.state === "input-available",
-        );
+        ping = event.parts.some((p) => p.type === "tool-ping" && p.state === "input-available");
         continue;
       }
-      const { error, outcome, totalMs } = event.call;
+      const { error, outcome, finish, totalMs } = event.call;
       const ms = Math.round(totalMs);
-      if (outcome === "success") return { ok: true, ms, toolCalls, protocol };
+      if (outcome === "success") {
+        // The SDK can supply {} if the 16 tokens run out after just the tool name.
+        const confirmed = ping && (finish === "tool-calls" || finish === "stop");
+        return { ok: true, ms, protocol, ...(confirmed && { toolCalls: true }) };
+      }
       if (error?.status === 400) {
         if (choice === "required") break;
-        if (error.kind === "bad-request" && /tool/i.test(error.message))
+        if (error.kind === "bad-request" && toolsUnsupported(error.message))
           return { ok: true, ms, toolCalls: false, protocol };
       }
       return { ok: false, error: error ?? cancelled };
