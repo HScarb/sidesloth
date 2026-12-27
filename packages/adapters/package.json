@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema.ts",
+    "./intro": "./src/intro.ts",
     "./read": "./src/read.ts"
   },
   "scripts": {

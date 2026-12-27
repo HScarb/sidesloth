@@ -12,6 +12,7 @@
     "./readability": "./src/extract-readability.ts",
     "./highlight": "./src/highlight.ts",
     "./selection": "./src/selection.ts",
+    "./text": "./src/text.ts",
     "./yield": "./src/yield.ts"
   },
   "scripts": {
