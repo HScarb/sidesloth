@@ -222,6 +222,15 @@ superseded-by: none
 - `2bfefcc`（与 `952e5d5` 仅差截图测试）：`SIDESLOTH_RECORDING_EDGE=1 pnpm exec playwright test apps/extension/e2e/recording/{manual,linked}.spec.ts --workers=1` 在 Edge 159.0.4402.78 上 4 通过。`node bench/recording.ts` 开关 20 次，残留网络监听和意外写入均为 0，9 组负载无网页长任务。`pnpm bench:memory` 三轮浏览器峰值增量 217.2 / 225.1 / 212.3 MB（报告值，不是内存上界）。`pnpm eval:actions` 脚本回放 23 通过。
 - 失败与复验：两次全套 95/96，截图用例误把侧栏展开前的 1264×805 当成展开后的 878×797。改为等网页缩窄再检查稳定性，三轮截图 9/9，随后全套通过。初次有并行测量（输入 112 ms、录制专项等待侧栏超时），结果不作对照。基线及分支故障构建各有一次等长回答恢复超时，独占完整复测通过。动作回放两次遇到系统分配的 Chromium 禁用端口，使用新临时端口通过。未手动验收正式 Chrome / Edge 安装或升级、真实站点或真实模型；站点撤权由单测覆盖。未做独立检视、远端 CI 或发布。
 
+### 录制跟随原标签页 · 2026-12-27
+
+变基前 `extension/recording-navigation`，基线 `7473cb9`，实测 `0c4e3ef`（tree `92da41c5962505b8522abe910d33b0781b9ee388`）。Windows、Node 24.12.0、pnpm 10.33.2。验收前后工作树干净。**功能自动化通过，性能门槛未通过。**
+
+- 旧版：[单测](../../apps/extension/src/recording/serve.test.ts)在 `loading` 时收到 `result` 而不是 `live`；[正式扩展](../../apps/extension/e2e/recording/manual.spec.ts)点击同源链接后录制条消失，仅显示 1 条。新版在三个本机来源间跳转、刷新、切换单页路由和后退，停止后只新增一段历史，8 条请求按来源分为 5、2、1 条。历史读回和实际下载的 JSON 一致。[Agent 用例](../../apps/extension/e2e/recording/linked.spec.ts)验证换站后升级、独立的操作确认、摘要和归档。
+- `pnpm test:e2e` 在 Chromium 160.0.8195.19 上 97 项通过；`SIDESLOTH_RECORDING_EDGE=1 pnpm exec playwright test apps/extension/e2e/recording/{manual,linked}.spec.ts --workers=1` 在 Edge 159.0.4402.78 上 5 项通过。另用两者的临时配置验证 302 跨源跳转、后退、前进和新标签链接，原标签在后台继续，未录新标签请求。正式 Chrome 159.0.8154.113 的临时配置等待扩展后台 12 秒超时，未完成正式 Chrome 和真实站点人工验收。
+- `pnpm check`（106 个 warning）、`pnpm test`（682 项）、`pnpm build`、`pnpm size` 和 `pnpm eval:actions`（本地脚本 23 项）通过。对照主线与本分支：侧栏 103.56 → 103.83 kB、后台 352.17 → 352.75 kB gzip，未改权限。`pnpm bench:memory` 三轮整浏览器峰值增量 220.1、216.7、208.1 MB。`node bench/recording.ts` 开关 20 次无残留网络监听或意外写入，9 个负载组合未观测到网页长任务。
+- `pnpm bench` 输入到绘制 P95 为 480 ms（门槛 64 ms），同机主线 432 ms；本分支追加 `node bench/perf/run.ts --repeat 3` 分别为 416、408、336 ms，第二轮操作网页出现 1 个长任务（门槛 0）。首次冷启动 P95 51.6 ms，侧栏长任务 0。单跑 `node bench/perf/run.ts --self-test` 捕获全部故障。用相同的 `typeAndMeasure` 交替测量，不加载扩展的空白输入框也有 320、352 ms，不能据此确定延迟根因或判定过关。保留原门槛，待复核。
+
 ## 参考
 
 - [v1 设计](2026-12-16-v1-design.md) §1、§2、§9；[后台执行](2026-12-21-background-agent-runtime.md)；[附件](2026-12-22-composer-attachments.md)；[后台对话与 Agent](../subsystems/agent-runtime.md)。
