@@ -116,11 +116,14 @@ test("without a selection or current request, review only one page of matching e
   expect(text()).toBe(evidence(result.rows, [42], origin));
   expect(shareRecording).not.toHaveBeenCalled();
   click("[data-share-batch]");
-  expect(shareRecording).toHaveBeenCalledExactlyOnceWith({
-    id: "saved",
-    indices: [42],
-    recipient: "private-endpoint",
-  });
+  expect(shareRecording).toHaveBeenCalledExactlyOnceWith(
+    {
+      id: "saved",
+      indices: [42],
+      recipient: "private-endpoint",
+    },
+    expect.any(String),
+  );
   expect(done).toHaveBeenCalledOnce();
 });
 
@@ -138,7 +141,10 @@ test("single and mixed oversize selections identify the row and never silently s
   expect(root.textContent).toContain("record_row_oversize R2");
   expect(shareRecording).not.toHaveBeenCalled();
   click("[data-share-batch]");
-  expect(shareRecording).toHaveBeenCalledWith(expect.objectContaining({ indices: [3] }));
+  expect(shareRecording).toHaveBeenCalledWith(
+    expect.objectContaining({ indices: [3] }),
+    expect.any(String),
+  );
 });
 
 test.each<RecordingDraft>([
@@ -153,11 +159,14 @@ test.each<RecordingDraft>([
   expect(done).not.toHaveBeenCalled();
   click("[data-share-recording]");
   click("[data-confirm-replace]");
-  expect(shareRecording).toHaveBeenCalledExactlyOnceWith({
-    id: "saved",
-    indices: [0],
-    recipient: "private-endpoint",
-  });
+  expect(shareRecording).toHaveBeenCalledExactlyOnceWith(
+    {
+      id: "saved",
+      indices: [0],
+      recipient: "private-endpoint",
+    },
+    expect.any(String),
+  );
   expect(done).toHaveBeenCalledOnce();
 });
 

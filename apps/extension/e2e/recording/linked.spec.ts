@@ -116,6 +116,7 @@ async function attachSecond(
   await panel.locator("[data-preview-close]").click();
   await panel.locator("[data-share-recording]").click();
   await expect(panel.locator("[data-record-draft]")).toContainText("E2E");
+  expect(await panel.locator("[data-draft-preview]").textContent()).toBe(preview);
   return preview;
 }
 

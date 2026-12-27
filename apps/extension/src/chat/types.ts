@@ -26,7 +26,7 @@ export type DocState =
 
 export type ActiveRecording = NonNullable<Extract<Reply, { ok: true }>["recordings"]>[number];
 export type RecordingDraft =
-  | { id: string; indices?: number[]; label?: string }
+  | { id: string; indices?: number[]; label?: string; preview?: string }
   | { origin: string; tabId: number; fields: Field[]; reload: boolean; label?: string };
 
 export type ChatState = {
