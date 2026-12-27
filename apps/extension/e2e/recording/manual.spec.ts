@@ -18,10 +18,143 @@ async function list(page: Page, number: number) {
   }, number);
 }
 
+async function follow(page: Page, url: string) {
+  await page.evaluate((href) => {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = "Next";
+    document.body.append(link);
+  }, url);
+  await page.getByRole("link", { name: "Next" }).click();
+  await expect(page).toHaveURL(url);
+}
+
+type Site = Awaited<ReturnType<typeof gallery>>;
+
+async function recordAcrossPages(panel: Page, second: Page, site: Site, b: string, other: Site) {
+  const a = site.origin;
+  const c = other.origin; // Same host as A, same port as B.
+  const page = await panel.context().newPage();
+  const live = panel.locator("[data-record-live]");
+  const ready = (origin: string, count: number) =>
+    expect(panel.locator("[data-record-live]:not([data-record-switching])")).toContainText(
+      `· ${count} · ${origin}`,
+    );
+  async function record(origin: string, n: number) {
+    await ready(origin, n - 1);
+    await list(page, n);
+    await ready(origin, n);
+  }
+
+  // Hold the new document open so a fast local load cannot hide the transition.
+  async function switching(navigate: () => Promise<unknown>) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await page.route(
+      `${a}/hold`,
+      async (route) => {
+        await promise;
+        await route.fulfill({ status: 204 });
+      },
+      { times: 1 },
+    );
+    const navigation = navigate();
+    try {
+      await expect(live).toHaveAttribute("data-record-switching");
+      await expect(live).toContainText(/Switching pages|切换页面/);
+      await expect(live).not.toContainText(a);
+    } finally {
+      resolve();
+      await navigation;
+    }
+  }
+
+  await page.goto(`${a}/start`);
+  await page.bringToFront();
+  await panel.locator("[data-record]").click();
+  await panel.locator("[data-reload]").uncheck();
+  await panel.locator("[data-record-start]").click();
+  await record(a, 1);
+  await switching(() => follow(page, `${a}/next`));
+  await record(a, 2);
+  await switching(() => page.reload());
+  await record(a, 3);
+  await page.evaluate(() => history.pushState(null, "", "/spa"));
+  await expect(page).toHaveURL(`${a}/spa`);
+  await record(a, 4);
+
+  await page.evaluate(async (url) => (await fetch(url)).json(), `${c}/api/list?page=91`);
+  expect(other.hits).toContain("/api/list?page=91");
+  await follow(page, `${b}/remote`);
+  await ready(b, 4);
+  await second.goto(`${b}/second`);
+  await second.bringToFront();
+  await list(second, 92);
+  await page.evaluate(async (url) => (await fetch(url)).json(), `${a}/api/list?page=93`);
+  expect(site.hits).toContain("/api/list?page=93");
+  await record(b, 5);
+  await page.bringToFront();
+  await follow(page, `${a}/return`);
+  await record(a, 6);
+  await follow(page, `${c}/alternate`);
+  await record(c, 7);
+  // Go back twice without waiting for the intermediate A binding.
+  await page.goBack();
+  expect(page.url()).toBe(`${a}/return`);
+  await page.goBack();
+  await record(b, 8);
+
+  await panel.bringToFront();
+  await panel.locator("[data-record]").click();
+  await expect(panel.locator("[data-record-result=stopped]")).toBeVisible();
+  await expect(panel.locator("[data-request]")).toHaveCount(8);
+  await page.close();
+  await panel.reload();
+  await panel.locator("[data-history]").click();
+  await panel.locator("[data-history-recordings]").click();
+  const saved = panel.locator("[data-open-recording]");
+  await expect(saved).toHaveCount(2); // The original two-request recording and this one.
+  await saved.first().click();
+  await expect(panel.locator("[data-record-result=stopped]")).toBeVisible();
+  await expect(panel.locator("[data-request]")).toHaveCount(8);
+  const endpoints = panel.locator("[data-endpoint]");
+  await expect(endpoints).toHaveCount(3);
+  await expect(endpoints.filter({ hasText: a })).toContainText("× 5");
+  await expect(endpoints.filter({ hasText: b })).toContainText("× 2");
+  await expect(endpoints.filter({ hasText: c })).toContainText("× 1");
+  await panel.locator('[data-request="4"]').click();
+  await expect(panel.locator("[data-request-detail]")).toContainText(b);
+  await expect(panel.locator("[data-changes]")).not.toContainText("page:");
+  await panel.locator('[data-request="5"]').click();
+  await expect(panel.locator("[data-changes]")).toContainText(/page.*4.*6/);
+  await panel.locator('[data-request="7"]').click();
+  await expect(panel.locator("[data-changes]")).toContainText(/page.*5.*8/);
+
+  const download = panel.waitForEvent("download");
+  await panel.locator("[data-record-export]").click();
+  const text = readFileSync(await (await download).path(), "utf8");
+  expect(text).not.toMatch(/PRIVATE|password|\/(start|next|spa|remote|return|alternate)/);
+  const result = JSON.parse(text) as { rows: { origin?: string }[] };
+  const origins = [undefined, undefined, undefined, undefined, b, undefined, c, b];
+  expect(result.rows.map((row) => row.origin)).toEqual(origins);
+  expect(result).toMatchObject({
+    origin: a,
+    reason: "stopped",
+    rows: origins.map((_, i) => ({
+      method: "POST",
+      path: "/api/list",
+      status: 200,
+      body: { page: i + 1 },
+    })),
+  });
+}
+
 test("first launch records and exports without a restart or a model", async () => {
   test.slow();
   const info = test.info();
   const site = await gallery();
+  const other = await gallery();
+  const localhost = other.origin.replace("127.0.0.1", "localhost");
+  const allowed = new Set([site.origin, other.origin, localhost]);
   const extension = join(info.config.rootDir, "apps/extension/.output/chrome-mv3");
   const unexpected: string[] = [];
   const errors: string[] = [];
@@ -32,14 +165,14 @@ test("first launch records and exports without a restart or a model", async () =
         `--disable-extensions-except=${extension}`,
         `--load-extension=${extension}`,
         "--no-proxy-server",
-        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+        "--host-resolver-rules=MAP localhost 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
       ],
     });
     try {
       context.on("weberror", (error) => errors.push(error.error().message));
       await context.route("**/*", (route) => {
         const url = new URL(route.request().url());
-        if (url.protocol === "chrome-extension:" || url.origin === site.origin)
+        if (url.protocol === "chrome-extension:" || allowed.has(url.origin))
           return route.continue();
         unexpected.push(url.origin);
         return route.abort();
@@ -93,6 +226,9 @@ test("first launch records and exports without a restart or a model", async () =
         })),
       });
       await panel.locator("[data-record-close]").click();
+      await test.step("follow only the original tab across pages and archive once", async () => {
+        await recordAcrossPages(panel, second, site, localhost, other);
+      });
       await page.bringToFront();
       async function openNative() {
         await panel.evaluate(async (url) => {
@@ -123,8 +259,8 @@ test("first launch records and exports without a restart or a model", async () =
       await expect
         .poll(() => panelValues(panel, "[data-record-live]"))
         .toEqual([expect.stringContaining("· 1 ·")]);
-      await page.goto(`${site.origin}/next`);
-      await expect.poll(() => panelValues(panel, "[data-record-result=changed]")).toHaveLength(1);
+      await page.goto(`${site.origin}/login`);
+      await expect.poll(() => panelValues(panel, "[data-record-result=sensitive]")).toHaveLength(1);
       expect(await worker.evaluate(() => chrome.webRequest.onBeforeRequest.hasListeners())).toBe(
         false,
       );
@@ -141,6 +277,6 @@ test("first launch records and exports without a restart or a model", async () =
     expect(unexpected).toEqual([]);
     expect(errors).toEqual([]);
   } finally {
-    await site.close();
+    await Promise.all([site.close(), other.close()]);
   }
 });

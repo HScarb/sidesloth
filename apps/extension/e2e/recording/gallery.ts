@@ -25,6 +25,7 @@ export async function gallery() {
       response.end(JSON.stringify({ items: [{ title: "PRIVATE" }], total: 7, token }));
     } else {
       response.setHeader("Content-Type", "text/html");
+      if (url === "/next") return response.end('<img src="/hold">');
       response.end(
         url === "/gallery"
           ? `<script>window.early = fetch('/api/filters?page=9').then(r => r.json())</script><iframe src="/child"></iframe>`
