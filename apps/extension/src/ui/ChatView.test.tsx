@@ -354,6 +354,53 @@ test.each<Partial<ChatState>>([
   expect(el.querySelector("[data-suggestion],[data-popup=quick],[data-summarize]")).toBeNull();
 });
 
+test("extraction starts without a provider and never sends the existing question or changes mode", () => {
+  const { click, chat, type, input, el } = panel({ mode: "agent" }, modelsRead([]));
+  type("Do not send me");
+  expect(chat.extractMarkdown).not.toHaveBeenCalled();
+  click("[data-extract]");
+  expect(chat.extractMarkdown).toHaveBeenCalledOnce();
+  expect(chat.ask).not.toHaveBeenCalled();
+  expect(chat.setMode).not.toHaveBeenCalled();
+  expect(input.value).toBe("Do not send me");
+  expect(el.querySelector("[data-document-reader]")).toBeNull();
+});
+
+test("opening a result does not attach it, and a late click cannot reopen it over a new chat", async () => {
+  const ref = { id: "saved", name: "Article.md", chars: 5, sections: 1, kind: "extract" as const };
+  const file = {
+    ref,
+    page,
+    documentId: "doc",
+    snapshotId: "hash",
+    sections: [
+      { id: "s", title: "Intro", text: "Hello", anchor: { start: "Hello", end: "Hello" } },
+    ],
+    markdown: "# Title\n\nHello\n",
+  };
+  const result = answer({ status: "done" }, "qa", [{ type: "data-markdown", data: ref }]);
+  if ("turn" in result.metadata) result.metadata.markdownTask = "extract";
+  const { chat, click, type, input, el } = panel({ conversationId: "old", messages: [result] });
+  chat.loadMarkdown.mockResolvedValue(file);
+  type("Draft");
+  click("[data-document-open]");
+  await vi.waitFor(() => expect(el.querySelector("[data-document-reader]")).not.toBeNull());
+  expect(chat.attachMarkdown).not.toHaveBeenCalled();
+  click("[data-document-reader] [data-document-attach]");
+  await vi.waitFor(() => expect(el.querySelector("[data-document-reader]")).toBeNull());
+  expect(chat.attachMarkdown).toHaveBeenCalledWith(file);
+  expect(input.value).toBe("Draft");
+  expect(chat.ask).not.toHaveBeenCalled();
+  const late = Promise.withResolvers<typeof file>();
+  chat.loadMarkdown.mockReturnValueOnce(late.promise);
+  click("[data-document-open]");
+  click("[data-new-chat]");
+  late.resolve(file);
+  await late.promise;
+  flush();
+  expect(el.querySelector("[data-document-reader]")).toBeNull();
+});
+
 test("composing and Shift+Enter keep the draft; only a receipt clears the submitted text", async () => {
   const { el, chat, input, type, click } = panel({ includePage: false });
   type("What is MVCC?");
