@@ -260,7 +260,7 @@
   },
   "step_request_recording": { "message": "Request API recording" },
   "record_scope": {
-    "message": "Only record pages you’re authorized to debug. Recording follows this tab across sites, capturing only each top-level page’s same-origin Fetch/XHR. Verification may miss early requests."
+    "message": "Only record pages you’re authorized to debug. Recording follows this tab across sites, including sign-in and payment pages. It captures only each top-level page’s same-origin Fetch/XHR. Verification may miss early requests."
   },
   "record_target": {
     "message": "Switching tabs won’t move the recording. To change targets, cancel and open it again."
@@ -306,7 +306,6 @@
   "record_error_unavailable": {
     "message": "Cannot record this tab. Open a regular web page with site access and try again."
   },
-  "record_error_sensitive": { "message": "Recording is disabled on sensitive pages." },
   "record_error_permission": {
     "message": "Check site access for this tab, then open recording again."
   },
