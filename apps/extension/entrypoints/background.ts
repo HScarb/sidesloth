@@ -6,7 +6,7 @@ import { createChatStore } from "../src/platform/chat-store";
 import { EXCERPT_CHARS } from "../src/platform/excerpt-limits";
 import { openOptions } from "../src/platform/open-options";
 import { onAccessRevoked } from "../src/platform/page-access";
-import { loadPreferences } from "../src/platform/preferences";
+import { loadPreferences, watchPreferences } from "../src/platform/preferences";
 import {
   attachSchema,
   type Command,
@@ -76,6 +76,47 @@ async function openPanel(tab: Browser.tabs.Tab) {
 }
 
 const MENU = "add-excerpt";
+const TRANSLATE = "translate-page";
+
+export function registerMenus() {
+  // Serialize creation and language changes: an older locale file can finish loading last.
+  let pending = Promise.resolve();
+  let lastLanguage: string | undefined;
+  const sync = (install: boolean, preference?: string) => {
+    const apply = async () => {
+      if (install) await new Promise<void>((resolve) => browser.contextMenus.removeAll(resolve));
+      const language =
+        preference ?? (await loadPreferences().catch(() => null))?.uiLanguage ?? "browser";
+      if (!install && language === lastLanguage) return;
+      const messages = await loadMessages(language).catch(() => null);
+      const title =
+        (messages && format(messages, "translate_menu")) ||
+        browser.i18n.getMessage("translate_menu");
+      if (install) {
+        browser.contextMenus.create({
+          id: TRANSLATE,
+          contexts: ["page"],
+          documentUrlPatterns: ["https://*/*", "http://*/*"],
+          title,
+        });
+        browser.contextMenus.create({
+          id: MENU,
+          contexts: ["selection"],
+          title: browser.i18n.getMessage("excerpt_menu"),
+        });
+      } else {
+        await browser.contextMenus.update(TRANSLATE, { title });
+      }
+      lastLanguage = messages?.language ?? "browser";
+    };
+    pending = pending.then(apply).catch(() => {
+      lastLanguage = undefined;
+    });
+  };
+  browser.runtime.onInstalled.addListener(() => sync(true));
+  browser.runtime.onStartup.addListener(() => sync(false));
+  watchPreferences(({ uiLanguage }) => sync(false, uiLanguage));
+}
 
 /** Leaves the text for the window's panel; the browser has already joined its lines. */
 async function addExcerpt(info: Browser.contextMenus.OnClickData, tab: Browser.tabs.Tab) {
@@ -174,23 +215,11 @@ export default defineBackground(() => {
     port.onMessage.addListener(attach);
   });
 
+  registerMenus();
   browser.runtime.onInstalled.addListener(() => {
     void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
     void removeLegacySettings();
     void syncVideoScripts();
-    browser.contextMenus.removeAll(() => {
-      browser.contextMenus.create({
-        id: "translate-page",
-        contexts: ["page"],
-        documentUrlPatterns: ["https://*/*", "http://*/*"],
-        title: browser.i18n.getMessage("translate_menu"),
-      });
-      browser.contextMenus.create({
-        id: MENU,
-        contexts: ["selection"],
-        title: browser.i18n.getMessage("excerpt_menu"),
-      });
-    });
   });
   browser.runtime.onStartup.addListener(() => void syncVideoScripts());
   watchVideoSettings(() => void syncVideoScripts());
@@ -199,7 +228,7 @@ export default defineBackground(() => {
   browser.contextMenus.onClicked.addListener((info, tab) => {
     // No tab: the text is in the side panel itself.
     if (!tab) return;
-    if (info.menuItemId === "translate-page") return toggleTranslation(info, tab);
+    if (info.menuItemId === TRANSLATE) return toggleTranslation(info, tab);
     if (info.menuItemId !== MENU) return;
     void openPanel(tab);
     void addExcerpt(info, tab);
