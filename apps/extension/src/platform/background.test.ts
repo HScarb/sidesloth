@@ -1,6 +1,68 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import background, { accepts, fromOptions, fromPanel } from "../../entrypoints/background";
+import background, {
+  accepts,
+  fromOptions,
+  fromPanel,
+  registerMenus,
+} from "../../entrypoints/background";
+import { updatePreferences } from "./preferences";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fakeBrowser.reset();
+});
+
+test("the translation menu follows the saved interface language, not the answer language", async () => {
+  await updatePreferences({ uiLanguage: "zh-CN", answerLanguage: "ja" });
+  vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key) => `browser:${key}`);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+    Response.json({
+      translate_menu: { message: String(url).includes("/zh_CN/") ? "中文" : "English" },
+    }),
+  );
+  const menus = fakeBrowser.contextMenus;
+  vi.spyOn(menus, "removeAll").mockImplementation(async (callback?: () => void) => callback?.());
+  const create = vi.spyOn(menus, "create").mockReturnValue("menu");
+  const update = vi.spyOn(menus, "update").mockResolvedValue(undefined);
+  registerMenus();
+  await fakeBrowser.runtime.onInstalled.trigger({ reason: "update" } as never);
+  await vi.waitFor(() =>
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "translate-page", title: "中文" }),
+    ),
+  );
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "add-excerpt", title: "browser:excerpt_menu" }),
+  );
+  await updatePreferences({ answerLanguage: "en" });
+  await updatePreferences({ uiLanguage: "en" });
+  await vi.waitFor(() =>
+    expect(update).toHaveBeenLastCalledWith("translate-page", { title: "English" }),
+  );
+  expect(update).toHaveBeenCalledTimes(1);
+  await updatePreferences({ uiLanguage: "browser" });
+  await vi.waitFor(() =>
+    expect(update).toHaveBeenLastCalledWith("translate-page", { title: "browser:translate_menu" }),
+  );
+  expect(create).toHaveBeenCalledTimes(2);
+});
+
+test("a slow startup locale cannot overwrite a newer menu preference", async () => {
+  await updatePreferences({ uiLanguage: "zh-CN" });
+  const locale = Promise.withResolvers<Response>();
+  const read = vi.spyOn(globalThis, "fetch").mockReturnValueOnce(locale.promise);
+  vi.spyOn(fakeBrowser.i18n, "getMessage").mockReturnValue("Browser");
+  const update = vi.spyOn(fakeBrowser.contextMenus, "update").mockResolvedValue(undefined);
+  registerMenus();
+  await fakeBrowser.runtime.onStartup.trigger();
+  await vi.waitFor(() => expect(read).toHaveBeenCalled());
+  await updatePreferences({ uiLanguage: "browser" });
+  locale.resolve(Response.json({ translate_menu: { message: "中文" } }));
+  await vi.waitFor(() =>
+    expect(update).toHaveBeenLastCalledWith("translate-page", { title: "Browser" }),
+  );
+});
 
 test("a toolbar or menu click opens the clicked tab's panel within the user gesture", async () => {
   const tab = await fakeBrowser.tabs.create({ url: "https://example.test/" });

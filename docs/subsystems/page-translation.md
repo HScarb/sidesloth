@@ -4,7 +4,7 @@
 
 ## 开关与任务归属
 
-- [后台](../../apps/extension/entrypoints/background.ts)在安装或更新时注册 `translate-page`，与 `selection` 的添加选段互不替代。`page` 菜单标题固定，不订阅标签切换来改全局标题。
+- [后台](../../apps/extension/entrypoints/background.ts)在安装或更新时注册 `translate-page`，浏览器启动及界面语言改变时同步标题。开关文案跟随「偏好设置 → 界面语言」，不随翻译目标语言、回答语言或标签页状态改变。添加选段的 `selection` 菜单仍跟随浏览器。
 - [toggleTranslation](../../apps/extension/src/translation/serve.ts)按标签页串行处理点击。核对点击网址、顶框和 `site`，先在该页隔离世界尝试 `stop()`，有任务就结束，恢复不依赖模型。没有任务才读取配置，把 [translate.js](../../apps/extension/entrypoints/translate.ts) 注入探针返回的 `documentId`，向同一文档下达 `start`。单独注入文件只注册入口，不读页。菜单事件本身没有 `documentId`，同址刷新发生在首次探针之前时无法区分两份文档。
 - [页面端](../../apps/extension/src/translation/page.ts)保留显示状态和本轮请求。关闭侧栏不影响阅读；文档隐藏时不再派发新文字。`pagehide`、替换 `body`、路径、查询或哈希路由改变时清理；只有能定位到本页元素 ID 或命名锚点的片段按普通目录跳转处理。页面不保活后台，空闲时没有翻译端口。后台在途丢失不重放，已显示部分可用原菜单移除。
 - 撤销主机权限时保守地取消所有网页翻译，包括空闲阅读。向已注入的页面发停止消息，不再注入脚本。后台同步换掉 `storage.session` 的失效标记，防止丢了通知的旧文档在重新授权后继续发文字。注册新任务时不会把旧标记当授权。
