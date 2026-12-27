@@ -17,6 +17,7 @@ import {
 import { benchStall } from "../bench-faults";
 import type { Chat } from "../chat/chat";
 import type { CitationOutcome } from "../chat/types";
+import type { MarkdownDocument } from "../markdown/document";
 import { Excerpts, PageChips } from "./Attached";
 import { errorMessage } from "./errors";
 import { DraftFiles, DropZone, FileNotes, ImageView, type Viewed } from "./Files";
@@ -38,6 +39,7 @@ const ACCEPT =
   "image/png,image/jpeg,image/webp,image/gif,application/pdf,text/*,.md,.csv,.tsv,.json,.jsonl,.xml,.yaml,.yml,.toml,.log,.sql,.ts,.tsx,.py,.go,.rs,.java";
 const HistoryView = lazy(() => import("./HistoryView"));
 const RecordingPanel = lazy(() => import("./recording/RecordingPanel"));
+const DocumentReader = lazy(() => import("./documents/Reader"));
 type Fallback = Exclude<CitationOutcome, "shown">;
 const fallbackText: Record<Fallback["fallback"], MessageKey> = {
   "not-found": "cite_not_found",
@@ -67,6 +69,45 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   let fileInput!: HTMLInputElement;
   const [viewing, setViewing] = createSignal<Viewed | null>(null);
   const [history, setHistory] = createSignal(false);
+  const [documentView, setDocumentView] = createSignal<{
+    file: MarkdownDocument;
+    supplement: boolean;
+    chat: string | null;
+  } | null>(null);
+  const [documentError, setDocumentError] = createSignal<MessageKey>();
+  const reading = () => (documentView()?.chat === state().conversationId ? documentView() : null);
+  let request = 0;
+  const closeDocument = () => {
+    request++;
+    setDocumentView(null);
+    setDocumentError(undefined);
+    setFallback(null);
+    citation++;
+  };
+  const attach = async (file: MarkdownDocument) => {
+    const signal = props.chat.draftSignal;
+    const mine = ++request;
+    const added = await props.chat.attachMarkdown(file);
+    if (signal.aborted || mine !== request) return;
+    closeDocument();
+    if (!added) setDocumentError("md_attach_failed");
+    onSettled(() => input.focus());
+  };
+  const openDocument = async (id: string, action?: "attach" | "supplement") => {
+    const mine = ++request;
+    const signal = props.chat.draftSignal;
+    const chat = state().conversationId;
+    setDocumentError(undefined);
+    setPicker(null);
+    setPage(false);
+    setFallback(null);
+    citation++;
+    const file = await props.chat.loadMarkdown(id);
+    if (signal.aborted || mine !== request || chat !== state().conversationId) return;
+    if (!file) return setDocumentError("md_unavailable");
+    if (action === "attach") return attach(file);
+    setDocumentView({ file, supplement: action === "supplement", chat });
+  };
   const [recordingId, setRecordingId] = createSignal<string>();
   const showHistory = (id?: string) => {
     setPage(false);
@@ -86,6 +127,10 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     return state().excerpts.some((e) => e.tabId === tabId && e.text === text) ? undefined : text;
   });
   const [fallback, setFallback] = createSignal<{ id: string | null; note: Fallback } | null>(null);
+  const documentAlert = () => {
+    const note = fallback()?.note;
+    return documentError() ?? (reading() && note ? fallbackText[note.fallback] : undefined);
+  };
   let menu: MenuControls | undefined;
   const openMenu = () => menu?.open(false);
   const model = () => {
@@ -168,8 +213,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     setPage(false);
     setPicker(null);
     setViewing(null);
-    setFallback(null);
-    citation++;
+    closeDocument();
     edit("");
     if (id) void props.chat.selectConversation(id);
     else void props.chat.newConversation();
@@ -252,6 +296,27 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     return last && "turn" in last ? last.turn.status : null;
   };
   const running = () => status() === "running";
+  const markdownBusy = () =>
+    running() ||
+    status() === "waiting" ||
+    state().sending ||
+    state().capturing ||
+    !!state().recording ||
+    isRecording();
+  const extract = () => {
+    if (markdownBusy()) return;
+    closeDocument();
+    setPicker(null);
+    setPage(false);
+    void props.chat.extractMarkdown();
+  };
+  const process = (kind: "supplement" | "digest", sections?: string[]) => {
+    const file = reading()?.file;
+    const recipient = props.chat.recordingRecipient();
+    if (!file || !recipient || markdownBusy()) return;
+    closeDocument();
+    void props.chat.processMarkdown(file, kind, recipient.recipient, sections);
+  };
   const noModel = () => !model();
   const modelName = () => {
     const found = model();
@@ -432,7 +497,9 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
         setPage(false);
     };
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || recording.panel()) return;
+      if (event.key !== "Escape" || recording.panel() || reading()) return;
+      request++;
+      setDocumentError(undefined);
       if (viewing()) {
         setViewing(null);
         input.focus();
@@ -455,7 +522,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     <div class="relative h-dvh overflow-hidden text-sm leading-[1.65]">
       <div
         class="flex h-full min-h-0 flex-col"
-        inert={history() || !!viewing() || !!recording.panel()}
+        inert={history() || !!viewing() || !!recording.panel() || !!reading()}
       >
         <Show when={recording.live()}>
           {(live) => (
@@ -490,6 +557,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
             onRecording={showHistory}
             onCite={cite}
             onView={setViewing}
+            onDocument={openDocument}
             onNew={() => select()}
             onChangeModel={openMenu}
           >
@@ -606,6 +674,25 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 <span class="truncate">{msg("summarize_page")}</span>
               </button>
             </Show>
+            <Show
+              when={
+                state().includePage &&
+                !offered() &&
+                !markdownBusy() &&
+                state().access !== "unsupported"
+              }
+            >
+              <button
+                type="button"
+                data-extract
+                class="quick-action min-w-0 shrink max-[380px]:px-1.5"
+                onClick={extract}
+                title={msg("md_reader_title")}
+              >
+                <Icon name="page" size={14} />
+                <span class="truncate">{msg("md_extract")}</span>
+              </button>
+            </Show>
             <Show when={offered()}>
               {(text) => (
                 <button
@@ -692,6 +779,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               chat={props.chat}
               blocked={blocked().map(({ id }) => id)}
               onView={setViewing}
+              onDocument={openDocument}
             />
             <textarea
               ref={input}
@@ -944,6 +1032,55 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               onClose={closeRecording}
             />
           </Loading>
+        )}
+      </Show>
+      <Show when={reading()}>
+        {(view) => (
+          <div class="absolute inset-0 z-30 bg-surface">
+            <Loading>
+              <DocumentReader
+                file={view().file}
+                supplement={view().supplement}
+                busy={markdownBusy()}
+                canRead={
+                  state().access === "granted" &&
+                  state().target?.tabId === view().file.page.tabId &&
+                  state().target?.url === view().file.page.url
+                }
+                recipient={props.chat.recordingRecipient()?.label}
+                recipientId={props.chat.recordingRecipient()?.recipient}
+                onOpen={openDocument}
+                onAttach={attach}
+                onClose={closeDocument}
+                onCite={cite}
+                onExtract={extract}
+                onProcess={process}
+              />
+            </Loading>
+          </div>
+        )}
+      </Show>
+      <Show when={documentAlert()}>
+        {(key) => (
+          <aside
+            role="alert"
+            class="absolute inset-x-3 top-12 z-40 flex items-center gap-2 rounded-lg border border-warn bg-surface p-2 text-xs shadow-lg"
+          >
+            <p class="min-w-0 flex-1 wrap-anywhere">
+              {msg(key())} {fallback()?.note.excerpt}
+            </p>
+            <button
+              class="icon-btn"
+              type="button"
+              aria-label={msg("settings_close")}
+              onClick={() => {
+                setDocumentError(undefined);
+                setFallback(null);
+              }}
+            >
+              <Icon name="close" />
+            </button>
+          </aside>
         )}
       </Show>
       <DropZone onFiles={addFiles} />

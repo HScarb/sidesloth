@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
 
 export type Viewed = { name: string; url: string };
+export type OnDocument = (id: string, action?: "attach" | "supplement") => void;
 
 const noteText: Record<FileNote["problem"], MessageKey> = {
   type: "files_type",
@@ -23,13 +24,27 @@ const sizeOf = (bytes: number) =>
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-const FileCard: Component<{ file: Attachment; gone?: boolean }> = (props) => (
+const FileCard: Component<{ file: Attachment; gone?: boolean; onDocument?: OnDocument }> = (
+  props,
+) => (
   <span class="file-card" title={props.file.name}>
     <span class="file-type">
       {(/\.([^.]+)$/.exec(props.file.name)?.[1] ?? props.file.kind).slice(0, 4).toUpperCase()}
     </span>
     <span class="grid min-w-0">
-      <span class="truncate">{props.file.name}</span>
+      <Show when={props.file.markdownId} fallback={<span class="truncate">{props.file.name}</span>}>
+        {(id) => (
+          <button
+            type="button"
+            data-document-open
+            class="truncate text-start text-link underline underline-offset-2"
+            title={msg("files_view", props.file.name)}
+            onClick={() => props.onDocument?.(id())}
+          >
+            {props.file.name}
+          </button>
+        )}
+      </Show>
       <span class="truncate text-[0.6875rem] text-muted">
         <Show when={!props.gone} fallback={msg("files_gone")}>
           {sizeOf(props.file.bytes)}
@@ -62,6 +77,7 @@ export const DraftFiles: Component<{
   /** Those the chosen model cannot read. */
   blocked: readonly string[];
   onView: (image: Viewed) => void;
+  onDocument?: OnDocument;
 }> = (props) => {
   const state = () => props.chat.state;
   return (
@@ -73,7 +89,10 @@ export const DraftFiles: Component<{
               data-file={file().kind}
               class={["relative shrink-0", { "file-blocked": props.blocked.includes(file().id) }]}
             >
-              <Show when={file().url} fallback={<FileCard file={file()} />}>
+              <Show
+                when={file().url}
+                fallback={<FileCard file={file()} onDocument={props.onDocument} />}
+              >
                 {(url) => <Thumb name={file().name} url={url()} onView={props.onView} />}
               </Show>
               <button
@@ -118,10 +137,13 @@ export const SentFile: Component<{
   file: Attachment;
   chat: Chat;
   onView: (image: Viewed) => void;
+  onDocument?: OnDocument;
 }> = (props) => {
   const [url, setUrl] = createSignal<string | null>(null);
   const [gone, setGone] = createSignal(false);
   onSettled(() => {
+    // A document link opens the original, not the (possibly truncated) upload.
+    if (props.file.markdownId) return;
     const { id, kind } = props.file;
     let closed = false;
     let loaded: string | undefined;
@@ -143,7 +165,10 @@ export const SentFile: Component<{
   });
   return (
     <span data-sent-file={props.file.kind} class="sent-file">
-      <Show when={url()} fallback={<FileCard file={props.file} gone={gone()} />}>
+      <Show
+        when={url()}
+        fallback={<FileCard file={props.file} gone={gone()} onDocument={props.onDocument} />}
+      >
         {(url) => <Thumb name={props.file.name} url={url()} onView={props.onView} />}
       </Show>
     </span>

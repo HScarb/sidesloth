@@ -1,4 +1,11 @@
-import type { ChatMessage, Excerpt, Source, TurnState } from "@sidesloth/core";
+import type {
+  ChatMessage,
+  Excerpt,
+  MarkdownRef,
+  MarkdownTask,
+  Source,
+  TurnState,
+} from "@sidesloth/core";
 import { clock } from "@sidesloth/core/video";
 import type { CallRecord } from "@sidesloth/llm";
 import {
@@ -17,7 +24,7 @@ import {
 } from "solid-js";
 import type { Chat } from "../chat/chat";
 import { errorDetail, errorMessage, finishDetail } from "./errors";
-import { SentFile, type Viewed } from "./Files";
+import { type OnDocument, SentFile, type Viewed } from "./Files";
 import { Icon } from "./Icon";
 import { type MessageKey, msg } from "./i18n";
 import { Reasoning } from "./work/Reasoning";
@@ -33,6 +40,7 @@ type Actions = {
   onView: (image: Viewed) => void;
   onNew: () => void;
   onRecording?: (id: string) => void;
+  onDocument?: OnDocument;
   /** Opens the model menu: the answer needed tool calls the model does not make. */
   onChangeModel: () => void;
 };
@@ -87,7 +95,7 @@ const RecordingLink: Component<Pick<Actions, "chat" | "onRecording"> & { id: str
 };
 
 const UserMessage: Component<
-  Pick<Actions, "chat" | "onCite" | "onView"> & { message: ChatMessage }
+  Pick<Actions, "chat" | "onCite" | "onView" | "onDocument"> & { message: ChatMessage }
 > = (props) => {
   const pages = createMemo(() =>
     props.message.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : [])),
@@ -133,7 +141,14 @@ const UserMessage: Component<
       <Show when={files().length}>
         <div class="flex max-w-full flex-wrap justify-end gap-1.5">
           <For each={files()}>
-            {(file) => <SentFile file={file} chat={props.chat} onView={props.onView} />}
+            {(file) => (
+              <SentFile
+                file={file}
+                chat={props.chat}
+                onView={props.onView}
+                onDocument={props.onDocument}
+              />
+            )}
           </For>
         </div>
       </Show>
@@ -157,6 +172,60 @@ const UserMessage: Component<
   );
 };
 
+const DocumentResult: Component<{
+  file: MarkdownRef;
+  model: string;
+  onDocument?: OnDocument;
+}> = (props) => (
+  <div data-document-result class="flex flex-col gap-2">
+    <p>
+      {msg(`md_result_${props.file.kind}`, String(props.file.sections), String(props.file.chars))}
+      <Show when={props.file.partial}>
+        {(reason) => (
+          <span class="block text-[0.8125rem] text-muted">{msg(`md_result_${reason()}`)}</span>
+        )}
+      </Show>
+    </p>
+    <div class="flex items-center gap-1.5 rounded-[10px] border border-divider p-1 pr-2">
+      <button
+        type="button"
+        data-document-open
+        class="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-2 text-start text-sm hover:bg-hover"
+        title={msg("files_view", props.file.name)}
+        onClick={() => props.onDocument?.(props.file.id)}
+      >
+        <Icon name="page" size={20} />
+        <span class="wrap-anywhere underline decoration-muted underline-offset-4">
+          {props.file.name}
+        </span>
+      </button>
+      <button
+        type="button"
+        data-document-attach
+        class="btn-ghost inline-flex shrink-0 items-center gap-1 bg-raised text-[0.8125rem]"
+        onClick={() => props.onDocument?.(props.file.id, "attach")}
+      >
+        <Icon name="plus" size={14} />
+        {msg("md_result_attach")}
+      </button>
+    </div>
+    <Show when={props.file.partial === "folded" && props.file.kind !== "digest"}>
+      <button
+        type="button"
+        data-document-supplement
+        class="btn-secondary inline-flex items-center gap-1.5 self-start py-1.5 text-[0.8125rem]"
+        onClick={() => props.onDocument?.(props.file.id, "supplement")}
+      >
+        <Icon name="agent" size={14} />
+        {msg("md_result_ask_supplement")}
+      </button>
+    </Show>
+    <Show when={props.file.kind !== "extract" && props.model}>
+      <span class="text-xs text-muted">{props.model}</span>
+    </Show>
+  </div>
+);
+
 type Failed = Extract<TurnState, { status: "failed" }>;
 const pageErrors: Record<NonNullable<Failed["pageError"]>, MessageKey> = {
   ad: "read_ad",
@@ -167,7 +236,7 @@ const pageErrors: Record<NonNullable<Failed["pageError"]>, MessageKey> = {
   "injection-failed": "read_failed",
 };
 type Finish = Pick<CallRecord, "finish" | "usage"> | undefined;
-function failure(turn: Failed, call: Finish): MessageKey {
+function failure(turn: Failed, call: Finish, task?: MarkdownTask): MessageKey {
   switch (turn.kind) {
     case "cut-off":
       return call?.finish === "content-filter" ? "answer_filtered" : "answer_cut_off";
@@ -180,6 +249,7 @@ function failure(turn: Failed, call: Finish): MessageKey {
     case "no-tools":
       return "no_tools";
     case "error":
+      if (task === "supplement" && turn.pageError === "empty") return "md_result_unchanged";
       if (turn.pageError) return pageErrors[turn.pageError];
       return turn.error ? errorMessage[turn.error.kind] : "answer_empty";
   }
@@ -198,6 +268,7 @@ const Answer: Component<
     turn: TurnState;
     model: string;
     now: number;
+    task?: MarkdownTask;
   }
 > = (props) => {
   const agent = () => props.message.metadata.mode === "agent";
@@ -224,8 +295,15 @@ const Answer: Component<
     return "calls" in meta ? meta.calls.at(-1) : undefined;
   };
   const interrupted = () => props.turn.status === "interrupted";
-  const progress = () => props.last && props.chat.state.streaming?.progress;
+  const runningLabel = () => {
+    if (props.task) return msg(`md_result_running_${props.task}`);
+    const progress = props.last && props.chat.state.streaming?.progress;
+    return progress
+      ? msg("summary_progress", String(progress.done), String(progress.total))
+      : msg("answer_running");
+  };
   const thought = createMemo(() => {
+    if (props.task) return;
     const part = props.message.parts.find((part) => part.type === "reasoning");
     return part && /\S/.test(part.text) ? part : undefined;
   });
@@ -288,9 +366,7 @@ const Answer: Component<
             <Show when={props.turn.status === "running" && !thinking()}>
               <div class="flex items-center gap-2 text-[0.8125rem] text-muted">
                 <span class="run-dot" />
-                <Show when={progress()} fallback={msg("answer_running")}>
-                  {(p) => <>{msg("summary_progress", String(p().done), String(p().total))}</>}
-                </Show>
+                {runningLabel()}
               </div>
             </Show>
             <Show when={text()}>
@@ -317,6 +393,17 @@ const Answer: Component<
         )}
       </For>
       <Switch>
+        <Match
+          when={
+            props.turn.status === "done" &&
+            props.task &&
+            props.message.parts.find((part) => part.type === "data-markdown")
+          }
+        >
+          {(part) => (
+            <DocumentResult file={part().data} model={props.model} onDocument={props.onDocument} />
+          )}
+        </Match>
         <Match when={props.turn.status === "done" && text()}>
           <Copy text={text()} model={props.model} />
         </Match>
@@ -336,7 +423,7 @@ const Answer: Component<
                 {(turn) => (
                   <>
                     <p data-error={turn().pageError ?? turn().error?.kind ?? turn().kind}>
-                      {msg(failure(turn(), lastCall()))}
+                      {msg(failure(turn(), lastCall(), props.task))}
                     </p>
                     <Show when={detailOf(turn(), lastCall())}>
                       {(detail) => (
@@ -484,6 +571,7 @@ export const MessageList: ParentComponent<Actions> = (props) => {
                       message={message()}
                       onCite={props.onCite}
                       onView={props.onView}
+                      onDocument={props.onDocument}
                     />
                   }
                 >
@@ -494,11 +582,13 @@ export const MessageList: ParentComponent<Actions> = (props) => {
                       onCite={props.onCite}
                       onNew={props.onNew}
                       onView={props.onView}
+                      onDocument={props.onDocument}
                       onChangeModel={props.onChangeModel}
                       message={message()}
                       summary={summary()}
                       turn={meta().turn}
                       model={meta().model}
+                      task={meta().markdownTask}
                       last={message().id === last()}
                     />
                   )}
