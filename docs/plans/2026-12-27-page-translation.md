@@ -59,7 +59,15 @@ superseded-by: none
 - `pnpm test:e2e` 112 项通过。`SIDESLOTH_E2E_EDGE=1 pnpm exec playwright test apps/extension/e2e/{translation,settings}.spec.ts -g 'translation|translator|article|hash route|right-click|revoked access|pinned|paragraph|hidden inline' --workers=1` 在 Edge 临时配置通过 12 项，含 320 px 深色最大字号、目标语言和手填 17 批。两台本机模拟服务分别收到翻译和总结，旧接收方地址改变后没有改投。跨窗口共用名额，测试中从 1 改为 7 放行等待批次；收缩由队列单测覆盖。
 - `pnpm bench` 通过：生产冷启动 P95 57.2 ms，输入到绘制 P95 32 ms，翻译脚本注册 P95 4.3 ms，网页长任务与意外外发均为 0。故障构建捕获预设的输入、侧栏长任务、读页三项故障；故障构建还测到 1 个操作页长任务，生产构建未出现。`pnpm bench:memory` 三轮整浏览器峰值增量 211.3 / 216.1 / 210.0 MB，这是常规侧栏场景，不能当成翻译占用。
 - `node bench/perf/translation.ts`：本地假服务商延迟 60 ms；192 段同时可见，分别以并发上限 2 / 32 开关 20 次。首次全部显示 1409.2 / 519.4 ms，缓存重开 P95 49.6 / 46.3 ms，恢复 P95 12.6 / 6.8 ms。两组首次均为 32 个请求，此后重发 0，关闭后观察器、端口、宿主、在途请求均为 0，长任务 0。服务端实测峰值分别为 2 / 6，设置的是上限，不保证 HTTP 连接数。
-- 未验收：自动化向扩展派发菜单事件与撤权事件，不能代替正式 Chrome / Edge 人工点击系统菜单和撤权；未使用真实 Key 或向真实服务商发送网站内容，未测翻译质量及真实账单。未在录制功能后来推进的 `origin/main` 上做合并验收。
+- 未验收：自动化向扩展派发菜单事件与撤权事件，不能代替正式 Chrome / Edge 人工点击系统菜单和撤权；未使用真实 Key 或向真实服务商发送网站内容，未测翻译质量及真实账单。该轮早于录制功能的后续更新，变基后复测如下。
+
+### 提交 PR 前复测
+
+以 `origin/main` 的 `f12bc3c` 为基线，保留隐私说明中新版录制和双语翻译两项数据用途。实测 `ce44779`，tree `bcb8074b2d5617f19a892113a8b1064e589d0d2c`，检查前后工作区干净。本地完整日志在 `bench/results/translation/ce44779/`。
+
+- 第三方声明检查、`pnpm check`（116 个 warning、32 条 info）、`pnpm test`（796 项）、`pnpm build`（核对权限并扫描 45 个文件）、`pnpm size`、`pnpm test:e2e`（112 项）及上面的 Edge 专项（12 项）通过。侧栏 110.55、后台 357.01、按需翻译 5.14 kB gzip。
+- `pnpm bench` 通过，冷启动 P95 50.2 ms，输入到绘制 P95 40 ms，翻译脚本注入 P95 4.0 ms，网页长任务和意外外发均为 0，故障自检捕获三个预设故障。`pnpm bench:memory` 三轮峰值增量 224.7 / 225.2 / 207.9 MB。
+- 翻译专项并发上限 2 / 32 各 20 轮，缓存重开 P95 49.6 / 52.4 ms，恢复 P95 9.7 / 12.5 ms；两组重发、长任务、关闭后在途请求、观察器、端口和宿主均为 0。原生菜单、原生撤权和真实服务商仍待人工验收。
 
 ## 变更记录
 
