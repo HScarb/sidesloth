@@ -155,7 +155,7 @@ test("approval upgrade keeps earlier fields, needs an addition and cannot refres
         data: {
           reason: "recording",
           toolCallId: "call",
-          url: origin,
+          url: "https://previous.test",
           title: "Gallery",
           tabId: 3,
           upgrade: true,
@@ -216,7 +216,7 @@ test("switching away and back cannot attach a late manual result to another draf
   Object.assign(chat, { attachRecording, draftSignal: original.signal });
   const current = await open();
   click("[data-record-start]");
-  current.emit({ type: "live", count: 1 });
+  current.emit({ type: "live", origin, switching: false, count: 1 });
   original.abort();
   current.emit({
     type: "result",
@@ -256,7 +256,7 @@ test("saved manual results add only a removable local reference to the original 
   Object.assign(chat, { attachRecording });
   const current = await open();
   click("[data-record-start]");
-  current.emit({ type: "live", count: 1 });
+  current.emit({ type: "live", origin, switching: false, count: 1 });
   click("[data-record]");
   current.emit({ type: "result", reason: "stopped", savedId: "saved", rows: [] });
   expect(attachRecording).toHaveBeenCalledExactlyOnceWith("saved");
@@ -309,7 +309,7 @@ test("detailed starts directly, custom edits can be cancelled, video pages never
     }),
   );
   current.emit({ type: "preparing" });
-  current.emit({ type: "live", count: 2 });
+  current.emit({ type: "live", origin, switching: false, count: 2 });
   click("[data-record-discard]");
   expect(current.postMessage).toHaveBeenLastCalledWith({ type: "discard" });
   expect(current.disconnect).toHaveBeenCalledOnce();
@@ -390,7 +390,7 @@ test("ignore cancelled offers after reopening and disconnect on panel disposal",
   await vi.waitFor(() =>
     expect(next.postMessage).toHaveBeenLastCalledWith({ type: "start", fields, reload: true }),
   );
-  next.emit({ type: "live", count: 0 });
+  next.emit({ type: "live", origin, switching: false, count: 0 });
   dispose?.();
   dispose = undefined;
   expect(next.disconnect).toHaveBeenCalledOnce();
@@ -403,11 +403,15 @@ test("switching chats keeps recording independent; stop once and export the same
   const current = await open();
   click("[data-record-start]");
   await vi.waitFor(() => expect(current.postMessage).toHaveBeenCalledTimes(2));
-  current.emit({ type: "live", count: 0 });
+  current.emit({ type: "live", origin, switching: false, count: 0 });
   expect(document.activeElement === find("[data-record]")).toBe(true);
   click("[data-new-chat]");
   type("unrelated draft");
-  current.emit({ type: "live", count: 50 });
+  current.emit({ type: "live", origin, switching: true, count: 50 });
+  expect(find("[data-record-switching]")?.textContent).toContain("record_switching");
+  expect(find("[data-record-live]")?.textContent).not.toContain(origin);
+  current.emit({ type: "live", origin: "https://other.test", switching: false, count: 50 });
+  expect(find("[data-record-live]")?.textContent).toContain("https://other.test");
   expect(document.activeElement).toBe(input);
   expect(find("[data-record-live]")?.textContent).toContain("50");
   expect(current.disconnect).not.toHaveBeenCalled();

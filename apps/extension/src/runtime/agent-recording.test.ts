@@ -18,6 +18,13 @@ const page = {
   pattern: "https://gallery.test/*",
   reloadAllowed: true,
 };
+const destination = {
+  ...page,
+  documentId: "next",
+  url: "https://other.test/catalog",
+  origin: "https://other.test",
+  pattern: "https://other.test/*",
+};
 const message: ChatMessage = {
   id: "user",
   role: "user",
@@ -86,7 +93,7 @@ function setup() {
   const offer = vi
     .spyOn(offers, "consumeOffer")
     .mockImplementation((token) => (token === "ready" ? page : undefined));
-  const factory = vi.spyOn(capture, "createCapture").mockReturnValue({
+  const recording = {
     start,
     stop,
     pause,
@@ -94,9 +101,13 @@ function setup() {
     fields: grant.fields,
     rows: recorded,
     page,
+    origin: page.origin,
+    switching: false,
+    ready: vi.fn(async () => true),
     step: vi.fn(),
-    failure: "changed",
-  });
+    failure: "changed" as const,
+  };
+  const factory = vi.spyOn(capture, "createCapture").mockReturnValue(recording);
   const wait = async (parts: ChatPart[]) => {
     const job = jobs.at(-1);
     if (!job) throw Error("missing job");
@@ -111,7 +122,19 @@ function setup() {
       approved: true,
     };
   };
-  return { ...runtime, jobs, store, options, start, stop, pause, upgrade, offer, factory, wait };
+  return {
+    ...runtime,
+    jobs,
+    store,
+    options,
+    start,
+    pause,
+    upgrade,
+    offer,
+    factory,
+    recording,
+    wait,
+  };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -266,6 +289,128 @@ test("a new endpoint cannot inherit a paused recording's grant, even for the sam
   }
 });
 
+test("the next action waits for navigation and checks the new document; history keeps the first origin", async () => {
+  const { command, recording, factory, options, jobs, store } = setup();
+  const ready = Promise.withResolvers<boolean>();
+  const probe = vi.spyOn(scope, "target").mockResolvedValue(destination);
+  try {
+    await command(send);
+    const job = jobs[0];
+    if (!job?.beforeAction) throw Error("Missing recording guard");
+    const navigated = factory.mock.calls[0]?.[5];
+    options.notify.mockClear();
+    recording.switching = true;
+    recording.ready.mockReturnValue(ready.promise);
+    navigated?.();
+    expect(options.notify).toHaveBeenCalledWith({ recordings: true });
+    expect(await command({ type: "running" })).toMatchObject({
+      recordings: [{ switching: true }],
+    });
+    const action = job.beforeAction(page.tabId);
+    expect(probe).not.toHaveBeenCalled();
+    options.notify.mockClear();
+    recording.page = destination;
+    recording.switching = false;
+    navigated?.();
+    ready.resolve(true);
+    await action;
+    expect(probe).toHaveBeenCalledWith(4, expect.any(AbortSignal), destination, "resume");
+    expect(options.notify).toHaveBeenCalledWith({ recordings: true });
+    expect(await command({ type: "running" })).toMatchObject({
+      recordings: [{ switching: false, origin: destination.origin, tabId: page.tabId }],
+    });
+    job.finish({ status: "done" });
+    await vi.waitFor(async () =>
+      expect(await store.recordings(5)).toMatchObject([{ origin: page.origin }]),
+    );
+  } finally {
+    ready.resolve(false);
+    await command({ type: "clear" });
+  }
+});
+
+test("navigation during the action check invalidates the old result instead of retrying", async () => {
+  const { command, recording, jobs } = setup();
+  const probe = vi.spyOn(scope, "target").mockImplementation(async () => {
+    recording.page = destination;
+    return page;
+  });
+  try {
+    await command(send);
+    const job = jobs[0];
+    if (!job?.beforeAction) throw Error("Missing recording guard");
+    await expect(job.beforeAction(page.tabId)).rejects.toThrow();
+    expect(job.signal.aborted).toBe(true);
+    expect(probe).toHaveBeenCalledOnce();
+  } finally {
+    await command({ type: "clear" });
+  }
+});
+
+test("an upgrade arriving during navigation pauses on the verified destination, not the old page", async () => {
+  const { command, recording, jobs, store, offer, upgrade, pause } = setup();
+  const ready = Promise.withResolvers<boolean>();
+  try {
+    await command(send);
+    const job = jobs[0];
+    if (!job) throw Error("Missing job");
+    await job.update(ask(true), [], true);
+    recording.switching = true;
+    recording.ready.mockReturnValue(ready.promise);
+    job.finish({ status: "waiting" });
+    await vi.waitFor(() => expect(recording.ready).toHaveBeenCalled());
+    expect(pause).not.toHaveBeenCalled();
+    recording.page = destination;
+    recording.switching = false;
+    ready.resolve(true);
+    await vi.waitFor(async () => expect((await store.get("chat"))?.status).toBe("waiting"));
+    expect(await command({ type: "running" })).toMatchObject({
+      recordings: [{ paused: true, origin: destination.origin }],
+    });
+    const decision = {
+      type: "decide" as const,
+      id: "chat",
+      answerId: job.messages.at(-1)?.id ?? "",
+      approvalId: "permission",
+      approved: true,
+      capture: { ...grant, reload: false, fields: ["body" as const, "metrics" as const] },
+    };
+    expect(await command(decision)).toMatchObject({ ok: false });
+    expect(upgrade).not.toHaveBeenCalled();
+    offer.mockReturnValue(destination);
+    expect(await command(decision)).toMatchObject({ ok: true });
+    expect(upgrade).toHaveBeenCalledOnce();
+  } finally {
+    ready.resolve(false);
+    await command({ type: "clear" });
+  }
+});
+
+test("stopping while an approval waits for navigation fences its late readiness", async () => {
+  const { command, recording, jobs, store } = setup();
+  const ready = Promise.withResolvers<boolean>();
+  try {
+    await command(send);
+    const job = jobs[0];
+    const answer = job?.messages.at(-1);
+    if (!job || !answer || !("runId" in answer.metadata)) throw Error("Missing answer");
+    await job.update(ask(true), [], true);
+    recording.switching = true;
+    recording.ready.mockReturnValue(ready.promise);
+    job.finish({ status: "waiting" });
+    await vi.waitFor(() => expect(recording.ready).toHaveBeenCalled());
+    await command({ type: "stop", id: "chat", answerId: answer.id, runId: answer.metadata.runId });
+    ready.resolve(true);
+    expect((await store.get("chat"))?.messages.at(-1)?.metadata).toMatchObject({
+      turn: { status: "stopped" },
+    });
+    expect(await store.recordings(5)).toHaveLength(1);
+  } finally {
+    ready.resolve(false);
+    await command({ type: "clear" });
+  }
+});
+
 test("action checks revalidate the document and stop on revocation before a later step", async () => {
   const { command, jobs, store } = setup();
   const probe = vi
@@ -277,7 +422,7 @@ test("action checks revalidate the document and stop on revocation before a late
     const job = jobs[0];
     if (!job?.beforeAction) throw Error("Missing recording guard");
     await job.beforeAction(page.tabId);
-    expect(probe).toHaveBeenCalledWith(page.windowId, expect.any(AbortSignal), page, true);
+    expect(probe).toHaveBeenCalledWith(page.windowId, expect.any(AbortSignal), page, "resume");
     await expect(job.beforeAction(page.tabId)).rejects.toThrow();
     expect(job.signal.aborted).toBe(true);
     expect(job.evidence?.()).toBeUndefined();
@@ -290,19 +435,22 @@ test("action checks revalidate the document and stop on revocation before a late
   }
 });
 
-test("a paused session revoked while the panel is closed cannot resume on a late approval", async () => {
-  const { command, jobs, store, wait, factory } = setup();
-  try {
-    await command(send);
-    const choice = await wait(ask(true));
-    factory.mock.calls[0]?.[3]("revoked");
-    await command({ ...choice, capture: { ...grant, fields: ["body", "query"], reload: false } });
-    expect(jobs).toHaveLength(1);
-    expect(await store.recordings(1)).toMatchObject([{ reason: "revoked" }]);
-    expect((await store.get("chat"))?.messages.at(-1)?.metadata).toMatchObject({
-      turn: { status: "stopped" },
-    });
-  } finally {
-    await command({ type: "clear" });
-  }
-});
+test.each(["revoked", "changed"] as const)(
+  "a paused session interrupted while the panel is closed (%s) cannot resume on a late approval",
+  async (reason) => {
+    const { command, jobs, store, wait, factory } = setup();
+    try {
+      await command(send);
+      const choice = await wait(ask(true));
+      factory.mock.calls[0]?.[3](reason);
+      await command({ ...choice, capture: { ...grant, fields: ["body", "query"], reload: false } });
+      expect(jobs).toHaveLength(1);
+      expect(await store.recordings(1)).toMatchObject([{ reason }]);
+      expect((await store.get("chat"))?.messages.at(-1)?.metadata).toMatchObject({
+        turn: { status: "stopped" },
+      });
+    } finally {
+      await command({ type: "clear" });
+    }
+  },
+);

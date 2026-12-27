@@ -87,7 +87,7 @@ export function serveRecording(
       try {
         await save({
           id,
-          origin: capture.page.origin,
+          origin: capture.origin,
           fields: capture.fields,
           reason,
           rows,
@@ -100,6 +100,16 @@ export function serveRecording(
       return close({ ...result, savedId: id });
     }
     close(result);
+  }
+
+  function progress() {
+    if (capture && live && !signal.aborted)
+      post({
+        type: "live",
+        count: capture.rows.length,
+        origin: capture.page.origin,
+        switching: capture.switching,
+      });
   }
 
   function receive(message: unknown) {
@@ -132,14 +142,14 @@ export function serveRecording(
       command.fields,
       command.reload,
       (reason) => void stop(reason),
-      (count) => post({ type: "live", count }),
+      progress,
     );
     post({ type: "preparing" });
     void capture.start(signal).then((ready) => {
       if (signal.aborted || !capture) return;
       if (!ready) return fail(capture.failure);
       live = true;
-      post({ type: "live", count: 0 });
+      progress();
     });
   }
   manual.add(discard);

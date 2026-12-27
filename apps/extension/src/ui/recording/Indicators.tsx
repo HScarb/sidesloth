@@ -96,7 +96,9 @@ export const AgentRecordings: Component<{
           <aside data-record-agent-live class="flex flex-wrap items-center gap-1 px-3 py-1">
             <div class="min-w-28 flex-1">
               <p>
-                {msg(item.paused ? "record_paused" : "record_agent_live")} · {item.origin}
+                {item.switching
+                  ? msg("record_switching")
+                  : `${msg(item.paused ? "record_paused" : "record_agent_live")} · ${item.origin}`}
               </p>
               <p class="text-muted">{fieldNames(item.fields)}</p>
             </div>
@@ -104,7 +106,7 @@ export const AgentRecordings: Component<{
               type="button"
               data-record-takeover
               class="btn-ghost"
-              disabled={props.manual}
+              disabled={props.manual || item.switching}
               onClick={() => props.onTakeOver(item)}
             >
               {msg("record_manual")}

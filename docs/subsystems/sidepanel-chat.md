@@ -84,9 +84,9 @@
 
 - `+` 和模式菜单之间的录制按钮打开[设置卡](../../apps/extension/src/ui/recording/RecordingPanel.tsx)。[面板控制器](../../apps/extension/src/ui/recording/client.ts)每次创建一个独立的[端口](../../apps/extension/src/recording/protocol.ts)，不依赖模型或 `chat` 订阅。`webRequest` 在安装时声明。打开设置不申请权限、不刷新、不监听，旧 `recording:restart` 标记不再读写。
 - [后台入口](../../apps/extension/entrypoints/background.ts)只把本扩展侧栏的端口交给 [serveRecording](../../apps/extension/src/recording/serve.ts)。检查设置和开始时各核对一次[目标与站点权限](../../apps/extension/src/recording/target.ts)，与页面操作共用 `claim`。只在确认后监听。选刷新时至多刷新一次，核验同一窗口、标签、地址的新文档后才接收事件；此前的请求不回填。[标准](../../apps/extension/src/recording/timeline.ts)选 URL 参数、请求体参数和耗时与大小；详细和自定义全选再加请求头与响应头，可直接确认。手动、Agent 和存档共用 [recordingFields](../../apps/extension/src/recording/protocol.ts)，拒绝重复项和不支持的响应结构。正式扩展不改页面网络函数。
-- [时间线](../../apps/extension/src/recording/timeline.ts)只接收顶层文档同源 Fetch/XHR。未知路径段替为 `:redacted`，敏感路径跳过。只保留白名单参数和标头，不保存原始事件。进行中只发送计数，结束时一次返回脱敏结果；[摘要与差异](../../apps/extension/src/recording/report.ts)只比较两次都已知且路径明确的参数。[结果页](../../apps/extension/src/ui/recording/Results.tsx)分页展示，导出同一份结果。正常停止或到限后由后台保存，失败时有提示，仍可导出。关栏不删除已完成的记录。
-- 端口代表一次录制。切换标签不迁移目标，切换会话不归入草稿。用户停止、换文档、撤权、移窗、关闭标签或达到 10 分钟或 500 条上限，释放端口、占用、监听与定时器。字段长度限制使 500 条结果小于 5 MiB。未完成的请求标为不完整，在手动录制中放弃或关栏丢弃本次结果；意外断线提示中断，不重连。
-- [历史抽屉](../../apps/extension/src/ui/HistoryView.tsx)默认显示会话。切到 [API 录制](../../apps/extension/src/ui/recording/HistoryRecordings.tsx) 分页取索引；[详情](../../apps/extension/src/ui/recording/HistoryDetail.tsx)才读时间线，可回到来源或引用会话。删除需确认；会话中的已删除录制不再提供跳转。
+- [时间线](../../apps/extension/src/recording/timeline.ts)只接收顶层文档同源 Fetch/XHR。未知路径段替为 `:redacted`，敏感路径跳过。只保留白名单参数和标头，不保存原始事件。进行中只发送累计条数、核验状态及当前来源，结束时一次返回脱敏结果；[摘要与差异](../../apps/extension/src/recording/report.ts)按来源、方法和路径分组，只比较同一组中两次都已知且路径明确的参数。[结果页](../../apps/extension/src/ui/recording/Results.tsx)分页展示，导出同一份结果。正常停止或到限后由后台保存，失败时有提示，仍可导出。关栏不删除已完成的记录。
+- 端口代表一次录制。切换标签不迁移目标，切换会话不归入草稿。同源和跨源导航都由 [createCapture](../../apps/extension/src/recording/capture.ts) 处理：换页时立即撤下旧文档监听，状态条保留停止入口。仅在原窗口和标签里重新核验站点权限、敏感性和顶层文档，按新来源绑定监听。核验期间不补录，旧回调不能改新文档的记录。不重新刷新或重置限额。用户停止、核验失败、撤权、移窗、关闭标签或达到 10 分钟或 500 条上限，释放端口、占用、监听与定时器。字段长度限制使 500 条结果小于 5 MiB。未完成的请求标为不完整，在手动录制中放弃或关栏丢弃本次结果；意外断线提示中断，不重连。
+- [历史抽屉](../../apps/extension/src/ui/HistoryView.tsx)默认显示会话。切到 [API 录制](../../apps/extension/src/ui/recording/HistoryRecordings.tsx) 分页取索引；[详情](../../apps/extension/src/ui/recording/HistoryDetail.tsx)才读时间线。列表标起始来源，跨站结果按请求显示实际来源，可回到来源或引用会话。删除需确认；会话中的已删除录制不再提供跳转。
 - 手动结果只向原[草稿](../../apps/extension/src/chat/recordings.ts)放可移除的本地引用，不顺带附上当前页。逐条选中后预览摘要和接收方，加入草稿，点击发送才授权；Enter 和建议项不会代发。切换模型要重新选择。切换会话不能接收旧草稿的结果。
 
 ### Agent 录制

@@ -265,47 +265,66 @@ const Recording: Component<{
   onDecide: Decide;
 }> = (props) => {
   const recording = useContext(RecordingActions);
-  const origin = () => parseUrl(props.page.url)?.origin ?? "";
-  const target = () => ({
-    origin: origin(),
-    tabId: props.page.tabId,
-    answerId: props.request.answerId,
-  });
+  // The approval retains the original reference. Only the worker knows the paused document.
+  const target = () => {
+    const { tabId, upgrade, url } = props.page;
+    const { answerId, runId } = props.request;
+    const { recordings, conversationId } = props.chat.state;
+    const origin = upgrade
+      ? recordings?.find(
+          (item) =>
+            item.id === conversationId &&
+            item.answerId === answerId &&
+            item.runId === runId &&
+            item.tabId === tabId &&
+            item.paused &&
+            !item.switching,
+        )?.origin
+      : parseUrl(url)?.origin;
+    return origin ? { origin, tabId, answerId } : undefined;
+  };
   return (
     <Card icon="agent">
-      <p class="font-medium wrap-anywhere">
-        {msg(props.page.upgrade ? "record_ask_upgrade" : "record_ask", origin())}
-      </p>
-      <Hint>{msg("record_request_hint")}</Hint>
-      <Actions
-        reason="recording"
-        actions={[
-          {
-            id: "allow",
-            label: msg("record_review_settings"),
-            primary: true,
-            run: () =>
-              recording.review({
-                ...target(),
-                approvalId: props.request.id,
-                upgrade: props.page.upgrade,
-              }),
-          },
-          {
-            id: "self",
-            label: msg("record_manual"),
-            run: () => {
-              const id = props.chat.state.conversationId;
-              if (id) return recording.takeOver({ ...target(), id, runId: props.request.runId });
-            },
-          },
-          {
-            id: "skip",
-            label: msg("confirm_deny"),
-            run: () => props.onDecide(props.request.id, false),
-          },
-        ]}
-      />
+      <Show when={target()} fallback={<Hint>{msg("record_switching")}</Hint>}>
+        {(current) => (
+          <>
+            <p class="font-medium wrap-anywhere">
+              {msg(props.page.upgrade ? "record_ask_upgrade" : "record_ask", current().origin)}
+            </p>
+            <Hint>{msg("record_request_hint")}</Hint>
+            <Actions
+              reason="recording"
+              actions={[
+                {
+                  id: "allow",
+                  label: msg("record_review_settings"),
+                  primary: true,
+                  run: () =>
+                    recording.review({
+                      ...current(),
+                      approvalId: props.request.id,
+                      upgrade: props.page.upgrade,
+                    }),
+                },
+                {
+                  id: "self",
+                  label: msg("record_manual"),
+                  run: () => {
+                    const id = props.chat.state.conversationId;
+                    if (id)
+                      return recording.takeOver({ ...current(), id, runId: props.request.runId });
+                  },
+                },
+                {
+                  id: "skip",
+                  label: msg("confirm_deny"),
+                  run: () => props.onDecide(props.request.id, false),
+                },
+              ]}
+            />
+          </>
+        )}
+      </Show>
     </Card>
   );
 };

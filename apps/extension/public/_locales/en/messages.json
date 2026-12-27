@@ -165,7 +165,7 @@
   "record_manual": { "message": "I’ll operate the page" },
   "record_agent": { "message": "Let Agent operate" },
   "record_agent_share": {
-    "message": "For this answer only, Agent will send redacted summaries of the fields above to $MODEL$.",
+    "message": "For this answer only, Agent sends $MODEL$ redacted summaries of the selected fields across sites in this tab.",
     "placeholders": { "model": { "content": "$1" } }
   },
   "record_background": {
@@ -226,7 +226,7 @@
   },
   "step_request_recording": { "message": "Request API recording" },
   "record_scope": {
-    "message": "Only record pages you’re authorized to debug. Only same-origin Fetch/XHR from this tab’s top-level page is in scope."
+    "message": "Only record pages you’re authorized to debug. Recording follows this tab across sites, capturing only each top-level page’s same-origin Fetch/XHR. Verification may miss early requests."
   },
   "record_target": {
     "message": "Switching tabs won’t move the recording. To change targets, cancel and open it again."
@@ -235,7 +235,7 @@
   "record_detailed": { "message": "Detailed" },
   "record_custom": { "message": "Custom" },
   "record_fixed": {
-    "message": "Always included: method, redacted path, status, relative time and phase."
+    "message": "Always included: origin, method, redacted path, status, relative time and phase."
   },
   "record_basic_only": { "message": "Custom · Basic information only" },
   "record_query": { "message": "URL parameters" },
@@ -248,7 +248,7 @@
   "record_apply": { "message": "Apply" },
   "record_reload": { "message": "Reload the page before recording" },
   "record_unsaved": {
-    "message": "Reloading may lose unsaved changes. Early requests may be missed while the new page is verified."
+    "message": "Reloading may lose unsaved changes."
   },
   "record_no_reload": {
     "message": "Reloading this page could trigger an automatic video summary. Recording is available without a reload."
@@ -287,8 +287,13 @@
   "record_end_stopped": { "message": "Recording stopped" },
   "record_end_limit": { "message": "Stopped at the recording limit (500 requests or 5 MiB)" },
   "record_end_timeout": { "message": "Stopped at the 10-minute limit" },
-  "record_end_changed": { "message": "Stopped because the target changed or closed" },
-  "record_end_revoked": { "message": "Stopped because access was revoked" },
+  "record_end_sensitive": {
+    "message": "Stopped because the new page contains sensitive information"
+  },
+  "record_end_changed": {
+    "message": "Stopped because the original tab closed, moved windows or the page could not be verified"
+  },
+  "record_end_revoked": { "message": "Stopped because access is missing or has been revoked" },
   "record_end_interrupted": { "message": "Recording interrupted. Showing partial results" },
   "record_delete": { "message": "Close and discard" },
   "record_export": { "message": "Download redacted JSON" },
