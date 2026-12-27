@@ -191,7 +191,14 @@ function detailOf(turn: Failed, call: Finish): string {
 }
 
 const Answer: Component<
-  Actions & { message: ChatMessage; last: boolean; turn: TurnState; model: string; now: number }
+  Actions & {
+    message: ChatMessage;
+    last: boolean;
+    summary: boolean;
+    turn: TurnState;
+    model: string;
+    now: number;
+  }
 > = (props) => {
   const agent = () => props.message.metadata.mode === "agent";
   const work = createMemo(() => workOf(props.message.parts, props.turn.status));
@@ -258,7 +265,12 @@ const Answer: Component<
     },
   };
   const Body: Component<{ text: string }> = (body) => (
-    <div class="min-w-0 [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+    <div
+      class={[
+        "min-w-0 [&>:first-child]:mt-0 [&>:last-child]:mb-0",
+        { "summary-body": props.summary && !agent() },
+      ]}
+    >
       <Loading fallback={<p class="whitespace-pre-wrap">{body.text}</p>}>
         <Markdown text={body.text} ctx={ctx} />
       </Loading>
@@ -442,7 +454,11 @@ export const MessageList: ParentComponent<Actions> = (props) => {
           </button>
         </Show>
         <For each={messages()} keyed={(message) => message.id} fallback={props.children}>
-          {(message) => {
+          {(message, index) => {
+            const summary = () => {
+              const previous = messages()[index() - 1]?.metadata;
+              return !!previous && "kind" in previous && previous.kind === "summary";
+            };
             const answer = () => {
               const meta = message().metadata;
               return "turn" in meta ? meta : null;
@@ -480,6 +496,7 @@ export const MessageList: ParentComponent<Actions> = (props) => {
                       onView={props.onView}
                       onChangeModel={props.onChangeModel}
                       message={message()}
+                      summary={summary()}
                       turn={meta().turn}
                       model={meta().model}
                       last={message().id === last()}

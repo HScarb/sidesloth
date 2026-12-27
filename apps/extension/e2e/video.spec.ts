@@ -33,6 +33,9 @@ test("a video is summarized by itself in a box that keeps its height, seeks and 
   await expect(box(page).getByRole("status")).toHaveText("Reading captions");
   call.write(ANSWER[0]);
   await expect(box(page).getByText("seal them first")).toBeVisible();
+  const points = box(page).getByRole("list");
+  await expect(points).toHaveCSS("border-top-width", "1px");
+  await expect(points).toHaveCSS("padding-top", "10px");
   const limit = Math.min(420, (page.viewportSize()?.height ?? 0) * 0.55);
   expect(await height(page)).toBeCloseTo(limit, 0);
   call.write("Filler. ".repeat(400));

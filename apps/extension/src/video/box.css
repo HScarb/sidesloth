@@ -205,6 +205,10 @@ b {
   margin: 0;
   padding-left: 18px;
 }
+.scroll:not(.timed) > p:first-child + :is(ul, ol) {
+  border-top: 1px solid var(--divider);
+  padding-top: 10px;
+}
 .scroll li {
   margin: 5px 0;
 }
