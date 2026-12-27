@@ -497,8 +497,24 @@
   "effort_high": { "message": "高" },
   "effort_xhigh": { "message": "极高" },
   "effort_max": { "message": "最高" },
-  "no_model": { "message": "还没有可用的模型。" },
-  "no_model_open": { "message": "打开设置添加服务商" },
+  "no_model": {
+    "message": "去设置测试并保存自己的模型。保持侧栏打开就能保留草稿，回来后由你发送。"
+  },
+  "no_model_open": { "message": "连接模型" },
+  "connect_intro": {
+    "message": "添加或选择服务商，选择 API，填写地址和可选的 Key，再启用模型。测试会向服务商发短请求，可能产生费用。你的问题只留在侧栏。"
+  },
+  "connect_steps": { "message": "请选择已启用的服务商，填写地址，添加或启用一个模型后测试。" },
+  "connect_destination": {
+    "message": "测试会向 $URL$ 发短请求，服务商可能收费。",
+    "placeholders": { "url": { "content": "$1" } }
+  },
+  "connect_passed": {
+    "message": "连接成功。未测试图片和 PDF 支持。保存后所有窗口都将选用此模型。"
+  },
+  "connect_retry": { "message": "重试连接" },
+  "connect_save": { "message": "保存并返回原网页" },
+  "connect_page_changed": { "message": "原网页已变更或无法访问，请点 + 重新选择网页。" },
   "no_tools_named": {
     "message": "$NAME$ 不支持工具调用，用不了 Agent。",
     "placeholders": { "name": { "content": "$1" } }

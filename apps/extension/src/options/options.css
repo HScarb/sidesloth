@@ -934,6 +934,17 @@ details.adv[open] > summary .chev {
   margin: 0 auto 0 0;
   color: var(--color-muted);
 }
+.connect {
+  flex-wrap: wrap;
+}
+.connect p {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.connect .field-popup {
+  min-width: 0;
+  flex: 1 1 16rem;
+}
 .savebar p.warn {
   color: var(--color-warn);
 }

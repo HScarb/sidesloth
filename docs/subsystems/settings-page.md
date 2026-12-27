@@ -20,6 +20,8 @@
 
 - 路由用 `location.hash`：`#/models`（模型服务）、`#/preferences`（偏好设置）与 `#/data`（对话与数据），见 [OptionsApp](../../apps/extension/src/options/OptionsApp.tsx)。
   窄窗口下导航收到顶部，服务商列表与详情分两级。
+- [首次连接](../../apps/extension/src/options/ModelsPage.tsx)：侧栏传入 `#/models/connect/<随机令牌>` 时，仍用同一份服务商草稿、API 选择、可选 Key 和模型列表。底栏从当前服务商已启用的模型中选一个，手动添加模型不自动测试；显示地址、费用提示，点测试后按原规则授权并发短请求。连接结果仅保留在页面，配置或模型变更时作废并中止旧请求。成功只说明短请求可用，不证明支持图片或 PDF。
+  只有「保存并返回原网页」会按原校验和保存路径写配置、测试结果并选用模型。测试失败可重试；取消返回时不保存，保留设置页未保存的编辑。保存或选择失败不发返回信号。普通入口没有令牌，仍按下面规则操作。
 - "使用的模型"（[ModelsPage](../../apps/extension/src/options/ModelsPage.tsx)）只列已保存设置里已启用服务商的已启用模型（后台按已保存的
   设置解析选择），改了立即经 `updateChoice` 写入，不经过保存条。参数抽屉里的推理强度同样立即写入。
 - 草稿与保存（[drafts.ts](../../apps/extension/src/options/drafts.ts)、[SaveBar](../../apps/extension/src/options/SaveBar.tsx)）：
@@ -60,6 +62,7 @@
 
 ## 验证
 
+- `pnpm --dir apps/extension exec vitest run src/platform/open-options.test.ts src/chat/chat.test.ts src/ui/ChatView.test.tsx` 覆盖同窗口复用、关闭、导航、同址重载、跨窗口、草稿与会话变更。`settings.spec.ts` 的首次连接用例核对短请求不带问题，回原页后明确发送才收到问题。
 - `pnpm --dir apps/extension exec vitest run src/options`：[规则](../../apps/extension/src/options/rules.test.ts)与
   [页面](../../apps/extension/src/options/OptionsApp.test.tsx)（草稿与保存条、立即生效的选择与推理强度、三个并发测试、
   重新获取的比较规则、偏好设置的保存、删除服务商后的清理、额外请求体校验、新服务商的保存条件、无需检测直接选 API、迟到结果、外部变化、删除所有对话）。

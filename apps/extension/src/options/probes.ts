@@ -6,6 +6,7 @@
 import {
   type ApiKey,
   isHttpUrl,
+  type Model,
   type ModelStatus,
   PROTOCOLS,
   type Provider,
@@ -29,7 +30,7 @@ export const GROUP = 3;
 
 const loadNet = () => import("./net");
 
-function withEntry(
+export function withEntry(
   status: ProviderStatus,
   provider: string,
   kind: "keys" | "models",
@@ -209,6 +210,49 @@ export function createProbes(store: OptionsStore, drafts: Drafts) {
     });
   };
 
+  // Setup keeps the result local until Save; regular model tests record every result.
+  const probeModel = async (
+    provider: Provider,
+    model: Model,
+    fetch: typeof globalThis.fetch,
+    signal?: AbortSignal,
+  ): Promise<ModelStatus> => {
+    const net = await loadNet();
+    signal?.throwIfAborted();
+    const protocol = protocolOf(provider, model);
+    const result = await net.testModel(
+      { provider, model, protocol, effort: null },
+      { fetch, signal },
+    );
+    const testedAt = Date.now();
+    return result.ok
+      ? {
+          ok: true,
+          ms: result.ms,
+          protocol,
+          endpoint: testEndpoint(provider, protocol),
+          toolCalls: result.toolCalls,
+          testedAt,
+        }
+      : {
+          ok: false,
+          error: errorText(result.error, provider.endpoints[protocol], secretsOf(provider)),
+          protocol,
+          testedAt,
+        };
+  };
+
+  const testConnection = async (provider: Provider, model: Model, signal: AbortSignal) => {
+    const origins = originsFor(provider);
+    if (!(await allowed(requestOrigins(origins), origins))) return null;
+    return probeModel(
+      provider,
+      model,
+      createGuardedFetch(() => origins),
+      signal,
+    );
+  };
+
   const runModelTests = async (
     provider: Provider,
     ids: readonly string[],
@@ -218,30 +262,11 @@ export function createProbes(store: OptionsStore, drafts: Drafts) {
     const marks = ids.map((m) => `m:${m}`);
     setRunning(provider.id, marks, true);
     if (!(await allowed(access, origins))) return setRunning(provider.id, marks, false);
-    const net = await loadNet();
     const fetch = createGuardedFetch(() => origins);
-    const secrets = secretsOf(provider);
     await inGroups(ids, GROUP, async (modelId) => {
       const model = provider.models.find((m) => m.id === modelId);
       if (!model) return;
-      const protocol = protocolOf(provider, model);
-      const result = await net.testModel({ provider, model, protocol, effort: null }, { fetch });
-      const testedAt = Date.now();
-      const entry: ModelStatus = result.ok
-        ? {
-            ok: true,
-            ms: result.ms,
-            protocol,
-            endpoint: testEndpoint(provider, protocol),
-            toolCalls: result.toolCalls,
-            testedAt,
-          }
-        : {
-            ok: false,
-            error: errorText(result.error, provider.endpoints[protocol], secrets),
-            protocol,
-            testedAt,
-          };
+      const entry = await probeModel(provider, model, fetch);
       await updateStatus((s) => withEntry(s, provider.id, "models", modelId, entry)).catch(() =>
         toast(msg("options_status_failed")),
       );
@@ -347,6 +372,7 @@ export function createProbes(store: OptionsStore, drafts: Drafts) {
     detect,
     fetchModels,
     testModels,
+    testConnection,
     addModel,
     testKeys,
     addKey,

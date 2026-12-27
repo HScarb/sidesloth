@@ -9,6 +9,7 @@ export type PanelErrorKind =
   | "not-sent"
   | "busy"
   | "history-error"
+  | "connect-page-changed"
   | "tabs-closed"
   | "tabs-denied"
   | "tabs-unavailable"
@@ -18,6 +19,7 @@ export type PanelErrorKind =
   | "capture-failed";
 
 export const errorMessage: Record<PanelErrorKind, MessageKey> = {
+  "connect-page-changed": "connect_page_changed",
   "tabs-closed": "tabs_closed",
   "tabs-denied": "needs_grant",
   "tabs-unavailable": "tabs_unavailable",

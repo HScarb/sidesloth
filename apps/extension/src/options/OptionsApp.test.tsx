@@ -168,6 +168,111 @@ test("the model in use and reasoning effort apply at once without the save bar",
   expect(savebar()).toBeNull();
 });
 
+const setup = `#/models/connect/${P2}`;
+const passed: ModelTest = { ok: true, ms: 80, protocol: "chat" };
+
+test("a new provider uses the chosen API and optional key; denied tests and saves do not connect", async () => {
+  await seed([]);
+  location.hash = setup;
+  await mount();
+  await click($("[data-add-provider]"));
+  await type($(".pname"), "Manual");
+  await click(radio("anthropic"));
+  await type($('[aria-label="options_url"]'), "https://example.test/v1");
+  await click(byText("options_add_model"));
+  await type($('[aria-label="options_model_id"]'), "demo");
+  await click($("[data-add-model]"));
+  expect(testModel).not.toHaveBeenCalled();
+  vi.mocked(fakeBrowser.permissions.request).mockImplementationOnce(async () => false);
+  await click($("[data-connect-test]"));
+  expect(testModel).not.toHaveBeenCalled();
+  expect($<HTMLButtonElement>("[data-connect-save]").disabled).toBe(true);
+  vi.mocked(testModel).mockResolvedValue({ ...passed, protocol: "anthropic" });
+  await click($("[data-connect-test]"));
+  expect(vi.mocked(testModel).mock.calls[0]?.[0]).toMatchObject({
+    protocol: "anthropic",
+    provider: { keys: [] },
+    model: { id: "demo" },
+  });
+  vi.mocked(fakeBrowser.permissions.request).mockImplementationOnce(async () => false);
+  await click($("[data-connect-save]"));
+  expect(location.hash).toBe(setup);
+  expect((await stored<ProviderSettings>(PROVIDERS_KEY)).providers).toEqual([]);
+  expect((await stored<ModelChoice>(CHOICE_KEY)).selected).toBeNull();
+});
+
+test("first connection reuses the open draft, retries only on click and saves the tested model", async () => {
+  await seed([provider(P1, "One", [model("m1"), model("m2")])]);
+  await mount();
+  await type($(".pname"), "My provider");
+  location.hash = setup;
+  window.dispatchEvent(new Event("hashchange"));
+  await settle();
+  expect($<HTMLInputElement>(".pname").value).toBe("My provider");
+  expect(root.querySelector("[data-save]")).toBeNull();
+  const save = () => $<HTMLButtonElement>("[data-connect-save]");
+  expect(save().disabled).toBe(true);
+  expect($("[data-connect]").textContent).toContain("one.test");
+  await click($("#model-choice"));
+  await click($('[role=option][data-model="m2"]'));
+  expect(testModel).not.toHaveBeenCalled();
+  vi.mocked(testModel)
+    .mockResolvedValueOnce({
+      ok: false,
+      error: { kind: "server", status: 503, retryAfterMs: null, message: "no channel" },
+    })
+    .mockResolvedValueOnce(passed);
+  await click($("[data-connect-test]"));
+  expect($("[data-connect]").textContent).toContain("503 no channel");
+  expect(save().disabled).toBe(true);
+  expect((await stored<ModelChoice>(CHOICE_KEY)).selected).toBeNull();
+  await click(byText("connect_retry"));
+  expect(testModel).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(testModel).mock.calls[1]?.[0].model.id).toBe("m2");
+  expect(save().disabled).toBe(false);
+  expect((await stored<ProviderSettings>(PROVIDERS_KEY)).providers[0]?.name).toBe("One");
+  await click(save());
+  expect((await stored<ModelChoice>(CHOICE_KEY)).selected).toEqual({ provider: P1, model: "m2" });
+  expect((await stored<ProviderSettings>(PROVIDERS_KEY)).providers[0]?.name).toBe("My provider");
+  expect(location.hash).toBe(`#/models/return/${P2}`);
+});
+
+test("setup discards late and stale successes after editing address, key or model and on cancel", async () => {
+  await seed([provider(P1, "One", [model("m1"), model("m2")])]);
+  location.hash = setup;
+  await mount();
+  const pending = Promise.withResolvers<ModelTest>();
+  vi.mocked(testModel).mockResolvedValue(passed).mockReturnValueOnce(pending.promise);
+  const testButton = () => $("[data-connect-test]");
+  const disabled = () => $<HTMLButtonElement>("[data-connect-save]").disabled;
+  await click(testButton());
+  await type($('[aria-label="options_url"]'), "https://two.test/v1");
+  pending.resolve(passed);
+  await settle();
+  expect(disabled()).toBe(true);
+  await click(testButton());
+  expect(disabled()).toBe(false);
+  await click($('.key [role="switch"]'));
+  expect(disabled()).toBe(true);
+  await click(testButton());
+  expect(disabled()).toBe(false);
+  await click($("#model-choice"));
+  await click($('[role=option][data-model="m2"]'));
+  expect(disabled()).toBe(true);
+  const late = Promise.withResolvers<ModelTest>();
+  vi.mocked(testModel).mockReturnValueOnce(late.promise);
+  await click(testButton());
+  await click($("[data-connect-cancel]"));
+  expect(vi.mocked(testModel).mock.calls.at(-1)?.[1].signal?.aborted).toBe(true);
+  late.resolve(passed);
+  await settle();
+  expect(root.querySelector("[data-connect]")).toBeNull();
+  expect((await stored<ModelChoice>(CHOICE_KEY)).selected).toBeNull();
+  expect((await stored<ProviderSettings>(PROVIDERS_KEY)).providers[0]?.endpoints.chat).toBe(
+    "https://one.test/v1",
+  );
+});
+
 test("testing enabled models runs three at a time and every result lands in provider-status", async () => {
   await seed([
     provider(

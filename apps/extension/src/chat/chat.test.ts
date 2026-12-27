@@ -5,6 +5,7 @@ import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { type Conversation, createChatStore } from "../platform/chat-store";
+import * as options from "../platform/open-options";
 import * as protocol from "../platform/protocol";
 import type { ModelsRead } from "../platform/settings";
 import { createFakePageAccess, fakeDoc } from "../testing/fake-page-access";
@@ -167,6 +168,35 @@ async function streaming() {
 }
 
 const other = { ...B, loaded: true, access: "granted" as const };
+
+test.each(["returned", "changed", "new chat", "edited", "detached"])(
+  "first connection only restores the same draft's original page: %s",
+  async (result) => {
+    const { chat, page } = await setup(modelsRead([]));
+    const pending = Promise.withResolvers<"returned" | "changed">();
+    const open = vi.spyOn(options, "openSetup").mockReturnValue(pending.promise);
+    await chat.toggleRef(other);
+    page.switchTo(B.tabId);
+    if (result === "detached") chat.setIncludePage(false);
+    const edit = new AbortController();
+    const connecting = chat.connectModel(edit.signal);
+    flush();
+    expect(open).toHaveBeenCalledWith(B, expect.any(AbortSignal));
+    expect(chat.state.includePage).toBe(false);
+    if (result === "new chat") {
+      await chat.newConversation();
+      chat.setIncludePage(false);
+    }
+    if (result === "edited") edit.abort();
+    pending.resolve(result === "changed" ? "changed" : "returned");
+    await connecting;
+    flush();
+    expect(chat.state.includePage).toBe(result === "returned");
+    expect(chat.state.error).toBe(result === "changed" ? "connect-page-changed" : null);
+    if (result === "changed") expect(chat.state.refs).toEqual([]);
+    expect(handle).not.toHaveBeenCalled();
+  },
+);
 
 const activeRecording = {
   id: "another",

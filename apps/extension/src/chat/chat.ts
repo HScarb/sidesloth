@@ -21,6 +21,7 @@ import { browser } from "wxt/browser";
 import * as z from "zod/mini";
 import { MAX_PAGES } from "../platform/chat-schema";
 import { EXCERPT_CHARS, MAX_EXCERPTS } from "../platform/excerpt-limits";
+import { openSetup } from "../platform/open-options";
 import { site } from "../platform/page-access";
 import {
   type CaptureRequest,
@@ -701,6 +702,26 @@ export function createChat(deps: ChatDeps) {
       return selection.signal;
     },
     stopRecording,
+    async connectModel(edited: AbortSignal) {
+      const signal = AbortSignal.any([selection.signal, edited]);
+      const target = deps.page.current();
+      const attached = includePage;
+      // The active tab follows Settings. A duplicate explicit reference must not follow a navigation either.
+      setIncludePage(false);
+      const before = refs;
+      if (target && refs.some((ref) => ref.tabId === target.tabId)) removeRef(target.tabId);
+      const remaining = refs;
+      update({ error: null });
+      const result = await openSetup(target, signal);
+      if (signal.aborted || remaining !== refs || sending || recording.current()) return false;
+      if (result === "changed") {
+        if (attached || before !== remaining) update({ error: "connect-page-changed" });
+        return false;
+      }
+      if (before !== remaining) setRefs(before);
+      if (attached) setIncludePage(true);
+      return true;
+    },
     /** Takes effect at once, for every window: the choice is global. */
     async selectModel(ref: ModelRef) {
       update({ error: null });

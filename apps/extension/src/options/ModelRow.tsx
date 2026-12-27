@@ -11,7 +11,8 @@ export const ModelRow: Component<{ provider: Provider; model: Model; fresh: bool
 ) => {
   const options = useContext(OptionsContext);
   const pid = () => props.provider.id;
-  const result = () => options.state.status[pid()]?.models[props.model.id];
+  const result = () =>
+    options.setup() ? undefined : options.state.status[pid()]?.models[props.model.id];
   const running = () => !!options.state.running[pid()]?.[`m:${props.model.id}`];
   const gone = () => props.model.source === "list" && !props.model.listed;
   const name = () => displayName(props.model);
@@ -64,7 +65,7 @@ export const ModelRow: Component<{ provider: Provider; model: Model; fresh: bool
       <Switch
         fallback={
           <div class="mres">
-            <span>{props.model.enabled ? msg("options_untested") : ""}</span>
+            <span>{props.model.enabled && !options.setup() ? msg("options_untested") : ""}</span>
           </div>
         }
       >
@@ -88,16 +89,18 @@ export const ModelRow: Component<{ provider: Provider; model: Model; fresh: bool
         </Match>
       </Switch>
       <div class="macts">
-        <button
-          type="button"
-          class="icon-btn icon-btn--sm"
-          title={msg("options_test_model")}
-          aria-label={msg("options_test_named", props.model.id)}
-          disabled={running()}
-          onClick={() => void options.testModels(pid(), [props.model.id])}
-        >
-          <Icon name="play" size={13} />
-        </button>
+        <Show when={!options.setup()}>
+          <button
+            type="button"
+            class="icon-btn icon-btn--sm"
+            title={msg("options_test_model")}
+            aria-label={msg("options_test_named", props.model.id)}
+            disabled={running()}
+            onClick={() => void options.testModels(pid(), [props.model.id])}
+          >
+            <Icon name="play" size={13} />
+          </button>
+        </Show>
         <button
           type="button"
           class="icon-btn icon-btn--sm"

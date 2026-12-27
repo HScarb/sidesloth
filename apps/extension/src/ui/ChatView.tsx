@@ -93,9 +93,22 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   };
   let revision = 0;
   let citation = 0;
+  const [connecting, setConnecting] = createSignal(false);
+  let setup: AbortController | undefined;
   const edit = (text: string) => {
     revision++;
+    setup?.abort();
     setDraft(text);
+  };
+  const connect = async () => {
+    if (connecting()) return;
+    const mine = revision;
+    setup = new AbortController();
+    setConnecting(true);
+    const returned = await props.chat.connectModel(setup.signal);
+    setup = undefined;
+    setConnecting(false);
+    if (returned && mine === revision) input.focus();
   };
   const detect = () => {
     const next = mention(input);
@@ -215,6 +228,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   const stop = () => running() || (status() === "waiting" && !draft().trim());
   const canSend = (selection: Mode) => {
     if (
+      noModel() ||
       running() ||
       state().sending ||
       state().addingFiles ||
@@ -803,7 +817,8 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 <button
                   type="button"
                   class="text-link underline underline-offset-2"
-                  onClick={() => props.onSettings()}
+                  disabled={connecting()}
+                  onClick={() => void connect()}
                 >
                   {msg("no_model_open")}
                 </button>
