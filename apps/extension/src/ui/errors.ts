@@ -5,6 +5,7 @@ export type PanelErrorKind =
   | LlmErrorKind
   | "no-provider"
   | "settings-unreadable"
+  | "video-changed"
   | "not-sent"
   | "busy"
   | "history-error"
@@ -24,6 +25,7 @@ export const errorMessage: Record<PanelErrorKind, MessageKey> = {
   "excerpts-cut": "excerpts_cut",
   "excerpts-editable": "excerpts_editable",
   "capture-failed": "capture_failed",
+  "video-changed": "video_handoff_changed",
   "not-sent": "error_not_sent",
   busy: "error_busy",
   "history-error": "error_history",

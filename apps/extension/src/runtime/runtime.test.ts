@@ -2,8 +2,10 @@ import "fake-indexeddb/auto";
 import type { ChatMessage, TurnState } from "@sidesloth/core";
 import { afterEach, expect, test, vi } from "vitest";
 import { createChatStore } from "../platform/chat-store";
-import type { ChatEvent } from "../platform/protocol";
+import { type ChatEvent, commandSchema } from "../platform/protocol";
+import { recipient } from "../recording/share";
 import { testTarget } from "../testing/models";
+import * as handoff from "../video/handoff";
 import { createRuntime, type Execution } from "./runtime";
 
 const send = (id: string, question = "Hello") => ({
@@ -395,4 +397,60 @@ test("a run that goes on still ends when a page it only looked at is revoked", a
   revoke("https://hr.test");
   expect(jobs[1]?.signal.aborted).toBe(true);
   await command({ type: "clear" });
+});
+
+const videoRef = {
+  at: Date.now(),
+  tabId: 2,
+  key: "youtube:aaaaaaaaaaa:1",
+  documentId: "doc",
+  revision: crypto.randomUUID(),
+};
+
+test("a video request keeps a bound reference, never accepts a supplied summary", () => {
+  const video = { ref: videoRef, recipient: recipient(testTarget()) };
+  const request = { ...send("a"), video };
+  expect(commandSchema.parse(request)).toEqual(request);
+  expect(commandSchema.safeParse({ ...request, video: { ...video, text: "forged" } }).success).toBe(
+    false,
+  );
+});
+
+test("changed video or model leaves the question unsent and does not save a conversation", async () => {
+  const { command, store, jobs } = harness();
+  try {
+    for (const to of ["wrong", recipient(testTarget())]) {
+      const video = { ref: videoRef, recipient: to };
+      expect(await command({ ...send("a"), video })).toEqual({
+        ok: false,
+        reason: "video-changed",
+      });
+    }
+    expect(jobs).toHaveLength(0);
+    expect(await store.get("a")).toBeUndefined();
+  } finally {
+    await command({ type: "clear" });
+  }
+});
+
+test("a verified video reference is one-shot; storage has only a source label", async () => {
+  const { command, store, jobs } = harness();
+  const resolve = vi
+    .spyOn(handoff, "resolveVideoHandoff")
+    .mockResolvedValue({ text: "private notes", start: 0, origin: "https://www.youtube.com" });
+  try {
+    const video = { ref: videoRef, recipient: recipient(testTarget()) };
+    expect(await command({ ...send("video"), video })).toMatchObject({ ok: true });
+    expect(jobs[0]?.video).toEqual(videoRef);
+    const saved = await store.get("video");
+    expect(saved?.messages[0]?.metadata).toMatchObject({ video: { key: videoRef.key, start: 0 } });
+    expect(JSON.stringify(saved)).not.toContain(videoRef.revision);
+    expect(JSON.stringify(saved)).not.toContain("private notes");
+    expect(await command(send("video", "More"))).toMatchObject({ ok: true });
+    expect(jobs[1]?.video).toBeUndefined();
+    expect(resolve).toHaveBeenCalledTimes(1);
+  } finally {
+    resolve.mockRestore();
+    await command({ type: "clear" });
+  }
 });

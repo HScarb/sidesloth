@@ -27,6 +27,7 @@ import { createGuardedFetch } from "../platform/guarded-fetch";
 import { loadTab, matchesPage, read, type Snapshot, site } from "../platform/page-access";
 import { loadPreferences, outputLang } from "../platform/preferences";
 import { loadProviders } from "../platform/settings";
+import { resolveVideoHandoff } from "../video/handoff";
 import { type Execution, sourceOf } from "./runtime";
 
 /** The provider's saved addresses at the moment of each request: edits and removals apply at once. */
@@ -54,6 +55,11 @@ async function readReference(
     return result.reason === "navigated" || result.reason === "cancelled"
       ? "changed"
       : result.reason;
+  if (
+    job.video?.tabId === page.tabId &&
+    (result.snapshot.documentId !== job.video.documentId || !result.snapshot.doc.chunks[0]?.time)
+  )
+    return "changed";
   return matchesPage(await current(), windowId, page) ? result.snapshot : "changed";
 }
 
@@ -94,6 +100,17 @@ export async function execute(job: Execution): Promise<TurnState> {
     contextTokens: contextWindowOf(target.model) ?? undefined,
   };
   const files = await loadFiles(messages, (file) => readFile(file, job), readableBy(target));
+  const pages = user.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : []));
+  const results =
+    mode === "agent"
+      ? []
+      : await Promise.all(pages.map((page) => readReference(page, windowId, job)));
+  if (signal.aborted) return { status: "stopped" };
+  // Reading files or captions can take several seconds. Do not pair a new document with an old result.
+  const video = job.video && (await resolveVideoHandoff(job.video, windowId));
+  if (job.video && !video) return { status: "failed", kind: "error", pageError: "changed" };
+  if (signal.aborted) return { status: "stopped" };
+  const context = video ? { videoSummary: video.text } : {};
   if (mode === "agent") {
     const tabs = createAgentTabs(windowId, signal, onRead, job.beforeAction);
     return runAgent({
@@ -103,6 +120,7 @@ export async function execute(job: Execution): Promise<TurnState> {
       files,
       update,
       evidence: job.evidence,
+      ...context,
       recording: {
         active: !!job.beforeAction,
         available: user.parts.some((p) => p.type === "data-page"),
@@ -112,10 +130,7 @@ export async function execute(job: Execution): Promise<TurnState> {
     });
   }
 
-  const pages = user.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : []));
   const question = user.parts.find((part) => part.type === "text")?.text ?? "";
-  const results = await Promise.all(pages.map((page) => readReference(page, windowId, job)));
-  if (signal.aborted) return { status: "stopped" };
   const skippedPages: SkippedPage[] = [];
   const docs = [];
   const origins: (PageRef & { documentId: string })[] = [];
@@ -133,7 +148,14 @@ export async function execute(job: Execution): Promise<TurnState> {
   const excerpts = excerptsOf(user);
   const attachments = filesOf(user);
   const evidence = job.evidence?.();
-  if (!docs.length && !excerpts.length && !attachments.length && !evidence && skippedPages[0])
+  if (
+    !docs.length &&
+    !excerpts.length &&
+    !attachments.length &&
+    !evidence &&
+    !video &&
+    skippedPages[0]
+  )
     return { status: "failed", kind: "error", pageError: skippedPages[0].error };
   const partial = skippedPages.length ? { skippedPages } : {};
   const flow =
@@ -142,6 +164,7 @@ export async function execute(job: Execution): Promise<TurnState> {
       : ask(
           {
             question,
+            ...context,
             evidence,
             excerpts,
             attachments,

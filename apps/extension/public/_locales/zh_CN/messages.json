@@ -828,6 +828,7 @@
   "options_clear_all": { "message": "删除全部" },
   "options_cleared": { "message": "已删除所有对话" },
   "options_clear_failed": { "message": "对话没能删除，再试一次。" },
+  "video_handoff_changed": { "message": "视频、总结或模型已变化。请重新选择视频内容或移除引用。" },
   "video_title": { "message": "视频总结" },
   "video_tab_summary": { "message": "总结" },
   "video_tab_chapters": { "message": "章节" },
