@@ -121,7 +121,26 @@ const clicks = new Map<number, Promise<void>>();
 export function toggleTranslation(info: Browser.contextMenus.OnClickData, tab: Browser.tabs.Tab) {
   const id = tab.id;
   const url = info.pageUrl;
-  if (id === undefined || !url || info.frameId || !site(url) || tab.url !== url) return;
+  if (id === undefined || !url || info.frameId || tab.url !== url) return;
+  if (!site(url)) {
+    // Store pages forbid even the script that would display an inline notice.
+    void browser.windows
+      .create({
+        type: "popup",
+        url: browser.runtime.getURL("/translation-notice.html"),
+        width: 440,
+        height: 280,
+        incognito: tab.incognito,
+      })
+      .catch(() =>
+        browser.action.setTitle({
+          tabId: id,
+          title: browser.i18n.getMessage("translate_restricted"),
+        }),
+      )
+      .catch(() => undefined);
+    return;
+  }
   const pending = (clicks.get(id) ?? Promise.resolve())
     .then(() => toggle(id, url))
     .catch(async () => {

@@ -207,6 +207,10 @@
   },
   "current_tab": { "message": "Current page" },
   "translate_menu": { "message": "Translate page (bilingual) / Show original" },
+  "translate_restricted": { "message": "Bilingual translation is unavailable here" },
+  "translate_restricted_hint": {
+    "message": "Your browser restricts extension access to this page. Try the browser’s built-in translator or paste the text into the side panel and ask for a translation."
+  },
   "translate_wait": { "message": "Translating visible paragraphs…" },
   "translate_empty": { "message": "No text to translate in view. Scroll to keep translating." },
   "translate_skipped": {
