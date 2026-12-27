@@ -9,6 +9,12 @@ export type Extracted = {
 };
 
 /** Returns null when it finds no article; readPage then falls back to reading text. */
-export type Extractor = (doc: Document, view: typeof globalThis) => Extracted | null;
+export type Extractor = (
+  doc: Document,
+  view: typeof globalThis,
+  article?: boolean,
+) => Extracted | null;
+
+export const UNAVAILABLE = 'details:not([open]),[hidden],[aria-hidden="true"],[inert]';
 
 export const nonEmpty = (value: string | undefined | null) => value?.trim() || null;

@@ -1,6 +1,6 @@
 import { toBlocks } from "./blocks";
 import { toChunks } from "./chunk";
-import type { Extracted, Extractor } from "./extract";
+import { type Extracted, type Extractor, UNAVAILABLE } from "./extract";
 import { fnv1a64 } from "./hash";
 import { planScope } from "./scope";
 import { textBlocks } from "./text";
@@ -15,7 +15,14 @@ function isolate(doc: Document, root: Element): Document {
   return copy;
 }
 
-export type ReadOptions = { maxChars?: number };
+export type ReadOptions = { maxChars?: number; article?: boolean };
+
+function restriction(doc: Document) {
+  const root = doc.querySelector("article") ?? doc.querySelector("main,[role=main]") ?? doc.body;
+  if (root.querySelector("input[type=password]")) return "login";
+  if (root.querySelector("details:not([open])")) return "folded";
+  return undefined;
+}
 
 /** Reads a page with the given extractor; index.ts binds the production one. */
 export async function readPageWith(
@@ -32,14 +39,17 @@ export async function readPageWith(
   const extracted =
     scope === "text-fallback"
       ? null
-      : extract(scope === "full" ? doc : isolate(doc, plan.root), view);
+      : extract(scope === "full" ? doc : isolate(doc, plan.root), view, opts.article);
   if (extracted) {
     meta = extracted;
     blocks = toBlocks(extracted.body);
   } else {
     // No article found, or the page is too large to hand to the extractor.
     scope = "text-fallback";
-    blocks = await textBlocks(plan.root);
+    blocks = await textBlocks(
+      plan.root,
+      opts.article ? { skip: UNAVAILABLE, maxChars: Infinity, preserveLines: false } : undefined,
+    );
   }
   const { chunks, chars, truncated } = toChunks(blocks, opts.maxChars ?? DEFAULT_MAX_CHARS);
   // With nothing to extract, the extractor falls back to echoing the title.
@@ -59,6 +69,7 @@ export async function readPageWith(
       chars,
       scope,
       truncated,
+      ...(opts.article && { restriction: restriction(doc) }),
     },
   };
 }

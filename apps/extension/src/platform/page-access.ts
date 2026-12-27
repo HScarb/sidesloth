@@ -161,7 +161,11 @@ async function readVideo(tab: TargetTab, url: string): Promise<Snapshot | "ad" |
   return { doc, documentId };
 }
 
-export async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOutcome> {
+export async function read(
+  tab: TargetTab,
+  signal: AbortSignal,
+  options?: { article: true },
+): Promise<ReadOutcome> {
   if (signal.aborted) return { ok: false, reason: "cancelled" };
   const { url } = tab;
   if (!url || !site(url)) return { ok: false, reason: "no-access" };
@@ -174,7 +178,7 @@ export async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOut
   browser.tabs.onUpdated.addListener(updated);
   try {
     const result = await withDeadline(async (deadline) => {
-      if (matchVideo(url)) {
+      if (!options?.article && matchVideo(url)) {
         const video = await readVideo(tab, url);
         deadline.throwIfAborted();
         if (video) return video;
@@ -182,7 +186,7 @@ export async function read(tab: TargetTab, signal: AbortSignal): Promise<ReadOut
       try {
         return await browser.scripting.executeScript({
           target: { tabId: tab.tabId },
-          files: ["/reader.js"],
+          files: [options?.article ? "/article.js" : "/reader.js"],
         });
       } catch {
         deadline.throwIfAborted();

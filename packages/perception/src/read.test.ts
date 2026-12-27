@@ -56,6 +56,24 @@ test("sections keep their heading path and h1 to h3 sections never share a chunk
   ).toBe(true);
 });
 
+test("article export excludes collapsed and hidden text until the reader opens it", async () => {
+  const { document } = open(
+    `<title>Test</title><body><article><p>${"A visible sentence about lighthouses. ".repeat(20)}</p><details><summary>More</summary><p>${"hidden details of the signal. ".repeat(20)}</p></details><aside hidden>hidden key</aside></article></body>`,
+  );
+  const article = async () => {
+    const result = await readPage(document, { article: true });
+    if (!result.ok) throw Error("Missing article");
+    return result.doc;
+  };
+  const first = await article();
+  expect(first.chunks.map((c) => c.text).join(" ")).not.toContain("hidden");
+  expect(first.restriction).toBe("folded");
+  document.querySelector("details")?.setAttribute("open", "");
+  const second = await article();
+  expect(second.restriction).toBeUndefined();
+  expect(second.chunks.map((c) => c.text).join(" ")).toContain("hidden details");
+});
+
 test("form values never reach the chunks, in the article or around it", async () => {
   const article = Array.from(
     { length: 6 },

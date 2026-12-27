@@ -23,6 +23,7 @@ const pageDoc = z.object({
   chars: z.number(),
   scope: z.enum(["full", "main-subtree", "text-fallback"]),
   truncated: z.boolean(),
+  restriction: z.optional(z.enum(["folded", "login"])),
 });
 
 export const anchorSchema: z.ZodMiniType<TextAnchor> = anchor;
