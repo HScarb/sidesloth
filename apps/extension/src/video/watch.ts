@@ -90,6 +90,11 @@ function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
   let close: () => void = () => undefined;
   let run = 0;
   let mode: Mode = "auto";
+  let layout: AbortController | undefined;
+  const leavePage = () => {
+    layout?.abort();
+    layout = undefined;
+  };
 
   const lost = () => (browser.runtime?.id ? box.set(interrupted()) : box.set(updated));
   const interrupted = (): BoxState => ({
@@ -139,7 +144,8 @@ function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
         return box.set(manual(event.reason));
       case "hidden":
         run++;
-        return box.host.remove();
+        leavePage();
+        return box.dispose();
       case "failed":
         if (event.reason === "ad") return void afterAd(++run);
         run++;
@@ -149,6 +155,10 @@ function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
 
   function start(next: Mode) {
     close();
+    if (!layout) {
+      layout = new AbortController();
+      followPage(video.site, box, AbortSignal.any([signal, layout.signal]));
+    }
     mode = next;
     const mine = ++run;
     box.reset({ at: "busy", label: msg("video_reading") });
@@ -182,6 +192,7 @@ function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
     },
     hide() {
       stop();
+      leavePage();
       tell({ type: "show", value: false });
       box.set({
         at: "note",
@@ -258,7 +269,6 @@ async function show(video: VideoRef, signal: AbortSignal) {
     box.dispose();
   });
   if (!(await whenPlaced(video.site, box.host, signal)) || signal.aborted) return;
-  followPage(video.site, box, signal);
   run.start("auto");
 }
 
