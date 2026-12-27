@@ -15,6 +15,7 @@
     "report",
     "gates.ts",
     "fixtures/*.mjs",
+    "../apps/extension/e2e/models.ts",
     "../apps/extension/e2e/video-page.ts"
   ]
 }

@@ -26,7 +26,7 @@ export const test = base.extend<Fixtures>({
   context: async ({ build, ownViewport, unexpected }, use, info) => {
     const path = `${info.config.rootDir}/apps/extension/.output/${build}`;
     const context = await chromium.launchPersistentContext("", {
-      channel: "chromium",
+      channel: process.env.SIDESLOTH_E2E_EDGE === "1" ? "msedge" : "chromium",
       ...(ownViewport && { viewport: null }),
       args: [
         `--disable-extensions-except=${path}`,

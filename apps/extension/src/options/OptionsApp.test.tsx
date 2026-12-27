@@ -76,6 +76,7 @@ let root: HTMLElement;
 
 beforeEach(() => {
   location.hash = "#/models";
+  vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("en-US");
   vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key, args) =>
     [key, args].flat().join(" ").trim(),
   );
@@ -166,6 +167,114 @@ test("the model in use and reasoning effort apply at once without the save bar",
   expect((await stored<ModelChoice>(CHOICE_KEY)).effort).toEqual({ [`${P1}/vendor/a`]: "high" });
   expect(byText("effort_high", "[data-effort] button").getAttribute("aria-pressed")).toBe("true");
   expect(savebar()).toBeNull();
+});
+
+test("page translation saves its own model, language and batch limit without touching the provider draft", async () => {
+  const choice = { selected: { provider: P1, model: "a" }, effort: {} };
+  await seed(
+    [
+      provider(P1, "One", [model("a")]),
+      provider(P2, "Two", [model("b"), model("off", { enabled: false })]),
+    ],
+    choice,
+  );
+  await fakeBrowser.storage.local.set({ [PREFERENCES_KEY]: { answerLanguage: "ja" } });
+  await mount();
+  await type($<HTMLInputElement>(".pname"), "Draft");
+  const picker = $("#translation-model");
+  expect(picker.textContent).toContain("options_translation_follow");
+  await click(picker);
+  expect(root.querySelector('[role=option][data-model="off"]')).toBeNull();
+  await click($('[role=option][data-model="b"]'));
+  expect(picker.textContent).toContain("Two / b");
+  expect(document.activeElement).toBe(picker);
+  const summary = $(".translation summary");
+  expect(summary.textContent).toContain("日本語");
+  await click(summary);
+  await click($("#translation-language"));
+  await click($('[role=menuitemradio][value="fr"]'));
+  const input = $<HTMLInputElement>("#translation-concurrency");
+  expect(input.value).toBe("2");
+  await type(input, "17");
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  expect(summary.textContent).toContain("Français");
+  expect(summary.textContent).toContain("17");
+  expect(await stored("translation-settings")).toEqual({
+    model: { provider: P2, model: "b" },
+    language: "fr",
+    concurrency: 17,
+  });
+  expect(await stored(CHOICE_KEY)).toEqual(choice);
+  expect($<HTMLInputElement>(".pname").value).toBe("Draft");
+  expect((await stored<ProviderSettings>(PROVIDERS_KEY)).providers[0]?.name).toBe("One");
+  expect(savebar()).not.toBeNull();
+});
+
+test("page translation keeps the saved limit on invalid input, including a valid prefix", async () => {
+  await fakeBrowser.storage.local.set({
+    "translation-settings": { model: "follow", language: "en", concurrency: 8 },
+  });
+  await mount();
+  await click($(".translation summary"));
+  const input = $<HTMLInputElement>("#translation-concurrency");
+  await type(input, "3");
+  for (const value of ["33", "", "-1", "0", "2.5", "2e1"]) {
+    await type(input, value);
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect($(".translation [role=alert]").textContent).toContain("options_translation_invalid");
+    expect(await stored("translation-settings")).toMatchObject({ concurrency: 8 });
+  }
+  await type(input, "32");
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await settle();
+  expect(await stored("translation-settings")).toMatchObject({ concurrency: 32 });
+  expect(root.querySelector(".translation [role=alert]")).toBeNull();
+  expect(savebar()).toBeNull();
+});
+
+test("page translation flags a disabled fixed model until the user explicitly follows the default", async () => {
+  await seed([provider(P1, "One", [model("a"), model("b", { enabled: false })])], {
+    selected: { provider: P1, model: "a" },
+    effort: {},
+  });
+  const fixed = { provider: P1, model: "b" };
+  await fakeBrowser.storage.local.set({
+    "translation-settings": { model: fixed, language: "en", concurrency: 1 },
+  });
+  await mount();
+  const picker = $("#translation-model");
+  expect(picker.textContent).toContain("options_translation_unavailable");
+  expect(await stored("translation-settings")).toMatchObject({ model: fixed });
+  await click(picker);
+  await click(byText("options_translation_follow", ".picker button"));
+  expect(await stored("translation-settings")).toEqual({
+    model: "follow",
+    language: "en",
+    concurrency: 1,
+  });
+  expect(picker.textContent).toContain("options_translation_follow");
+});
+
+test("page translation follows external settings and answer language, but never edits a damaged choice", async () => {
+  await fakeBrowser.storage.local.set({
+    [PREFERENCES_KEY]: { uiLanguage: "zh-CN", answerLanguage: "question" },
+  });
+  await mount();
+  expect($(".translation summary").textContent).toContain("简体中文");
+  await fakeBrowser.storage.local.set({ [PREFERENCES_KEY]: { answerLanguage: "ko" } });
+  await settle();
+  expect($(".translation summary").textContent).toContain("한국어");
+  await fakeBrowser.storage.local.set({
+    "translation-settings": { model: null, language: "en", concurrency: 2 },
+  });
+  await settle();
+  expect($(".defaults [role=alert]").textContent).toContain("options_translation_unreadable");
+  expect(root.querySelector("#translation-model")).toBeNull();
+  expect($("#model-choice")).toBeDefined();
+  expect(await stored("translation-settings")).toMatchObject({ model: null });
 });
 
 const setup = `#/models/connect/${P2}`;

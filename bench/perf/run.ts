@@ -31,7 +31,7 @@ type Chrome = {
     executeScript(o: {
       target: { tabId: number };
       files: string[];
-    }): Promise<{ result?: unknown }[]>;
+    }): Promise<{ documentId?: string }[]>;
   };
 };
 
@@ -99,7 +99,11 @@ async function typing(
   return result;
 }
 
-async function inject(x: Launched, fixture: string, file: "/reader.js" | "/highlight.js") {
+async function inject(
+  x: Launched,
+  fixture: string,
+  file: "/reader.js" | "/highlight.js" | "/translate.js",
+) {
   const panel = await x.context.newPage();
   await panel.goto(x.panelUrl);
   const target = await x.context.newPage();
@@ -107,7 +111,7 @@ async function inject(x: Launched, fixture: string, file: "/reader.js" | "/highl
   let tasks = 0;
   for (let i = 0; i < WARMUP + runs; i++) {
     await target.goto(`https://fixture.test/${fixture}`);
-    await x.triggerAction(target);
+    if (file !== "/translate.js") await x.triggerAction(target);
     await observe(target);
     const since = await target.evaluate(() => performance.now());
     const ms = await panel.evaluate(
@@ -116,7 +120,11 @@ async function inject(x: Launched, fixture: string, file: "/reader.js" | "/highl
         const [tab] = await chrome.tabs.query({ url });
         if (!tab?.id) throw new Error("missing fixture tab");
         const start = performance.now();
-        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: [file] });
+        const [main] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: [file],
+        });
+        if (!main?.documentId) throw new Error(`missing injection target for ${file}`);
         return performance.now() - start;
       },
       { url: target.url(), file },
@@ -195,6 +203,7 @@ async function measure(build: string) {
       await inject(x, "en-mdn-array", "/reader.js"),
     ];
     const highlight = await inject(x, "zh-long-article", "/highlight.js");
+    const translate = await inject(x, "en-mdn-array", "/translate.js");
     const operated = await actions(x, runs);
     const box = await video(x);
     const added = await photo(x);
@@ -204,6 +213,7 @@ async function measure(build: string) {
       expanded,
       read,
       highlight,
+      translate,
       operated,
       box,
       added,
@@ -251,6 +261,18 @@ function verdicts(r: Result) {
       value: r.highlight.longTasks,
       limit: GATES.pageLongTasksOutsideRead,
       ok: r.highlight.longTasks <= GATES.pageLongTasksOutsideRead,
+    },
+    {
+      gate: "translate.js inject P95",
+      value: r.translate.p95Ms,
+      limit: GATES.translateInjectMs,
+      ok: r.translate.p95Ms < GATES.translateInjectMs,
+    },
+    {
+      gate: "page long tasks while injecting translate.js",
+      value: r.translate.longTasks,
+      limit: GATES.pageLongTasksOutsideRead,
+      ok: r.translate.longTasks <= GATES.pageLongTasksOutsideRead,
     },
     {
       gate: "actor.js inject P95",

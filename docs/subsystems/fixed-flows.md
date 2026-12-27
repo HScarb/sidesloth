@@ -3,6 +3,8 @@
 总结和问答走固定流程；Agent 按步调用模型，可以列出、读取发送窗口里的标签页。两条路径都在后台执行，
 `core` 不碰浏览器 API，Node 里的评测也复用它们。
 
+右键[网页翻译](page-translation.md)走独立的 [translateBatch](../../packages/core/src/translate.ts)，不建立对话，不产生引用和 Agent 步骤。它接收一批带编号的段落，按模型窗口预算预留输出，使用 `collect` 收集正文。只有 `success` 且 `finish` 为 `stop` 才按 ID 对齐；缺失、重复、空白、原样回声或行内代码占位符不匹配的译文返回 `null`。下面的快照、历史与事件约定不适用于它。
+
 ## 事实来源
 
 输入是 [PageDoc](../../packages/perception/src/types.ts)（只用类型）与

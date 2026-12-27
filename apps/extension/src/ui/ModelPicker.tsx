@@ -15,6 +15,7 @@ type PickerProps = {
   selected: ModelRef | null;
   onPick: (ref: ModelRef) => void;
   onManage?: () => void;
+  follow?: { label: string; onPick: () => void };
   effort?: JSX.Element;
 };
 
@@ -23,7 +24,8 @@ const Picker: Component<{ source: PickerProps; close: () => void; keyboard: bool
 ) => {
   let search!: HTMLInputElement;
   let list: WindowControls | undefined;
-  let manage: HTMLButtonElement | undefined;
+  let footer: HTMLButtonElement | undefined;
+  const following = createMemo(() => !!props.source.follow && !props.source.selected);
   const [query, setQuery] = createSignal("");
   const entries = createMemo(() => modelEntries(props.source.providers, true));
   const shown = createMemo(() => matchModels(entries(), query()));
@@ -38,27 +40,28 @@ const Picker: Component<{ source: PickerProps; close: () => void; keyboard: bool
     if (event.isComposing || !(event.target instanceof HTMLElement)) return;
     const count = shown().length;
     const fromSearch = event.target === search;
-    const fromManage = event.target === manage;
-    if (!fromSearch && !fromManage && !event.target.hasAttribute("data-index")) return;
+    const fromFooter = event.target === footer;
+    if (!fromSearch && !fromFooter && !event.target.hasAttribute("data-index")) return;
     if (fromSearch && event.key === "Enter") {
       event.preventDefault();
       const first = shown()[0];
       if (first) pick(first);
       return;
     }
-    const at = fromManage ? count : Number(event.target.dataset.index);
+    const at = fromFooter ? count : Number(event.target.dataset.index);
     let next: number;
-    if (event.key === "ArrowDown") next = fromSearch ? 0 : at + 1;
+    if (event.key === "ArrowDown") next = fromSearch || fromFooter ? 0 : at + 1;
     else if (event.key === "ArrowUp") next = fromSearch ? count - 1 : at - 1;
     else if (!fromSearch && event.key === "Home") next = 0;
     else if (!fromSearch && event.key === "End") next = count - 1;
     else return;
     event.preventDefault();
-    if (manage && (next === count || next < 0)) manage.focus();
+    if (footer && (next === count || next < 0)) footer.focus();
     else if (count) list?.reveal((next + count) % count, true);
   };
   onSettled(() => {
-    if (!props.keyboard || !shown().length) search.focus({ preventScroll: true });
+    if (props.keyboard && following()) footer?.focus({ preventScroll: true });
+    else if (!props.keyboard || !shown().length) search.focus({ preventScroll: true });
   });
   return (
     <div class="picker">
@@ -87,7 +90,8 @@ const Picker: Component<{ source: PickerProps; close: () => void; keyboard: bool
           picker
           controls={(controls) => {
             list = controls;
-            if (!query()) controls.reveal(Math.max(0, shown().findIndex(active)), props.keyboard);
+            if (!query() && !following())
+              controls.reveal(Math.max(0, shown().findIndex(active)), props.keyboard);
           }}
           render={(row, index) => {
             const status = () => props.source.results[row.provider.id]?.models[row.model.id];
@@ -144,21 +148,28 @@ const Picker: Component<{ source: PickerProps; close: () => void; keyboard: bool
         />
       </Show>
       {props.source.effort}
-      <Show when={props.source.onManage}>
+      <Show when={props.source.follow || props.source.onManage}>
         <div class="picker-footer">
           <button
             type="button"
-            ref={manage}
+            ref={footer}
             onKeyDown={keydown}
-            data-manage-models
+            data-manage-models={props.source.onManage ? "" : undefined}
+            aria-pressed={props.source.follow ? (following() ? "true" : "false") : undefined}
             class="menu-item"
             onClick={() => {
               props.close();
-              props.source.onManage?.();
+              (props.source.follow?.onPick ?? props.source.onManage)?.();
             }}
           >
-            <Icon name="settings" size={15} />
-            {msg("menu_manage")}
+            <Show when={props.source.follow} fallback={<Icon name="settings" size={15} />}>
+              <span class="grid size-4 place-items-center">
+                <Show when={following()}>
+                  <Icon name="check" size={15} />
+                </Show>
+              </span>
+            </Show>
+            {props.source.follow?.label ?? msg("menu_manage")}
           </button>
         </div>
       </Show>
