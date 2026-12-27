@@ -399,7 +399,7 @@ test("ignore cancelled offers after reopening and disconnect on panel disposal",
   expect(next.onDisconnect.removeListener).toHaveBeenCalledOnce();
 });
 
-test("distinguishes empty, missing and unavailable fields and pages large raw text on demand", async () => {
+test("distinguishes empty, missing and unavailable fields and scrolls through long values without paging", async () => {
   const { click, find, open } = await setup();
   const current = await open();
   click("[data-preset=detailed]");
@@ -453,15 +453,9 @@ test("distinguishes empty, missing and unavailable fields and pages large raw te
   expect(detail()).toContain("record_field_empty");
   expect(detail()).toContain("<img src=x>\n");
   expect(find("[data-request-detail] img")).toBeNull();
-  expect(detail()).not.toContain("END_OF_BODY");
   const text = () => find('[data-field-value="body"] code')?.textContent ?? "";
-  let displayed = text();
-  expect(displayed).not.toMatch(/[\ud800-\udbff]$/);
-  for (let i = 0; i < 16 && displayed.length < body.length; i++) {
-    click('[data-field-value="body"] button:last-of-type');
-    displayed += text();
-  }
-  expect(displayed === body).toBe(true);
+  expect(text()).toBe(body);
+  expect(find('[data-field-value="body"] button')).toBeNull();
   for (const key of ["field_empty", "file", "unreadable", "limit"]) {
     click("[data-detail-next]");
     expect(text()).toBe(`record_${key}`);
@@ -470,7 +464,12 @@ test("distinguishes empty, missing and unavailable fields and pages large raw te
   click('[data-request="0"]');
   expect(text().startsWith("<img src=x>")).toBe(true);
   click("[data-record-tab=raw]");
-  expect(detail()).not.toContain("END_OF_BODY");
+  const folded = find(".rec-json-folded");
+  expect(folded?.getAttribute("aria-expanded")).toBe("false");
+  click(".rec-json-folded");
+  expect(folded?.getAttribute("aria-expanded")).toBe("true");
+  expect(folded?.textContent).toContain("END_OF_BODY");
+  expect(detail()).not.toContain("record_next");
   expect(find(".rec-json-key")?.textContent).toMatch(/^".+"$/);
   expect(find(".rec-json-string")?.textContent).toBeTruthy();
   expect(find(".rec-detail-top .rec-method")?.textContent).toBe("POST");
@@ -483,6 +482,51 @@ test("distinguishes empty, missing and unavailable fields and pages large raw te
   expect(line).not.toContain("<img");
   click("[data-detail-close]");
   expect(find("[data-request-detail]")).toBeNull();
+});
+
+test("JSON branches preserve duplicate keys, numeric spelling and text safety, and reset on navigation", async () => {
+  const { click, find, open } = await setup();
+  const current = await open();
+  click("[data-record-start]");
+  const request = {
+    format: 2,
+    phase: "operation",
+    at: 0,
+    method: "POST",
+    path: "/data",
+    status: 200,
+  } as const;
+  const body =
+    '{"items":[{"id":9007199254740993,"id":1.00e+3,"escaped\\"key":"<img>,}]"}],"items":null}';
+  current.emit({
+    type: "result",
+    reason: "stopped",
+    rows: [
+      { ...request, body },
+      { ...request, body: '{"broken": [1,' },
+      { ...request, body: "[true,false,{}]" },
+    ],
+  });
+  await vi.waitFor(() => expect(find("[data-request]")).not.toBeNull());
+  click('[data-request="0"]');
+  click('[data-record-tab="payload"]');
+  const tree = '[data-field-value="body"] .rec-json';
+  const text = () => find(tree)?.textContent;
+  expect(text()?.match(/"items"/g)).toHaveLength(2);
+  expect(text()).not.toContain("9007199254740993");
+  click(`${tree} button[aria-expanded="false"]`);
+  click(`${tree} button[aria-expanded="false"]`);
+  expect(text()).toContain("9007199254740993");
+  expect(text()).toContain("1.00e+3");
+  expect(text()).toContain("<img>,}]");
+  expect(find(`${tree} img`)).toBeNull();
+  click(`${tree} button`);
+  expect(text()).not.toContain("9007199254740993");
+  click("[data-detail-next]");
+  expect(find(tree)).toBeNull();
+  expect(find('[data-field-value="body"] code')?.textContent).toBe('{"broken": [1,');
+  click("[data-detail-next]");
+  expect(text()).toMatch(/true.*false.*\{\}/s);
 });
 
 test("detail navigation keeps original row numbers, tabs and checks but not stale clipboard results", async () => {
@@ -603,7 +647,11 @@ test("switching chats keeps recording independent; stop once and export the same
   expect(detail()).toContain(`${origin}/api/%2F/list${rows[1]?.query}`);
   click("[data-record-tab=payload]");
   expect(detail()).toMatch(/tag.*one.*tag.*\+.*empty/s);
-  expect(detail()).toContain(rows[1]?.body);
+  expect(detail()).toContain('"filter"');
+  const branch = '[data-field-value="body"] button[aria-expanded="false"]';
+  click(branch);
+  expect(detail()).toMatch(/"page": 2/);
+  expect(detail()).toContain('"演示"');
   expect(detail()).not.toContain("record_requestHeaders");
   click("[data-record-tab=headers]");
   expect(detail()).toContain("record_not_recorded");

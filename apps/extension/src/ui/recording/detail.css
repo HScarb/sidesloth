@@ -89,7 +89,6 @@
 }
 
 .rec-detail-data {
-  container: request / inline-size;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -174,11 +173,63 @@
   overflow-wrap: anywhere;
   word-break: normal;
 }
-@container request (max-width: 28rem) {
-  .rec-values .rec-pairs > div {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 2px;
-  }
+.rec-values .rec-pairs {
+  row-gap: 0.3rem;
+}
+.rec-values .rec-pairs > div {
+  grid-template-columns: 36% minmax(0, 1fr);
+  column-gap: 0.5rem;
+}
+.rec-json {
+  font-family: var(--font-mono);
+  line-height: 1.55;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.rec-json-children {
+  margin-left: 0.4rem;
+  padding-left: 0.55rem;
+  border-left: 1px solid var(--color-divider);
+}
+.rec-json-node > button,
+.rec-json-end,
+.rec-json-leaf {
+  display: block;
+  padding-left: 1rem;
+  white-space: pre-wrap;
+}
+.rec-json-node > button {
+  position: relative;
+  text-align: left;
+  width: 100%;
+  border-radius: 3px;
+  cursor: pointer;
+  user-select: text;
+}
+.rec-json-node > .rec-json-folded {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rec-json-node > button:hover {
+  background: var(--color-hover);
+}
+.rec-json-node > button::before {
+  position: absolute;
+  content: "";
+  left: 0.25rem;
+  top: 0.36rem;
+  border: 0.24rem solid transparent;
+  border-left: 0.36rem solid var(--color-muted);
+  transform-origin: 0.14rem 50%;
+}
+.rec-json-node > button[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+.rec-json-leaf,
+.rec-values .rec-pairs > div {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 1.25rem;
 }
 .rec-json-key {
   color: var(--rec-blue);

@@ -210,15 +210,12 @@ test("manual history exports the raw request and sends only its exact preview, o
     path: "/_graphql/IssueList%2FByRepository",
     query: "?label=help+wanted&label=&label=ice%2Blake&cursor=%2Fend",
     method: "POST",
-    body: JSON.stringify(
-      {
-        query:
-          "query IssueList($input: IssueFilters!) { issues(filters: $input) { nodes { title } } }",
-        variables: { input: { page: 2, labels: ["山川", "</recording>"], owner: "alpine-labs" } },
-      },
-      null,
-      2,
-    ),
+    body: JSON.stringify({
+      query:
+        "query IssueList($input: IssueFilters!) { issues(filters: $input) { nodes { title } } }",
+      variables: { input: { page: 2, labels: ["山川", "</recording>"], owner: "alpine-labs" } },
+      ids: Array.from({ length: 181 }, (_, i) => `issue-${i}`),
+    }),
   };
   await page.evaluate(async ({ path, query, method, body }) => {
     await (await fetch("/api/filters?page=41")).json();
@@ -250,9 +247,27 @@ test("manual history exports the raw request and sends only its exact preview, o
   await expect(detail.locator(".rec-method")).toHaveText("POST");
   const general = await detail.textContent();
   await panel.locator("[data-record-tab=payload]").click();
-  const payload = await detail.textContent();
+  const tree = detail.locator("[data-field-value=body] .rec-json");
+  const branch = (key: string) => tree.getByRole("button", { name: new RegExp(`"${key}"`) });
+  for (const key of ["variables", "input", "labels"]) await branch(key).click();
+  await expect(tree).toContainText("山川");
+  await panel.screenshot({ path: test.info().outputPath("payload.png") });
+  await branch("ids").click();
+  // Scroll through a long array without a Next button or mounting all children upfront.
+  const scroll = detail.getByRole("tabpanel");
+  await expect
+    .poll(async () => {
+      await scroll.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      return tree.getByText('"issue-180"', { exact: true }).count();
+    })
+    .toBe(1);
+  expect(JSON.parse((await tree.textContent()) ?? "")).toEqual(JSON.parse(request.body));
+  await branch("variables").click();
+  await expect(tree).not.toContainText("山川");
   await panel.locator("[data-record-tab=headers]").click();
-  const text = [general, payload, await detail.textContent()].join(" ");
+  const text = [general, await detail.textContent()].join(" ");
   await expect(detail.locator(".rec-headers button")).toHaveCount(0);
   const headers = detail.locator(".rec-headers");
   const checkHeaders = async () => {
@@ -291,7 +306,7 @@ test("manual history exports the raw request and sends only its exact preview, o
   await expect(detail.locator(".rec-json-key").first()).toBeVisible();
   await panel.screenshot({ path: test.info().outputPath("raw.png") });
   await panel.locator("[data-detail-close]").click();
-  for (const value of [request.query, request.body, "ice-request", "frost-reply"]) {
+  for (const value of [request.query, "ice-request", "frost-reply"]) {
     expect(text).toContain(value);
   }
   expect(text).not.toContain("PRIVATE");
