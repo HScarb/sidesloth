@@ -1,6 +1,6 @@
 ---
 title: 在对话中提取、预览和引用网页 Markdown
-status: accepted
+status: in-progress
 date: 2026-12-27
 updated: 2026-12-27
 owner: sidesloth owner
@@ -41,4 +41,5 @@ superseded-by: none
 
 | 日期 | 改了什么 | 谁同意 |
 | --- | --- | --- |
+| 2026-12-27 | 在 `docs/markdown-preview` 开工；文章导出独立按需注入，普通读页与视频问答不切换读取模式。 | 按已确认范围实施 |
 | 2026-12-27 | 按已确认原型从单独预览改为对话任务、文件链接和文稿引用，开始正式扩展实施。 | owner（原型与实施范围）；实现细节由 gpt 拟定 |

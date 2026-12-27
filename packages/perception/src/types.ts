@@ -34,6 +34,8 @@ export type PageDoc = {
   scope: ReadScope;
   /** True when maxChars cut the page short and later chunks were dropped. */
   truncated: boolean;
+  /** Explicit signs of unavailable content, not a completeness guarantee. */
+  restriction?: "folded" | "login";
 };
 
 export type ReadResult = { ok: true; doc: PageDoc } | { ok: false; reason: "empty" };
