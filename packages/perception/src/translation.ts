@@ -23,7 +23,29 @@ const rendered = (el: Element) =>
     opacityProperty: true,
   });
 
-type Source = { text: string; values: string[]; before: Node | null };
+type Source = { text: string; values: string[]; after: Node | null; before: Node | null };
+
+// The article itself can intersect for the whole scroll. Its opening and
+// closing prose must not share that gate with all the blocks between them.
+function inView(block: Element, { after, before }: Source, view: Window) {
+  if (!after && !before) return true;
+  const box = block.getBoundingClientRect();
+  if (
+    box.top >= 0 &&
+    box.bottom <= view.innerHeight &&
+    box.left >= 0 &&
+    box.right <= view.innerWidth
+  )
+    return true;
+  if ((after && after.parentNode !== block) || (before && before.parentNode !== block))
+    return false;
+  const range = block.ownerDocument.createRange();
+  range.selectNodeContents(block);
+  if (after) range.setStartAfter(after);
+  if (before) range.setEndBefore(before);
+  const { top, bottom, left, right } = range.getBoundingClientRect();
+  return bottom > 0 && top < view.innerHeight && right > 0 && left < view.innerWidth;
+}
 
 // Only direct inline runs belong to this block. A nested list, paragraph or
 // cell has its own intersection and must not be read through its parent.
@@ -47,11 +69,13 @@ function readBlock(block: Element): Source[] {
     text += plain.replace(/\{\{\d+\}\}|[{}]/g, protect);
     plain = "";
   };
+  let after: Node | null = null;
   const finish = (before: Node | null) => {
     flush();
     text = collapse(text);
     if (/\p{L}/u.test(text) && !/^https?:\/\/\S+$/i.test(text))
-      sources.push({ text, values, before });
+      sources.push({ text, values, before, after });
+    after = before;
     text = "";
     values = [];
   };
@@ -120,6 +144,11 @@ export function observeTranslation(doc: Document, onChange: () => void) {
   const dirty = new Set<Element>();
   const queued = new Set<Element>();
   const hosts = new Set<HTMLElement>();
+  const partial = new Set<Element>();
+  const scroll = () => {
+    if (partial.size) schedule();
+  };
+  doc.addEventListener("scroll", scroll, { capture: true, passive: true });
   let stopped = false;
   let frame = 0;
   const live = (el: Element) => !stopped && doc.contains(el) && doc.designMode !== "on";
@@ -189,11 +218,14 @@ export function observeTranslation(doc: Document, onChange: () => void) {
       const previous = entries.get(block);
       const sources = live(block) ? readBlock(block) : [];
       const next = new Map<Node | null, Entry>();
+      partial.delete(block);
       for (const source of sources) {
         const old = previous?.get(source.before);
         const entry = old && matches(old.source, source) ? old : create(block, source);
+        entry.source = source;
         next.set(source.before, entry);
         if (entry.answer) writes.push(() => display(block, entry));
+        else if ((source.after || source.before) && viewport.has(block)) partial.add(block);
       }
       previous?.forEach((entry, boundary) => {
         if (next.get(boundary) !== entry && entry.host) writes.push(() => remove(entry));
@@ -216,7 +248,10 @@ export function observeTranslation(doc: Document, onChange: () => void) {
       if (change.isIntersecting && doc.contains(el)) {
         viewport.add(el);
         dirty.add(el);
-      } else if (!viewport.delete(el)) continue;
+      } else {
+        partial.delete(el);
+        if (!viewport.delete(el)) continue;
+      }
       schedule();
     }
   });
@@ -249,6 +284,7 @@ export function observeTranslation(doc: Document, onChange: () => void) {
           intersections.unobserve(el);
           if (viewport.delete(el)) schedule();
           dirty.delete(el);
+          partial.delete(el);
           queued.delete(el);
           entries.get(el)?.forEach(remove);
           entries.delete(el);
@@ -308,13 +344,15 @@ export function observeTranslation(doc: Document, onChange: () => void) {
       for (const block of viewport) {
         if (dirty.has(block)) continue;
         for (const entry of entries.get(block)?.values() ?? [])
-          if (!entry.answer) out.push(entry.unit);
+          if (!entry.answer && inView(block, entry.source, view)) out.push(entry.unit);
       }
       return out;
     },
     dispose() {
       stopped = true;
       changes.disconnect();
+      doc.removeEventListener("scroll", scroll, true);
+      partial.clear();
       intersections.disconnect();
       if (frame) view.cancelAnimationFrame(frame);
       roots.clear();
