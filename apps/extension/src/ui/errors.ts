@@ -6,6 +6,7 @@ export type PanelErrorKind =
   | "no-provider"
   | "settings-unreadable"
   | "video-changed"
+  | "markdown-recipient"
   | "not-sent"
   | "busy"
   | "history-error"
@@ -28,6 +29,7 @@ export const errorMessage: Record<PanelErrorKind, MessageKey> = {
   "excerpts-editable": "excerpts_editable",
   "capture-failed": "capture_failed",
   "video-changed": "video_handoff_changed",
+  "markdown-recipient": "md_recipient_changed",
   "not-sent": "error_not_sent",
   busy: "error_busy",
   "history-error": "error_history",

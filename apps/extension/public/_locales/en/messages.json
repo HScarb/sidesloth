@@ -202,6 +202,9 @@
   "md_result_unchanged": {
     "message": "No new content found. The original document is unchanged."
   },
+  "md_recipient_changed": {
+    "message": "The model or provider changed. Check the selection before sending your document again."
+  },
   "current_tab": { "message": "Current page" },
   "translate_menu": { "message": "Translate page (bilingual) / Show original" },
   "translate_wait": { "message": "Translating visible paragraphs…" },
