@@ -24,6 +24,7 @@ import {
 } from "@sidesloth/llm/settings";
 import { browser } from "wxt/browser";
 import type * as z from "zod/mini";
+import { loadModelFacts, withFacts, withModelFacts } from "./model-facts";
 
 export type Read<T> = { status: "ok"; value: T } | { status: "unreadable" };
 export type ModelsRead =
@@ -68,8 +69,7 @@ export async function loadStatus(): Promise<ProviderStatus> {
   return parseStatus(stored?.[STATUS_KEY]);
 }
 
-/** Everything the panel needs to show the model menu and decide whether Agent mode is available. */
-export async function loadModels(): Promise<ModelsRead> {
+async function readModels(): Promise<ModelsRead> {
   const stored = await get([PROVIDERS_KEY, CHOICE_KEY, STATUS_KEY]);
   if (!stored) return { status: "unreadable" };
   const settings = parseProviders(stored[PROVIDERS_KEY]);
@@ -83,13 +83,27 @@ export async function loadModels(): Promise<ModelsRead> {
   };
 }
 
+/** The panel needs every enabled model, the background only the selected one. */
+export async function loadModels(): Promise<ModelsRead> {
+  const read = await readModels();
+  if (
+    read.status !== "ok" ||
+    !read.settings.providers.some((p) => p.enabled && p.models.some((m) => m.enabled))
+  )
+    return read;
+  await loadModelFacts();
+  return { ...read, settings: withModelFacts(read.settings) };
+}
+
 export type TargetRead = { status: "ok"; target: Target | null } | { status: "unreadable" };
 
 /** The model the background answers with. */
 export async function loadTarget(): Promise<TargetRead> {
-  const read = await loadModels();
+  const read = await readModels();
   if (read.status !== "ok") return read;
-  return { status: "ok", target: resolveTarget(read.settings, read.choice) };
+  if (!read.choice.selected) return { status: "ok", target: null };
+  await loadModelFacts();
+  return { status: "ok", target: resolveTarget(read.settings, read.choice, withFacts) };
 }
 
 /** The options page saves the whole provider list at once. */

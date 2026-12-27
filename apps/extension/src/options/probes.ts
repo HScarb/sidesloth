@@ -14,6 +14,7 @@ import {
   providerOrigins,
   secretsOf,
   type TestResult,
+  testEndpoint,
 } from "@sidesloth/llm";
 import { createGuardedFetch } from "../platform/guarded-fetch";
 import { requestOrigins, updateStatus } from "../platform/settings";
@@ -227,7 +228,14 @@ export function createProbes(store: OptionsStore, drafts: Drafts) {
       const result = await net.testModel({ provider, model, protocol, effort: null }, { fetch });
       const testedAt = Date.now();
       const entry: ModelStatus = result.ok
-        ? { ok: true, ms: result.ms, protocol, toolCalls: result.toolCalls, testedAt }
+        ? {
+            ok: true,
+            ms: result.ms,
+            protocol,
+            endpoint: testEndpoint(provider, protocol),
+            toolCalls: result.toolCalls,
+            testedAt,
+          }
         : {
             ok: false,
             error: errorText(result.error, provider.endpoints[protocol], secrets),

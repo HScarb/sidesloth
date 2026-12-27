@@ -16,6 +16,7 @@ import {
 } from "@sidesloth/llm";
 import { createMemo, createStore, snapshot } from "solid-js";
 import { browser } from "wxt/browser";
+import { loadModelFacts } from "../platform/model-facts";
 import {
   hasOrigin,
   loadChoice,
@@ -163,6 +164,7 @@ export function createOptionsState() {
   };
 
   const load = async () => {
+    await loadModelFacts();
     const read = await loadProviders();
     if (closed) return;
     if (read.status !== "ok") {

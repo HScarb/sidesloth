@@ -61,7 +61,11 @@ export function supportOf(read: ModelsRead): boolean | undefined {
   if (read.status !== "ok") return undefined;
   const found = findModel(read.settings, read.choice.selected);
   if (!found) return undefined;
-  return toolSupport(found.model, read.results[found.provider.id]?.models[found.model.id]);
+  return toolSupport(
+    found.model,
+    read.results[found.provider.id]?.models[found.model.id],
+    found.provider,
+  );
 }
 
 // Keep large tool results in the validated records, outside the reactive graph.

@@ -8,8 +8,8 @@ import { secretsOf, shapeFetch } from "./request";
 import {
   type Effort,
   modelInfo,
-  parseExtraBody,
   type Protocol,
+  parseExtraBody,
   reasoningSupport,
   type Target,
 } from "./settings";

@@ -52,10 +52,17 @@ test("a fresh list adds new models, keeps enabled missing ones unlisted and drop
   expect(merged.models[3]?.info).toEqual({ reasoning: true, images: true });
 });
 
-test("a manual model that also appears in the list is left as it was", () => {
-  const manual = model("same", { source: "manual", listed: false, enabled: true });
-  const merged = mergeListed([manual], [{ id: "same", contextWindow: 1 }]);
-  expect(merged.models).toEqual([manual]);
+test("a matching list enriches a manual model without replacing the user's preferences", () => {
+  const manual = model("same", {
+    source: "manual",
+    listed: false,
+    enabled: true,
+    prefs: { ...defaultPrefs(), images: "no", displayName: "Mine" },
+  });
+  const info = { contextWindow: 128000, images: true, tools: true };
+  const merged = mergeListed([manual], [{ id: "same", ...info }]);
+  expect(merged.models).toEqual([{ ...manual, info }]);
+  expect(mergeListed(merged.models, []).models).toEqual(merged.models);
   expect(merged.added).toEqual([]);
 });
 
