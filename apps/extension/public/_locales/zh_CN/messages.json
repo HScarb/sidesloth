@@ -145,7 +145,7 @@
   "record_manual": { "message": "我来操作" },
   "record_agent": { "message": "Agent 操作" },
   "record_agent_share": {
-    "message": "仅限本轮回答，Agent 会把上述字段的脱敏摘要发给 $MODEL$。",
+    "message": "仅限本轮回答，Agent 会把此标签页各站点的所选字段脱敏摘要发给 $MODEL$。",
     "placeholders": { "model": { "content": "$1" } }
   },
   "record_background": {
@@ -204,7 +204,7 @@
   },
   "step_request_recording": { "message": "申请录制 API 请求" },
   "record_scope": {
-    "message": "请只在有权调试的网页上使用。仅录制此标签页顶层文档的同源 Fetch/XHR 请求。"
+    "message": "请只在有权调试的网页上使用。录制会跟随此标签页跨站跳转，只记录各页顶层文档的同源 Fetch/XHR。核验新页面时可能漏掉早期请求。"
   },
   "record_target": {
     "message": "切换标签页不会转移录制。要换目标，请先取消，再从目标页重新打开。"
@@ -212,7 +212,7 @@
   "record_standard": { "message": "标准" },
   "record_detailed": { "message": "详细" },
   "record_custom": { "message": "自定义" },
-  "record_fixed": { "message": "基础信息：方法、脱敏路径、状态、相对时间和阶段。" },
+  "record_fixed": { "message": "基础信息：来源站点、方法、脱敏路径、状态、相对时间和阶段。" },
   "record_basic_only": { "message": "自定义 · 仅基础信息" },
   "record_query": { "message": "URL 参数" },
   "record_body": { "message": "请求体参数" },
@@ -223,7 +223,7 @@
   "record_clear": { "message": "清空" },
   "record_apply": { "message": "应用" },
   "record_reload": { "message": "开始前刷新页面" },
-  "record_unsaved": { "message": "刷新可能丢失未保存的内容。核对新页面期间可能漏掉初始化请求。" },
+  "record_unsaved": { "message": "刷新可能丢失未保存的内容。" },
   "record_no_reload": { "message": "刷新此页可能触发视频自动总结，只能不刷新录制。" },
   "record_local": {
     "message": "停止或到达上限后，脱敏结果自动保存在本机。只有选好摘要并点击发送后，模型才会收到，仅限当轮回答。"
@@ -251,8 +251,9 @@
   "record_end_stopped": { "message": "已停止录制" },
   "record_end_limit": { "message": "达到录制上限（500 条请求或 5 MiB），已停止" },
   "record_end_timeout": { "message": "达到 10 分钟上限，已停止" },
-  "record_end_changed": { "message": "目标页面已变化或关闭，已停止" },
-  "record_end_revoked": { "message": "权限已撤销，已停止" },
+  "record_end_sensitive": { "message": "已进入敏感页面，录制已停止" },
+  "record_end_changed": { "message": "原标签页已关闭、移出窗口或新页面未通过核验，录制已停止" },
+  "record_end_revoked": { "message": "未获站点访问权限或权限已撤销，录制已停止" },
   "record_end_interrupted": { "message": "录制中断，仅显示已确认的部分结果" },
   "record_delete": { "message": "关闭并丢弃" },
   "record_export": { "message": "下载脱敏 JSON" },

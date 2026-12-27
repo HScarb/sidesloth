@@ -328,9 +328,21 @@ export function createRuntime(options: Options) {
       }
       return options.execute(job);
     }
+    async function complete(turn: TurnState) {
+      // Pause only a verified document. Leave the queue free for stop/clear while it loads.
+      for (;;) {
+        const pending = await serial(id, async () => {
+          if (!signal.aborted && turn.status === "waiting" && session?.capture.switching)
+            return session.capture;
+          await finish(run, signal.aborted ? stopped : turn);
+        });
+        if (!pending) return;
+        if (!(await pending.ready())) turn = stopped;
+      }
+    }
     void execute()
       .catch(() => failed)
-      .then((turn) => serial(id, () => finish(run, signal.aborted ? stopped : turn)))
+      .then(complete)
       .catch(() => undefined);
     return ok(answer.metadata.turn);
   }
@@ -511,6 +523,7 @@ export function createRuntime(options: Options) {
           runs.get(id)?.abort.abort();
           void command({ type: "stop", id, answerId: answer.id, runId: current.runId });
         },
+        () => notify({ recordings: true }),
         session,
       );
       if (!proposed) return failure;

@@ -30,6 +30,7 @@ const recording = z.object({
   tabId: z.int(),
   fields: recordingFields,
   paused: z.boolean(),
+  switching: z.optional(z.boolean()),
 });
 export const commandSchema = z.discriminatedUnion("type", [
   z.object({

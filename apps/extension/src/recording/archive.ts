@@ -38,7 +38,15 @@ function validators() {
     origin: z.string().check(z.refine(origin)),
     createdAt: integer,
     fields: recordingFields,
-    reason: z.enum(["stopped", "limit", "timeout", "changed", "revoked", "interrupted"]),
+    reason: z.enum([
+      "stopped",
+      "limit",
+      "timeout",
+      "sensitive",
+      "changed",
+      "revoked",
+      "interrupted",
+    ]),
     conversationId: z.optional(id),
   };
   const params = z.record(z.string(), z.union([z.number(), z.string()])).check(

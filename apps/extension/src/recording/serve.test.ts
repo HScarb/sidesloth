@@ -464,7 +464,7 @@ test("a duplicate click cannot refresh twice or mix the old page into the new ti
   state.documentId = "second";
   await api.tabs.onUpdated.trigger(35, { status: "complete" }, tab);
   await flush();
-  expect(last()).toEqual({ type: "live", count: 0 });
+  expect(last()).toMatchObject({ type: "live", count: 0, origin });
   listener?.(request);
   listener?.({ ...request, documentId: "second" });
   send({ type: "stop" });
@@ -511,11 +511,150 @@ test.each(["permission", "document", "sensitive", "schema", "occupied", "video"]
   },
 );
 
-test.each(["revocation", "all hosts", "close panel", "move", "timeout", "navigation", "discard"])(
+test("one recording follows the original tab across links, reloads and back", async () => {
+  const save = vi.fn(async (_record: Recording) => {});
+  const { send, tab, state, last, before, reload } = setup(undefined, save);
+  await flush();
+  send({ ...start, reload: false });
+  await flush();
+  const other = "https://other.test:8443";
+  const old = before.mock.calls[0]?.[0];
+  old?.(request("pending"));
+  tab.active = false;
+  await api.tabs.onActivated.trigger({ windowId: 7, tabId: 36 });
+  await api.tabs.onUpdated.trigger(36, { status: "loading" }, { ...tab, id: 36 });
+  expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(true);
+  for (const [i, site] of [origin, origin, other, origin].entries()) {
+    tab.status = "loading";
+    await api.tabs.onUpdated.trigger(35, { status: "loading" }, tab);
+    expect(last()).toMatchObject({ type: "live", count: i + 1, switching: true });
+    expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
+    old?.(request("late"));
+    tab.status = "complete";
+    tab.url = `${site}/items`;
+    state.documentId = `page-${i}`;
+    await api.tabs.onUpdated.trigger(35, { status: "complete", url: tab.url }, tab);
+    await flush();
+    expect(last()).toMatchObject({ type: "live", count: i + 1, origin: site });
+    const latest = before.mock.calls.at(-1);
+    expect(latest?.[1]).toMatchObject({ tabId: 35, urls: [`https://${new URL(site).hostname}/*`] });
+    const current = {
+      ...request("pending", state.documentId),
+      initiator: site,
+      url: `${site}/api/list`,
+      timeStamp: 101 + i,
+    };
+    latest?.[0]({ ...current, url: "https://third.test/api/list" });
+    latest?.[0]({ ...current, documentId: "first" });
+    latest?.[0](current);
+    expect(save).not.toHaveBeenCalled();
+  }
+  send({ type: "stop" });
+  await flush();
+  expect(reload).not.toHaveBeenCalled();
+  expect(save).toHaveBeenCalledOnce();
+  const record = save.mock.calls[0]?.[0];
+  expect(record?.origin).toBe(origin);
+  expect(record?.rows.map((row) => [row.origin, row.at])).toEqual([
+    [undefined, 0],
+    [undefined, 1],
+    [undefined, 2],
+    [other, 3],
+    [undefined, 4],
+  ]);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each(["next", "stop", "revoke"])("a late navigation probe cannot undo %s", async (action) => {
+  const { send, last, tab, state, inject, before } = setup();
+  await flush();
+  send({ ...start, reload: false });
+  await flush();
+  const held = Promise.withResolvers<void>();
+  inject.mockImplementationOnce(async () => {
+    await held.promise;
+    return [{ frameId: 0, documentId: "second", result: "ready" }];
+  });
+  tab.url = "https://second.test/list";
+  await api.tabs.onUpdated.trigger(35, { url: tab.url }, tab);
+  await flush();
+  expect(last()).toMatchObject({ type: "live", switching: true });
+  if (action === "next") {
+    state.documentId = "third";
+    tab.url = "https://third.test/items";
+    await api.tabs.onUpdated.trigger(35, { url: tab.url }, tab);
+  } else if (action === "stop") send({ type: "stop" });
+  else
+    vi.mocked(api.permissions.onRemoved.addListener).mock.calls[0]?.[0]({
+      permissions: ["webRequest"],
+    });
+  await flush();
+  held.resolve();
+  await flush();
+  if (action === "next") {
+    expect(last()).toMatchObject({ type: "live", switching: false, origin: "https://third.test" });
+    send({ type: "stop" });
+  }
+  expect(before).toHaveBeenCalledTimes(action === "next" ? 2 : 1);
+  expect(last()).toMatchObject({
+    type: "result",
+    reason: action === "revoke" ? "revoked" : "stopped",
+  });
+  expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each([
+  ["permission", "revoked"],
+  ["form", "sensitive"],
+  ["loading", "interrupted"],
+  ["url", "sensitive"],
+  ["restricted", "changed"],
+])("fails closed on %s during navigation", async (cause, reason) => {
+  const { send, last, before, state, tab } = setup();
+  await flush();
+  send({ ...start, reload: false });
+  await flush();
+  state.allowed = cause !== "permission";
+  state.sensitive = cause === "form";
+  tab.url =
+    cause === "url"
+      ? `${origin}/login`
+      : cause === "restricted"
+        ? "chrome://settings/"
+        : "https://next.test/";
+  tab.status = cause === "loading" ? "loading" : "complete";
+  await api.tabs.onUpdated.trigger(35, { status: tab.status, url: tab.url }, tab);
+  await vi.advanceTimersByTimeAsync(16_000);
+  expect(last()).toMatchObject({ type: "result", reason });
+  expect(before).toHaveBeenCalledOnce();
+  expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each(["limit", "timeout"])("navigation preserves the original %s", async (reason) => {
+  const { send, last, before, tab, state } = setup();
+  await flush();
+  send({ ...start, reload: false });
+  await flush();
+  for (let n = 0; n < 499; n++) before.mock.calls[0]?.[0](request(String(n)));
+  await vi.advanceTimersByTimeAsync(599_000);
+  state.documentId = "second";
+  await api.tabs.onUpdated.trigger(35, { status: "loading" }, tab);
+  await api.tabs.onUpdated.trigger(35, { status: "complete" }, tab);
+  await flush();
+  expect(last()).toMatchObject({ type: "live", count: 499, switching: false });
+  if (reason === "limit") before.mock.calls.at(-1)?.[0](request("last", "second"));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(last()).toMatchObject({ type: "result", reason });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each(["revocation", "all hosts", "close panel", "move", "timeout", "discard"])(
   "stops on %s; releases lock, timers and listeners",
   async (action) => {
     const save = vi.fn(async () => {});
-    const { send, last, leave, before, headers, ping, tab } = setup(undefined, save);
+    const { send, last, leave, before, headers, ping } = setup(undefined, save);
     await flush();
     send({ ...start, reload: false, fields: ["requestHeaders"] });
     await flush();
@@ -538,7 +677,6 @@ test.each(["revocation", "all hosts", "close panel", "move", "timeout", "navigat
         oldWindowId: 7,
         oldPosition: 0,
       });
-    if (action === "navigation") await api.tabs.onUpdated.trigger(35, { status: "loading" }, tab);
     if (action === "timeout") await vi.advanceTimersByTimeAsync(565_000);
     if (action === "close panel") leave();
     if (action === "discard") send({ type: "discard" });
@@ -554,12 +692,7 @@ test.each(["revocation", "all hosts", "close panel", "move", "timeout", "navigat
     else
       expect(last()).toMatchObject({
         type: "result",
-        reason:
-          action === "timeout"
-            ? "timeout"
-            : ["move", "navigation"].includes(action)
-              ? "changed"
-              : "revoked",
+        reason: action === "timeout" ? "timeout" : action === "move" ? "changed" : "revoked",
       });
   },
 );

@@ -14,7 +14,7 @@ function observe(
   fields: Field[],
   signal: AbortSignal,
   limit: () => void,
-  progress?: (count: number) => void,
+  progress?: () => void,
 ) {
   let run: Timeline | undefined;
   const network = browser.webRequest;
@@ -32,7 +32,7 @@ function observe(
     if (!progress || run.count === previous) return;
     tick ??= setTimeout(() => {
       tick = undefined;
-      if (run) progress(run.count);
+      if (run) progress();
     }, 100);
   };
   const sent = (event: Browser.webRequest.OnSendHeadersDetails) => run?.sent(event);
@@ -74,18 +74,25 @@ export function createCapture(
   initialFields: Field[],
   reload: boolean,
   onEnd: (reason: StopReason) => void,
-  progress?: (count: number) => void,
+  progress?: () => void,
+  onNavigation = progress,
 ) {
-  const { tabId, windowId } = page;
+  const { tabId, windowId, origin } = page;
   const lifetime = new AbortController();
   let fields = [...initialFields];
   let active: AbortController | undefined;
   let live: Timeline | undefined;
+  let binding: AbortController | undefined;
+  let navigation: Promise<void> | undefined;
   let loaded: (() => void) | undefined;
   let failure: Failure = "interrupted";
   let timeout: ReturnType<typeof setTimeout> | undefined;
 
   function pause() {
+    binding?.abort();
+    binding = undefined;
+    navigation = undefined;
+    loaded = undefined;
     active?.abort();
     active = undefined;
     if (!live) lifetime.abort(); // Never retry an interrupted initial reload.
@@ -93,7 +100,6 @@ export function createCapture(
   function stop(): Row[] {
     pause();
     lifetime.abort();
-    loaded = undefined;
     clearTimeout(timeout);
     return live?.stop() ?? [];
   }
@@ -107,6 +113,35 @@ export function createCapture(
     if (!live && info.windowId === windowId && info.tabId !== tabId) end("changed");
   }
 
+  // Each document owns its listeners and probe. Only the latest probe may publish a binding.
+  function follow(run: Timeline, loading: boolean) {
+    binding?.abort();
+    binding = new AbortController();
+    const { signal } = binding;
+    const arrived = loading ? Promise.withResolvers<void>() : undefined;
+    loaded = arrived?.resolve;
+    navigation = withDeadline(async (deadline) => {
+      if (arrived) await arrived.promise;
+      deadline.throwIfAborted();
+      return target(windowId, deadline, page, "navigate");
+    }, signal)
+      .then((found) => {
+        if (signal.aborted) return;
+        if (found === "sensitive") return end(found);
+        if (typeof found === "string") return end(found === "permission" ? "revoked" : "changed");
+        const bind = observe(found, fields, signal, () => end("limit"), progress);
+        page = found;
+        run.resume(fields, page);
+        bind(run);
+        navigation = undefined;
+        onNavigation?.();
+      })
+      .catch(() => {
+        if (!signal.aborted) end("interrupted");
+      });
+    onNavigation?.();
+  }
+
   // Unlike network listeners, these guards stay installed while waiting for approval.
   function watch() {
     const removed = (id: number) => {
@@ -116,18 +151,22 @@ export function createCapture(
     const revoked = (change: Browser.permissions.Permissions) => {
       if (change.permissions?.includes("webRequest") || change.origins?.length) end("revoked");
     };
-    const updated = (id: number, change: Browser.tabs.OnUpdatedInfo) => {
+    const updated = (id: number, change: Browser.tabs.OnUpdatedInfo, tab: Browser.tabs.Tab) => {
       if (id !== tabId) return;
-      if (
-        change.discarded ||
-        (change.url &&
-          change.url !== page.url &&
-          (!live || !change.url.startsWith(`${page.origin}/`) || sensitive(change.url)))
-      )
-        return end("changed");
-      if (loaded) {
-        if (change.status === "complete") loaded();
-      } else if (change.status === "loading") end("changed");
+      if (change.discarded) return end("changed");
+      if (change.url && sensitive(change.url)) return end("sensitive");
+      if (!live || !binding) {
+        // Before consent is consumed or while paused, no navigation is authorized.
+        if (change.url && change.url !== page.url) return end("changed");
+        if (change.status === "loading" && !loaded) return end("changed");
+      } else if (!loaded && (change.status === "loading" || change.url)) {
+        follow(live, (change.status ?? tab.status) === "loading");
+        return;
+      }
+      if (loaded && (change.status === "complete" || (change.url && tab.status === "complete"))) {
+        loaded();
+        loaded = undefined;
+      }
     };
     const tabs = browser.tabs;
     lifetime.signal.addEventListener("abort", () => {
@@ -145,21 +184,12 @@ export function createCapture(
   }
 
   async function prepare(deadline: AbortSignal, signal: AbortSignal): Promise<Failure | undefined> {
-    const verify = async (afterReload: boolean): Promise<Target | Failure> => {
-      const found = await target(windowId, deadline, page, !!live);
-      deadline.throwIfAborted();
-      if (typeof found === "string") return found;
-      if (
-        (!live && found.url !== page.url) ||
-        (found.documentId === page.documentId) === afterReload
-      )
-        return "changed";
-      return found;
-    };
-    let found = await verify(false);
+    let found = await target(windowId, deadline, page, live ? "resume" : "start");
     deadline.throwIfAborted();
     if (typeof found === "string") return found;
-    const bind = observe(found, fields, signal, () => end("limit"), progress);
+    if (found.documentId !== page.documentId || (!live && found.url !== page.url)) return "changed";
+    binding = new AbortController();
+    const bind = observe(found, fields, binding.signal, () => end("limit"), progress);
     if (!live && reload) {
       const complete = new Promise<void>((resolve) => {
         loaded = resolve;
@@ -167,9 +197,10 @@ export function createCapture(
       await Promise.all([browser.tabs.reload(tabId), complete]);
       loaded = undefined;
       deadline.throwIfAborted();
-      found = await verify(true);
+      found = await target(windowId, deadline, page, "start");
       deadline.throwIfAborted();
       if (typeof found === "string") return found;
+      if (found.url !== page.url || found.documentId === page.documentId) return "changed";
     }
     page = found;
     if (live) live.resume(fields);
@@ -217,6 +248,14 @@ export function createCapture(
       } finally {
         if (initial) browser.tabs.onActivated.removeListener(activated);
       }
+    },
+    origin,
+    get switching() {
+      return navigation !== undefined;
+    },
+    async ready(): Promise<boolean> {
+      while (navigation !== undefined) await navigation;
+      return !!binding && !!live;
     },
     pause,
     stop,

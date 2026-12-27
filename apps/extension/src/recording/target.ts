@@ -31,11 +31,11 @@ export async function target(
   windowId: number,
   signal: AbortSignal,
   expected?: Target,
-  resume = false,
+  mode: "start" | "resume" | "navigate" = "start",
 ): Promise<Target | Failure> {
   const [win, tab] = await Promise.all([
     browser.windows.get(windowId),
-    expected && resume
+    expected && mode !== "start"
       ? browser.tabs.get(expected.tabId)
       : browser.tabs.query({ windowId, active: true }).then(([active]) => active),
   ]);
@@ -45,19 +45,22 @@ export async function target(
     win.type !== "normal" ||
     win.incognito ||
     !tab?.id ||
-    (!resume && !tab.active) ||
+    (mode === "start" && !tab.active) ||
     tab.windowId !== windowId ||
     tab.incognito ||
     tab.discarded ||
     tab.status !== "complete" ||
     tab.pendingUrl ||
     !url ||
-    !origin
+    !origin ||
+    origin.length > 512
   )
     return "unavailable";
   if (
     expected &&
-    (windowId !== expected.windowId || tab.id !== expected.tabId || origin !== expected.origin)
+    (windowId !== expected.windowId ||
+      tab.id !== expected.tabId ||
+      (mode !== "navigate" && origin !== expected.origin))
   )
     return "changed";
   if (sensitive(url)) return "sensitive";
@@ -85,7 +88,7 @@ export async function target(
   signal.throwIfAborted();
   if (frame?.result === "sensitive") return "sensitive";
   if (frame?.frameId !== 0 || !frame.documentId || frame.result !== "ready") return "changed";
-  if (resume && frame.documentId !== expected?.documentId) return "changed";
+  if (mode === "resume" && frame.documentId !== expected?.documentId) return "changed";
   return {
     tabId: tab.id,
     windowId,

@@ -330,12 +330,14 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
           {(live) => (
             <aside
               data-record-live
+              data-record-switching={live().switching || undefined}
               class="flex items-center gap-2 border-b border-divider bg-raised px-3 py-1 text-xs"
             >
               <span class="run-dot" />
               <div class="min-w-0 flex-1">
-                <p class="truncate" title={live().origin}>
-                  {msg("record_live")} · {live().count} · {live().origin}
+                <p class="truncate" title={live().switching ? undefined : live().origin}>
+                  {msg("record_live")} · {live().count} ·{" "}
+                  {live().switching ? msg("record_switching") : live().origin}
                 </p>
                 <p class="text-muted">{msg("record_lost")}</p>
               </div>

@@ -15,7 +15,7 @@ export type Panel =
   | (Extract<Update, { type: "ready" }> & { intent?: Intent })
   | { type: "inspecting" | "stopping" }
   | Result;
-type State = Panel | { type: "live"; count: number; origin: string };
+type State = Panel | Extract<Update, { type: "live" }>;
 export const RecordingActions =
   createContext<Pick<ReturnType<typeof createRecording>, "review" | "takeOver">>();
 
@@ -82,7 +82,7 @@ export function createRecording(chat: () => Chat) {
       }
       if (stopping) return;
       if (update.type === "preparing") setState(update);
-      if (update.type === "live") setState({ ...update, origin: selection.origin });
+      if (update.type === "live") setState(update);
     };
     current.onDisconnect.addListener(dropped);
     current.onMessage.addListener(receive);

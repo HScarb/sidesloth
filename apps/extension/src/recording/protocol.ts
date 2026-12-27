@@ -15,7 +15,8 @@ export type Command =
 
 export type Failure =
   "unavailable" | "sensitive" | "permission" | "changed" | "busy" | "interrupted";
-export type StopReason = "stopped" | "limit" | "timeout" | "changed" | "revoked" | "interrupted";
+export type StopReason =
+  "stopped" | "limit" | "timeout" | "sensitive" | "changed" | "revoked" | "interrupted";
 export type Update =
   | {
       type: "ready";
@@ -26,6 +27,6 @@ export type Update =
       documentId: string;
     }
   | { type: "preparing" }
-  | { type: "live"; count: number }
+  | { type: "live"; count: number; origin: string; switching: boolean }
   | { type: "result"; rows: Row[]; reason: StopReason; savedId?: string; saveFailed?: boolean }
   | { type: "error"; reason: Failure };

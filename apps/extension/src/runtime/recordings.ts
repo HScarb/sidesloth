@@ -14,6 +14,7 @@ export function sessionFor(
   request: CaptureRequest,
   answerId: string,
   interrupt: (reason: StopReason) => void,
+  onNavigation: () => void,
   previous?: Session,
 ): Session | undefined {
   const page = consumeOffer(request.token);
@@ -30,6 +31,8 @@ export function sessionFor(
     const bound = previous.capture.page;
     if (
       request.reload ||
+      !previous.paused ||
+      previous.capture.switching ||
       page.documentId !== bound.documentId ||
       page.origin !== bound.origin ||
       !previous.capture.upgrade(request.fields)
@@ -38,7 +41,14 @@ export function sessionFor(
     return previous;
   }
   if (page.url !== ref.url || (request.reload && !page.reloadAllowed)) return;
-  const capture = createCapture(page, request.fields, request.reload, interrupt);
+  const capture = createCapture(
+    page,
+    request.fields,
+    request.reload,
+    interrupt,
+    undefined,
+    onNavigation,
+  );
   const next = increments();
   return {
     capture,
@@ -67,7 +77,8 @@ export type Session = {
 
 export function status(id: string, { capture, answerId, runId, paused }: Session) {
   const { origin, tabId } = capture.page;
-  return { id, answerId, runId, paused, origin, tabId, fields: capture.fields };
+  const { fields, switching } = capture;
+  return { id, answerId, runId, paused, origin, tabId, fields, switching };
 }
 
 /** The checkpoint is written before dispatch. No labels, values or wall-clock correlation. */
@@ -82,13 +93,22 @@ export function actionNumber(parts: ChatPart[]) {
 
 export async function verifyAction(session: Session, signal: AbortSignal, tabId?: number) {
   const { capture } = session;
-  const page = capture.page;
-  const current = await withDeadline(
-    (deadline) => target(page.windowId, deadline, page, true),
-    signal,
-  );
+  const ready = await capture.ready();
   signal.throwIfAborted();
-  if (typeof current === "string" || current.documentId !== page.documentId || session.paused) {
+  const page = capture.page;
+  const current =
+    ready && !capture.switching && !session.paused
+      ? await withDeadline((deadline) => target(page.windowId, deadline, page, "resume"), signal)
+      : "changed";
+  signal.throwIfAborted();
+  // Once verification starts, never retry the pending action against a later binding.
+  if (
+    typeof current === "string" ||
+    current.documentId !== page.documentId ||
+    capture.page !== page ||
+    capture.switching ||
+    session.paused
+  ) {
     session.reason = current === "permission" ? "revoked" : "changed";
     throw Error("Recording target changed");
   }
@@ -106,6 +126,6 @@ export async function archive(store: ChatStore, id: string, session: Session) {
       createdAt: Date.now(),
       reason,
       conversationId: id,
-      origin: capture.page.origin,
+      origin: capture.origin,
     });
 }
