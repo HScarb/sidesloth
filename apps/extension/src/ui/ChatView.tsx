@@ -303,6 +303,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     state().capturing ||
     !!state().recording ||
     isRecording();
+  const canExtract = () =>
+    state().includePage &&
+    !state().video &&
+    !offered() &&
+    !markdownBusy() &&
+    state().access !== "unsupported";
   const extract = () => {
     if (markdownBusy()) return;
     closeDocument();
@@ -578,8 +584,15 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               />
               <h2 class="mt-1 text-[1.0625rem] leading-snug font-semibold">{msg("empty_title")}</h2>
               <p class="text-[0.8125rem] text-muted">{msg("empty_hint")}</p>
+              <Show when={canExtract() && !hasMaterials()}>
+                <button type="button" class="suggestion" data-extract-article onClick={extract}>
+                  <Icon name="page" />
+                  {msg("md_reader_title")}
+                  <span class="agent-tag ms-auto">{msg("md_reader_extract")}</span>
+                </button>
+              </Show>
               <Show when={choices().length}>
-                <div class="mt-1 grid gap-0.5">
+                <div class="grid gap-0.5">
                   <Actions />
                 </div>
               </Show>
@@ -674,14 +687,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 <span class="truncate">{msg("summarize_page")}</span>
               </button>
             </Show>
-            <Show
-              when={
-                state().includePage &&
-                !offered() &&
-                !markdownBusy() &&
-                state().access !== "unsupported"
-              }
-            >
+            <Show when={canExtract()}>
               <button
                 type="button"
                 data-extract

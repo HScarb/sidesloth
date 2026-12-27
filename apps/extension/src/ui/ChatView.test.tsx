@@ -366,6 +366,14 @@ test("extraction starts without a provider and never sends the existing question
   expect(el.querySelector("[data-document-reader]")).toBeNull();
 });
 
+test("the local action on an empty page starts extraction without filling a suggestion", () => {
+  const { chat, click, input, el } = panel();
+  click("[data-extract-article]");
+  expect(chat.extractMarkdown).toHaveBeenCalledOnce();
+  expect(input.value).toBe("");
+  expect(suggestions(el)).toEqual(["summary", "checklist", "compare"]);
+});
+
 test("opening a result does not attach it, and a late click cannot reopen it over a new chat", async () => {
   const ref = { id: "saved", name: "Article.md", chars: 5, sections: 1, kind: "extract" as const };
   const file = {

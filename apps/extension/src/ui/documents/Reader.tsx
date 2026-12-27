@@ -155,7 +155,7 @@ const Page: Component<ReaderProps> = (props) => {
             data-document-extract
             title={msg("md_reader_extract_again")}
             aria-label={msg("md_reader_extract_again")}
-            disabled={props.busy}
+            disabled={props.busy || !props.canRead}
             onClick={() => props.onExtract()}
           >
             <Icon name="refresh" />

@@ -236,6 +236,7 @@ test("supplement requires the original page and explicit approval; older version
   expect(item("confirm")).toBeNull();
   expect(item("supplement")).toBeNull();
   expect(document.body.textContent).toContain("md_reader_stale");
+  expect(item("extract")?.disabled).toBe(true);
   actions.setCanRead(true);
   flush();
   click("supplement");
