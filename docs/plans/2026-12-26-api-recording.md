@@ -267,6 +267,14 @@ superseded-by: none
 - [联动测试](../../apps/extension/e2e/recording/linked.spec.ts)以 25 个本机请求核对跳页、上下条、跨页选择、第二批加入草稿和重新预览。截图在 `test-results/{chromium,edge}-approved/`，覆盖 530 px 分栏、320 px 深色最大字号。另核对模拟服务商实收内容等于预览、追问不重发。不改权限、存储和报文协议；未运行非录制 E2E、真实站点及真实模型人工验收。
 - `pnpm size` 通过。主线 → 本分支 gzip：侧栏 114.47 → 114.78 kB，后台 357.89 → 357.93 kB，按需加载的 Results JS 4.14 → 10.48 kB。`pnpm bench` 生产冷启动 P95 74 → 60 ms，输入绘制 P95 40 → 24 ms，侧栏长任务 1 → 0；主线操作网页场景出现 1 次长任务未过门槛，本分支各项通过且故障自检全部捕获。仅为本机两次测量，不据此推断提速。`node bench/recording.ts` 通过，9 组负载无网页长任务。
 
+### 紧凑时间线与可折叠 JSON · 2026-12-28
+
+`sidepanel/recording-inspector` 基于 `7497da6`，实测 `a29240c`（tree `912e062206c694f840b7c072e0979f6d357ee8b7`）。验收前后工作树干净。完整日志在工作树 `.logs/final-*.log`，主线对照在相邻 `sidesloth-recording-inspector-base/.logs/`。
+
+- [生产联动](../../apps/extension/e2e/recording/linked.spec.ts)旧版首行高 40.09 px，超过 24 px，标头两列对齐断言也失败（`.logs/geometry-before.log`）。新版在 530 px 宽度显示 20 条普通请求；543 px 和 320 px 的请求头、响应头同一行对齐，左列不折行，右列长值折行。旧版[组件测试](../../apps/extension/src/ui/recording/Recording.test.tsx)只能读取长文本首段且找不到 JSON 折叠按钮（`.logs/red-json.log`）。新版验证重复键、大整数、转义文本、连续滚动至 181 项数组末尾及完整导出和发送预览。截图在 `test-results/{chromium,edge}/`。
+- `pnpm check`（191 个 warning）、`pnpm test`（955 项）、`pnpm build`（权限核验、扫描 51 个文件）通过。正式构建录制专项 Chromium 15 项、Edge 6 项通过。未跑非录制 E2E、真实账户和真实模型手动验收，仅使用隔离配置和本机测试站点。
+- `pnpm size` 通过，侧栏首包 118.08 kB、后台 264.89 kB gzip，均与主线相同；按需加载的 Results JS 10.94 → 11.32 kB。主线首轮 `pnpm bench` 等待 `bench-stream` 超时（`bench.log`），独立复测通过（`bench-isolated.log`）。主线复测 → 本分支 P95：冷启动 60.7 → 61.4 ms，输入绘制 32 → 40 ms；侧栏长任务均为 0，门槛及故障自检通过。
+
 ## 参考
 
 - [v1 设计](2026-12-16-v1-design.md) §1、§2、§9；[后台执行](2026-12-21-background-agent-runtime.md)；[附件](2026-12-22-composer-attachments.md)；[后台对话与 Agent](../subsystems/agent-runtime.md)。
