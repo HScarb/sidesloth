@@ -9,15 +9,21 @@ declare const chrome: typeof browser;
 const host = "[data-sidesloth-translation]";
 
 // Playwright can't click browser chrome. Deliver the native menu event to the actual worker.
-async function toggle(worker: Worker, page: Page) {
-  await worker.evaluate(async (pageUrl) => {
-    const tab = (await chrome.tabs.query({})).find((item) => item.url === pageUrl);
-    if (!tab?.id) throw new Error("Missing translation tab");
-    const menu = chrome.contextMenus.onClicked as unknown as {
-      dispatch(info: object, tab: unknown): void;
-    };
-    menu.dispatch({ menuItemId: "translate-page", frameId: 0, pageUrl }, tab);
-  }, page.url());
+async function toggle(worker: Worker, page: Page, pageUrl = page.url()) {
+  await worker.evaluate(
+    async ({ url, pageUrl }) => {
+      const tab = (await chrome.tabs.query({})).find((item) => item.url === url);
+      if (!tab?.id) throw new Error("Missing translation tab");
+      const menu = chrome.contextMenus.onClicked as unknown as {
+        dispatch(info: object, tab: unknown): void;
+      };
+      menu.dispatch(
+        { menuItemId: "translate-page", frameId: 0, pageUrl },
+        { ...tab, url: pageUrl },
+      );
+    },
+    { url: page.url(), pageUrl },
+  );
 }
 
 async function prepare(page: Page, panel: Page, html: string, concurrency = 2) {
@@ -47,6 +53,30 @@ function translate(
   }[];
   finish(JSON.stringify(items.reverse().map(({ id, text }) => ({ id, text: prefix + text }))));
 }
+
+test("a protected store page explains the restriction without sending any text", async ({
+  page,
+  panelTab,
+  provider,
+  extensionId,
+}) => {
+  const url = "https://chrome.google.com/webstore/devconsole/register?hl=en";
+  const worker = await prepare(page, panelTab, "<p>Register a developer account.</p>");
+  await panelTab.evaluate(() => chrome.storage.local.set({ preferences: { uiLanguage: "zh-CN" } }));
+  await panelTab.close();
+  // Chromium detaches automation on the store. Deliver its click data without visiting Google.
+  const opened = page.context().waitForEvent("page", { timeout: 5000 });
+  await toggle(worker, page, url);
+  const notice = await opened;
+  await expect(notice).toHaveURL(`chrome-extension://${extensionId}/translation-notice.html`);
+  await expect(notice.getByRole("heading")).toHaveText("此页无法使用双语翻译");
+  await expect(notice.getByText(/浏览器自带的翻译/)).toBeVisible();
+  const closed = notice.waitForEvent("close");
+  await notice.getByRole("button", { name: "关闭" }).click();
+  await closed;
+  await expect(page).toHaveURL("https://one.test/");
+  expect(provider.calls).toHaveLength(0);
+});
 
 test("right-click translates visible prose without a panel; repeated toggles restore and reuse it", async ({
   page,

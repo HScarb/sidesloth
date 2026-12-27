@@ -205,6 +205,10 @@
   "md_recipient_changed": { "message": "模型或服务商已更改。文稿未发送，请核对后再发送。" },
   "current_tab": { "message": "当前页" },
   "translate_menu": { "message": "双语翻译此页 / 显示原文" },
+  "translate_restricted": { "message": "此页无法使用双语翻译" },
+  "translate_restricted_hint": {
+    "message": "浏览器限制扩展读取此页。请尝试浏览器自带的翻译，或复制需要翻译的文字到侧边栏提问。"
+  },
   "translate_wait": { "message": "正在翻译当前可见的段落…" },
   "translate_empty": { "message": "当前没有需要翻译的文字，滚动时会继续翻译。" },
   "translate_skipped": { "message": "部分段落无法翻译，已保留原文。" },
