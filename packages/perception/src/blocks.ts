@@ -41,7 +41,7 @@ export const SKIPPED = new Set([
 
 export const SKIPPED_SELECTOR = [...SKIPPED].join(",");
 
-const BLOCKS = new Set([
+export const BLOCKS = new Set([
   "address",
   "article",
   "aside",

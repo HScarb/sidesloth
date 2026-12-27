@@ -2,6 +2,7 @@
 // The extractor's parse is synchronous and clones the document, so a huge page
 // would block the page's main thread; a cheap count picks a smaller scope
 // first instead of parsing everything and truncating afterwards.
+import { translationCount } from "./translation-host";
 import type { ReadScope } from "./types";
 
 /** Initial limits; adjust from bench data, not by guessing. */
@@ -12,7 +13,7 @@ export type Size = { elements: number; text: number };
 
 export function measure(root: Element): Size {
   return {
-    elements: root.getElementsByTagName("*").length,
+    elements: root.getElementsByTagName("*").length - translationCount(root),
     text: root.textContent?.length ?? 0,
   };
 }
