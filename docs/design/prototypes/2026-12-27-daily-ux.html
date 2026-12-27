@@ -1848,7 +1848,7 @@ dialog::backdrop {
 </style>
 </head>
 <body>
-<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="sloth" viewBox="0 0 256 256">
+<svg aria-hidden="true" style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="sloth" viewBox="0 0 256 256">
   <path d="M248 83C248 38 232 22 188 22H129C57 22 8 70 8 137C8 200 54 234 128 234H188C232 234 248 218 248 174Z" fill="#827269" stroke="#2A282D" stroke-linejoin="round" stroke-linecap="round" stroke-width="8"/>
   <g transform="translate(117 134) rotate(-15) scale(1.17 1.17)">
     <path fill="#BCBBBD" d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"/>
@@ -1866,7 +1866,7 @@ dialog::backdrop {
     </g>
   </g>
 </symbol></svg>
-<div id="app"><header id="bar"></header><div id="stage"><div id="workspace"><main id="site" class="thin"></main><aside id="side" aria-label="sidesloth 侧边栏" hidden></aside><button class="btn primary float-open" id="reopen" data-do="open" hidden>打开侧边栏</button></div></div></div>
+<div id="app"><header id="bar"></header><div id="stage"><div id="workspace"><main id="site" class="thin"></main><aside id="side" aria-label="sidesloth 侧边栏" hidden></aside><button type="button" class="btn primary float-open" id="reopen" data-do="open" hidden>打开侧边栏</button></div></div></div>
 <dialog id="dialog" class="thin" aria-labelledby="dialog-title"></dialog><div class="toast" id="toast" role="status" hidden></div>
 <script>
 // Scripted fixtures only. No API key input, model calls, telemetry, or external resources.
@@ -2194,7 +2194,9 @@ function syncPlayer() {
   }
   $(".caption").hidden = !cc;
   $(".caption span").textContent = c[3];
-  $$(".chapter").forEach((el, i) => el.classList.toggle("now", i === current()));
+  $$(".chapter").forEach((el, i) => {
+    el.classList.toggle("now", i === current());
+  });
   const play = $('[data-do="play"]');
   play.innerHTML = icon(playing ? "pause" : "play", 21);
   play.title = play.ariaLabel = playing ? "暂停" : "播放演示";
