@@ -1,21 +1,10 @@
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { browser } from "wxt/browser";
-import { test } from "./gallery";
+import { list, listRequest, test } from "./gallery";
 
 declare const chrome: typeof browser;
 
 declare const Trial: typeof import("./worker");
-
-async function list(page: Page, number: number) {
-  return page.evaluate(async (n) => {
-    const response = await fetch("/api/list?sort=asc&search=PRIVATE", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category: "mountains", page: n, pageSize: 20, password: "PRIVATE" }),
-    });
-    return response.json();
-  }, number);
-}
 
 test("only the revalidated gallery tab contributes pagination after one refresh", async ({
   site,
@@ -59,15 +48,13 @@ test("only the revalidated gallery tab contributes pagination after one refresh"
   expect(rows).toHaveLength(3);
   for (const [i, row] of rows.slice(0, 2).entries()) {
     expect(row).toMatchObject({
-      path: "/api/list",
-      method: "POST",
+      ...listRequest(i + 1),
+      format: 2,
       status: 200,
-      query: { sort: "asc" },
-      body: { category: "mountains", page: i + 1, pageSize: 20 },
       metrics: { durationMs: expect.any(Number), declaredBytes: expect.any(Number) },
     });
   }
-  expect(rows[2]).toMatchObject({ path: "/api/filters", query: { page: 3 }, status: 200 });
+  expect(rows[2]).toMatchObject({ path: "/api/filters", query: "?page=3", status: 200 });
   expect(JSON.stringify(rows)).not.toContain("PRIVATE");
   await list(page, 7);
   expect(await worker.evaluate(() => Trial.listening())).toBe(false);
@@ -81,12 +68,12 @@ test("only the revalidated gallery tab contributes pagination after one refresh"
       "/gallery",
       "/api/filters?page=9",
       "/child",
-      "/api/list?sort=asc&search=PRIVATE",
+      "/api/list?sort=asc&search=alpine-lake",
       "/api/list?page=5",
-      "/api/list?sort=asc&search=PRIVATE",
-      "/api/list?sort=asc&search=PRIVATE",
+      "/api/list?sort=asc&search=alpine-lake",
+      "/api/list?sort=asc&search=alpine-lake",
       "/api/filters?page=3",
-      "/api/list?sort=asc&search=PRIVATE",
+      "/api/list?sort=asc&search=alpine-lake",
     ].sort(),
   );
   expect(other.hits).toEqual(["/api/list?page=6"]);

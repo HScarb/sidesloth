@@ -38,7 +38,7 @@ test("a JSON read yields only an endpoint candidate; read errors, cancellation a
   expect(await reads(page)).toEqual(baseline);
   const { candidate, rows } = await worker.evaluate(() => Trial.stop());
   expect(candidate).toEqual({ path: "/api/list", fields: { items: "array", total: "number" } });
-  expect(rows).toHaveLength(3);
+  expect(rows.map((row) => row.query)).toEqual(["?malformed", "", "?stream"]);
   expect(JSON.stringify(rows)).not.toContain("PRIVATE");
   expect(rows.every((row) => !("schema" in row))).toBe(true);
   expect(await page.evaluate((fn) => Response.prototype.json === fn.json, original)).toBe(true);
@@ -70,7 +70,7 @@ for (const source of ["before binding", "in an iframe"]) {
     expect(types).toEqual(["string", "number"]);
     await expect.poll(() => worker.evaluate(() => Trial.completed())).toBe(1);
     const { rows, candidate } = await worker.evaluate(() => Trial.stop());
-    expect(rows).toMatchObject([{ path: "/api/list", query: { page: 2 } }]);
+    expect(rows).toMatchObject([{ path: "/api/list", query: "?page=2" }]);
     expect(candidate).toEqual({ path: "/api/list", fields: { items: "array", total: "number" } });
   });
 }
@@ -100,7 +100,7 @@ test("stopping after a reload keeps confirmed requests without a stale candidate
   await expect.poll(() => worker.evaluate(() => Trial.completed())).toBe(1);
   await page.reload();
   const { rows, candidate } = await worker.evaluate(() => Trial.stop());
-  expect(rows).toMatchObject([{ path: "/api/list", query: { page: 2 }, status: 200 }]);
+  expect(rows).toMatchObject([{ path: "/api/list", query: "?page=2", status: 200 }]);
   expect(candidate).toBeUndefined();
   expect(await worker.evaluate(() => Trial.listening())).toBe(false);
 });

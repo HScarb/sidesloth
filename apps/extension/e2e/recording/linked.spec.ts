@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type BrowserContext, chromium, expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
@@ -73,7 +74,49 @@ function evidence(body: string) {
   });
 }
 
-test("manual history sends only the previewed request, once", async ({
+function expectIncrement(body: string, number: number, method: string, step?: number) {
+  // Page snapshots can contain origins. Check the complete recording block independently.
+  const blocks = evidence(body);
+  const prefix = `Requests: ${number}\nR${number} `;
+  expect(blocks).toEqual([expect.stringContaining(prefix)]);
+  const row = JSON.parse(blocks[0]?.slice(prefix.length) ?? "") as { step?: number };
+  expect(row).toEqual({
+    method,
+    status: 200,
+    segment: expect.any(Number),
+    step: step ?? (row.step === undefined ? undefined : expect.any(Number)),
+  });
+}
+
+async function exportedRows(panel: Page) {
+  const download = panel.waitForEvent("download");
+  await panel.locator("[data-record-export]").click();
+  const text = readFileSync(await (await download).path(), "utf8");
+  expect(text).not.toContain("PRIVATE");
+  const { rows } = JSON.parse(text) as { rows: Record<string, unknown>[] };
+  expect(rows).toHaveLength(2);
+  return rows;
+}
+
+async function attachSecond(
+  panel: Page,
+  origin: string,
+  saved: Record<string, unknown> | undefined,
+) {
+  if (!saved) throw new Error("Missing second request");
+  const { format, ...fields } = saved;
+  expect(format).toBe(2);
+  await panel.locator('[data-share-request="1"]').check();
+  const preview = await panel.locator("[data-share-preview]").innerText();
+  expect(preview).toMatch(/^R2 /);
+  expect(preview).not.toContain("</recording>");
+  expect(JSON.parse(preview.slice(3))).toEqual({ origin, ...fields });
+  await panel.locator("[data-share-recording]").click();
+  await expect(panel.locator("[data-record-draft]")).toContainText("E2E");
+  return preview;
+}
+
+test("manual history exports the raw request and sends only its exact preview, once", async ({
   site,
   panelTab: panel,
   provider,
@@ -82,18 +125,34 @@ test("manual history sends only the previewed request, once", async ({
   await page.goto(`${site.origin}/catalog`);
   await page.bringToFront();
   await panel.locator("[data-record]").click();
+  await panel.locator("[data-preset=detailed]").click();
   await panel.locator("[data-reload]").uncheck();
   await panel.locator("[data-record-start]").click();
   await expect(panel.locator("[data-record-live]")).toBeVisible();
-  await page.evaluate(async () => {
+  const request = {
+    path: "/_graphql/IssueList%2FByRepository",
+    query: "?label=help+wanted&label=&label=ice%2Blake&cursor=%2Fend",
+    method: "POST",
+    body: JSON.stringify(
+      {
+        query:
+          "query IssueList($input: IssueFilters!) { issues(filters: $input) { nodes { title } } }",
+        variables: { input: { page: 2, labels: ["山川", "</recording>"], owner: "alpine-labs" } },
+      },
+      null,
+      2,
+    ),
+  };
+  await page.evaluate(async ({ path, query, method, body }) => {
     await (await fetch("/api/filters?page=41")).json();
-    const list = await fetch("/api/list?sort=asc&search=PRIVATE", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ page: 2, password: "PRIVATE" }),
+    const list = await fetch(path + query, {
+      method,
+      headers: { "Content-Type": "application/json", "X-Gallery-Operation": "ice-request" },
+      body,
     });
     await list.json();
-  });
+  }, request);
+  expect(site.hits).toContain(request.path + request.query);
   await expect(panel.locator("[data-record-live]")).toContainText("· 2 ·");
   await panel.locator("[data-record]").click();
   await expect(panel.locator("[data-record-result=stopped]")).toBeVisible();
@@ -102,26 +161,36 @@ test("manual history sends only the previewed request, once", async ({
   await panel.reload(); // Lose both the in-memory result and its draft reference.
   await openSaved(panel);
   await expect(panel.locator("[data-request]")).toHaveCount(2);
-  await panel.locator('[data-share-request="1"]').check();
-  const preview = await panel.locator("[data-share-preview]").innerText();
-  expect(preview).toMatch(/^R2 /);
-  expect(JSON.parse(preview.slice(3))).toMatchObject({
-    method: "POST",
-    path: "/api/list",
-    status: 200,
-    query: { sort: "asc" },
-    body: { page: 2 },
-  });
-  expect(preview).not.toMatch(/password|search|requestHeaders|responseHeaders/);
-  await panel.locator("[data-share-recording]").click();
-  await expect(panel.locator("[data-record-draft]")).toContainText("E2E");
+  await panel.locator('[data-request="1"]').click();
+  const detail = panel.locator("[data-request-detail]");
+  await expect(detail).toContainText(request.path);
+  const text = await detail.textContent();
+  for (const value of [request.query, request.body, "ice-request", "frost-reply"]) {
+    expect(text).toContain(value);
+  }
+  expect(text).not.toContain("PRIVATE");
+  const rows = await exportedRows(panel);
+  expect(rows).toMatchObject([
+    { path: "/api/filters", query: "?page=41" },
+    {
+      ...request,
+      format: 2,
+      status: 200,
+      requestHeaders: expect.arrayContaining([
+        [expect.stringMatching(/^x-gallery-operation$/i), "ice-request"],
+      ]),
+      responseHeaders: expect.arrayContaining([
+        [expect.stringMatching(/^x-gallery-trace$/i), "frost-reply"],
+      ]),
+    },
+  ]);
+  const preview = await attachSecond(panel, site.origin, rows[1]);
   await panel.locator("textarea").fill("Which page?");
   expect(provider.calls).toHaveLength(0);
   await panel.locator("[data-send]").click();
   const first = await provider.next();
   expect(evidence(first.body)).toEqual([preview]);
   expect(first.body).not.toMatch(/PRIVATE|\/api\/filters|Local gallery/);
-  expect(first.body).not.toContain(site.origin);
   first.finish("Two.");
   await expect(panel.locator("[data-message=done]")).toHaveCount(1);
   await panel.locator("[data-detach]").click();
@@ -129,7 +198,10 @@ test("manual history sends only the previewed request, once", async ({
   await panel.locator("[data-send]").click();
   const followUp = await provider.next();
   expect(followUp.body).toContain("Which page?");
-  expect(followUp.body).not.toMatch(/PRIVATE|\/api\/(filters|list)/);
+  expect(followUp.body).not.toMatch(
+    /PRIVATE|\/api\/filters|IssueList|alpine-labs|ice-request|frost-reply/,
+  );
+  expect(followUp.body).not.toContain(site.origin);
   expect(evidence(followUp.body)).toEqual([]);
   followUp.finish("The page number.");
   await expect(panel.locator("[data-message=done]")).toHaveCount(2);
@@ -149,8 +221,9 @@ test("Agent records one approved action across panel close and approval pause", 
       // Keep this fixture request inside the click, even on a slow test machine.
       button.onclick = () => {
         const request = new XMLHttpRequest();
-        request.open("GET", "/api/list?page=3&search=PRIVATE", false);
-        request.send();
+        request.open("POST", "/api/list?page=3&search=hidden-increment", false);
+        request.setRequestHeader("Content-Type", "application/json");
+        request.send(JSON.stringify({ filter: "alpine-submit" }));
       };
       document.body.append(button);
     });
@@ -187,15 +260,8 @@ test("Agent records one approved action across panel close and approval pause", 
   expect(site.hits.filter((url) => url.startsWith("/api/list"))).toHaveLength(0);
   await allow.click();
   const result = await provider.next();
-  const rows = evidence(result.body);
-  expect(rows).toEqual([expect.stringMatching(/^R1 /)]);
-  expect(JSON.parse(rows[0]?.slice(3) ?? "")).toMatchObject({
-    path: "/api/list",
-    query: { page: 3 },
-    status: 200,
-    step: 1,
-  });
-  expect(result.body).not.toMatch(/PRIVATE|\/api\/filters/);
+  expectIncrement(result.body, 1, "POST", 1);
+  expect(result.body).not.toMatch(/PRIVATE|\/api\/(filters|list)|hidden-increment|alpine-submit/);
   // Expanding the fields resumes the same recording without replaying the click or R1.
   result.tool("request_recording", {});
   await panel.locator("[data-allow=recording]").click();
@@ -207,18 +273,19 @@ test("Agent records one approved action across panel close and approval pause", 
   await panel.locator("[data-record-start]").click();
   const next = await provider.next();
   expect(evidence(next.body)).toEqual([]);
-  expect(next.body).not.toContain("/api/list");
+  expect(next.body).not.toMatch(/\/api\/list|hidden-increment|alpine-submit/);
   next.finish("Done.");
   await expect(panel.locator("[data-message=done]")).toHaveCount(1);
   await expect.poll(badge).toBe("");
   await openSaved(panel);
   await expect(panel.locator("[data-request]")).toHaveCount(1);
   await expect(panel.locator("[data-request]")).toContainText("/api/list");
+  await expect(panel.locator("[data-request-detail]")).toContainText("alpine-submit");
   expect(site.hits).toEqual([
     "/catalog",
     "/catalog",
     "/api/filters?page=41",
-    "/api/list?page=3&search=PRIVATE",
+    "/api/list?page=3&search=hidden-increment",
   ]);
 });
 
@@ -252,7 +319,8 @@ test("Agent follows its link, upgrades on the destination and still asks before 
     await page.evaluate(async () => (await fetch("/api/list?page=1")).json());
     ready.tool("snapshot", {});
     const seen = await provider.next();
-    expect(evidence(seen.body)).toEqual([expect.stringMatching(/^R1 /)]);
+    expectIncrement(seen.body, 1, "GET");
+    expect(seen.body).not.toContain("/api/list");
     seen.tool("act", { steps: [{ do: "click", ref: refIn(seen.body, "Visit gallery") }] });
     const arrived = await provider.next();
     await expect(page).toHaveURL(`${other.origin}/details`);
@@ -264,6 +332,7 @@ test("Agent follows its link, upgrades on the destination and still asks before 
     await expect(panel.locator("[data-reload]")).toHaveCount(0);
     await panel.locator("[data-preset=custom]").click();
     await panel.locator("[data-field=requestHeaders]").check();
+    await panel.locator("[data-field=responseHeaders]").check();
     await panel.locator("[data-apply-fields]").click();
     await panel.locator("[data-record-start]").click();
     const upgraded = await provider.next();
@@ -275,6 +344,7 @@ test("Agent follows its link, upgrades on the destination and still asks before 
         const request = new XMLHttpRequest();
         request.open("GET", "/api/list?page=2", false);
         request.setRequestHeader("Accept", "application/json");
+        request.setRequestHeader("X-Gallery-Operation", "summit-request");
         request.send();
       };
       document.body.append(button);
@@ -286,19 +356,37 @@ test("Agent follows its link, upgrades on the destination and still asks before 
     expect(other.hits).toEqual(["/details"]);
     await panel.locator("[data-allow=site]").click();
     const result = await provider.next();
-    const rows = evidence(result.body);
-    expect(rows).toEqual([expect.stringMatching(/^R2 /)]);
-    expect(rows[0]).not.toContain(other.origin);
-    expect(JSON.parse(rows[0]?.slice(3) ?? "")).toMatchObject({
-      site: expect.any(Number),
-      path: "/api/list",
-      query: { page: 2 },
-      requestHeaders: { accept: "application/json" },
-    });
+    expectIncrement(result.body, 2, "GET");
+    expect(result.body).not.toMatch(/\/api\/list|summit-request|frost-reply|PRIVATE/);
+    const calls = provider.calls.length;
     result.finish("Done.");
     await expect(panel.locator("[data-message=done]")).toHaveCount(1);
     await openSaved(panel);
     await expect(panel.locator("[data-request]")).toContainText([site.origin, other.origin]);
+    const rows = await exportedRows(panel);
+    expect(rows[0]).not.toHaveProperty("requestHeaders");
+    expect(rows[0]).not.toHaveProperty("responseHeaders");
+    expect(rows[1]).toMatchObject({
+      origin: other.origin,
+      path: "/api/list",
+      query: "?page=2",
+      requestHeaders: expect.arrayContaining([
+        [expect.stringMatching(/^accept$/i), "application/json"],
+        [expect.stringMatching(/^x-gallery-operation$/i), "summit-request"],
+      ]),
+      responseHeaders: expect.arrayContaining([
+        [expect.stringMatching(/^x-gallery-trace$/i), "frost-reply"],
+      ]),
+    });
+    const preview = await attachSecond(panel, other.origin, rows[1]);
+    await panel.locator("textarea").fill("Describe the selected request.");
+    expect(provider.calls).toHaveLength(calls);
+    await panel.locator("[data-send]").click();
+    const shared = await provider.next();
+    expect(evidence(shared.body)).toEqual([preview]);
+    expect(shared.body).not.toMatch(/\?page=1\b|PRIVATE/);
+    shared.finish("The second page.");
+    await expect(panel.locator("[data-message=done]")).toHaveCount(2);
     expect(site.hits).toEqual(["/catalog", "/api/list?page=1"]);
     expect(other.hits).toEqual(["/details", "/api/list?page=2"]);
   } finally {
