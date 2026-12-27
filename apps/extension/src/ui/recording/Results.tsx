@@ -280,7 +280,7 @@ export const RecordingResults: Component<Props> = (props) => {
       return next;
     });
   const [filters, setFilters] = createSignal(emptyFilters);
-  const [size, setSize] = createSignal(12);
+  const [size, setSize] = createSignal(20);
   const [page, setPage] = createSignal(1);
   const [current, setCurrent] = createSignal<number>();
   const [expanded, setExpanded] = createSignal(false);
@@ -435,12 +435,7 @@ export const RecordingResults: Component<Props> = (props) => {
             },
           ]}
         >
-          <section
-            class="rec-list"
-            style={{ "--rec-rows": String(size()) }}
-            ref={list}
-            aria-label={msg("record_timeline")}
-          >
+          <section class="rec-list" ref={list} aria-label={msg("record_timeline")}>
             <div class="rec-line rec-head">
               <Show when={target()}>
                 <label class="rec-check" title={msg("record_select_page")}>

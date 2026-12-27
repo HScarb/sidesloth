@@ -19,7 +19,7 @@
 }
 
 .rec-detail-top {
-  min-height: 34px;
+  min-height: 1.625rem;
   background: var(--color-raised);
 }
 
@@ -72,7 +72,7 @@
 }
 
 .rec-detail-tabs [role="tab"] {
-  min-height: 36px;
+  min-height: 1.875rem;
   padding: 0 0.5em;
   color: var(--color-muted);
   white-space: nowrap;
@@ -99,7 +99,7 @@
 }
 
 .rec-detail-data summary {
-  padding: 7px 12px;
+  padding: 4px 10px;
   background: var(--color-raised);
   font-weight: 600;
   cursor: pointer;
@@ -119,7 +119,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding: 10px 12px 14px;
+  padding: 7px 10px 10px;
 }
 
 .rec-values dl {
@@ -147,29 +147,37 @@
   display: grid;
   grid-template-columns: subgrid;
 }
+.rec-values .rec-headers {
+  row-gap: 0.35rem;
+}
 .rec-values .rec-headers > div {
+  grid-template-columns: clamp(39%, 10rem, 48%) minmax(0, 1fr);
+  column-gap: 0.5rem;
   content-visibility: auto;
   contain-intrinsic-block-size: auto 3rem;
-  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
-  align-items: baseline;
+  align-items: start;
 }
 .rec-values .rec-headers dt {
-  color: var(--rec-blue);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-ink);
+  user-select: text;
+}
+.rec-values .rec-headers dd {
+  min-width: 0;
+  font-family: inherit;
 }
 .rec-url,
-.rec-headers dd {
+.rec-values .rec-headers dd {
   overflow-wrap: anywhere;
   word-break: normal;
 }
 @container request (max-width: 28rem) {
-  .rec-values .rec-headers > div,
   .rec-values .rec-pairs > div {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 2px;
-  }
-  .rec-values .rec-headers > div + div {
-    border-top: 1px solid var(--color-divider);
-    padding-top: 7px;
   }
 }
 .rec-json-key {

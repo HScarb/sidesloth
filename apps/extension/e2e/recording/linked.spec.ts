@@ -141,20 +141,23 @@ test("inspect across widths, jump pages and review the selected batch from the d
   await panel.bringToFront();
   await panel.locator("[data-record]").click();
   const requests = panel.locator("[data-request]");
-  await expect(requests).toHaveCount(12);
+  const rowHeight = () => requests.first().evaluate((el) => el.getBoundingClientRect().height);
+  expect(await rowHeight()).toBeLessThanOrEqual(24);
+  await expect(requests).toHaveCount(20);
   await expect(panel.locator("[data-request-detail]")).toHaveCount(0);
   const snapshot = (name: string) =>
     panel.screenshot({ path: test.info().outputPath(`${name}.png`), animations: "disabled" });
   await snapshot("timeline");
   await panel.locator("[data-select-page]").check();
   const jump = panel.locator("[data-jump]");
-  await jump.fill("3");
+  await jump.fill("2");
   await jump.press("Enter");
-  await expect(requests).toHaveCount(1);
+  await expect(requests).toHaveCount(5);
   await panel.locator('[data-request="24"]').click();
   const detail = panel.locator("[data-request-detail]");
   await expect(detail).toContainText("page=24");
-  await expect(requests).toBeVisible();
+  await expect(requests.first()).toBeVisible();
+  expect(await rowHeight()).toBeLessThanOrEqual(24);
   await panel.locator("[data-detail-prev]").click();
   await expect(detail).toContainText("page=23");
   await snapshot("split");
@@ -174,7 +177,7 @@ test("inspect across widths, jump pages and review the selected batch from the d
   await panel.locator("[data-detail-close]").click();
   await expect(panel.locator('[data-request="23"]')).toBeFocused();
   await panel.locator("[data-record-prev]").click();
-  await expect(panel.locator("[data-share-request]:checked")).toHaveCount(12);
+  await expect(panel.locator("[data-share-request]:checked")).toHaveCount(20);
   await panel.locator("[data-select-all]").click();
   expect(await fits()).toBe(true);
   await snapshot("selected");
@@ -221,7 +224,11 @@ test("manual history exports the raw request and sends only its exact preview, o
     await (await fetch("/api/filters?page=41")).json();
     const list = await fetch(path + query, {
       method,
-      headers: { "Content-Type": "application/json", "X-Gallery-Operation": "ice-request" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Gallery-Operation": "ice-request",
+        "X-Long-Header-Name-For-Recording": "long-value".repeat(12),
+      },
       body,
     });
     await list.json();
@@ -247,7 +254,39 @@ test("manual history exports the raw request and sends only its exact preview, o
   await panel.locator("[data-record-tab=headers]").click();
   const text = [general, payload, await detail.textContent()].join(" ");
   await expect(detail.locator(".rec-headers button")).toHaveCount(0);
+  const headers = detail.locator(".rec-headers");
+  const checkHeaders = async () => {
+    for (const group of await headers.all()) {
+      const aligned = await group.locator("dt").evaluateAll((names) =>
+        names.every((name) => {
+          const value = name.nextElementSibling;
+          if (!value) return false;
+          const left = name.getBoundingClientRect(),
+            right = value.getBoundingClientRect();
+          return (
+            left.right <= right.left &&
+            Math.abs(left.top - right.top) < 3 &&
+            getComputedStyle(name).whiteSpace === "nowrap"
+          );
+        }),
+      );
+      expect(aligned).toBe(true);
+    }
+    const long = detail.locator("dd").filter({ hasText: "long-valuelong-value" });
+    expect(
+      await long.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.clientHeight > parseFloat(getComputedStyle(el).lineHeight),
+      ),
+    ).toBe(true);
+  };
+  await checkHeaders();
   await panel.screenshot({ path: test.info().outputPath("headers.png") });
+  await panel.setViewportSize({ width: 320, height: 640 });
+  await checkHeaders();
+  await panel.screenshot({ path: test.info().outputPath("headers-narrow.png") });
+  await panel.setViewportSize({ width: 543, height: 863 });
   await panel.locator("[data-record-tab=raw]").click();
   await expect(detail.locator(".rec-json-key").first()).toBeVisible();
   await panel.screenshot({ path: test.info().outputPath("raw.png") });

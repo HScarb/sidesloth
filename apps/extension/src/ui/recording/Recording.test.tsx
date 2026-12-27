@@ -594,7 +594,7 @@ test("switching chats keeps recording independent; stop once and export the same
   current.drop();
   await vi.waitFor(() => expect(find("[data-record-result=limit]")).not.toBeNull());
   expect(el.querySelectorAll("[data-endpoint]")).toHaveLength(0);
-  expect(el.querySelectorAll("[data-request]")).toHaveLength(12);
+  expect(el.querySelectorAll("[data-request]")).toHaveLength(20);
   expect(find("[data-request-detail]")).toBeNull();
   click('[data-request="1"]');
   expect(find("[data-changes]")?.textContent).toMatch(/page.*1.*2/);

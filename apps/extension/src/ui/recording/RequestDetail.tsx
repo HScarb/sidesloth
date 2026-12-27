@@ -152,7 +152,9 @@ const FieldGroup: Component<{ row: Row; field: DataField; fields: Field[] }> = (
                           : JSON.stringify(item);
                       return (
                         <div>
-                          <dt>{headers() ? <code>{key}</code> : <PagedText text={key} />}</dt>
+                          <dt title={headers() ? key : undefined}>
+                            {headers() ? key : <PagedText text={key} />}
+                          </dt>
                           <dd>{headers() ? text : <PagedText text={text} />}</dd>
                         </div>
                       );
