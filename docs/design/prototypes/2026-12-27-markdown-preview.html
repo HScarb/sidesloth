@@ -135,8 +135,26 @@
   #outline button { justify-content:flex-start; width:100%; display:flex; white-space:normal; text-align:left; font-size:.84rem; min-height:37px; gap:11px }
   #outline span { color:var(--muted); font-size:.76rem }
   #toast { position:absolute; bottom:111px; left:50%; transform:translateX(-50%); width:max-content; max-width:90%; font-size:.79rem; padding:9px 12px; line-height:1.55; color:var(--on-action); background:var(--action); border-radius:8px; z-index:4; pointer-events:none; box-shadow:0 6px 20px #0001 }
-  #home { overflow-y:auto; padding:18px 14px 15px }
-  .home-top { font-size:.78rem; color:var(--muted); margin-bottom:30px }
+  #home { padding:0 14px 15px }
+  .home-top { padding:14px 4px 4px; font-size:.78rem; color:var(--muted) }
+  #chat { flex:1; min-height:0; overflow-y:auto; margin:0 -14px 8px; padding:12px 18px; display:flex; flex-direction:column; scrollbar-width:thin; overscroll-behavior:contain }
+  #messages { font-size:.91rem; line-height:1.7; overflow-wrap:anywhere }
+  .turn + .turn { margin-top:28px }
+  .turn .origin { font-size:.76rem; color:var(--muted); justify-content:flex-end; margin-bottom:6px }
+  .origin .icon { width:14px; height:14px }
+  .bubble { margin-left:auto; width:fit-content; max-width:90%; border-radius:15px 15px 4px 15px; padding:7px 13px; background:var(--raised); white-space:pre-wrap }
+  .reply { margin:16px 0 10px }
+  .working { font-size:.84rem; color:var(--muted) }
+  .result { gap:6px; padding:4px 7px 4px 4px; border:1px solid var(--line); border-radius:10px; margin:9px 0 5px }
+  .file-link { justify-content:flex-start; gap:9px; font-size:.87rem; min-width:0; padding:8px; text-align:left; color:var(--ink) }
+  .file-link span { white-space:normal; overflow-wrap:anywhere; text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:4px }
+  .result .file-link { flex:1 }
+  .result .icon { width:22px; height:22px }
+  .recovery { flex-wrap:wrap; gap:6px; font-size:.8rem; margin-top:6px }
+  .recovery .secondary { min-height:32px; padding:4px 9px; border-color:var(--line) }
+  .recovery:empty { display:none }
+  #page-note { margin:7px 0 2px; color:var(--muted); font-size:.77rem; overflow-wrap:anywhere }
+  .demo-actions small { color:var(--muted) }
   .welcome { margin:auto 4px 22px } .welcome h2 { margin:13px 0 7px; font-size:1.07rem } .welcome p { font-size:.82rem; color:var(--muted); line-height:1.7; margin:0 0 13px }
   .suggest { padding:9px 8px; width:100%; justify-content:start; gap:10px; margin-left:-8px; font-size:.9rem; white-space:normal; text-align:left }
   .suggest .icon { color:var(--muted) } .suggest .tag { font-size:.72rem; color:var(--muted); background:var(--raised); padding:2px 6px; border-radius:4px }
@@ -146,7 +164,12 @@
   .chip { display:flex; border:1px solid var(--line); font-size:.75rem; padding:4px 6px; width:fit-content; gap:5px; min-height:27px; max-width:100% }
   .chip .icon { width:14px; height:14px } .chip span { text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
   .composer textarea { width:100%; height:63px; background:none; border:none; resize:none; padding:10px 2px; display:block }
-  .composer .bar { font-size:.78rem; color:var(--muted); gap:12px } .bar .send { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:var(--hover) }
+  .composer .bar { font-size:.78rem; color:var(--muted); gap:12px }
+  .bar .send { width:32px; height:32px; min-height:32px; padding:0; border-radius:50% }
+  .bar .send:disabled { opacity:1; background:var(--hover); color:var(--muted) }
+  .square { width:11px; height:11px; border-radius:2px; background:currentColor }
+  #page-chip { min-width:0 } #chip-state { flex:none; color:var(--muted) }
+  @media (max-height:450px) { #home { padding-bottom:6px } .composer textarea { height:38px } .home-top { display:none } }
   @media (prefers-reduced-motion:no-preference) {
     .slide { animation:slide .15s ease-out } @keyframes slide { from { opacity:.45; transform:translateX(14px) } }
     .dialog { animation:rise .16s ease-out } @keyframes rise { from { transform:translateY(15px); opacity:.5 } }
@@ -167,7 +190,7 @@
     main { display:flex } .panel,.site { flex:1; border:0 } body:not(.read-site) .site,body.read-site .panel { display:none }
     .scroll { padding-top:18px } .viewbar { padding-block:3px 10px }
   }
-  @media (max-width:408px) { .identity { display:none } .demo #start svg { display:none } .demo #start { font-size:.775rem } #chooser { padding-inline:2px; font-size:.77rem } }
+  @media (max-width:540px) { .demo-actions small { display:none } #chooser { padding-inline:2px; font-size:.77rem } }
   @media (max-height:550px) { .toolbar { padding-block:4px } .viewbar { padding-block:0 5px } .foot { padding-block:5px 8px } .info { margin-bottom:3px } .notice { max-height:29% } }
 </style>
 </head>
@@ -214,7 +237,7 @@
   </div>
   <select id="chooser" aria-label="切换模拟网页"></select>
   <button id="mobile-view">查看网页</button>
-  <div class="demo-actions row"><button id="start"><svg class="icon"><use href="#side"/></svg>从入口体验</button><button class="icon-button" id="theme" aria-label="切换深色模式"></button></div>
+  <div class="demo-actions row"><small>离线示例，不调用真实模型</small><button class="icon-button" id="theme" aria-label="切换深色模式"></button></div>
 </header>
 <main>
   <div id="website" class="site" tabindex="0" aria-label="模拟网页原文">
@@ -290,24 +313,28 @@
     </div>
   </div>
   <aside class="panel" aria-label="sidesloth 侧边栏">
-    <section class="sheet" id="home" hidden>
-      <div class="home-top row"><svg class="icon"><use href="#side"/></svg>侧边栏入口演示</div>
-      <div class="welcome">
-        <svg width="44" height="44" aria-hidden="true"><use href="#sloth"/></svg>
-        <h2>想从这一页知道什么？</h2>
-        <p>点加号可以带上其他网页、截图或文件。问答只读附带的页面，Agent 还能读这个窗口里的其他标签页。</p>
-        <button class="suggest" data-summary><svg class="icon"><use href="#list"/></svg>总结此页</button>
-        <button class="suggest" data-extract><svg class="icon"><use href="#md"/></svg>提取为 Markdown<span class="tag push">本地</span></button>
-        <button class="suggest" disabled><svg class="icon"><use href="#world"/></svg>和其他标签页里的内容对比一下<span class="tag push">Agent</span></button>
+    <section class="sheet" id="home" aria-label="当前对话">
+      <div class="home-top row"><svg class="icon"><use href="#side"/></svg>当前对话<span class="push">本地演示</span></div>
+      <div id="chat">
+        <div class="welcome">
+          <svg width="44" height="44" aria-hidden="true"><use href="#sloth"/></svg>
+          <h2>想怎么处理这一页？</h2>
+          <p>提取正文会保留文章结构，生成的 Markdown 文件可以在这里预览和导出。</p>
+          <button class="suggest" data-extract><svg class="icon"><use href="#md"/></svg>提取为 Markdown<span class="tag push">本地</span></button>
+          <button class="suggest" data-summary><svg class="icon"><use href="#list"/></svg>总结此页</button>
+          <button class="suggest" disabled><svg class="icon"><use href="#world"/></svg>和其他标签页里的内容对比一下<span class="tag push">Agent</span></button>
+        </div>
+        <div id="messages" role="log" aria-label="对话消息"></div>
       </div>
       <div class="row tools"><button data-summary><svg class="icon"><use href="#list"/></svg>总结此页</button><button data-extract><svg class="icon"><use href="#md"/></svg>提取正文</button><span class="push" aria-hidden="true"><svg class="icon"><use href="#history"/></svg><svg class="icon"><use href="#plus"/></svg></span></div>
       <div class="composer">
-        <button class="chip" data-extract title="打开当前页的 Markdown 预览"><svg class="icon"><use href="#world"/></svg><span>如何读懂灯塔的闪光</span><span id="chip-state">可读取</span><svg class="icon"><use href="#down"/></svg></button>
-        <textarea aria-label="对话草稿" placeholder="问点什么…" spellcheck="false"></textarea>
-        <div aria-hidden="true" class="row bar"><svg class="icon"><use href="#plus"/></svg>问答 ﹀　GPT-4.1 ﹀<span class="push send"><svg class="icon"><use href="#up"/></svg></span></div>
+        <button class="chip" id="page-chip" aria-expanded="false" aria-controls="page-note"><svg class="icon"><use href="#world"/></svg><span>如何读懂灯塔的闪光</span><span id="chip-state">可读取</span><svg class="icon"><use href="#down"/></svg></button>
+        <p id="page-note" hidden>岸线手记　https://shore.example/notes/lighthouse</p>
+        <textarea id="draft" aria-label="对话草稿" placeholder="问点什么…" spellcheck="false"></textarea>
+        <div class="row bar"><svg class="icon"><use href="#plus"/></svg><span>问答</span><span>GPT-4.1</span><button id="send" class="push send primary" aria-label="发送" disabled><svg class="icon"><use href="#up"/></svg></button></div>
       </div>
     </section>
-    <section id="reader" class="sheet" aria-label="提取为 Markdown">
+    <section id="reader" class="sheet" aria-label="提取为 Markdown" hidden>
       <div class="row toolbar">
         <button id="go-back" title="返回对话，保留草稿" aria-label="返回对话" class="icon-button"><svg class="icon"><use href="#back"/></svg></button>
         <strong>提取为 Markdown</strong>
@@ -376,13 +403,16 @@
   };
   const narrow = matchMedia('(max-width:690px)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  let scene, version, captured, sourceOpened, summary, isRaw, task, toastTimer, markTimer, lastFocus;
-  let md = '', filename = '';
-  const missing = () => captured.length !== sections.length;
-  const locked = () => scene === 'login' && missing();
-  const inSummary = () => version === 'summary';
-  const onScreen = () => inSummary() ? summary : captured;
-  const scroller = $('#scroll');
+  let scene, sourceOpened, current, isRaw, task, toastTimer, markTimer, lastFocus, returnTo;
+  let page = 0, nextId = 0;
+  const latestSummary = new Map();
+  const scroller = $('#scroll'), chat = $('#chat'), messages = $('#messages');
+  const pageChip = $('#page-chip'), send = $('#send'), draft = $('#draft');
+  function pageDetails(open) {
+    pageChip.setAttribute('aria-expanded', String(open));
+    $('#page-note').hidden = !open;
+  }
+  pageChip.onclick = () => pageDetails($('#page-note').hidden);
   function toast(text) {
     clearTimeout(toastTimer);
     $('#toast').textContent = text;
@@ -427,7 +457,7 @@
     if (!$('#outline').hidden) return closeOutline();
     const nav = $('#outline');
     nav.replaceChildren();
-    ['title', ...onScreen()].forEach((id,i) => {
+    ['title', ...current.ids].forEach((id,i) => {
       const item = button(i ? label(id) : '回到开头', () => jump(id));
       item.prepend(node('span',i ? String(i) : '↑'));
       nav.append(item);
@@ -462,81 +492,84 @@
       default: return Array.from(block.childNodes, x => x.nodeName === 'CODE' ? '`' + x.textContent + '`' : x.textContent).join('');
     }
   }
-  function documentView() {
-    const preview = $('#preview');
-    const raw = $('#markdown');
-    const digest = inSummary();
-    const suffix = (missing() ? '节选' : '') + (digest ? '汇总' : '');
+  // A link owns its captured text, not whatever is displayed in the reader now.
+  function makeFile(kind, ids, parent) {
+    const digest = kind === 'summary';
+    const missing = digest ? parent.missing : ids.length < sections.length;
+    const locked = missing && !ids.length;
+    const suffix = (missing ? '节选' : '') + (digest ? '汇总' : '');
     const heading = title + (digest ? '：要点汇总' : '');
-    filename = title + (suffix ? '-' + suffix : '') + '.md';
+    const filename = title + (suffix ? '-' + suffix : '') + '.md';
+    const intro = digest ? `Agent 根据${missing ? '已读取的部分内容' : '所选的 ' + ids.length + ' 节'}生成，非原文。` : $('#lead').textContent;
+    const gap = !missing ? '' : locked ? '仅含导语。登录后可见的正文未提取。' : '此处还有 2 节未提取：读懂海图上的标注、在岸边试一次。';
+    const chunks = [['title',`# ${heading}\n\n来源：[岸线手记](${address})　沈舟　2026-12-18\n\n${digest ? '> ' : ''}${intro}`]];
+    const length = text => text.replace(/\s/g,'').length;
+    let count = digest ? 0 : length(intro);
+    const parts = ids.map((id,i) => {
+      const name = label(id);
+      const blocks = digest ? [node('p',summaries[id])] : Array.from($('#'+id).children).slice(1).map(b => b.cloneNode(true));
+      const text = blocks.map(serialize).join('\n\n');
+      count += length(name) + blocks.reduce((n,b) => n + length(b.textContent),0);
+      chunks.push([id,`## ${name}\n\n${text}` + (digest ? ` [原文 ${i+1}](${address}#${id})` : '')]);
+      return {id,name,blocks};
+    });
+    if (gap) chunks.push(['gap','> 节选说明：' + gap]);
+    const md = chunks.map(([,text]) => text).join('\n\n') + '\n';
+    return {id:++nextId, page:digest ? parent.page : page, kind, ids, parent, missing, locked, filename, heading, intro, parts, gap, chunks, md, count};
+  }
+  function documentView() {
+    const preview = $('#preview'), raw = $('#markdown');
+    const {kind,heading,missing,locked,intro,parts,chunks,gap,filename,count} = current;
+    const digest = kind === 'summary';
     const h1 = node('h1',heading);
     h1.id = 'preview-title';
     const byline = node('div','','source row');
-    const origin = button('岸线手记', () => highlight('title'), 'plain');
+    const locate = id => current.page === page ? highlight(id) : toast('原页面已切换，仍可查看这份文稿');
+    const origin = button('岸线手记', () => locate('title'), 'plain');
     origin.append(icon('external'));
     origin.title = '回到原网页';
     byline.append(origin,node('span','沈舟'),node('span','2026-12-18'));
     preview.replaceChildren(h1, byline);
-    raw.replaceChildren();
-    function appendRaw(id, text) {
-      const chunk = node('span',text + '\n\n');
+    raw.replaceChildren(...chunks.map(([id,text],i) => {
+      const chunk = node('span',text + (i === chunks.length-1 ? '\n' : '\n\n'));
       chunk.id = 'md-' + id;
-      raw.append(chunk);
-    }
-    const first = ['# ' + heading, `来源：[岸线手记](${address})　沈舟　2026-12-18`];
-    if (digest) {
-      const line = `Agent 根据${missing() ? '已读取的部分内容' : '所选的 ' + summary.length + ' 节'}生成，非原文。`;
-      preview.append(node('div',line,'callout'));
-      first.push('> ' + line);
-    } else {
-      preview.append(node('p',$('#lead').textContent));
-      first.push($('#lead').textContent);
-    }
-    appendRaw('title',first.join('\n\n'));
-    onScreen().forEach((id,i) => {
+      return chunk;
+    }));
+    preview.append(digest ? node('div',intro,'callout') : node('p',intro));
+    parts.forEach(({id,name,blocks},i) => {
       const section = node('section');
       section.id = 'preview-' + id;
-      const h = node('h2',label(id));
-      section.append(h);
-      if (digest) {
-        const p = node('p', summaries[id]);
-        const ref = button(String(i+1), () => highlight(id), 'cite');
-        ref.title = '定位原文：' + label(id);
-        ref.setAttribute('aria-label', ref.title);
-        p.append(ref);
-        section.append(p);
-        appendRaw(id,`## ${label(id)}\n\n${summaries[id]} [原文 ${i+1}](${address}#${id})`);
-      } else {
-        const aim = button('', () => highlight(id), 'icon-button locate','target');
-        aim.title = '定位原文：' + label(id);
-        aim.setAttribute('aria-label',aim.title);
-        h.append(aim);
-        const blocks = Array.from($('#'+id).children);
-        for (const block of blocks.slice(1)) section.append(block.cloneNode(true));
-        if (version === 'supplement' && i > 0) section.className = 'added';
-        appendRaw(id,blocks.map(serialize).join('\n\n'));
-      }
+      const h = node('h2',name);
+      section.append(h,...blocks.map(block => block.cloneNode(true)));
+      const ref = digest ? button(String(i+1), () => locate(id), 'cite') : button('', () => locate(id), 'icon-button locate','target');
+      ref.title = '定位原文：' + name;
+      ref.setAttribute('aria-label',ref.title);
+      (digest ? section.lastElementChild : h).append(ref);
+      if (kind === 'supplement' && i > 0) section.className = 'added';
       preview.append(section);
     });
-    if (missing()) {
-      const text = locked() ? '仅含导语。登录后可见的正文未提取。' : '此处还有 2 节未提取，以下内容不在本次节选中：读懂海图上的标注、在岸边试一次。';
-      const gap = node('p',text,'gap');
-      gap.prepend(icon(locked() ? 'lock' : 'down'));
-      preview.append(gap);
-      appendRaw('gap','> 节选说明：' + text);
-    } else if (!digest) {
+    if (missing) {
+      const note = node('p',gap,'gap');
+      note.prepend(icon(locked ? 'lock' : 'down'));
+      preview.append(note);
+    } else if (!digest && current.page === page) {
       const check = node('div','没读全？','check-end row');
       check.append(button('让 Agent 检查遗漏',askCheck,'plain','agent'));
       preview.append(check);
     }
-    md = raw.textContent.trimEnd() + '\n';
     $('#export').title = filename;
     const info = $('#info');
-    const method = digest ? 'Agent 汇总' : missing() ? '仅提取部分原文' : version === 'supplement' ? 'Agent 已补读 2 节' : '本地提取，未调用模型';
-    info.replaceChildren(icon(missing() ? 'doc' : 'check'),node('span',method,missing() ? 'status' : ''));
+    const method = digest ? 'Agent 汇总' : missing ? '节选' : kind === 'supplement' ? 'Agent 补读' : '本地提取';
+    info.replaceChildren(icon(missing ? 'doc' : 'check'),node('span',`${method}，${count} 字`,missing ? 'status' : ''));
     if (digest) info.append(button('重新汇总',askSummary,'plain'));
-    const count = Array.from(preview.querySelectorAll('section, :scope > p:not(.gap)'), el => el.textContent.replace(/\s/g,'').length).reduce((a,b) => a+b,0);
-    info.append(node('span',`${onScreen().length ? onScreen().length + ' 节，' : ''}${count} 字`,'push'));
+  }
+  function recovery(file) {
+    const actions = node('div','','row recovery');
+    if (file.page !== page) return actions;
+    if (sourceOpened) actions.append(button('重新提取',extract,'secondary','refresh'));
+    else if (file.locked) actions.append(button('前往原网页',goToGate,'secondary','external'));
+    else actions.append(button('让 Agent 补读',() => askSupplement(file),'secondary','agent'),button('我来展开',goToGate,'plain'));
+    return actions;
   }
   function notice() {
     const box = $('#notice');
@@ -546,22 +579,14 @@
     if (task) {
       box.classList.add('busy');
       box.append(node('i','','dot'),node('span',task.message),button('停止',stopTask,'plain push'));
-    } else if (inSummary()) {
+    } else if (current.page !== page) {
+      box.append(node('p','这是之前提取的版本。网页已切换，无法定位或补读原文。'));
+    } else if (current.kind === 'summary') {
       box.hidden = true;
-    } else if (missing()) {
-      const actions = node('div','','row');
-      if (sourceOpened) {
-        box.append(node('strong','正文现在可读，预览仍是之前的节选。'));
-        actions.append(button('重新提取',extract,'secondary','refresh'));
-      } else if (locked()) {
-        box.append(node('strong','只读到导语，正文需要登录。'),node('p','请在原网页自行登录后再提取。Agent 不会代你登录。','note'));
-        actions.append(button('前往原网页',goToGate,'secondary','external'),button('重新提取',extract,'plain'));
-      } else {
-        box.append(node('strong','只读到第 1 节，网页上还有 2 节折叠。'));
-        actions.append(button('让 Agent 补读',askSupplement,'secondary','agent'),button('我来展开',goToGate,'plain'));
-      }
-      box.append(actions);
-    } else if (version === 'supplement') {
+    } else if (current.missing) {
+      const reason = current.locked ? '只读到导语，请在原网页自行登录。' : '只读到第 1 节，网页上还有 2 节折叠。';
+      box.append(node('strong',sourceOpened ? '正文现在可读，预览仍是之前的节选。' : reason), recovery(current));
+    } else if (current.kind === 'supplement') {
       const row = node('div','','row');
       row.append(node('strong','补回 2 节原文'),button('核对新增',() => {jump('chart'); highlight('chart');},'plain push'),button('撤销',undo,'plain'));
       box.append(row);
@@ -569,20 +594,17 @@
       box.append(node('strong','网页不允许选中文字，但正文可读取。'),node('p','已在本地提取，无需复制或调用 Agent。','note'));
     } else box.hidden = true;
   }
-  function render() {
+  function render(file) {
+    current = file;
     closeOutline();
     const agent = $('#agent-action');
-    agent.disabled = Boolean(task) || !captured.length;
-    agent.replaceChildren(icon(inSummary() ? 'back' : 'agent'), inSummary() ? '返回原文' : summary ? '查看汇总' : 'Agent 汇总');
-    agent.title = !captured.length ? '读到正文后才可汇总' : inSummary() ? '查看未改写的原文' : '按章节汇总，保留原文';
-    agent.onclick = () => {
-      if (!summary) return askSummary();
-      version = inSummary() ? originalVersion : 'summary';
-      render();
-    };
-    $('#again').disabled = Boolean(task);
+    const digest = file.kind === 'summary';
+    const other = digest ? file.parent : latestSummary.get(file.id);
+    agent.replaceChildren(icon(digest ? 'back' : 'agent'), digest ? '返回原文' : other ? '查看汇总' : 'Agent 汇总');
+    agent.title = !file.ids.length ? '读到正文后才可汇总' : other ? agent.textContent : '按章节汇总，保留原文';
+    agent.onclick = other ? () => render(other) : askSummary;
     documentView();
-    notice();
+    updateControls();
     display(false,false);
   }
   function goToGate() { highlight('gate'); $('#reveal').focus({preventScroll:true}); }
@@ -600,22 +622,24 @@
     const login = scene === 'login';
     sourceOpened = true;
     updateSite();
-    if (missing()) notice();
+    const actions = $('#messages .recovery');
+    if (actions) actions.replaceChildren(button('重新提取',extract,'secondary','refresh'));
+    updateControls();
     highlight(login ? 'period' : 'chart');
-    if (narrow.matches) $('#mobile-view').textContent = '回侧栏';
   };
-  let originalVersion = 'local';
   function extract() {
-    captured = sections.filter(s => !s.hidden).map(s => s.id);
-    summary = null;
-    version = originalVersion = 'local';
-    render();
+    if (task) return;
+    if (current) goHome();
+    pageDetails(false);
+    runTask('提取正文',['正在读取正文…','正在整理 Markdown…'],() => {
+      const ids = sections.filter(s => !s.hidden).map(s => s.id);
+      if (!ids.length && !$('#lead').textContent.trim()) return '没有可读的正文，请检查原网页后重试。';
+      $('#chip-state').textContent = '已读取';
+      return makeFile('local',ids);
+    });
   }
   function undo() {
-    captured = ['period'];
-    version = originalVersion = 'local';
-    summary = null;
-    render();
+    render(current.parent);
     toast('已恢复补读前的节选，网页保持展开');
   }
   function showDialog(heading, text, action, confirm) {
@@ -626,14 +650,14 @@
     $('#confirm').disabled = false;
     $('#confirm').onclick = () => { closeDialog(); confirm(); };
     $('#overlay').hidden = false;
-    $('#reader').inert = true;
+    $('#home').inert = $('#reader').inert = true;
     $('.demo').inert = true;
     $('#website').inert = true;
     $('#close-dialog').focus();
   }
   function closeDialog() {
     $('#overlay').hidden = true;
-    $('#reader').inert = false;
+    $('#home').inert = $('#reader').inert = false;
     $('.demo').inert = false;
     $('#website').inert = false;
     lastFocus?.focus({preventScroll:true});
@@ -649,33 +673,34 @@
   }
   function askCheck() {
     showDialog('检查遗漏的正文？','只检查当前文章。Agent 会对照网页和已提取的章节，查找漏掉的段落或尚未展开的内容，不改写原文。','开始检查',() => {
-      runTask(['正在对照网页章节…','正在检查未展开的内容…'],() => {
-        toast('没有发现可补读的新段落，原稿未变');
-      }, true);
+      runTask('检查遗漏',['正在对照网页章节…','正在检查未展开的内容…'],() => '没有发现可补读的新段落，原稿未变');
     });
     explainModel('将把本页的章节标题、相关文字和控件信息发给所选模型。不访问其他页面。');
   }
-  function askSupplement() {
+  function askSupplement(file) {
     showDialog('让 Agent 补读原文？','只在「岸线手记」这一页展开剩下的 2 节，按原顺序拼回正文。不改写，不打开其他文章。','开始补读',() => {
-      runTask(['正在查找“展开剩余 2 节”…','正在核对新增段落…'],() => {
+      runTask('补读折叠的正文',['正在查找“展开剩余 2 节”…','正在核对新增段落…'],() => {
         sourceOpened = true;
         updateSite();
-        captured = sections.map(s => s.id);
-        version = originalVersion = 'supplement';
-        summary = null;
+        return makeFile('supplement',sections.map(s => s.id),file);
       });
     });
     explainModel('将把本页相关文字和展开按钮的信息发给所选模型。需要登录或遇到不确定的操作时会停下。');
   }
   function askSummary() {
-    const initial = summary ?? captured;
+    const original = current.kind === 'summary' ? current.parent : current;
+    const initial = current.ids;
     const checked = () => all('#body input:checked').map(input => input.value);
-    showDialog('按章节汇总',missing() ? '仅汇总已读取的章节。缺失部分不会由模型补写。' : '选择要汇总的章节。要点会附上原文出处，另存为一份汇总，不改动原文。','生成汇总',() => {
+    showDialog('按章节汇总',original.missing ? '仅汇总已读取的章节。缺失部分不会由模型补写。' : '选择要汇总的章节。要点会附上原文出处，另存为一份汇总，不改动原文。','生成汇总',() => {
       const chosen = checked();
-      runTask([`正在整理所选的 ${chosen.length} 节…`,'正在对应原文出处…'],() => { summary = chosen; version = 'summary'; });
+      runTask('汇总所选章节',[`正在整理所选的 ${chosen.length} 节…`,'正在对应原文出处…'],() => {
+        const file = makeFile('summary',chosen,original);
+        latestSummary.set(original.id,file);
+        return file;
+      });
     });
     const list = node('div','','checklist');
-    for (const id of captured) {
+    for (const id of original.ids) {
       const line = node('label',label(id));
       const input = node('input');
       input.type = 'checkbox'; input.value = id; input.checked = initial.includes(id);
@@ -686,45 +711,92 @@
     $('#body').append(list);
     explainModel('将把文章标题和勾选章节的正文发给所选模型。');
   }
-  function taskState(active) {
-    task = active;
-    for (const b of all('#agent-action, #again, .check-end button, #info button')) b.disabled = Boolean(active);
-    $('#chip-state').textContent = active ? '处理中' : '已读取';
+  function fileLink(file) {
+    const link = button('',() => openReader(file,link),'file-link','md');
+    link.append(node('span',file.filename));
+    link.title = '预览 ' + file.filename;
+    return link;
+  }
+  function showResult(reply,file) {
+    const result = node('div','','row result');
+    result.append(fileLink(file));
+    const method = file.kind === 'summary' ? '已汇总' : file.kind === 'supplement' ? '已补读 2 节，现有' : '已在本地提取';
+    const text = file.locked ? '只读到导语，登录后可重新提取。' : file.missing ? '仅包含第 1 节，另有 2 节折叠。' : `${method} ${file.ids.length} 节，共 ${file.count} 字。`;
+    reply.replaceChildren(node('p',text),result);
+    if (file.kind === 'summary') return;
+    $('#messages .recovery')?.remove();
+    if (file.missing) reply.append(recovery(file));
+  }
+  function updateControls() {
+    const busy = Boolean(task);
+    for (const b of all('[data-extract], [data-summary], .recovery button, .check-end button, #info button')) b.disabled = busy;
+    send.disabled = !busy;
+    send.setAttribute('aria-label',busy ? '停止' : '发送');
+    send.replaceChildren(busy ? node('span','','square') : icon('up'));
+    if (!current) return;
+    $('#agent-action').disabled = busy || !current.ids.length;
+    $('#again').disabled = busy || current.page !== page;
     notice();
   }
-  function runTask(messages, done, keepDraft = false) {
-    const active = {message:messages[0]};
-    taskState(active);
+  function startTurn(prompt) {
+    $('.welcome').hidden = true;
+    const turn = node('section','','turn');
+    const origin = node('div',current?.filename || title,'origin row');
+    origin.prepend(icon(current ? 'md' : 'world'));
+    const reply = node('div','','reply');
+    turn.append(origin,node('p',prompt,'bubble'),reply);
+    messages.append(turn);
+    return reply;
+  }
+  function runTask(prompt,steps,done) {
+    if (task) return;
+    const reply = startTurn(prompt);
+    const progress = node('div','','row working');
+    const status = node('span',steps[0]);
+    progress.append(node('i','','dot'),status,button('停止',stopTask,'plain push'));
+    reply.append(progress);
+    const active = {message:steps[0],reply,reader:current};
+    task = active;
+    updateControls();
+    chat.scrollTop = chat.scrollHeight;
+    const delay = prompt === '提取正文' ? 580 : 1050;
     active.next = setTimeout(() => {
       if (task !== active) return;
-      active.message = messages[1];
-      $('#notice span').textContent = active.message;
-    },1100);
+      active.message = status.textContent = steps[1];
+      if (current) $('#notice span').textContent = active.message;
+    },delay);
     active.finish = setTimeout(() => {
       if (task !== active) return;
-      taskState(null);
-      done();
-      if (!keepDraft) render();
-    },2450);
+      const follow = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 48;
+      task = null;
+      const result = done();
+      if (typeof result === 'string') reply.textContent = result;
+      else showResult(reply,result);
+      if (current && current === active.reader && typeof result !== 'string') render(result);
+      else {
+        updateControls();
+        if (current && current === active.reader) toast(result);
+      }
+      if (follow) chat.scrollTop = chat.scrollHeight;
+    },delay*2);
   }
   function stopTask() {
     if (!task) return;
     clearTimeout(task.next); clearTimeout(task.finish);
-    taskState(null);
-    toast('已停止，保留原来的文稿');
+    task.reply.textContent = '已停止';
+    task = null;
+    updateControls();
+    if (current) toast('已停止，保留原来的文稿');
   }
-  $('#again').onclick = () => {
-    if (summary || version === 'supplement') {
-      showDialog('重新提取当前页？','将按网页现在的内容重新生成本地预览，替换这次提取和相关汇总。','重新提取',extract);
-    } else { extract(); toast(missing() ? '已重新读取，仍有内容不可见' : '已从当前页重新提取'); }
-  };
+  send.onclick = stopTask;
+  $('#again').onclick = extract;
   $('#copy').onclick = async () => {
-    const text = md;
+    const file = current;
     try {
-      await navigator.clipboard.writeText(text);
-      if (text === md) toast('已复制 Markdown');
+      await navigator.clipboard.writeText(file.md);
+      if (file === current) toast('已复制 Markdown');
     } catch {
-      if (text !== md) return;
+      if (file !== current) return;
       display(true,false);
       const selection = window.getSelection();
       selection.selectAllChildren($('#markdown'));
@@ -732,6 +804,7 @@
     }
   };
   $('#export').onclick = () => {
+    const {md,filename} = current;
     const a = node('a');
     const url = URL.createObjectURL(new Blob([md],{type:'text/markdown;charset=utf-8'}));
     a.href = url; a.download = filename;
@@ -743,26 +816,24 @@
     closeOutline();
     showSite(false);
     $('#home').hidden = !home; $('#reader').hidden = home;
-    $('#start').replaceChildren(icon('side'), home ? '返回预览' : '从入口体验');
+    $('#toast').hidden = true;
   }
   function goHome() {
+    current = null;
     setHome(true);
-    $('#chip-state').textContent = task ? '处理中' : '已读取';
-    $('#home [data-extract]').focus({preventScroll:true});
+    chat.scrollTop = returnTo.scroll;
+    returnTo.link.focus({preventScroll:true});
+    returnTo = null;
   }
-  function openReader() {
+  function openReader(file,link) {
+    returnTo = {link, scroll:chat.scrollTop};
     setHome(false);
+    render(file);
     $('#reader').classList.add('slide');
     $('#go-back').focus({preventScroll:true});
   }
   $('#go-back').onclick = goHome;
-  $('#start').onclick = () => { if ($('#home').hidden) goHome(); else openReader(); };
-  all('[data-extract]').forEach(b => b.onclick = () => {
-    openReader();
-    if (task) return;
-    if (sourceOpened && missing()) extract();
-    else { version = originalVersion; render(); }
-  });
+  all('[data-extract]').forEach(b => b.onclick = extract);
   all('[data-summary]').forEach(b => b.onclick = () => toast('“总结此页”会在对话中回答。试试下方的“提取为 Markdown”。'));
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
@@ -780,9 +851,14 @@
     all('[data-scene]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.scene === value)));
     $('#chooser').value = value;
     updateSite();
-    setHome(false);
+    page++;
+    current = returnTo = null;
+    $('#messages .recovery')?.remove();
+    $('#chip-state').textContent = '可读取';
+    pageDetails(false);
+    setHome(true);
     $('#website').scrollTop = 0;
-    extract();
+    updateControls();
   }
   all('[data-scene]').forEach(b => {
     $('#chooser').add(new Option(b.textContent,b.dataset.scene));
