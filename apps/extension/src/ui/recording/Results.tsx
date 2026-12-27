@@ -17,7 +17,7 @@ import type { Result } from "./client";
 const pageSize = 8;
 
 function download({ origin, fields, reason, rows }: Result) {
-  const json = JSON.stringify({ origin, fields, reason, rows }, null, 2);
+  const json = JSON.stringify({ origin, fields, reason, rows });
   const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
@@ -37,37 +37,72 @@ function fieldText(row: Row, field: Field) {
     const size = row.metrics?.declaredBytes;
     return `${duration} · ${msg("record_length")}: ${size === undefined ? unknown : `${size} B`}`;
   }
-  const values = row[field];
-  return values && Object.keys(values).length ? JSON.stringify(values, null, 2) : unknown;
+  if (row.format === undefined) return JSON.stringify(row[field], null, 2) ?? unknown;
+  const value = row[field];
+  if (value === undefined) return unknown;
+  if (typeof value === "string") return value || msg("record_field_empty");
+  if (Array.isArray(value)) return value.length ? JSON.stringify(value) : msg("record_field_empty");
+  return msg(`record_${value.unavailable}`);
 }
 
-const Pager: Component<{ start: number; count: number; move: (start: number) => void }> = (
-  props,
-) => (
-  <Show when={props.count > pageSize}>
-    <div class="flex flex-wrap items-center justify-between text-xs">
-      <button
-        type="button"
-        class="btn-ghost"
-        disabled={!props.start}
-        onClick={() => props.move(props.start - pageSize)}
-      >
-        {msg("record_previous")}
-      </button>
-      <span>
-        {props.start + 1}–{Math.min(props.start + pageSize, props.count)} / {props.count}
-      </span>
-      <button
-        type="button"
-        class="btn-ghost"
-        disabled={props.start + pageSize >= props.count}
-        onClick={() => props.move(props.start + pageSize)}
-      >
-        {msg("record_next")}
-      </button>
-    </div>
-  </Show>
-);
+const Pager: Component<{
+  start: number;
+  count: number;
+  size?: number;
+  move: (start: number) => void;
+}> = (props) => {
+  const size = () => props.size ?? pageSize;
+  return (
+    <Show when={props.count > size()}>
+      <div class="flex flex-wrap items-center justify-between text-xs">
+        <button
+          type="button"
+          class="btn-ghost"
+          disabled={!props.start}
+          onClick={() => props.move(props.start - size())}
+        >
+          {msg("record_previous")}
+        </button>
+        <span>
+          {props.start + 1}–{Math.min(props.start + size(), props.count)} / {props.count}
+        </span>
+        <button
+          type="button"
+          class="btn-ghost"
+          disabled={props.start + size() >= props.count}
+          onClick={() => props.move(props.start + size())}
+        >
+          {msg("record_next")}
+        </button>
+      </div>
+    </Show>
+  );
+};
+
+const chunkSize = 4096;
+const PagedText: Component<{ text: string }> = (props) => {
+  const [page, setPage] = createSignal(() => ({ text: props.text, start: 0 }));
+  const chunk = () => {
+    const { text, start } = page();
+    // Move both sides of a page boundary together if it falls inside a surrogate pair.
+    const cut = (n: number) => {
+      const code = text.charCodeAt(n);
+      return code >= 0xdc00 && code <= 0xdfff ? n - 1 : n;
+    };
+    return text.slice(cut(start), cut(start + chunkSize));
+  };
+  return (
+    <>
+      <code class="block whitespace-pre-wrap">{chunk()}</code>
+      <Pager
+        start={page().start}
+        count={page().text.length}
+        size={chunkSize}
+        move={(start) => setPage((p) => ({ ...p, start }))}
+      />
+    </>
+  );
+};
 
 function operation(row: Row) {
   const step =
@@ -142,7 +177,7 @@ export const RecordingResults: Component<Props> = (props) => {
   const preview = createMemo(() => {
     if (!selection().indices.length) return "";
     try {
-      return evidence(rows(), selection().indices);
+      return evidence(rows(), selection().indices, props.result.origin);
     } catch {
       return null;
     }
@@ -156,13 +191,21 @@ export const RecordingResults: Component<Props> = (props) => {
   const groups = createMemo(() => summarize(rows()));
   const showOrigins = createMemo(() => groups().some((group) => group.origin !== undefined));
   const endpoint = ({ origin, method, path }: Endpoint) => {
-    const label = `${method} ${path}`;
+    const label = `${method} ${path.length > 256 ? `${path.slice(0, 256)}…` : path}`;
     return showOrigins() ? `${origin ?? props.result.origin} · ${label}` : label;
   };
   const [groupStart, setGroupStart] = createSignal(0);
   const [index, setIndex] = createSignal(0);
   const start = () => index() - (index() % pageSize);
   const page = createMemo(() => rows().slice(start(), start() + pageSize));
+  const differences = createMemo(() =>
+    changes(rows(), index())
+      .map(
+        ({ source, key, before, after }) =>
+          `${msg(`record_${source}`)} · ${key}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`,
+      )
+      .join("\n"),
+  );
   let detail!: HTMLElement;
   const select = (at: number) => {
     setIndex(at);
@@ -186,6 +229,7 @@ export const RecordingResults: Component<Props> = (props) => {
         <Show when={props.result.savedId}>
           <p class="text-xs text-muted">{msg("history_recording_saved")}</p>
         </Show>
+        <p class="text-xs text-warn">{msg("record_export_warning")}</p>
         <button
           type="button"
           data-record-export
@@ -303,29 +347,27 @@ export const RecordingResults: Component<Props> = (props) => {
                 <h3 class="font-semibold">
                   #{index() + 1} {endpoint(row())}
                 </h3>
+                <Show when={row().path.length > 256}>
+                  <PagedText text={row().path} />
+                </Show>
                 <p>
                   {operation(row())} · +{row().at.toFixed(1)} ms · {status(row())}
                 </p>
               </div>
               <div data-changes>
                 <h4 class="font-semibold">{msg("record_changes")}</h4>
-                <For
-                  each={changes(rows(), index())}
+                <Show
+                  when={differences()}
                   fallback={<p class="text-muted">{msg("record_no_changes")}</p>}
                 >
-                  {(change) => (
-                    <p>
-                      {msg(`record_${change.source}`)} · {change.key}: {change.before} →{" "}
-                      {change.after}
-                    </p>
-                  )}
-                </For>
+                  <PagedText text={differences()} />
+                </Show>
               </div>
               <For each={props.result.fields}>
                 {(field) => (
-                  <div>
+                  <div data-field-value={field}>
                     <h4 class="font-semibold">{msg(`record_${field}`)}</h4>
-                    <code class="block whitespace-pre-wrap">{fieldText(row(), field)}</code>
+                    <PagedText text={fieldText(row(), field)} />
                   </div>
                 )}
               </For>

@@ -221,6 +221,7 @@ test("automatic limit saves only the selected facts, without an implicit convers
   expect(record).not.toHaveProperty("conversationId");
   expect(record?.rows).toHaveLength(500);
   expect(record?.rows[0]).toEqual({
+    format: 2,
     phase: "operation",
     method: "POST",
     path: "/api/list",
@@ -229,6 +230,44 @@ test("automatic limit saves only the selected facts, without an implicit convers
   });
   expect(last()).toMatchObject({ type: "result", reason: "limit", savedId: record?.id });
 });
+
+test.each(["requestHeaders", "responseHeaders"])(
+  "%s can end capture before the next request",
+  async (field) => {
+    const save = vi.fn(async (_record: Recording) => {});
+    const { send, before, headers, last } = setup(undefined, save);
+    await flush();
+    send({ ...start, reload: false, fields: [field] });
+    await flush();
+    const e = {
+      ...request("large"),
+      documentLifecycle: "active" as const,
+      frameType: "outermost_frame" as const,
+    };
+    const startRequest = before.mock.calls[0]?.[0];
+    startRequest?.(e);
+    const large = [{ name: "X-Test", value: "x".repeat(5 * 1024 * 1024) }];
+    if (field === "requestHeaders") headers.mock.calls[0]?.[0]({ ...e, requestHeaders: large });
+    else
+      vi.mocked(api.webRequest.onCompleted.addListener).mock.calls[0]?.[0]({
+        ...e,
+        statusCode: 200,
+        statusLine: "OK",
+        fromCache: false,
+        responseHeaders: large,
+      });
+    startRequest?.(request("late"));
+    await flush();
+    expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
+    expect(save).toHaveBeenCalledOnce();
+    expect(last()).toMatchObject({
+      type: "result",
+      reason: "limit",
+      rows: [{ status: "incomplete" }],
+    });
+    expect(save.mock.calls[0]?.[0].rows[0]).not.toHaveProperty(field);
+  },
+);
 
 test("agent shares the run claim, reloads once, and resumes with upgraded fields only after a gap", async () => {
   const { page, end, owner, before, reload, tab, state, ping } = await offer();
@@ -283,8 +322,8 @@ test("agent shares the run claim, reloads once, and resumes with upgraded fields
   expect(capture.rows[1]?.status).toBe("incomplete");
   completed[1]?.[0](response);
   expect(capture.stop()).toMatchObject([
-    { segment: 1, status: "incomplete", query: { page: 2 } },
-    { segment: 2, step: 2, status: 200, body: { page: 3 } },
+    { segment: 1, status: "incomplete", query: "?page=2" },
+    { segment: 2, step: 2, status: 200, body: [["page", "3"]] },
   ]);
   next.abort();
   expect(end).not.toHaveBeenCalled();
@@ -472,7 +511,7 @@ test("a duplicate click cannot refresh twice or mix the old page into the new ti
   expect(last()).toMatchObject({
     type: "result",
     reason: "stopped",
-    rows: [{ query: { page: 2 }, status: "incomplete" }],
+    rows: [{ query: "?page=2", status: "incomplete" }],
   });
   expect(api.webRequest.onBeforeRequest.hasListeners()).toBe(false);
 });

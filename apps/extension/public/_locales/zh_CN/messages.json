@@ -133,19 +133,19 @@
   "history_recording_step": { "message": "可能相关的动作步骤" },
   "history_recording_unlinked": { "message": "未关联动作" },
   "history_recording_select": {
-    "message": "选择仅本轮使用的请求（最多 20 条）。点击发送消息后，才会发出所选摘要。"
+    "message": "选择本轮要发送的请求（最多 20 条）。请先检查原文中的私人信息，点击发送消息后才会发出。"
   },
-  "history_recording_preview": { "message": "脱敏摘要预览，接收方" },
-  "history_recording_attach": { "message": "将所选摘要加入草稿" },
-  "history_recording_limit": { "message": "请减少选择。摘要不能超过 20 条请求或 8,192 个字符。" },
+  "history_recording_preview": { "message": "请求原文预览，接收方" },
+  "history_recording_attach": { "message": "将所选请求加入草稿" },
+  "history_recording_limit": { "message": "预览不能超过 20 条请求或 8,192 个字符。请减少选择。" },
   "history_recording_rejected": { "message": "无法加入草稿，请检查草稿和所选模型后重试。" },
   "record_open": { "message": "录制 API 请求" },
   "record_stop": { "message": "停止录制" },
-  "record_save_failed": { "message": "录制未能保存到本机。关闭前请先下载脱敏 JSON。" },
+  "record_save_failed": { "message": "录制未能保存到本机。关闭前请先下载 JSON。" },
   "record_manual": { "message": "我来操作" },
   "record_agent": { "message": "Agent 操作" },
   "record_agent_share": {
-    "message": "仅限本轮回答，Agent 会把此标签页各站点的所选字段脱敏摘要发给 $MODEL$。",
+    "message": "请求原文自动保存在本机。本轮仅向 $MODEL$ 自动报告请求条数、编号、方法、状态和关联步骤。结束后可从历史中预览并发送原文。",
     "placeholders": { "model": { "content": "$1" } }
   },
   "record_background": {
@@ -178,11 +178,11 @@
   "record_review": { "message": "本地 API 录制。请先选择要发送的请求。" },
   "record_preview": { "message": "预览并选择" },
   "record_selected": {
-    "message": "点击发送，仅本轮将 $ROWS$ 的摘要发给 $MODEL$。",
+    "message": "点击发送，仅本轮将 $ROWS$ 的请求原文发给 $MODEL$。",
     "placeholders": { "rows": { "content": "$1" }, "model": { "content": "$2" } }
   },
   "record_pending": {
-    "message": "点击发送后录制 $SITE$（$FIELDS$），仅本轮将脱敏摘要发给 $MODEL$。",
+    "message": "点击发送后录制 $SITE$（$FIELDS$），本轮只向 $MODEL$ 自动报告基本信息，不发请求明细。",
     "placeholders": {
       "site": { "content": "$1" },
       "fields": { "content": "$2" },
@@ -190,7 +190,7 @@
     }
   },
   "record_pending_reload": {
-    "message": "点击发送后刷新并录制 $SITE$（$FIELDS$），可能丢失未保存的内容。仅本轮将脱敏摘要发给 $MODEL$。",
+    "message": "点击发送后刷新并录制 $SITE$（$FIELDS$），可能丢失未保存的内容。本轮只向 $MODEL$ 自动报告基本信息，不发请求明细。",
     "placeholders": {
       "site": { "content": "$1" },
       "fields": { "content": "$2" },
@@ -212,10 +212,12 @@
   "record_standard": { "message": "标准" },
   "record_detailed": { "message": "详细" },
   "record_custom": { "message": "自定义" },
-  "record_fixed": { "message": "基础信息：来源站点、方法、脱敏路径、状态、相对时间和阶段。" },
+  "record_fixed": {
+    "message": "基础信息：来源站点、方法、路径、状态、相对时间和阶段。所选内容按原文记录，可能含凭据或私人信息。"
+  },
   "record_basic_only": { "message": "自定义 · 仅基础信息" },
   "record_query": { "message": "URL 参数" },
-  "record_body": { "message": "请求体参数" },
+  "record_body": { "message": "请求体" },
   "record_metrics": { "message": "耗时与大小" },
   "record_requestHeaders": { "message": "请求头" },
   "record_responseHeaders": { "message": "响应头" },
@@ -226,7 +228,7 @@
   "record_unsaved": { "message": "刷新可能丢失未保存的内容。" },
   "record_no_reload": { "message": "刷新此页可能触发视频自动总结，只能不刷新录制。" },
   "record_local": {
-    "message": "停止或到达上限后，脱敏结果自动保存在本机。只有选好摘要并点击发送后，模型才会收到，仅限当轮回答。"
+    "message": "停止或达到上限后，原文自动保存在本机。选择请求、核对预览并点击发送后，模型才会收到所选内容，仅限当轮回答。"
   },
   "record_lost": { "message": "手动录制中关闭侧边栏将丢失这段录制。" },
   "record_start": { "message": "开始录制" },
@@ -256,7 +258,12 @@
   "record_end_revoked": { "message": "未获站点访问权限或权限已撤销，录制已停止" },
   "record_end_interrupted": { "message": "录制中断，仅显示已确认的部分结果" },
   "record_delete": { "message": "关闭并丢弃" },
-  "record_export": { "message": "下载脱敏 JSON" },
+  "record_export_warning": { "message": "录制和下载的 JSON 可能含凭据或私人信息，请妥善保管。" },
+  "record_field_empty": { "message": "空" },
+  "record_unreadable": { "message": "无法读取请求体" },
+  "record_limit": { "message": "请求体超出大小或字段数量限制" },
+  "record_file": { "message": "未录制文件内容" },
+  "record_export": { "message": "下载 JSON" },
   "record_empty": { "message": "未观察到符合条件的请求。缓存请求可能未被记录。" },
   "record_endpoints": { "message": "接口汇总" },
   "record_timeline": { "message": "请求时间线" },
@@ -268,7 +275,7 @@
   "record_length": { "message": "声明长度" },
   "record_unknown": { "message": "未知" },
   "record_changes": { "message": "与同接口上一次请求的参数差异" },
-  "record_no_changes": { "message": "没有可确认的参数变化。" },
+  "record_no_changes": { "message": "没有可确认的参数变化。仅比较两次请求中都能解析的参数。" },
   "files_upload": { "message": "上传文件" },
   "capture_page": { "message": "截取网页" },
   "capture_unsupported": { "message": "此页不支持" },

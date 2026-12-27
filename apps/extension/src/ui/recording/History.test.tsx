@@ -16,15 +16,16 @@ vi.mock("../../platform/protocol", async (original) => ({
   sendMessage: vi.fn(async () => ({ ok: true })),
 }));
 
-const rows: Row[] = Array.from({ length: 24 }, (_, i) => ({
+const rows = Array.from({ length: 24 }, (_, i) => ({
+  format: 2 as const,
   at: i,
-  phase: "operation",
+  phase: "operation" as const,
   status: 200,
   method: "POST",
   path: "/api/list",
   segment: 2,
   ...(i === 1 && { step: 4 }),
-  body: { page: i + 1 },
+  body: `{ "page": ${i + 1}, "note": "sample-${i}" }`,
 }));
 const header: RecordingRow = {
   id: "saved",
@@ -282,7 +283,7 @@ test("clearing the archive while a manual preview is open removes export and sel
   expect(root.querySelector("[data-record-export]")).toBeNull();
 });
 
-function preview(requests = rows) {
+function preview(requests: Row[] = rows) {
   const [recipient, setRecipient] = createSignal({ recipient: "private-url", label: "Provider A" });
   const shareRecording = vi.fn(() => true);
   const chat = { state: {}, recordingRecipient: recipient, shareRecording } as unknown as Chat;
@@ -295,7 +296,22 @@ function preview(requests = rows) {
   return { shareRecording, setRecipient, done };
 }
 
-test("endpoints, requests, checkboxes and details identify the site, but the preview does not", () => {
+test("old history retains only stored fields and never infers a change on a masked path", () => {
+  const old: Row = {
+    at: 0,
+    phase: "operation",
+    status: 200,
+    method: "POST",
+    path: "/:redacted",
+    body: { page: 1 },
+  };
+  preview([old, { ...old, body: { page: 2 } }]);
+  click('[data-request="1"]');
+  expect(root.querySelector("[data-request-detail]")?.textContent).toMatch(/:redacted.*page.*2/s);
+  expect(root.querySelector("[data-changes]")?.textContent).toContain("record_no_changes");
+});
+
+test("endpoints, requests, checkboxes, details and the selected preview identify each actual site", () => {
   const other = "https://second.gallery.test:8443";
   const visits = rows.slice(0, 3).map((row, i) => (i === 1 ? { ...row, origin: other } : row));
   preview(visits);
@@ -313,8 +329,11 @@ test("endpoints, requests, checkboxes and details identify the site, but the pre
     click(`[data-share-request="${i}"]`);
   }
   const text = root.querySelector("[data-share-preview]")?.textContent;
-  expect(text).toBe(evidence(visits, [0, 1]));
-  expect(text).not.toContain("gallery.test");
+  expect(text).toBe(evidence(visits, [0, 1], header.origin));
+  expect(text).toContain(header.origin);
+  expect(text).toContain(other);
+  expect(text).toContain("sample-1");
+  expect(text).not.toContain("sample-2");
 });
 
 test("when only the second site made requests, export and details distinguish it from the start", async () => {
@@ -344,7 +363,9 @@ test("preview only selected requests for this provider, and reset the selection 
   click('[data-share-request="1"]');
   expect(root.textContent).toContain("Provider A");
   expect(root.innerHTML).not.toContain("private-url");
-  expect(root.querySelector("[data-share-preview]")?.textContent).toBe(evidence(rows, [1]));
+  expect(root.querySelector("[data-share-preview]")?.textContent).toBe(
+    evidence(rows, [1], header.origin),
+  );
   expect(shareRecording).not.toHaveBeenCalled();
   setRecipient({ recipient: "another-model", label: "Provider B" });
   flush();
@@ -370,17 +391,7 @@ test("a detached manual result can be exported but cannot attach to a different 
 });
 
 test("an over-budget preview across pages cannot be added to the draft", () => {
-  const params = { pageSize: 20, limit: 20, offset: 50 };
-  const { shareRecording } = preview(
-    rows.map((row) => ({
-      ...row,
-      query: params,
-      body: { ...row.body, ...params },
-      requestHeaders: { contentType: "application/json", accept: "application/json" },
-      responseHeaders: { contentType: "application/json", cacheControl: "no-store, private" },
-      metrics: { durationMs: 123.4, declaredBytes: 3501 },
-    })),
-  );
+  const { shareRecording } = preview(rows.map((row) => ({ ...row, body: "a".repeat(410) })));
   for (let i = 0; i < 20; i++) {
     if (i === 8 || i === 16) {
       [...root.querySelectorAll("button")]

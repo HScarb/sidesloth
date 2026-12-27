@@ -1,6 +1,18 @@
 import * as z from "zod/mini";
 import { recordingFields, type StopReason } from "./protocol";
-import { detailed, type Field, maxRows, methods, parameters, type Row, routes } from "./timeline";
+import {
+  detailed,
+  type Field,
+  fitsForm,
+  jsonBytes,
+  maxBodyBytes,
+  maxBytes,
+  maxFormValues,
+  maxHeaders,
+  maxRows,
+  methods,
+  type Row,
+} from "./timeline";
 
 export type Recording = {
   id: string;
@@ -23,12 +35,6 @@ function origin(value: string) {
   }
 }
 
-function path(value: string) {
-  if (value.length > 176 || !value.startsWith("/")) return false;
-  const parts = value.split("/");
-  return parts.length <= 17 && parts.every((s) => !s || s === ":redacted" || routes.test(s));
-}
-
 // Build the archive validators only on first use, not on every panel startup.
 function validators() {
   const id = z.string().check(z.regex(/^[\w-]{1,128}$/));
@@ -49,18 +55,11 @@ function validators() {
     ]),
     conversationId: z.optional(id),
   };
-  const params = z.record(z.string(), z.union([z.number(), z.string()])).check(
-    z.refine((values) => {
-      const safe = parameters((key) => values[key]);
-      return !!safe && Object.keys(values).every((key) => safe[key] === values[key]);
-    }),
-  );
-  const contentType = z.optional(z.enum(["application/json", "application/x-www-form-urlencoded"]));
-  const row = z.strictObject({
+  const base = {
     origin: z.optional(common.origin),
     phase: z.literal("operation"),
     method: z.string().check(z.refine((method) => methods.has(method))),
-    path: z.string().check(z.refine(path)),
+    path: z.string().check(z.regex(/^\/[^?#]*$/)),
     at: z.number(),
     status: z.union([
       z.int().check(z.minimum(100), z.maximum(599)),
@@ -68,40 +67,77 @@ function validators() {
     ]),
     step: z.optional(integer),
     segment: z.optional(integer),
-    query: z.optional(params),
-    body: z.optional(params),
-    requestHeaders: z.optional(
-      z.strictObject({ contentType, accept: z.optional(z.enum(["application/json", "*/*"])) }),
-    ),
-    responseHeaders: z.optional(
-      z.strictObject({
-        contentType,
-        cacheControl: z.optional(
-          z
-            .string()
-            .check(
-              z.maxLength(300),
-              z.regex(
-                /^(no-cache|no-store|private|public)(, (no-cache|no-store|private|public))*$/,
-              ),
-            ),
-        ),
-      }),
-    ),
     metrics: z.optional(
       z.strictObject({
         durationMs: z.number().check(z.nonnegative()),
         declaredBytes: z.optional(z.int().check(z.nonnegative(), z.maximum(999_999_999_999_999))),
       }),
     ),
+  };
+  const utf8 = new TextEncoder();
+  // Check before z.record strips __proto__. Raw names are tuple values, never object keys.
+  const dictionary = (limit: number) =>
+    z.custom<Record<string, unknown>>(
+      (value) =>
+        value !== null &&
+        typeof value === "object" &&
+        !Object.hasOwn(value, "__proto__") &&
+        !Object.hasOwn(value, "constructor") &&
+        !Object.hasOwn(value, "prototype") &&
+        Object.keys(value).length <= limit,
+    );
+  const params = z.pipe(
+    dictionary(maxFormValues),
+    z.record(z.string(), z.union([z.number(), z.string()])),
+  );
+  const legacyHeaders = z.optional(
+    z.pipe(dictionary(maxHeaders), z.record(z.string(), z.string())),
+  );
+  const legacy = z.strictObject({
+    ...base,
+    format: z.optional(z.undefined()),
+    query: z.optional(params),
+    body: z.optional(params.check(z.refine((data) => fitsForm(Object.entries(data))))),
+    requestHeaders: legacyHeaders,
+    responseHeaders: legacyHeaders,
+  });
+  // Reject excessive lengths before Zod allocates a result per element.
+  const bounded = (limit: number) =>
+    z.custom<unknown[]>((a) => Array.isArray(a) && a.length <= limit);
+  const text = z
+    .string()
+    .check(z.refine((s) => s.length <= maxBodyBytes && utf8.encode(s).length <= maxBodyBytes));
+  const form = z.pipe(
+    bounded(maxFormValues),
+    z.array(z.tuple([z.string(), z.string()])).check(z.refine(fitsForm)),
+  );
+  const binary = z.pipe(
+    bounded(maxBytes / 2),
+    z.array(z.int().check(z.nonnegative(), z.maximum(255))),
+  );
+  const headers = z.optional(
+    z.pipe(bounded(maxHeaders), z.array(z.tuple([z.string(), z.union([z.string(), binary])]))),
+  );
+  const raw = z.strictObject({
+    ...base,
+    format: z.literal(2),
+    query: z.optional(z.string().check(z.regex(/^(?:\?[^#]+)?$/))),
+    body: z.optional(
+      z.union([
+        text,
+        form,
+        z.strictObject({ unavailable: z.enum(["file", "unreadable", "limit"]) }),
+      ]),
+    ),
+    requestHeaders: headers,
+    responseHeaders: headers,
   });
   return {
-    recording: z.strictObject({ ...common, rows: z.array(row) }).check(
-      z.refine(({ rows, origin }) => rows.every((row) => row.origin !== origin)),
-      z.refine(({ rows, fields }) =>
-        detailed.every((field) => fields.includes(field) || rows.every((r) => !(field in r))),
-      ),
-    ),
+    recording: z.strictObject({
+      ...common,
+      rows: bounded(maxRows),
+    }),
+    row: z.discriminatedUnion("format", [raw, legacy]),
     header: z.strictObject({
       ...common,
       // An empty string keeps detached recordings in the compound list index.
@@ -115,19 +151,34 @@ function validators() {
 let schemas: ReturnType<typeof validators> | undefined;
 const archive = () => (schemas ??= validators());
 
-export function parseRecording(value: unknown): Recording {
-  // Check before Zod allocates a result per request. Only bounded ASCII fields survive.
-  if (
-    value &&
-    typeof value === "object" &&
-    "rows" in value &&
-    Array.isArray(value.rows) &&
-    value.rows.length <= maxRows
-  ) {
-    const result = archive().recording.safeParse(value);
-    if (result.success) return result.data;
+export function parseRecordingWithSize(value: unknown): { recording: Recording; bytes: number } {
+  const schema = archive();
+  const result = schema.recording.safeParse(value);
+  if (!result.success) throw new Error("Invalid recording");
+  const { rows: input, ...header } = result.data;
+  const rows: Row[] = [];
+  // Charge each validated row once. The empty array already accounts for both brackets.
+  let bytes = 2;
+  for (const item of input) {
+    const parsed = schema.row.safeParse(item);
+    if (!parsed.success) throw new Error("Invalid recording");
+    const row = parsed.data;
+    const query = row.format === 2 ? (row.query ?? "") : "";
+    if (
+      row.origin === header.origin ||
+      (row.origin ?? header.origin).length + row.path.length + query.length > 8192 ||
+      detailed.some((field) => field in row && !header.fields.includes(field))
+    )
+      throw new Error("Invalid recording");
+    bytes += jsonBytes(row) + (rows.length ? 1 : 0);
+    if (bytes > maxBytes) throw new Error("Invalid recording");
+    rows.push(row);
   }
-  throw new Error("Invalid recording");
+  return { recording: { ...header, rows }, bytes: jsonBytes({ ...header, rows: [] }) + bytes - 2 };
+}
+
+export function parseRecording(value: unknown): Recording {
+  return parseRecordingWithSize(value).recording;
 }
 
 export function parseRecordingRow(value: unknown): RecordingRow {

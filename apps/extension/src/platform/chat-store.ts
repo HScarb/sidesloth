@@ -5,6 +5,7 @@ import {
   parseRecording,
   parseRecordingIds,
   parseRecordingRow,
+  parseRecordingWithSize,
   type Recording,
   type RecordingRow,
 } from "../recording/archive";
@@ -231,10 +232,8 @@ export function createChatStore(dbName = DB_NAME) {
       ]);
     },
     async saveRecording(record: Recording) {
-      const checked = parseRecording(record);
-      // The archive schema permits only ASCII. 500 bounded rows fit below the 5 MiB cap.
-      const bytes = JSON.stringify(checked).length;
-      const { rows, conversationId, ...header } = checked;
+      const { recording, bytes } = parseRecordingWithSize(record);
+      const { rows, conversationId, ...header } = recording;
       const tx = (await connect()).transaction([...ARCHIVE, "conversations"] as const, "readwrite");
       const save = async () => {
         const history = tx.objectStore("recordings");

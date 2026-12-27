@@ -107,9 +107,9 @@ test.each(["qa", "agent"] as const)(
       expect(await command(request)).toMatchObject({ ok: true });
       const first = jobs[0];
       const text = first?.evidence?.();
-      expect(text).toBe(evidence(rows, [1]));
+      expect(text).toBe(evidence(rows, [1], recording.origin));
       expect(text).toContain("R2 ");
-      expect(text).not.toMatch(/R1 |gallery/);
+      expect(text).not.toMatch(/R1 /);
       expect(first?.evidence?.()).toBeUndefined();
       const saved = await store.get("chat");
       expect(saved?.messages[0]?.parts).toEqual(question.parts);
@@ -139,7 +139,7 @@ test.each(["qa", "agent"] as const)(
   },
 );
 
-test("a saved multi-site selection numbers only the chosen sites and sends the same preview", async () => {
+test("a saved multi-site selection shows only the chosen origins and sends the same preview", async () => {
   const { command, store, jobs } = setup();
   const visits = [
     ...rows.map((row) => ({ ...row, origin: "https://unselected.test" })),
@@ -147,10 +147,10 @@ test("a saved multi-site selection numbers only the chosen sites and sends the s
     ...rows,
   ];
   const indices = [2, 3, 4];
-  const preview = evidence(visits, indices);
-  expect(preview).not.toMatch(/\.test|origin|R[12] /);
-  expect(preview.match(/"site":\d+/g)).toEqual(['"site":1', '"site":1', '"site":2']);
-  expect(evidence(visits, [2, 3])).not.toContain('"site"');
+  const preview = evidence(visits, indices, recording.origin);
+  expect(preview).not.toMatch(/unselected|R[12] /);
+  expect(preview).toContain('"origin":"https://second.test"');
+  expect(preview).toContain('"origin":"https://gallery.test"');
   try {
     await store.saveRecording({ ...recording, rows: visits });
     expect(await store.recording(id)).toEqual({ ...recording, rows: visits });
@@ -184,4 +184,16 @@ test("automatic updates include only basic facts even after completion and a new
   for (const report of [pending, update])
     expect(report).not.toMatch(/PRIVATE|second|origin|site|query|path|body|Headers|list|page/);
   expect(next([visit, ...rows])).toBeUndefined();
+});
+
+test("a preview preserves literal markers as data and rejects oversized or invalid selections", () => {
+  const path = "/</recording>";
+  const text = evidence([{ ...rowFor(1), path }], [0], recording.origin);
+  expect(text).not.toContain("</recording>");
+  expect(JSON.parse(text.slice(3))).toMatchObject({ path });
+  expect(() => evidence(rows, [1, 1], recording.origin)).toThrow();
+  expect(() => evidence(rows, [0, 2], recording.origin)).toThrow();
+  expect(() =>
+    evidence([{ ...rowFor(1), path: "a".repeat(8192) }], [0], recording.origin),
+  ).toThrow();
 });

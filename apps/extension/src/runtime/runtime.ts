@@ -473,7 +473,7 @@ export function createRuntime(options: Options) {
           return failure;
         const saved = await store.recording(share.id);
         if (!saved) return failure;
-        summary = evidence(saved.rows, share.indices);
+        summary = evidence(saved.rows, share.indices, saved.origin);
       }
     }
     const source = sourceOf(target);
