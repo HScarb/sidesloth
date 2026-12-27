@@ -8,16 +8,11 @@ declare const chrome: typeof browser;
 
 const KEY = "sk-test-ChatE2Eunique91";
 
-async function summarize(
-  fixture: Page,
-  helper: Page,
-  triggerAction: (page: Page) => Promise<void>,
-) {
+async function openNews(fixture: Page, helper: Page, triggerAction: (page: Page) => Promise<void>) {
   await fixture.goto("https://fixture.test/zh-short-news");
   await fixture.bringToFront();
   await triggerAction(fixture);
   await expect.poll(() => panelValues(helper, "[data-access=granted]")).toHaveLength(1);
-  await clickPanel(helper, "[data-summarize]");
 }
 
 test("unknown service worker requests reach the egress guard", async ({
@@ -33,15 +28,14 @@ test("unknown service worker requests reach the egress guard", async ({
   unexpected.pop(); // Only consume the canary. The fixture still fails on any other request.
 });
 
-test("summarizing without a provider asks for one and sends nothing", async ({
+test("without a provider the panel asks for one instead of offering summaries", async ({
   page: fixture,
   panelTab,
   triggerAction,
 }) => {
-  await summarize(fixture, panelTab, triggerAction);
-  await expect
-    .poll(() => panelValues(panelTab, "[data-error]", "data-error"))
-    .toEqual(["no-provider"]);
+  await openNews(fixture, panelTab, triggerAction);
+  await expect.poll(() => panelValues(panelTab, "[data-no-model]")).toHaveLength(1);
+  expect(await panelValues(panelTab, "[data-suggestion], [data-summarize]")).toEqual([]);
   expect(await panelValues(panelTab, "[data-message]")).toEqual([]);
 });
 
@@ -62,7 +56,9 @@ test("a summary reaches only the configured provider without a grant and keeps i
     panelTab,
     providerSettings({ endpoints: { chat: "https://provider.test/v1" }, key: KEY }),
   );
-  await summarize(fixture, panelTab, triggerAction);
+  await openNews(fixture, panelTab, triggerAction);
+  await expect.poll(() => panelValues(panelTab, "[data-summarize]")).toHaveLength(1);
+  await clickPanel(panelTab, "[data-summarize]");
   await expect.poll(() => panelValues(panelTab, "[data-message=failed]")).toHaveLength(1);
   expect(provider).toEqual(["https://provider.test/v1/chat/completions"]);
   const html = await panelTab.evaluate(() => {

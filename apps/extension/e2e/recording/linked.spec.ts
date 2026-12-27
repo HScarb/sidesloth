@@ -207,6 +207,13 @@ test("manual history exports the raw request and sends only its exact preview, o
   await expect(panel.locator("[data-message=done]")).toHaveCount(2);
 });
 
+async function askToRecord(panel: Page) {
+  await panel.locator("[data-mode-menu]").click();
+  await panel.locator("[data-mode=agent]").click();
+  await panel.locator("textarea").fill("Record the gallery requests.");
+  await panel.locator("[data-send]").click();
+}
+
 test("Agent records one approved action across panel close and approval pause", async ({
   site,
   panelTab,
@@ -231,7 +238,7 @@ test("Agent records one approved action across panel close and approval pause", 
   await page.goto(`${site.origin}/catalog`);
   await page.bringToFront();
   await expect(panelTab.locator("[data-access=granted]")).toBeVisible();
-  await panelTab.locator("[data-suggestion=agent]").click();
+  await askToRecord(panelTab);
   const first = await provider.next();
   expect(first.body).toContain('"name":"request_recording"');
   first.tool("request_recording", {});
@@ -308,7 +315,7 @@ test("Agent follows its link, upgrades on the destination and still asks before 
     }, other.origin);
     await page.bringToFront();
     await expect(panel.locator("[data-access=granted]")).toBeVisible();
-    await panel.locator("[data-suggestion=agent]").click();
+    await askToRecord(panel);
     (await provider.next()).tool("request_recording", {});
     await panel.locator("[data-allow=recording]").click();
     await panel.locator("[data-reload]").uncheck();

@@ -8,7 +8,7 @@ type Close = (restoreFocus?: boolean) => void;
 /** Keep placement, dismissal and focus ownership identical in the toolbar and settings. */
 export const Popup: Component<{
   id?: string;
-  kind: "mode" | "model" | "language";
+  kind: "mode" | "model" | "language" | "quick";
   label: string;
   buttonLabel?: string;
   title?: string;
@@ -36,7 +36,9 @@ export const Popup: Component<{
   const Surface: Component = () => {
     let panel!: HTMLDivElement;
     const items = () => [
-      ...panel.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]:not(:disabled)'),
+      ...panel.querySelectorAll<HTMLButtonElement>(
+        ':is([role="menuitemradio"], [role="menuitem"]):not(:disabled)',
+      ),
     ];
     const position = () => {
       const anchor = button.getBoundingClientRect();
@@ -119,7 +121,13 @@ export const Popup: Component<{
       <button
         type="button"
         ref={button}
-        class={props.id ? "inp field-trigger" : "model-trigger"}
+        class={
+          props.id
+            ? "inp field-trigger"
+            : props.kind === "quick"
+              ? "quick-action min-w-0 shrink"
+              : "model-trigger"
+        }
         data-model-menu={!props.id && props.kind === "model" ? "" : undefined}
         data-mode-menu={props.kind === "mode" ? "" : undefined}
         id={props.id}
