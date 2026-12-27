@@ -24,16 +24,7 @@ import type {
   Usage,
 } from "./types";
 
-async function loadSdk() {
-  const [ai, compatible, openai, anthropic, google] = await Promise.all([
-    import("ai"),
-    import("@ai-sdk/openai-compatible"),
-    import("@ai-sdk/openai/internal"),
-    import("@ai-sdk/anthropic/internal"),
-    import("@ai-sdk/google/internal"),
-  ]);
-  return { ai, compatible, openai, anthropic, google };
-}
+const loadSdk = () => import("./sdk");
 type Sdk = Awaited<ReturnType<typeof loadSdk>>;
 
 export const endpointOf = (target: Pick<Target, "provider" | "protocol">) =>
@@ -46,7 +37,7 @@ function languageModel(sdk: Sdk, target: Target, fetch: typeof globalThis.fetch)
   const none = () => ({});
   switch (target.protocol) {
     case "responses":
-      return new sdk.openai.OpenAIResponsesLanguageModel(id, {
+      return new sdk.OpenAIResponsesLanguageModel(id, {
         provider: "openai.responses",
         url: ({ path }) => `${baseURL}${path}`,
         headers: none,
@@ -54,7 +45,7 @@ function languageModel(sdk: Sdk, target: Target, fetch: typeof globalThis.fetch)
         fileIdPrefixes: ["file-"],
       });
     case "anthropic":
-      return new sdk.anthropic.AnthropicMessagesLanguageModel(id, {
+      return new sdk.AnthropicMessagesLanguageModel(id, {
         provider: "anthropic.messages",
         baseURL,
         headers: () => ({ "anthropic-version": "2023-06-01" }),
@@ -62,17 +53,17 @@ function languageModel(sdk: Sdk, target: Target, fetch: typeof globalThis.fetch)
         supportedUrls: none,
       });
     case "gemini":
-      return new sdk.google.GoogleLanguageModel(id, {
+      return new sdk.GoogleLanguageModel(id, {
         provider: "google.generative-ai",
         baseURL,
         headers: none,
         fetch,
-        generateId: sdk.ai.generateId,
+        generateId: sdk.generateId,
         supportedUrls: none,
       });
     default:
       // A string model id would route through the AI SDK's hosted gateway.
-      return sdk.compatible
+      return sdk
         .createOpenAICompatible({ name: "openai-compatible", baseURL, includeUsage: true, fetch })
         .chatModel(id);
   }
@@ -251,7 +242,7 @@ async function* invoke(
           ...parseExtraBody(model.prefs.extraBody),
         },
       });
-      const result = sdk.ai.streamText({
+      const result = sdk.streamText({
         model: languageModel(sdk, target, fetch),
         system: req.system,
         messages: withReasoning(target, req.messages),
@@ -262,7 +253,7 @@ async function* invoke(
         providerOptions: providerOptions(target, options.effort),
         maxRetries: 1,
         abortSignal: req.signal,
-        stopWhen: sdk.ai.isStepCount(1),
+        stopWhen: sdk.isStepCount(1),
         tools: steps && probe !== "text" ? req.tools : undefined,
         repairToolCall: async ({ toolCall }) => {
           const input = steps ? req.repairInput?.(toolCall.toolName, toolCall.input) : null;
@@ -291,7 +282,7 @@ async function* invoke(
             return undefined;
           },
         });
-        for await (const message of sdk.ai.readUIMessageStream({
+        for await (const message of sdk.readUIMessageStream({
           stream,
           onError: noteError,
         })) {
