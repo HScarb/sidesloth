@@ -34,6 +34,9 @@ export function createVideoDraft(update: (fields: Partial<ChatState>) => void) {
 
   async function receive(value: unknown, windowId: number, signal: AbortSignal) {
     if (value == null || signal.aborted) return;
+    // An ordinary tab displaying sidepanel.html can share this window with the native
+    // panel. It must not consume the pending reference before the panel has loaded.
+    if ((await browser.tabs.getCurrent().catch(() => true)) || signal.aborted) return;
     const ref = parseVideoHandoff(value);
     if (ref && ref.at <= received) return;
     const age = ref ? Date.now() - ref.at : -1;
