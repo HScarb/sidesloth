@@ -21,8 +21,8 @@ export default defineConfig({
       "tabs",
       "contextMenus",
       "favicon",
+      "webRequest",
     ],
-    optional_permissions: ["webRequest"],
     host_permissions: ["<all_urls>"],
   },
 });

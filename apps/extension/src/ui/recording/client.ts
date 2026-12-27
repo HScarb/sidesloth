@@ -11,9 +11,9 @@ type Intent = (Approval & { previous?: Field[] }) | (Target & { manual: true });
 type Selection = { origin: string; fields: Field[] };
 export type Result = Extract<Update, { type: "result" }> & Selection & { detached?: true };
 export type Panel =
-  | Extract<Update, { type: "grant" | "error" | "preparing" }>
+  | Extract<Update, { type: "error" | "preparing" }>
   | (Extract<Update, { type: "ready" }> & { intent?: Intent })
-  | { type: "inspecting" | "asking" | "stopping" }
+  | { type: "inspecting" | "stopping" }
   | Result;
 type State = Panel | { type: "live"; count: number; origin: string };
 export const RecordingActions =
@@ -70,7 +70,6 @@ export function createRecording(chat: () => Chat) {
     const receive = (update: Update) => {
       if (port !== current) return;
       if (update.type === "error") return finish(update);
-      if (update.type === "grant" && !selection) return setState(update);
       if (update.type === "ready" && !selection) {
         if (intent && (intent.tabId !== update.tabId || intent.origin !== update.origin))
           return changed();
@@ -106,27 +105,9 @@ export function createRecording(chat: () => Chat) {
   async function start(fields: Field[], reload: boolean, recipient?: string) {
     const current = port;
     const offer = state();
-    if (
-      !current ||
-      !offer ||
-      (offer.type !== "grant" && offer.type !== "ready") ||
-      selection ||
-      fields.includes("schema")
-    )
-      return;
+    if (!current || offer?.type !== "ready" || selection || fields.includes("schema")) return;
     // Take the offer synchronously before Solid commits a second click.
     selection = { origin: offer.origin, fields };
-    if (offer.type === "grant") {
-      setState({ type: "asking" });
-      let allowed = false;
-      try {
-        allowed = await browser.permissions.request({ permissions: ["webRequest"] });
-      } catch {
-        // A dismissed or failed prompt is not a grant.
-      }
-      if (port !== current) return;
-      return finish({ type: "error", reason: allowed ? "restart" : "permission" });
-    }
     const { intent, origin, tabId, token } = offer;
     const approval = intent && "approvalId" in intent ? intent : undefined;
     if (!original()) return changed();

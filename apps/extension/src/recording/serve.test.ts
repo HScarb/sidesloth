@@ -5,7 +5,7 @@ import { claim } from "../platform/page-actor";
 import type { Recording } from "./archive";
 import { createCapture } from "./capture";
 import type { Update } from "./protocol";
-import { consumeOffer, discardManual, onRecordingGrant, serveRecording } from "./serve";
+import { consumeOffer, discardManual, serveRecording } from "./serve";
 
 const inspect = { type: "inspect", windowId: 7 };
 const start = { type: "start", fields: ["query", "body", "metrics"], reload: true };
@@ -377,17 +377,28 @@ test("the request limit is shared by all agent segments", async () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test("a fresh grant invalidates even an earlier offer, without a reload or observation", async () => {
-  const { send, last, before, reload } = setup();
+test("a legacy restart flag cannot block inspection or an explicitly confirmed start", async () => {
+  await api.storage.session.set({ "recording:restart": true });
+  const { send, last, before, reload, leave } = setup();
   await flush();
   expect(last()?.type).toBe("ready");
-  onRecordingGrant({ permissions: ["webRequest"] });
-  await flush();
-  send(start);
-  await flush();
-  expect(last()).toEqual({ type: "error", reason: "restart" });
-  expect(reload).not.toHaveBeenCalled();
   expect(before).not.toHaveBeenCalled();
+  send({ ...start, reload: false });
+  await flush();
+  expect(last()?.type).toBe("live");
+  expect(before).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
+  leave();
+});
+
+test("missing site access rejects inspection before injection or observation", async () => {
+  const { state, last, inject, before, reload } = setup();
+  state.allowed = false;
+  await flush();
+  expect(last()).toEqual({ type: "error", reason: "permission" });
+  expect(inject).not.toHaveBeenCalled();
+  expect(before).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
 });
 
 test("the request limit ends observation immediately, keeping the pending calls incomplete", async () => {
@@ -515,7 +526,7 @@ test.each(["revocation", "all hosts", "close panel", "move", "timeout", "navigat
     expect(last()?.type).toBe("live");
     if (action === "revocation")
       vi.mocked(api.permissions.onRemoved.addListener).mock.calls[0]?.[0]({
-        permissions: ["webRequest"],
+        origins: [`${origin}/*`],
       });
     if (action === "all hosts")
       vi.mocked(api.permissions.onRemoved.addListener).mock.calls[0]?.[0]({

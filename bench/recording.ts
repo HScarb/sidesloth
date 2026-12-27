@@ -158,7 +158,7 @@ async function measure(page: Page, mode: Mode, workload: string, count: number) 
 const profile = mkdtempSync(join(tmpdir(), "sidesloth-recording-"));
 const site = await gallery();
 const errors: string[] = [];
-async function session(mode: Mode | "grant" | "cycles") {
+async function session(mode: Mode | "cycles") {
   const context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
     args: [
@@ -186,12 +186,6 @@ async function session(mode: Mode | "grant" | "cycles") {
     await page.goto(`${site.origin}/catalog`);
     await page.bringToFront();
     await expect(panel.locator("[data-record]")).toBeVisible();
-    if (mode === "grant") {
-      await panel.locator("[data-record]").click();
-      await panel.locator("[data-record-start]").click();
-      await expect(panel.locator("[data-record-error=restart]")).toBeVisible();
-      return;
-    }
     const idle = await listeners(worker);
     expect(idle.network).toEqual([]);
     if (mode === "cycles") return await cycles(panel, page, worker);
@@ -284,7 +278,7 @@ async function session(mode: Mode | "grant" | "cycles") {
 }
 
 try {
-  for (const mode of ["grant", "cycles", "off", "manual", "agent"] as const) await session(mode);
+  for (const mode of ["cycles", "off", "manual", "agent"] as const) await session(mode);
   expect(errors).toEqual([]);
   console.log("Recording checks passed");
 } finally {

@@ -2,7 +2,7 @@ import { type Browser, browser } from "wxt/browser";
 import { withDeadline } from "../platform/page-access";
 import { claim } from "../platform/page-actor";
 import type { Failure, StopReason } from "./protocol";
-import { pendingGrant, sensitive, type Target, target } from "./target";
+import { sensitive, type Target, target } from "./target";
 import { detailed, type Field, type Row, timeline } from "./timeline";
 
 type Timeline = ReturnType<typeof timeline>;
@@ -153,13 +153,9 @@ export function createCapture(
 
   async function prepare(deadline: AbortSignal, signal: AbortSignal): Promise<Failure | undefined> {
     const verify = async (afterReload: boolean): Promise<Target | Failure> => {
-      const [found, session] = await Promise.all([
-        target(windowId, deadline, true, page, !!live),
-        browser.storage.session.get(pendingGrant),
-      ]);
+      const found = await target(windowId, deadline, page, !!live);
       deadline.throwIfAborted();
       if (typeof found === "string") return found;
-      if (session[pendingGrant]) return "restart";
       if (
         (!live && found.url !== page.url) ||
         (found.documentId === page.documentId) === afterReload

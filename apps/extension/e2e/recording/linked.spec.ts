@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type BrowserContext, chromium, expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
@@ -29,51 +27,33 @@ const test = base.extend<{ site: Awaited<ReturnType<typeof gallery>> }>({
     }
   },
   context: async ({ build, site, unexpected }, use, info) => {
-    info.slow(); // Each flow includes a full browser restart after first grant.
-    const profile = mkdtempSync(join(tmpdir(), "sidesloth-linked-"));
+    info.slow();
     const extension = join(info.config.rootDir, "apps/extension/.output", build);
     const errors: string[] = [];
-    async function session(run: (context: BrowserContext) => Promise<void>) {
-      const context = await chromium.launchPersistentContext(profile, {
-        channel: process.env.SIDESLOTH_RECORDING_EDGE === "1" ? "msedge" : "chromium",
-        args: [
-          `--disable-extensions-except=${extension}`,
-          `--load-extension=${extension}`,
-          "--no-proxy-server",
-          "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-        ],
-      });
-      try {
-        context.on("weberror", (error) => errors.push(error.error().message));
-        // The provider fixture adds its own exact loopback origin in the second session.
-        await context.route("**/*", (route) => {
-          const url = new URL(route.request().url());
-          if (url.protocol === "chrome-extension:" || url.origin === site.origin)
-            return route.continue();
-          unexpected.push(url.origin);
-          return route.abort();
-        });
-        await run(context);
-      } finally {
-        await context.close();
-      }
-    }
+    const context = await chromium.launchPersistentContext("", {
+      channel: process.env.SIDESLOTH_RECORDING_EDGE === "1" ? "msedge" : "chromium",
+      args: [
+        `--disable-extensions-except=${extension}`,
+        `--load-extension=${extension}`,
+        "--no-proxy-server",
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+      ],
+    });
     try {
-      // Chromium 160 starts delivering events only after restarting with the optional grant.
-      await session(async (context) => {
-        const panel = await openPanel(context);
-        const page = await context.newPage();
-        await page.goto(`${site.origin}/grant`);
-        await page.bringToFront();
-        await panel.locator("[data-record]").click();
-        await panel.locator("[data-record-start]").click();
-        await expect(panel.locator("[data-record-error=restart]")).toBeVisible();
+      context.on("weberror", (error) => errors.push(error.error().message));
+      // The provider fixture adds its own exact loopback origin.
+      await context.route("**/*", (route) => {
+        const url = new URL(route.request().url());
+        if (url.protocol === "chrome-extension:" || url.origin === site.origin)
+          return route.continue();
+        unexpected.push(url.origin);
+        return route.abort();
       });
-      await session(use);
-      expect(errors).toEqual([]);
+      await use(context);
     } finally {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+      await context.close();
     }
+    expect(errors).toEqual([]);
   },
   panelTab: async ({ context }, use) => use(await openPanel(context)),
 });
@@ -185,10 +165,10 @@ test("Agent records one approved action across panel close and approval pause", 
   await panelTab.locator("[data-allow=recording]").click();
   await expect(panelTab.locator("[data-record-recipient]")).toContainText("E2E");
   await expect(panelTab.locator("[data-reload]")).toBeChecked();
-  expect(site.hits).toEqual(["/grant", "/catalog"]);
+  expect(site.hits).toEqual(["/catalog"]);
   await panelTab.locator("[data-record-start]").click();
   const ready = await provider.next();
-  expect(site.hits).toEqual(["/grant", "/catalog", "/catalog"]);
+  expect(site.hits).toEqual(["/catalog", "/catalog"]);
   await panelTab.close();
   const worker = context.serviceWorkers()[0];
   if (!worker) throw new Error("Missing extension worker");
@@ -235,7 +215,6 @@ test("Agent records one approved action across panel close and approval pause", 
   await expect(panel.locator("[data-request]")).toHaveCount(1);
   await expect(panel.locator("[data-request]")).toContainText("/api/list");
   expect(site.hits).toEqual([
-    "/grant",
     "/catalog",
     "/catalog",
     "/api/filters?page=41",
@@ -259,12 +238,12 @@ test("a preconfigured recording waits for send and cannot restart after worker t
   await panel.locator("[data-record-agent]").click();
   await panel.locator("[data-record-start]").click();
   await expect(panel.locator("[data-record-draft]")).toBeVisible();
-  expect(site.hits).toEqual(["/grant", "/catalog"]);
+  expect(site.hits).toEqual(["/catalog"]);
   expect(provider.calls).toHaveLength(0);
   await panel.locator("textarea").fill("Compare requests");
   await panel.locator("[data-send]").click();
   const first = await provider.next();
-  expect(site.hits).toEqual(["/grant", "/catalog", "/catalog"]);
+  expect(site.hits).toEqual(["/catalog", "/catalog"]);
   await expect(panel.locator("[data-record-agent-live]")).toBeVisible();
   const url = panel.url();
   await panel.close();
@@ -276,6 +255,6 @@ test("a preconfigured recording waits for send and cannot restart after worker t
   await expect(reopened.locator("[data-record-agent-live]")).toHaveCount(0);
   await expect.poll(() => reopened.evaluate(() => chrome.action.getBadgeText({}))).toBe("");
   await page.evaluate(async () => (await fetch("/api/list?page=4")).json());
-  expect(site.hits).toEqual(["/grant", "/catalog", "/catalog", "/api/list?page=4"]);
+  expect(site.hits).toEqual(["/catalog", "/catalog", "/api/list?page=4"]);
   expect(provider.calls).toHaveLength(1);
 });

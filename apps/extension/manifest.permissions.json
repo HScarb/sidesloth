@@ -6,8 +6,8 @@
     "activeTab",
     "tabs",
     "contextMenus",
-    "favicon"
+    "favicon",
+    "webRequest"
   ],
-  "optional_permissions": ["webRequest"],
   "host_permissions": ["<all_urls>"]
 }

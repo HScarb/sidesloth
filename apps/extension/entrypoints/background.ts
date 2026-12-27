@@ -18,7 +18,7 @@ import {
 } from "../src/platform/protocol";
 import { loadTarget, removeLegacySettings } from "../src/platform/settings";
 import { RECORDING_PORT } from "../src/recording/protocol";
-import { onRecordingGrant, serveRecording } from "../src/recording/serve";
+import { serveRecording } from "../src/recording/serve";
 import { execute, guardedLlm } from "../src/runtime/execute";
 import { createRuntime } from "../src/runtime/runtime";
 import { format, loadMessages } from "../src/ui/i18n";
@@ -114,7 +114,6 @@ export default defineBackground(() => {
     },
   });
   onAccessRevoked(runtime.revoke);
-  browser.permissions.onAdded.addListener(onRecordingGrant);
   onMessage("chat", ({ sender, data }) => {
     const request = commandSchema.safeParse(data);
     if (!request.success || !accepts(sender, request.data))

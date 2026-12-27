@@ -235,7 +235,6 @@
   "record_start": { "message": "开始录制" },
   "record_reload_start": { "message": "刷新并录制" },
   "record_inspecting": { "message": "正在核对当前标签页…" },
-  "record_asking": { "message": "正在等待浏览器授权…" },
   "record_preparing": { "message": "正在准备录制，请等录制开始后再操作网页。" },
   "record_live": { "message": "录制中" },
   "record_discard": { "message": "放弃录制" },
@@ -244,12 +243,7 @@
     "message": "此页无法录制。请打开已授予站点访问权限的普通网页后重试。"
   },
   "record_error_sensitive": { "message": "敏感页面不允许录制。" },
-  "record_enable": { "message": "授予录制权限" },
-  "record_first": { "message": "授权后需重启浏览器才能录制。这一步不会刷新或录制网页。" },
-  "record_error_restart": {
-    "message": "已授权，尚未刷新或录制。请保存工作，完全退出并重新打开浏览器，再开始录制。"
-  },
-  "record_error_permission": { "message": "未获授权，未开始录制。" },
+  "record_error_permission": { "message": "请检查此标签页的站点访问权限，再重新打开录制。" },
   "record_error_changed": { "message": "目标页面已变化。请核对标签页，重新打开录制。" },
   "record_error_busy": { "message": "其他任务正在使用此页，请等任务结束再试。" },
   "record_error_interrupted": { "message": "录制中断，未收到结果。如需重试，请重新录制。" },

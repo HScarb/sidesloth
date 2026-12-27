@@ -84,7 +84,7 @@ export async function verifyAction(session: Session, signal: AbortSignal, tabId?
   const { capture } = session;
   const page = capture.page;
   const current = await withDeadline(
-    (deadline) => target(page.windowId, deadline, true, page, true),
+    (deadline) => target(page.windowId, deadline, page, true),
     signal,
   );
   signal.throwIfAborted();
