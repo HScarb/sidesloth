@@ -5,7 +5,29 @@ import * as z from "zod/mini";
 
 export const PROTOCOLS = ["chat", "responses", "anthropic", "gemini"] as const;
 export type Protocol = (typeof PROTOCOLS)[number];
-export type Effort = "low" | "medium" | "high";
+export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
+const effort = z.enum(EFFORTS);
+const count = z.optional(z.int().check(z.positive()));
+const flag = z.optional(z.boolean());
+const modelInfoSchema = z.object({
+  name: z.optional(z.string()),
+  maker: z.optional(z.string()),
+  family: z.optional(z.string()),
+  released: z.optional(z.string()),
+  contextWindow: count,
+  maxOutput: count,
+  tools: flag,
+  images: flag,
+  pdf: flag,
+  reasoning: flag,
+  toggle: flag,
+  budget: flag,
+  alwaysThinks: flag,
+  // Missing means unknown; [] means this model has no levels to choose from.
+  efforts: z.optional(z.array(effort)),
+});
+export type ModelInfo = z.infer<typeof modelInfoSchema>;
 export type Tri = "auto" | "yes" | "no";
 
 export type ModelPrefs = {
@@ -32,7 +54,9 @@ export type Model = {
   /** Still in the provider's most recent list. */
   listed: boolean;
   /** Only what the provider's own list says. */
-  info: { contextWindow?: number; reasoning?: boolean; images?: boolean; pdf?: boolean };
+  info: ModelInfo;
+  /** Supplied at read time from the packaged index. Never stored in providers. */
+  known?: ModelInfo;
   prefs: ModelPrefs;
 };
 export type ApiKey = { id: string; label: string; key: string; enabled: boolean };
@@ -57,7 +81,11 @@ export type ModelChoice = {
   effort: Record<string, Effort>;
 };
 export type TestResult = { ok: boolean; ms?: number; error?: string; testedAt: number };
-export type ModelStatus = TestResult & { protocol?: Protocol; toolCalls?: boolean };
+export type ModelStatus = TestResult & {
+  protocol?: Protocol;
+  endpoint?: string;
+  toolCalls?: boolean;
+};
 export type ProviderStatus = Record<
   string,
   { keys: Record<string, TestResult>; models: Record<string, ModelStatus> }
@@ -119,12 +147,7 @@ const modelSchema = z.object({
   enabled: z.boolean(),
   source: z.enum(["list", "manual"]),
   listed: z.boolean(),
-  info: z.object({
-    contextWindow: z.optional(z.int().check(z.positive())),
-    reasoning: z.optional(z.boolean()),
-    images: z.optional(z.boolean()),
-    pdf: z.optional(z.boolean()),
-  }),
+  info: modelInfoSchema,
   prefs: prefsSchema,
 });
 const providerSchema = z
@@ -164,7 +187,6 @@ export const providerSettingsSchema: z.ZodMiniType<ProviderSettings> = z.object(
     .array(providerSchema)
     .check(z.refine((list) => new Set(list.map((p) => p.id)).size === list.length)),
 });
-const effort = z.enum(["low", "medium", "high"]);
 export const modelChoiceSchema: z.ZodMiniType<ModelChoice> = z.object({
   selected: z.nullable(z.object({ provider: id, model: id })),
   effort: z.record(z.string(), effort),
@@ -181,7 +203,12 @@ export const providerStatusSchema: z.ZodMiniType<ProviderStatus> = z.record(
     keys: z.record(z.string(), z.object(result)),
     models: z.record(
       z.string(),
-      z.object({ ...result, protocol: z.optional(protocol), toolCalls: z.optional(z.boolean()) }),
+      z.object({
+        ...result,
+        protocol: z.optional(protocol),
+        endpoint: z.optional(z.string()),
+        toolCalls: flag,
+      }),
     ),
   }),
 );
@@ -211,7 +238,19 @@ export function parseEffortKey(key: string): ModelRef | null {
     : null;
 }
 
-export const displayName = (model: Model) => model.prefs.displayName.trim() || model.id;
+/** A list can say text-only even when other hosts serve a vision model under this ID. */
+export function modelInfo(model: Model): ModelInfo {
+  const { info, known } = model;
+  if (!known) return info;
+  const merged = { ...known, ...info };
+  if (info.name === model.id && known.name) merged.name = known.name;
+  // A channel that explicitly denies reasoning must not inherit another host's levels.
+  if (info.reasoning === false) merged.efforts = [];
+  return merged;
+}
+
+export const displayName = (model: Model) =>
+  model.prefs.displayName.trim() || modelInfo(model).name || model.id;
 export const protocolOf = (provider: Provider, model: Model): Protocol =>
   model.prefs.protocol === "auto" || !provider.endpoints[model.prefs.protocol]
     ? provider.protocol
@@ -220,16 +259,65 @@ export const protocolOf = (provider: Provider, model: Model): Protocol =>
 const tristate = (value: Tri, fallback: boolean | undefined) =>
   value === "auto" ? fallback : value === "yes";
 
+/** No userinfo, query string or fragment in test results. */
+export function testEndpoint(provider: Provider, protocol: Protocol) {
+  const value = provider.endpoints[protocol];
+  if (!value || !isHttpUrl(value)) return undefined;
+  const url = new URL(value);
+  return url.origin + url.pathname;
+}
+
+export function testedTools(model: Model, status?: ModelStatus, provider?: Provider) {
+  if (!status?.ok || status.toolCalls === undefined) return undefined;
+  if (provider && status.protocol) {
+    if (status.protocol !== protocolOf(provider, model)) return undefined;
+    if (status.endpoint && status.endpoint !== testEndpoint(provider, status.protocol))
+      return undefined;
+  }
+  // Earlier tests counted a truncated response as a rejection. A positive declaration
+  // beats this ambiguous legacy result until the next conclusive test.
+  if (!status.endpoint && !status.toolCalls && modelInfo(model).tools) return undefined;
+  return status.toolCalls;
+}
+
 /** undefined is unknown: Agent mode stays available and finds out on its first step. */
-export const toolSupport = (model: Model, status?: ModelStatus) =>
-  tristate(model.prefs.tools, status?.toolCalls);
+export const toolSupport = (model: Model, status?: ModelStatus, provider?: Provider) =>
+  tristate(model.prefs.tools, testedTools(model, status, provider) ?? modelInfo(model).tools);
 export const reasoningSupport = (model: Model) =>
-  tristate(model.prefs.reasoning, model.info.reasoning);
+  tristate(model.prefs.reasoning, modelInfo(model).reasoning);
 /** undefined is unknown: the file is sent, and the provider may refuse it. */
-export const imageSupport = (model: Model) => tristate(model.prefs.images, model.info.images);
-export const pdfSupport = (model: Model) => tristate(model.prefs.pdf, model.info.pdf);
+export const imageSupport = (model: Model) => tristate(model.prefs.images, modelInfo(model).images);
+export const pdfSupport = (model: Model) => tristate(model.prefs.pdf, modelInfo(model).pdf);
 export const contextWindowOf = (model: Model) =>
-  model.prefs.contextWindow ?? model.info.contextWindow ?? null;
+  model.prefs.contextWindow ?? modelInfo(model).contextWindow ?? null;
+
+const MANUAL_EFFORTS: readonly Effort[] = ["low", "medium", "high"];
+
+export function effortOptions(model: Model, provider: Provider): readonly Effort[] {
+  if (reasoningSupport(model) === false) return [];
+  const info = modelInfo(model);
+  const protocol = protocolOf(provider, model);
+  // An unknown relay can still be configured by hand. A switch or a token
+  // budget is not a list of supported reasoning levels.
+  const levels =
+    info.efforts ?? (info.toggle || info.budget || info.alwaysThinks ? [] : MANUAL_EFFORTS);
+  return levels.filter((level) => {
+    if (level === "none" && info.alwaysThinks) return false;
+    if (protocol === "anthropic") return level !== "minimal";
+    if (protocol === "gemini")
+      return level !== "max" && (level !== "none" || /gemini-2\.5-flash/i.test(model.id));
+    return true;
+  });
+}
+
+export function effectiveEffort(
+  model: Model,
+  provider: Provider,
+  choice: ModelChoice,
+): Effort | null {
+  const saved = choice.effort[effortKey(provider.id, model.id)];
+  return saved && effortOptions(model, provider).includes(saved) ? saved : null;
+}
 
 /** One model call's provider, model, protocol and the reasoning effort in force. */
 export type Target = {
@@ -247,14 +335,16 @@ export function findModel(settings: ProviderSettings, ref: ModelRef | null) {
 }
 
 /** null when nothing usable is selected: missing, disabled or not enabled counts as no choice. */
-export function resolveTarget(settings: ProviderSettings, choice: ModelChoice): Target | null {
+export function resolveTarget(
+  settings: ProviderSettings,
+  choice: ModelChoice,
+  decorate?: (provider: Provider, model: Model) => Model,
+): Target | null {
   const found = findModel(settings, choice.selected);
   if (!found) return null;
-  const { provider, model } = found;
-  const effort =
-    reasoningSupport(model) === false
-      ? null
-      : (choice.effort[effortKey(provider.id, model.id)] ?? null);
+  const { provider } = found;
+  const model = decorate ? decorate(provider, found.model) : found.model;
+  const effort = effectiveEffort(model, provider, choice);
   return { provider, model, protocol: protocolOf(provider, model), effort };
 }
 

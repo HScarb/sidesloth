@@ -4,7 +4,10 @@ Source: https://github.com/yetone/magpie
 License: MIT  
 Ported to TypeScript in `packages/llm/src/endpoints.ts`: DetectBase, geminiVersioned, missingV1,
 Versioned, AuthHeaders, isClaude, openAIModel and detectModel; and in `packages/llm/src/catalog.ts`
-the Gemini model list rules of FetchGemini.
+the Gemini model list rules of FetchGemini and input modality and reasoning fields from live.go.
+`packages/llm/src/model-catalog.ts` and `scripts/model-catalog.mjs` adapt the catalog lookup,
+SameModel, Decorate, vote, family, and borrowed-effort rules from `internal/catalog` and
+`internal/provider` at 8db5229ec8a44f69d512b2b638f6c2ac3957cf60.
 
 ```text
 MIT License
