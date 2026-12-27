@@ -10,6 +10,20 @@ test("the build keeps exactly the approved permissions, including tabs", () => {
   expect(() => verifyDist({ ...base, permissions: withoutTabs }, {})).toThrow(/permissions/);
 });
 
+test("the packaged Network entry must point to the bundled DevTools page", () => {
+  const files = {
+    "manifest.json": "{}",
+    "devtools.html": '<script type="module" src="/chunks/devtools.js"></script>',
+  };
+  const manifest = { ...base, devtools_page: "devtools.html" };
+  verifyDist(manifest, files);
+  expect(() => verifyDist(manifest, { "manifest.json": "{}" })).toThrow(/devtools/);
+  expect(() => verifyDist(base, files)).toThrow(/devtools/);
+  expect(() => verifyDist({ ...base, devtools_page: "https://example.test/" }, files)).toThrow(
+    /devtools/,
+  );
+});
+
 test("recording has non-blocking webRequest from installation", () => {
   expect(base.permissions).toContain("webRequest");
   expect(base.permissions).not.toContain("webRequestBlocking");

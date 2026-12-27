@@ -1,6 +1,7 @@
 import "../src/platform/zod-jitless";
 import { type Browser, browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
+import { consumeNetwork, serveNetwork } from "../src/network/serve";
 import { readCaptions } from "../src/platform/captions";
 import { createChatStore } from "../src/platform/chat-store";
 import { EXCERPT_CHARS } from "../src/platform/excerpt-limits";
@@ -145,6 +146,7 @@ export default defineBackground(() => {
     badge,
     store,
     target: loadTarget,
+    consumeNetwork,
     execute,
     executeMarkdown,
     ping: () => void browser.runtime.getPlatformInfo(),
@@ -163,10 +165,11 @@ export default defineBackground(() => {
     const request = commandSchema.safeParse(data);
     if (!request.success || !accepts(sender, request.data))
       return { ok: false, reason: "failed" } as const;
-    return runtime.command(request.data);
+    return runtime.command(request.data, sender.documentId);
   });
   registerTranslation();
   browser.runtime.onConnect.addListener((port) => {
+    if (serveNetwork(port)) return;
     if (port.name === TRANSLATION_PORT) return serveTranslation(port);
     if (port.name === VIDEO_PORT)
       return serveVideo(port, {
