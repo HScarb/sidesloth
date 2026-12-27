@@ -500,7 +500,9 @@ export function createRuntime(options: Options) {
         messages: [],
         title: (user.metadata.kind === "summary"
           ? await options.summaryTitle(page?.title ?? "")
-          : text
+          : user.metadata.kind === "extract" && page?.title
+            ? `${text}: ${page.title}`
+            : text
         ).slice(0, 200),
         host: page ? new URL(page.url).host : "",
       };

@@ -81,6 +81,7 @@ test("Markdown extraction bypasses settings and publishes only a committed refer
   expect(target).not.toHaveBeenCalled();
   expect(h.jobs).toHaveLength(0);
   expect(h.markdown[0]?.target).toBeUndefined();
+  expect((await h.store.get("a"))?.title).toContain("A");
   const events: ChatEvent[] = [];
   await h.attach("a", (event) => events.push(event));
   expect(events[0]).toMatchObject({
