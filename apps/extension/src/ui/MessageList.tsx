@@ -98,6 +98,8 @@ const UserMessage: Component<
   const files = createMemo(() =>
     props.message.parts.flatMap((part) => (part.type === "data-file" ? [part.data] : [])),
   );
+  const video = () =>
+    "windowId" in props.message.metadata ? props.message.metadata.video : undefined;
   const agent = () => props.message.metadata.mode === "agent";
   return (
     <div class="ml-auto flex max-w-[86%] flex-col items-end gap-1">
@@ -118,6 +120,15 @@ const UserMessage: Component<
             </span>
           </Show>
         </div>
+      </Show>
+      <Show when={video()}>
+        {(ref) => (
+          <span class="text-xs text-muted" data-sent-video title={ref().key}>
+            {ref().start === undefined
+              ? msg("video_title")
+              : `${msg("video_tab_chapters")} · ${clock(ref().start ?? 0)}`}
+          </span>
+        )}
       </Show>
       <Show when={files().length}>
         <div class="flex max-w-full flex-wrap justify-end gap-1.5">

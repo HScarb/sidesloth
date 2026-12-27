@@ -133,7 +133,11 @@ export type Mode = "qa" | "agent";
 /** Who wrote an answer's reasoning and provider state: only that model may be sent them again. */
 export type StateSource = { provider: string; model: string; protocol: string };
 export type ChatMetadata = { mode: Mode; createdAt: number } & (
-  | { windowId: number; kind?: "summary" | "question" }
+  | {
+      windowId: number;
+      kind?: "summary" | "question";
+      video?: { key: string; start?: number | undefined };
+    }
   | {
       model: string;
       calls: CallRecord[];

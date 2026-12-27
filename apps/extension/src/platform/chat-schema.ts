@@ -75,6 +75,7 @@ const userMetadata = z.strictObject({
   ...common,
   windowId: count,
   kind: z.optional(z.enum(["summary", "question"])),
+  video: z.optional(z.strictObject({ key: id, start: z.optional(count) })),
 });
 const assistantMetadata = z.strictObject({
   ...common,

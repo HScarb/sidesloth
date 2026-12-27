@@ -906,6 +906,9 @@
   "options_clear_all": { "message": "Delete all" },
   "options_cleared": { "message": "All conversations deleted" },
   "options_clear_failed": { "message": "The conversations could not be deleted. Try again." },
+  "video_handoff_changed": {
+    "message": "The video, summary or model changed. Choose the video context again or remove it."
+  },
   "video_title": { "message": "Video summary" },
   "video_tab_summary": { "message": "Summary" },
   "video_tab_chapters": { "message": "Chapters" },
