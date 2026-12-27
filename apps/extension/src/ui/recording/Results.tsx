@@ -8,13 +8,12 @@ import {
   Show,
 } from "solid-js";
 import type { Chat } from "../../chat/chat";
-import { changes, type Endpoint, summarize } from "../../recording/report";
-import { evidence } from "../../recording/share";
-import type { Field, Row } from "../../recording/timeline";
+import { Icon } from "../Icon";
 import { msg } from "../i18n";
 import type { Result } from "./client";
-
-const pageSize = 8;
+import { operation, RequestDetail } from "./RequestDetail";
+import { ShareFooter } from "./ShareFooter";
+import "./results.css";
 
 function download({ origin, fields, reason, rows }: Result) {
   const json = JSON.stringify({ origin, fields, reason, rows });
@@ -26,95 +25,100 @@ function download({ origin, fields, reason, rows }: Result) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-function status(row: Row) {
-  return typeof row.status === "number" ? row.status : msg(`record_${row.status}`);
-}
-
-function fieldText(row: Row, field: Field) {
-  const unknown = msg("record_unknown");
-  if (field === "metrics") {
-    const duration = row.metrics ? `${row.metrics.durationMs.toFixed(1)} ms` : unknown;
-    const size = row.metrics?.declaredBytes;
-    return `${duration} · ${msg("record_length")}: ${size === undefined ? unknown : `${size} B`}`;
-  }
-  if (row.format === undefined) return JSON.stringify(row[field], null, 2) ?? unknown;
-  const value = row[field];
-  if (value === undefined) return unknown;
-  if (typeof value === "string") return value || msg("record_field_empty");
-  if (Array.isArray(value)) return value.length ? JSON.stringify(value) : msg("record_field_empty");
-  return msg(`record_${value.unavailable}`);
-}
-
-const Pager: Component<{
-  start: number;
-  count: number;
-  size?: number;
-  move: (start: number) => void;
-}> = (props) => {
-  const size = () => props.size ?? pageSize;
+const ResultHeader: Component<{ result: Result }> = (props) => {
+  let dialog!: HTMLDialogElement;
   return (
-    <Show when={props.count > size()}>
-      <div class="flex flex-wrap items-center justify-between text-xs">
-        <button
-          type="button"
-          class="btn-ghost"
-          disabled={!props.start}
-          onClick={() => props.move(props.start - size())}
+    <>
+      <div class="rec-origin flex items-center gap-2 px-3 pt-2 text-xs">
+        <strong
+          class="min-w-0 truncate text-[0.8125rem]"
+          title={`${msg("record_start_origin")}: ${props.result.origin}`}
         >
-          {msg("record_previous")}
-        </button>
-        <span>
-          {props.start + 1}–{Math.min(props.start + size(), props.count)} / {props.count}
+          {props.result.origin}
+        </strong>
+        <span class="rec-count shrink-0 text-muted">
+          {msg("record_request_count", String(props.result.rows.length))}
         </span>
         <button
           type="button"
-          class="btn-ghost"
-          disabled={props.start + size() >= props.count}
-          onClick={() => props.move(props.start + size())}
+          class="btn-secondary ml-auto inline-flex shrink-0 items-center gap-1.5 px-2 py-1"
+          aria-label={msg("record_export")}
+          title={msg("record_export")}
+          data-record-export
+          onClick={() => dialog.showModal()}
         >
-          {msg("record_next")}
+          <svg
+            aria-hidden="true"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+          </svg>
+          <span>{msg("record_export")}</span>
         </button>
       </div>
-    </Show>
-  );
-};
-
-const chunkSize = 4096;
-const PagedText: Component<{ text: string }> = (props) => {
-  const [page, setPage] = createSignal(() => ({ text: props.text, start: 0 }));
-  const chunk = () => {
-    const { text, start } = page();
-    // Move both sides of a page boundary together if it falls inside a surrogate pair.
-    const cut = (n: number) => {
-      const code = text.charCodeAt(n);
-      return code >= 0xdc00 && code <= 0xdfff ? n - 1 : n;
-    };
-    return text.slice(cut(start), cut(start + chunkSize));
-  };
-  return (
-    <>
-      <code class="block whitespace-pre-wrap">{chunk()}</code>
-      <Pager
-        start={page().start}
-        count={page().text.length}
-        size={chunkSize}
-        move={(start) => setPage((p) => ({ ...p, start }))}
-      />
+      <div class="mt-1 flex items-start gap-1 px-3 text-xs text-muted">
+        <span role="status">{msg(`record_end_${props.result.reason}`)}</span>
+        <Show when={props.result.savedId}>
+          <span
+            title={msg("history_recording_saved")}
+            class="ml-auto inline-flex shrink-0 items-center gap-1 [&>svg]:text-success"
+          >
+            <Icon name="check" size={14} />
+            {msg("record_saved")}
+          </span>
+        </Show>
+        <details class="rec-info">
+          <summary
+            aria-label={msg("record_info")}
+            title={msg("record_info")}
+            class="cursor-pointer list-none rounded-full text-center"
+          >
+            i
+          </summary>
+          <div class="absolute inset-x-3 z-10 mt-1 rounded-lg border border-divider bg-surface p-3 shadow-lg">
+            <p>
+              {msg("record_start_origin")}: {props.result.origin}
+            </p>
+            <p>{msg("record_coverage")}</p>
+            <p class="text-warn">{msg("record_export_warning")}</p>
+          </div>
+        </details>
+      </div>
+      <dialog
+        class="m-auto w-[min(25rem,90vw)] rounded-xl border border-divider bg-surface p-4 text-ink shadow-xl backdrop:bg-black/25"
+        ref={dialog}
+        aria-label={msg("record_export")}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <strong>{msg("record_export_confirm")}</strong>
+        <p class="my-2 text-warn">{msg("record_export_warning")}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" class="btn-ghost" onClick={() => dialog.close()}>
+            {msg("cancel")}
+          </button>
+          <button
+            type="button"
+            data-confirm-export
+            class="btn-primary"
+            onClick={() => {
+              dialog.close();
+              download(props.result);
+            }}
+          >
+            {msg("record_export")}
+          </button>
+        </div>
+      </dialog>
     </>
   );
 };
-
-function operation(row: Row) {
-  const step =
-    row.step === undefined
-      ? msg("history_recording_unlinked")
-      : `${msg("history_recording_step")} ${row.step}`;
-  return row.segment === undefined
-    ? row.step === undefined
-      ? msg("record_operation")
-      : step
-    : `${msg("history_recording_segment")} ${row.segment} · ${step}`;
-}
 
 type Props = { result: Result; chat?: Chat | undefined; onShared?: () => void };
 
@@ -152,230 +156,470 @@ const Results: Component<Props> = (props) => {
   );
 };
 
+const Pager: Component<{
+  page: number;
+  size: number;
+  count: number;
+  move: (page: number) => void;
+  resize: (size: number) => void;
+}> = (props) => {
+  const pages = () => Math.max(1, Math.ceil(props.count / props.size));
+  const numbers = createMemo(() => {
+    const start = Math.max(1, Math.min(props.page - 2, pages() - 5));
+    return Array.from({ length: Math.min(6, pages()) }, (_, i) => start + i);
+  });
+  const jump = (input: HTMLInputElement) => {
+    const n = Number(input.value);
+    if (Number.isInteger(n) && n > 0 && n <= pages() && n !== props.page) props.move(n);
+    else input.value = String(props.page);
+  };
+  return (
+    <nav class="rec-pager" aria-label={msg("record_timeline")}>
+      <span>
+        {props.count ? (props.page - 1) * props.size + 1 : 0}–
+        {Math.min(props.count, props.page * props.size)} / {props.count}
+      </span>
+      <select
+        aria-label={msg("record_page_size")}
+        value={String(props.size)}
+        onChange={(e) => props.resize(Number(e.currentTarget.value))}
+      >
+        <For each={[12, 20, 50]}>
+          {(size) => <option value={size}>{msg("record_per_page", String(size))}</option>}
+        </For>
+      </select>
+      <Show when={pages() > 1}>
+        <button
+          type="button"
+          class="icon-btn ml-auto"
+          data-record-prev
+          disabled={props.page <= 1}
+          aria-label={msg("record_previous")}
+          onClick={() => props.move(props.page - 1)}
+        >
+          <Icon name="back" size={15} />
+        </button>
+        <For each={numbers()}>
+          {(n) => (
+            <button
+              type="button"
+              class="rec-page"
+              aria-current={props.page === n ? "page" : undefined}
+              onClick={() => props.move(n)}
+            >
+              {n}
+            </button>
+          )}
+        </For>
+        <button
+          type="button"
+          class="icon-btn"
+          data-record-next
+          disabled={props.page >= pages()}
+          aria-label={msg("record_next")}
+          onClick={() => props.move(props.page + 1)}
+        >
+          <Icon name="right" size={15} />
+        </button>
+        <label class="inline-flex items-center gap-1">
+          <span>{msg("record_jump")}</span>
+          <input
+            data-jump
+            inputmode="numeric"
+            aria-label={msg("record_jump")}
+            value={String(props.page)}
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={(e) => jump(e.currentTarget)}
+            onKeyDown={(e) => {
+              if (e.isComposing) return;
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                e.currentTarget.value = String(props.page);
+                e.currentTarget.blur();
+              }
+            }}
+          />{" "}
+          / {pages()}
+        </label>
+      </Show>
+    </nav>
+  );
+};
+
+const emptyFilters = { search: "", method: "", status: "" };
+
 export const RecordingResults: Component<Props> = (props) => {
   const rows = () => props.result.rows;
   const target = createMemo(() =>
     props.result.savedId && !props.result.detached ? props.chat?.recordingRecipient() : null,
   );
-  // The provider key is a private binding, never a label. A changed binding resets the selection.
   const binding = createMemo(() => target()?.recipient);
-  const [selection, setSelection] = createSignal(() => ({
-    id: props.result.savedId,
-    recipient: binding(),
-    indices: [] as number[],
-  }));
-  const [rejected, setRejected] = createSignal(false);
-  const toggle = (at: number, checked: boolean) => {
-    setRejected(false);
-    setSelection((s) => ({
-      ...s,
-      indices: checked
-        ? [...s.indices, at].sort((a, b) => a - b)
-        : s.indices.filter((index) => index !== at),
-    }));
-  };
-  const preview = createMemo(() => {
-    if (!selection().indices.length) return "";
-    try {
-      return evidence(rows(), selection().indices, props.result.origin);
-    } catch {
-      return null;
-    }
+  // Reopen the draft's exact selection. Never carry choices across a destination change.
+  const [selection, setSelection] = createSignal(() => {
+    const id = props.result.savedId;
+    const recipient = binding();
+    const draft = props.chat?.state.recording;
+    const indices =
+      recipient && draft && "id" in draft && draft.id === id && draft.label === target()?.label
+        ? draft.indices
+        : undefined;
+    return new Set(indices);
   });
-  const attach = () => {
-    const { id, recipient, indices } = selection();
-    if (!id || !recipient || !preview()) return;
-    if (!props.chat?.shareRecording({ id, recipient, indices })) return setRejected(true);
-    props.onShared?.();
-  };
-  const groups = createMemo(() => summarize(rows()));
-  const showOrigins = createMemo(() => groups().some((group) => group.origin !== undefined));
-  const endpoint = ({ origin, method, path }: Endpoint) => {
-    const label = `${method} ${path.length > 256 ? `${path.slice(0, 256)}…` : path}`;
-    return showOrigins() ? `${origin ?? props.result.origin} · ${label}` : label;
-  };
-  const [groupStart, setGroupStart] = createSignal(0);
-  const [index, setIndex] = createSignal(0);
-  const start = () => index() - (index() % pageSize);
-  const page = createMemo(() => rows().slice(start(), start() + pageSize));
-  const differences = createMemo(() =>
-    changes(rows(), index())
-      .map(
-        ({ source, key, before, after }) =>
-          `${msg(`record_${source}`)} · ${key}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`,
+  const selected = createMemo(() => [...selection()].sort((a, b) => a - b));
+  const choose = (indices: readonly number[], checked: boolean) =>
+    setSelection((previous) => {
+      const next = new Set(previous);
+      for (const index of indices) {
+        if (checked) next.add(index);
+        else next.delete(index);
+      }
+      return next;
+    });
+  const [filters, setFilters] = createSignal(emptyFilters);
+  const [size, setSize] = createSignal(12);
+  const [page, setPage] = createSignal(1);
+  const [current, setCurrent] = createSignal<number>();
+  const [expanded, setExpanded] = createSignal(false);
+  const split = () => current() !== undefined;
+  const origins = createMemo(() => rows().some((r) => r.origin !== undefined));
+  const methods = createMemo(() => [...new Set(rows().map((row) => row.method))]);
+  const matches = createMemo(() => {
+    const { search, method, status } = filters();
+    const term = search.trim().toLowerCase();
+    const indices: number[] = [];
+    for (const [i, row] of rows().entries()) {
+      if (method && row.method !== method) continue;
+      if (
+        status &&
+        !(typeof row.status === "number"
+          ? String(row.status).startsWith(status)
+          : row.status === status)
       )
-      .join("\n"),
+        continue;
+      if (term) {
+        const query = typeof row.query === "string" ? row.query : "";
+        if (!`${row.origin ?? props.result.origin}${row.path}${query}`.toLowerCase().includes(term))
+          continue;
+      }
+      indices.push(i);
+    }
+    return indices;
+  });
+  const start = () => (page() - 1) * size();
+  const visible = createMemo(() => matches().slice(start(), start() + size()));
+  const position = createMemo(() => matches().indexOf(current() ?? -1));
+  const checkedCount = createMemo(() => visible().filter((i) => selection().has(i)).length);
+  const times = createMemo(() => {
+    let from = Infinity,
+      end = -Infinity;
+    for (const i of visible()) {
+      const row = rows()[i];
+      if (!row) continue;
+      from = Math.min(from, row.at);
+      if (row.metrics) end = Math.max(end, row.at + row.metrics.durationMs);
+    }
+    return Number.isFinite(end) ? { from, span: Math.max(1, Math.ceil(end - from)) } : null;
+  });
+  let pageCheck: HTMLInputElement | undefined;
+  createEffect(
+    () => !!target() && checkedCount() > 0 && checkedCount() < visible().length,
+    (mixed) => {
+      if (pageCheck) pageCheck.indeterminate = mixed;
+    },
   );
-  let detail!: HTMLElement;
-  const select = (at: number) => {
-    setIndex(at);
+  let list!: HTMLElement;
+  const resetScroll = () => {
+    if (list) list.scrollTop = 0;
+  };
+  const filter = (value: Partial<typeof emptyFilters>) => {
+    setFilters({ ...filters(), ...value });
+    setPage(1);
+    setCurrent(undefined);
+    setExpanded(false);
+    resetScroll();
+  };
+  const move = (p: number) => {
+    setPage(p);
+    if (split()) setCurrent(matches()[(p - 1) * size()]);
+    resetScroll();
+  };
+  const resize = (n: number) => {
+    const anchor = split() ? position() : start();
+    setSize(n);
+    setPage(Math.floor(anchor / n) + 1);
+    resetScroll();
+  };
+  const rowButton = (i: number) => list.querySelector<HTMLButtonElement>(`[data-request="${i}"]`);
+  const select = (i: number) => {
+    setCurrent(i);
+    setPage(Math.floor(matches().indexOf(i) / size()) + 1);
     onSettled(() => {
-      detail.focus();
+      rowButton(i)?.scrollIntoView?.({ block: "nearest" });
     });
   };
+  const close = () => {
+    const i = current();
+    setCurrent(undefined);
+    setExpanded(false);
+    if (i !== undefined)
+      onSettled(() => {
+        rowButton(i)?.focus();
+      });
+  };
   return (
-    <div
-      class="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere"
+    <section
+      aria-label={msg("record_results")}
+      class="rec-results"
       data-record-result={props.result.reason}
+      onKeyDown={(e) => {
+        if (e.isComposing || e.defaultPrevented || e.key !== "Escape" || !split()) return;
+        e.stopPropagation();
+        close();
+      }}
     >
-      <div>
-        <strong>
-          {msg("record_start_origin")}: {props.result.origin}
-        </strong>
-        <p role="status">
-          {msg(`record_end_${props.result.reason}`)} · {rows().length}
-        </p>
-        <p class="text-xs text-muted">{msg("record_coverage")}</p>
-        <Show when={props.result.savedId}>
-          <p class="text-xs text-muted">{msg("history_recording_saved")}</p>
-        </Show>
-        <p class="text-xs text-warn">{msg("record_export_warning")}</p>
-        <button
-          type="button"
-          data-record-export
-          class="btn-secondary mt-2 py-1"
-          onClick={() => download(props.result)}
+      <ResultHeader result={props.result} />
+      <Show when={rows().length} fallback={<p class="p-3 text-muted">{msg("record_empty")}</p>}>
+        <div class="rec-filters">
+          <label class="picker-search m-0 min-w-0 flex-1">
+            <Icon name="search" size={15} />
+            <input
+              type="search"
+              data-record-search
+              placeholder={msg("record_search")}
+              aria-label={msg("record_search")}
+              value={filters().search}
+              onInput={(e) => filter({ search: e.currentTarget.value })}
+            />
+          </label>
+          <select
+            aria-label={msg("record_method")}
+            data-record-method
+            value={filters().method}
+            onChange={(e) => filter({ method: e.currentTarget.value })}
+          >
+            <option value="">{msg("record_method")}</option>
+            <For each={methods()}>{(m) => <option value={m}>{m}</option>}</For>
+          </select>
+          <select
+            aria-label={msg("record_status")}
+            data-record-status
+            value={filters().status}
+            onChange={(e) => filter({ status: e.currentTarget.value })}
+          >
+            <option value="">{msg("record_status")}</option>
+            <For each={[1, 2, 3, 4, 5]}>{(n) => <option value={n}>{n}xx</option>}</For>
+            <option value="failed">{msg("record_failed")}</option>
+            <option value="incomplete">{msg("record_incomplete")}</option>
+          </select>
+        </div>
+        <div
+          class={[
+            "rec-workspace",
+            {
+              "is-split": split(),
+              "is-full": expanded(),
+              "has-times": !!times(),
+            },
+          ]}
         >
-          {msg("record_export")}
-        </button>
-      </div>
-      <Show when={rows().length} fallback={<p>{msg("record_empty")}</p>}>
-        <section>
-          <h3 class="font-semibold">{msg("record_endpoints")}</h3>
-          <For each={groups().slice(groupStart(), groupStart() + pageSize)}>
-            {(group) => (
-              <button
-                type="button"
-                data-endpoint
-                class="menu-item justify-between"
-                onClick={() => select(group.first)}
-              >
-                <span>{endpoint(group)}</span>
-                <span class="shrink-0 text-muted">× {group.count}</span>
-              </button>
-            )}
-          </For>
-          <Pager start={groupStart()} count={groups().length} move={setGroupStart} />
-        </section>
-        <section>
-          <h3 class="font-semibold">{msg("record_timeline")}</h3>
-          <Show when={target()}>
-            <p class="py-1 text-xs text-muted">{msg("history_recording_select")}</p>
-          </Show>
-          <For each={page()}>
-            {(row, i) => {
-              const at = () => start() + i();
-              const checked = () => selection().indices.includes(at());
-              return (
-                <div class="flex items-center">
-                  <Show when={target()}>
-                    <input
-                      type="checkbox"
-                      class="mx-1 size-4 shrink-0"
-                      data-share-request={at()}
-                      aria-label={`R${at() + 1} ${endpoint(row)}`}
-                      checked={checked()}
-                      disabled={!checked() && selection().indices.length >= 20}
-                      onChange={(event) => toggle(at(), event.currentTarget.checked)}
-                    />
-                  </Show>
-                  <button
-                    type="button"
-                    class="menu-item block aria-current:bg-raised"
-                    data-request={at()}
-                    aria-current={index() === at() ? "true" : "false"}
-                    onClick={() => select(at())}
-                  >
-                    <span class="block text-xs text-muted">
-                      #{at() + 1} · +{row.at.toFixed(1)} ms · {status(row)}
-                      <Show when={row.segment !== undefined || row.step !== undefined}>
-                        {" "}
-                        · {operation(row)}
-                      </Show>
-                    </span>
-                    {endpoint(row)}
+          <section
+            class="rec-list"
+            style={{ "--rec-rows": String(size()) }}
+            ref={list}
+            aria-label={msg("record_timeline")}
+          >
+            <div class="rec-line rec-head">
+              <Show when={target()}>
+                <label class="rec-check" title={msg("record_select_page")}>
+                  <input
+                    data-select-page
+                    type="checkbox"
+                    aria-label={msg("record_select_page")}
+                    disabled={!visible().length}
+                    checked={!!visible().length && checkedCount() === visible().length}
+                    ref={pageCheck}
+                    onChange={(e) => choose(visible(), e.currentTarget.checked)}
+                  />
+                </label>
+              </Show>
+              <div class="rec-cells">
+                <span>{msg("record_name")}</span>
+                <span>{msg("record_method")}</span>
+                <span>{msg("record_status")}</span>
+                <Show when={times()}>
+                  {(t) => (
+                    <>
+                      <span class="text-end">{msg("record_duration")}</span>
+                      <span class="rec-water flex justify-between gap-1">
+                        <span class="truncate">{msg("record_waterfall")}</span>
+                        <span>{formatTime(t().span)}</span>
+                      </span>
+                    </>
+                  )}
+                </Show>
+              </div>
+            </div>
+            <For
+              each={visible()}
+              fallback={
+                <div class="p-5 text-center text-muted">
+                  <p>{msg("record_no_matches")}</p>
+                  <button type="button" class="btn-ghost" onClick={() => filter(emptyFilters)}>
+                    {msg("record_reset_filters")}
                   </button>
                 </div>
-              );
-            }}
-          </For>
-          <Pager start={start()} count={rows().length} move={setIndex} />
-          <Show when={selection().indices.length}>
-            <div class="mt-2 grid min-w-0 grid-cols-1 gap-2 rounded-lg bg-raised p-2 text-xs">
-              <strong>
-                {msg("history_recording_preview")}: {target()?.label}
-              </strong>
-              <Show
-                when={preview()}
-                fallback={
-                  <p role="alert" class="text-error">
-                    {msg("history_recording_limit")}
-                  </p>
-                }
-              >
-                <code class="whitespace-pre-wrap" data-share-preview>
-                  {preview()}
-                </code>
-                <button type="button" class="btn-primary" data-share-recording onClick={attach}>
-                  {msg("history_recording_attach")} ({selection().indices.length}/20)
-                </button>
-              </Show>
-              <Show when={rejected()}>
-                <p role="alert" class="text-error">
-                  {msg("history_recording_rejected")}
-                </p>
-              </Show>
-              <button
-                type="button"
-                class="btn-ghost"
-                onClick={() => setSelection((s) => ({ ...s, indices: [] }))}
-              >
-                {msg("record_clear")}
-              </button>
-            </div>
-          </Show>
-        </section>
-        <Show when={rows()[index()]}>
-          {(row) => (
-            <section
-              data-request-detail
-              ref={detail}
-              tabindex="-1"
-              class="grid gap-2 rounded-lg border border-divider p-2"
+              }
             >
-              <div>
-                <h3 class="font-semibold">
-                  #{index() + 1} {endpoint(row())}
-                </h3>
-                <Show when={row().path.length > 256}>
-                  <PagedText text={row().path} />
+              {(i) => (
+                <Show when={rows()[i]}>
+                  {(item) => {
+                    const row = item;
+                    const origin = () => row().origin ?? props.result.origin;
+                    const name = () => {
+                      const path = row().path;
+                      const end = path.endsWith("/") ? path.length - 1 : path.length;
+                      return path.slice(path.lastIndexOf("/", end - 1) + 1, end) || "/";
+                    };
+                    const title = () =>
+                      `R${i + 1} ${row().method} ${origin()}${row().path.slice(0, 256)} · +${row().at.toFixed(1)} ms`;
+                    const status = () => row().status;
+                    return (
+                      <div
+                        class={[
+                          "rec-line",
+                          {
+                            "is-current": current() === i,
+                            "is-error": status() === "failed" || Number(status()) >= 400,
+                          },
+                        ]}
+                      >
+                        <Show when={target()}>
+                          <label class="rec-check">
+                            <input
+                              type="checkbox"
+                              data-share-request={i}
+                              aria-label={title()}
+                              checked={selection().has(i)}
+                              onChange={(e) => choose([i], e.currentTarget.checked)}
+                            />
+                          </label>
+                        </Show>
+                        <button
+                          type="button"
+                          data-request={i}
+                          class="rec-cells"
+                          title={title()}
+                          aria-current={current() === i ? "true" : "false"}
+                          onClick={() => select(i)}
+                        >
+                          <span class="rec-name">
+                            <span class="min-w-0">
+                              <span class="block truncate" dir="ltr">
+                                {name().slice(0, 256)}
+                                <Show when={typeof row().query === "string"}>
+                                  <span class="text-muted">
+                                    {String(row().query).slice(0, 128)}
+                                  </span>
+                                </Show>
+                              </span>
+                              <Show when={origins()}>
+                                <span class="block truncate text-xs text-muted" dir="ltr">
+                                  {origin()}
+                                </span>
+                              </Show>
+                              <Show when={row().segment !== undefined || row().step !== undefined}>
+                                <span
+                                  class="block truncate text-xs text-muted"
+                                  title={operation(row())}
+                                >
+                                  {operation(row())}
+                                </span>
+                              </Show>
+                            </span>
+                          </span>
+                          <span class="rec-method" data-method={row().method}>
+                            {row().method}
+                          </span>
+                          <span class="rec-status" data-status={String(status()).slice(0, 1)}>
+                            {typeof status() === "number"
+                              ? status()
+                              : status() === "failed"
+                                ? msg("record_failed")
+                                : msg("record_incomplete")}
+                          </span>
+                          <Show when={times()}>
+                            {(t) => (
+                              <>
+                                <span class="truncate text-end text-xs text-muted">
+                                  {row().metrics ? formatTime(row().metrics?.durationMs ?? 0) : "—"}
+                                </span>
+                                <span class="rec-water" data-waterfall>
+                                  <Show when={row().metrics}>
+                                    {(m) => (
+                                      <i
+                                        style={{
+                                          left: `${(100 * (row().at - t().from)) / t().span}%`,
+                                          width: `${(100 * m().durationMs) / t().span}%`,
+                                        }}
+                                      />
+                                    )}
+                                  </Show>
+                                </span>
+                              </>
+                            )}
+                          </Show>
+                        </button>
+                      </div>
+                    );
+                  }}
                 </Show>
-                <p>
-                  {operation(row())} · +{row().at.toFixed(1)} ms · {status(row())}
-                </p>
-              </div>
-              <div data-changes>
-                <h4 class="font-semibold">{msg("record_changes")}</h4>
-                <Show
-                  when={differences()}
-                  fallback={<p class="text-muted">{msg("record_no_changes")}</p>}
-                >
-                  <PagedText text={differences()} />
-                </Show>
-              </div>
-              <For each={props.result.fields}>
-                {(field) => (
-                  <div data-field-value={field}>
-                    <h4 class="font-semibold">{msg(`record_${field}`)}</h4>
-                    <PagedText text={fieldText(row(), field)} />
-                  </div>
-                )}
-              </For>
-            </section>
+              )}
+            </For>
+          </section>
+          <Show when={split()}>
+            <RequestDetail
+              result={props.result}
+              index={current() ?? 0}
+              expanded={expanded()}
+              onExpand={() => setExpanded(!expanded())}
+              onClose={close}
+              prev={matches()[position() - 1]}
+              next={matches()[position() + 1]}
+              onSelect={select}
+              checked={target() ? selection().has(current() ?? -1) : undefined}
+              onCheck={(checked) => choose([current() ?? 0], checked)}
+            />
+          </Show>
+        </div>
+        <Pager page={page()} size={size()} count={matches().length} move={move} resize={resize} />
+        <Show when={target()}>
+          {(to) => (
+            <Show when={props.chat}>
+              {(chat) => (
+                <ShareFooter
+                  result={props.result}
+                  chat={chat()}
+                  recipient={to().recipient}
+                  label={to().label}
+                  selected={selected()}
+                  matches={matches()}
+                  current={current()}
+                  onSelect={(indices) => setSelection(new Set(indices))}
+                  onShared={() => props.onShared?.()}
+                />
+              )}
+            </Show>
           )}
         </Show>
       </Show>
-    </div>
+    </section>
   );
 };
+function formatTime(ms: number) {
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
+}
 export default Results;

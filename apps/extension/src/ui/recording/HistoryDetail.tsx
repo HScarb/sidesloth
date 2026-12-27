@@ -106,7 +106,7 @@ export const HistoryDetail: Component<{
     <div
       role="tabpanel"
       aria-label={msg("record_results")}
-      class="min-h-0 flex-1 overflow-y-auto p-3"
+      class="flex min-h-0 flex-1 flex-col overflow-y-auto pt-2 [&>:not(.rec-results)]:shrink-0 [&>:not(.rec-results)]:px-2"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.isComposing) return;
         event.stopPropagation();

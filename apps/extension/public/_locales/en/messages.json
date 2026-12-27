@@ -385,14 +385,7 @@
   "history_recording_segment": { "message": "Segment" },
   "history_recording_step": { "message": "Possibly related to step" },
   "history_recording_unlinked": { "message": "No step linked" },
-  "history_recording_select": {
-    "message": "Select up to 20 requests for this turn. Check for private data before clicking Send."
-  },
   "history_recording_preview": { "message": "Original requests for" },
-  "history_recording_attach": { "message": "Add selected requests to draft" },
-  "history_recording_limit": {
-    "message": "Select fewer requests. The preview cannot exceed 20 requests or 8,192 characters."
-  },
   "history_recording_rejected": {
     "message": "Couldn’t add this selection. Check the draft and selected model, then try again."
   },
@@ -545,7 +538,69 @@
   "record_empty": {
     "message": "No matching requests were observed. Cached requests may be missing."
   },
-  "record_endpoints": { "message": "Endpoints" },
+  "record_detail": { "message": "Request details" },
+  "record_detail_close": { "message": "Close details" },
+  "record_detail_expand": { "message": "Expand details" },
+  "record_detail_restore": { "message": "Restore split view" },
+  "record_detail_check": { "message": "Select current request" },
+  "record_prev_request": { "message": "Previous request" },
+  "record_next_request": { "message": "Next request" },
+  "record_copy_raw": { "message": "Copy raw request" },
+  "record_general": { "message": "General" },
+  "record_payload": { "message": "Payload" },
+  "record_headers": { "message": "Headers" },
+  "record_raw": { "message": "Raw" },
+  "record_url": { "message": "Request URL" },
+  "record_method": { "message": "Method" },
+  "record_status": { "message": "Status" },
+  "record_start_time": { "message": "Start time" },
+  "record_duration": { "message": "Duration" },
+  "record_not_recorded": { "message": "Not recorded" },
+  "record_selected_count": {
+    "message": "$COUNT$ selected",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "record_select_all": {
+    "message": "Select all ($COUNT$)",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "record_preview_text": { "message": "Preview text" },
+  "record_cite": { "message": "Add to draft" },
+  "record_cite_current": { "message": "Add request" },
+  "record_cite_batches": { "message": "Choose batch" },
+  "record_batch_hint": {
+    "message": "Each batch holds up to 20 requests and 8,192 characters. Review and add one batch to your draft. Nothing is sent automatically."
+  },
+  "record_cite_batch": { "message": "Add this batch" },
+  "record_row_oversize": {
+    "message": "$ROW$ alone exceeds 8,192 characters and cannot be added.",
+    "placeholders": { "row": { "content": "$1" } }
+  },
+  "record_replace_confirm": {
+    "message": "Replace the recording in your draft? Your typed text will be kept."
+  },
+  "record_replace": { "message": "Replace recording" },
+  "record_select_page": { "message": "Select this page" },
+  "record_search": { "message": "Filter name or URL" },
+  "record_name": { "message": "Name" },
+  "record_waterfall": { "message": "Waterfall" },
+  "record_no_matches": { "message": "No matching requests" },
+  "record_reset_filters": { "message": "Clear filters" },
+  "record_page_size": { "message": "Rows per page" },
+  "record_per_page": {
+    "message": "$COUNT$ / page",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "record_jump": { "message": "Go to" },
+  "record_request_count": {
+    "message": "Requests: $COUNT$",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "record_export_confirm": {
+    "message": "Export the entire recording? Filters and selection do not limit the export."
+  },
+  "record_saved": { "message": "Saved locally" },
+  "record_info": { "message": "Recording info" },
   "record_timeline": { "message": "Request timeline" },
   "record_previous": { "message": "Previous" },
   "record_next": { "message": "Next" },

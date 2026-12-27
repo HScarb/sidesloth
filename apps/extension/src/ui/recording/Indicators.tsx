@@ -49,7 +49,10 @@ export const RecordingChip: Component<{ chat: Chat; review: (id: string) => void
       {(draft) => (
         <aside
           data-record-draft
-          class="flex max-h-[20dvh] items-start gap-1 overflow-auto rounded-lg bg-raised p-1 text-xs wrap-anywhere"
+          class={[
+            "flex max-h-[20dvh] items-start gap-1 overflow-auto rounded-lg p-1 text-xs wrap-anywhere",
+            "id" in draft() ? "bg-citation text-on-citation" : "bg-raised",
+          ]}
         >
           <div class="min-w-0 flex-1 p-1">
             <p>{title(draft())}</p>

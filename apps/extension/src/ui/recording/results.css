@@ -1,0 +1,300 @@
+/* Both entry points mount this sheet in the available column, not the browser viewport. */
+.rec-results {
+  container: recording / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 16rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  --rec-blue: #275dab;
+  --rec-bar: #6696dc;
+  --rec-purple: #804295;
+}
+:root[data-theme="dark"] .rec-results {
+  --rec-blue: #9abffd;
+  --rec-bar: #689be7;
+  --rec-purple: #d4a5ff;
+}
+.rec-info summary {
+  border: 1px solid currentColor;
+  width: 0.85rem;
+  line-height: 0.75rem;
+  margin-top: 0.09rem;
+}
+.rec-filters,
+.rec-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.75rem;
+}
+.rec-results select {
+  background: var(--color-surface);
+  min-width: 0;
+  cursor: pointer;
+  field-sizing: content;
+  max-width: 32%;
+  text-overflow: ellipsis;
+}
+.rec-filters select {
+  border: 1px solid var(--color-divider);
+  border-radius: 0.5rem;
+  align-self: stretch;
+  padding-inline: 0.375rem;
+}
+.rec-workspace {
+  display: flex;
+  min-height: 6rem;
+  flex: 1;
+  border-block: 1px solid var(--color-divider);
+  --rec-columns: minmax(0, 1fr) 3.5rem 4.75rem;
+}
+.rec-workspace.has-times {
+  --rec-columns: minmax(0, 1fr) 3.5rem 3.5rem 3.875rem 24%;
+}
+.rec-list {
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scroll-padding-top: 2.125rem;
+}
+.rec-line {
+  display: flex;
+  min-height: 2.125rem;
+  padding-inline: 0.75rem;
+}
+.rec-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-raised);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.rec-line:not(.rec-head) {
+  min-height: clamp(1.875rem, calc((100% - 2.125rem) / var(--rec-rows)), 2.875rem);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 2.125rem;
+}
+.rec-line:nth-child(odd):not(.rec-head) {
+  background: color-mix(in srgb, var(--color-raised) 50%, transparent);
+}
+.rec-line:not(.rec-head):hover {
+  background: var(--color-hover);
+}
+.rec-list .rec-line.is-current {
+  background: color-mix(in srgb, var(--rec-bar) 18%, var(--color-surface));
+  box-shadow: inset 3px 0 var(--rec-blue);
+}
+.rec-check {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  margin-left: -0.375rem;
+  cursor: pointer;
+}
+.rec-check input {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  cursor: pointer;
+  accent-color: var(--color-action);
+}
+.rec-cells {
+  display: grid;
+  grid-template-columns: var(--rec-columns);
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  text-align: start;
+  line-height: 1.4;
+}
+.rec-cells > span:first-child {
+  padding-right: 0.375rem;
+}
+.rec-name,
+.rec-status {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.375rem;
+  padding-block: 0.25rem;
+}
+.rec-name::before {
+  content: "{}";
+  font: 600 0.75rem var(--font-mono);
+  color: var(--color-warn);
+}
+.rec-method {
+  font: 600 0.75rem var(--font-mono);
+  color: var(--rec-purple);
+}
+.rec-method[data-method="GET"] {
+  color: var(--rec-blue);
+}
+.rec-status {
+  font-size: 0.75rem;
+}
+.rec-status::before {
+  content: "";
+  flex: none;
+  border-radius: 50%;
+  width: 0.375rem;
+  height: 0.375rem;
+  background: var(--color-success);
+}
+.rec-status:is([data-status="3"], [data-status="i"])::before {
+  background: var(--color-warn);
+}
+.is-error :is(.rec-status, .rec-name),
+.is-error .rec-name::before {
+  color: var(--color-error);
+}
+.rec-water {
+  margin-left: 0.625rem;
+  white-space: nowrap;
+  min-width: 0;
+  font-size: 0.6875rem;
+}
+[data-waterfall] {
+  position: relative;
+  align-self: stretch;
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    to right,
+    color-mix(in srgb, var(--color-divider) 68%, transparent) 0 1px,
+    transparent 1px 25%
+  );
+}
+[data-waterfall] i {
+  position: absolute;
+  top: calc(50% - 0.21875rem);
+  height: 0.4375rem;
+  min-width: 3px;
+  border-radius: 2px;
+  background: var(--rec-bar);
+}
+.is-error .rec-status::before,
+.is-error [data-waterfall] i {
+  background: var(--color-error);
+}
+.rec-workspace [data-request-detail] {
+  width: 63%;
+  min-width: 0;
+  border-left: 1px solid var(--color-divider);
+}
+.is-split .rec-cells {
+  grid-template-columns: minmax(0, 1fr);
+}
+.is-split .rec-cells > span:not(:first-child),
+.is-full .rec-list {
+  display: none;
+}
+.rec-workspace.is-split .rec-line {
+  padding-right: 0.125rem;
+}
+.is-full [data-request-detail] {
+  width: 100%;
+  border: 0;
+}
+.rec-pager {
+  color: var(--color-muted);
+  gap: 0.125rem;
+  padding-block: 0.5rem;
+  white-space: nowrap;
+}
+.rec-pager select {
+  margin-left: 0.375rem;
+}
+.rec-pager button {
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 0.375rem;
+  color: var(--color-ink);
+}
+.rec-page:hover {
+  background: var(--color-hover);
+}
+.rec-page[aria-current] {
+  background: var(--color-raised);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--color-divider);
+}
+.rec-pager input {
+  width: 2.125rem;
+  padding-block: 0.125rem;
+  border-radius: 0.375rem;
+  border-color: var(--color-divider);
+  text-align: center;
+  color: var(--color-ink);
+}
+@container recording (max-width: 31rem) {
+  .rec-page {
+    display: none;
+  }
+  .rec-workspace.has-times {
+    --rec-columns: minmax(0, 1fr) 3.5rem 3.25rem 3.75rem 19%;
+  }
+  .rec-water > span:last-child {
+    display: none;
+  }
+}
+@container recording (max-width: 450px) {
+  .is-split .rec-list {
+    display: none;
+  }
+  .rec-workspace [data-request-detail] {
+    width: 100%;
+    border: 0;
+  }
+}
+@container recording (max-width: 27rem) {
+  .rec-workspace.has-times {
+    --rec-columns: minmax(0, 1fr) 3.5rem 3.25rem 3.75rem;
+  }
+  .rec-water,
+  .rec-pager label span {
+    display: none;
+  }
+  .rec-line,
+  .rec-pager {
+    padding-inline: 0.5rem;
+  }
+  .rec-filters select {
+    padding-inline: 0.125rem;
+  }
+}
+@container recording (max-width: 21rem) {
+  [data-record-export] span,
+  .rec-name::before,
+  .rec-status::before {
+    display: none;
+  }
+  .rec-workspace.has-times {
+    --rec-columns: minmax(0, 1fr) 3.25rem 2.75rem 3rem;
+  }
+  .rec-pager select {
+    max-width: 32%;
+    margin-left: 0;
+  }
+  .rec-pager button {
+    width: 1.25rem;
+  }
+  [data-record-preview] span:first-child {
+    display: none;
+  }
+  .rec-pager input {
+    width: 1.75rem;
+  }
+  .rec-filters {
+    padding-inline: 0.5rem;
+    gap: 0.2rem;
+  }
+}

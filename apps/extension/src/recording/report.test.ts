@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { changes, summarize } from "./report";
+import { changes } from "./report";
 import type { Row } from "./timeline";
 
 const list: Row = {
@@ -18,15 +18,6 @@ const rows: Row[] = [
   { ...list, body: { page: 2, category: "mountains", offset: 20 }, query: { sort: "desc" } },
 ];
 
-it("counts calls by method and projected path in first-seen order", () => {
-  expect(summarize(rows)).toEqual([
-    { method: "POST", path: "/api/list", count: 2, first: 0 },
-    { method: "GET", path: "/api/list", count: 1, first: 1 },
-    { method: "POST", path: "/api/filters", count: 1, first: 2 },
-  ]);
-  expect(summarize([])).toEqual([]);
-});
-
 it("keeps same-path requests separate by origin and compares across a return visit", () => {
   const origin = "https://other.test:8443";
   const visits = [
@@ -35,10 +26,6 @@ it("keeps same-path requests separate by origin and compares across a return vis
     { ...list, body: { page: 2 } },
     { ...list, origin, body: { page: 9 } },
   ];
-  expect(summarize(visits)).toEqual([
-    { method: "POST", path: list.path, count: 2, first: 0 },
-    { method: "POST", path: list.path, origin, count: 2, first: 1 },
-  ]);
   expect(changes(visits, 1)).toEqual([]);
   expect(changes(visits, 2)).toEqual([{ source: "body", key: "page", before: 1, after: 2 }]);
   expect(changes(visits, 3)).toEqual([{ source: "body", key: "page", before: 8, after: 9 }]);

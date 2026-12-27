@@ -120,7 +120,13 @@ const RecordingPanel: Component<{
           </button>
         </Show>
       </div>
-      <div class="min-h-0 overflow-y-auto p-3">
+      <div
+        class={
+          props.state.type === "result"
+            ? "flex min-h-0 flex-1 flex-col overflow-y-auto"
+            : "min-h-0 overflow-y-auto p-3"
+        }
+      >
         <Switch>
           <Match when={ready()}>
             {(offer) => (

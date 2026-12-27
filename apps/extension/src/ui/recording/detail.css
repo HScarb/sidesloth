@@ -1,0 +1,139 @@
+.rec-detail {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--color-surface);
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+
+.rec-detail-top,
+.rec-detail-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.rec-detail-top {
+  min-height: 34px;
+  background: var(--color-raised);
+}
+
+.rec-detail .icon-btn {
+  width: 25px;
+  height: 25px;
+  color: var(--color-muted);
+}
+
+.rec-detail .icon-btn:disabled {
+  opacity: 0.4;
+}
+
+.rec-detail .icon-btn:enabled:hover {
+  color: var(--color-ink);
+}
+
+.rec-detail [data-detail-prev] svg {
+  transform: rotate(180deg);
+}
+
+.rec-detail [data-detail-check] {
+  display: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  margin: 0 4px;
+  accent-color: var(--color-action);
+  cursor: pointer;
+}
+
+.rec-workspace.is-full [data-detail-check] {
+  display: block;
+}
+
+@container recording (max-width: 450px) {
+  .rec-detail [data-detail-check] {
+    display: block;
+  }
+  .rec-detail [data-detail-expand] {
+    display: none;
+  }
+}
+
+.rec-detail-tabs [role="tablist"] {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  margin-inline-end: auto;
+}
+
+.rec-detail-tabs [role="tab"] {
+  min-height: 36px;
+  padding: 0 0.5em;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.rec-detail-tabs [aria-selected="true"] {
+  box-shadow: inset 0 -2px var(--rec-blue);
+  color: var(--rec-blue);
+  font-weight: 600;
+}
+
+.rec-detail :focus-visible {
+  outline-offset: -2px;
+}
+
+.rec-detail-data {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+
+.rec-detail-data summary {
+  padding: 7px 12px;
+  background: var(--color-raised);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rec-detail-tabs [role="tab"]:hover,
+.rec-detail-data summary:hover {
+  background: var(--color-hover);
+}
+
+.rec-detail-data summary::marker {
+  color: var(--color-muted);
+  font-size: 0.625rem;
+}
+
+.rec-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 12px 14px;
+}
+
+.rec-values dl {
+  display: grid;
+  grid-template-columns: minmax(30%, 5rem) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.rec-values dt {
+  color: var(--color-muted);
+}
+
+.rec-values dd,
+.rec-values code {
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  user-select: text;
+}

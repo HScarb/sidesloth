@@ -91,6 +91,7 @@ function expectIncrement(body: string, number: number, method: string, step?: nu
 async function exportedRows(panel: Page) {
   const download = panel.waitForEvent("download");
   await panel.locator("[data-record-export]").click();
+  await panel.locator("[data-confirm-export]").click();
   const text = readFileSync(await (await download).path(), "utf8");
   expect(text).not.toContain("PRIVATE");
   const { rows } = JSON.parse(text) as { rows: Record<string, unknown>[] };
@@ -107,14 +108,86 @@ async function attachSecond(
   const { format, ...fields } = saved;
   expect(format).toBe(2);
   await panel.locator('[data-share-request="1"]').check();
+  await panel.locator("[data-record-preview]").click();
   const preview = await panel.locator("[data-share-preview]").innerText();
   expect(preview).toMatch(/^R2 /);
   expect(preview).not.toContain("</recording>");
   expect(JSON.parse(preview.slice(3))).toEqual({ origin, ...fields });
+  await panel.locator("[data-preview-close]").click();
   await panel.locator("[data-share-recording]").click();
   await expect(panel.locator("[data-record-draft]")).toContainText("E2E");
   return preview;
 }
+
+test("inspect across widths, jump pages and review the selected batch from the draft", async ({
+  site,
+  panelTab: panel,
+  page,
+  provider,
+}) => {
+  await panel.setViewportSize({ width: 530, height: 820 });
+  await page.goto(`${site.origin}/catalog`);
+  await page.bringToFront();
+  await panel.locator("[data-record]").click();
+  await panel.locator("[data-reload]").uncheck();
+  await panel.locator("[data-record-start]").click();
+  await expect(panel.locator("[data-record-live]")).toBeVisible();
+  await page.evaluate(async () => {
+    for (let i = 0; i < 25; i++)
+      await (await fetch(`/api/${i % 2 ? "gallery" : "filters"}?page=${i}`)).json();
+  });
+  await expect(panel.locator("[data-record-live]")).toContainText("· 25 ·");
+  await panel.bringToFront();
+  await panel.locator("[data-record]").click();
+  const requests = panel.locator("[data-request]");
+  await expect(requests).toHaveCount(12);
+  await expect(panel.locator("[data-request-detail]")).toHaveCount(0);
+  const snapshot = (name: string) =>
+    panel.screenshot({ path: test.info().outputPath(`${name}.png`), animations: "disabled" });
+  await snapshot("timeline");
+  await panel.locator("[data-select-page]").check();
+  const jump = panel.locator("[data-jump]");
+  await jump.fill("3");
+  await jump.press("Enter");
+  await expect(requests).toHaveCount(1);
+  await panel.locator('[data-request="24"]').click();
+  const detail = panel.locator("[data-request-detail]");
+  await expect(detail).toContainText("page=24");
+  await expect(requests).toBeVisible();
+  await panel.locator("[data-detail-prev]").click();
+  await expect(detail).toContainText("page=23");
+  await snapshot("split");
+  await panel.setViewportSize({ width: 320, height: 640 });
+  await panel.emulateMedia({ colorScheme: "dark" });
+  await expect(panel.locator("html")).toHaveAttribute("data-theme", "dark");
+  await panel.evaluate(() => {
+    document.documentElement.dataset.textSize = "larger";
+  });
+  await expect(panel.locator("html")).toHaveCSS("font-size", "20px");
+  await expect(requests.first()).toBeHidden();
+  await expect(detail).toBeVisible();
+  const fits = () =>
+    panel.locator("[data-record-result]").evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(await fits()).toBe(true);
+  await snapshot("narrow");
+  await panel.locator("[data-detail-close]").click();
+  await expect(panel.locator('[data-request="23"]')).toBeFocused();
+  await panel.locator("[data-record-prev]").click();
+  await expect(panel.locator("[data-share-request]:checked")).toHaveCount(12);
+  await panel.locator("[data-select-all]").click();
+  expect(await fits()).toBe(true);
+  await snapshot("selected");
+  await panel.locator("[data-share-recording]").click();
+  await panel.locator("[data-batch-next]").click();
+  const preview = await panel.locator("[data-share-preview]").innerText();
+  expect(preview).toMatch(/^R21 /);
+  await panel.locator("[data-share-batch]").click();
+  await expect(panel.locator("[data-record-draft]")).toContainText("R25");
+  await panel.locator("[data-record-review]").click();
+  await panel.locator("[data-record-preview]").click();
+  expect(await panel.locator("[data-share-preview]").innerText()).toBe(preview);
+  expect(provider.calls).toHaveLength(0);
+});
 
 test("manual history exports the raw request and sends only its exact preview, once", async ({
   site,
@@ -164,7 +237,12 @@ test("manual history exports the raw request and sends only its exact preview, o
   await panel.locator('[data-request="1"]').click();
   const detail = panel.locator("[data-request-detail]");
   await expect(detail).toContainText(request.path);
-  const text = await detail.textContent();
+  const general = await detail.textContent();
+  await panel.locator("[data-record-tab=payload]").click();
+  const payload = await detail.textContent();
+  await panel.locator("[data-record-tab=headers]").click();
+  const text = [general, payload, await detail.textContent()].join(" ");
+  await panel.locator("[data-detail-close]").click();
   for (const value of [request.query, request.body, "ice-request", "frost-reply"]) {
     expect(text).toContain(value);
   }
@@ -286,7 +364,9 @@ test("Agent records one approved action across panel close and approval pause", 
   await expect.poll(badge).toBe("");
   await openSaved(panel);
   await expect(panel.locator("[data-request]")).toHaveCount(1);
-  await expect(panel.locator("[data-request]")).toContainText("/api/list");
+  await panel.locator("[data-request]").click();
+  await expect(panel.locator("[data-request-detail]")).toContainText("/api/list");
+  await panel.locator("[data-record-tab=payload]").click();
   await expect(panel.locator("[data-request-detail]")).toContainText("alpine-submit");
   expect(site.hits).toEqual([
     "/catalog",

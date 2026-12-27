@@ -1,20 +1,7 @@
 import type { Row } from "./timeline";
 
-export type Endpoint = Pick<Row, "origin" | "method" | "path">;
-type Summary = Endpoint & { count: number; first: number };
 type Value = string | number | boolean | null;
 type Change = { source: "body" | "query"; key: string; before: Value; after: Value };
-
-export function summarize(rows: readonly Row[]): Summary[] {
-  const groups = new Map<string, Summary>();
-  for (const [first, { origin, method, path }] of rows.entries()) {
-    const key = `${origin ?? ""} ${method} ${path}`;
-    const group = groups.get(key);
-    if (group) group.count++;
-    else groups.set(key, { origin, method, path, first, count: 1 });
-  }
-  return [...groups.values()];
-}
 
 function property(key: string, parent = "") {
   if (!/^[\p{L}_$][\p{L}\p{N}_$-]*$/u.test(key)) return `${parent}[${JSON.stringify(key)}]`;
