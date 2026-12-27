@@ -1,0 +1,1537 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>引用 DevTools Network · sidesloth 交互稿</title>
+<style>
+:root {
+  color-scheme:light; --paper:#fff; --ink:#222221; --sub:#676663; --line:#e2e1de; --soft:#f4f4f2;
+  --hover:#ebebe8; --action:#262625; --opp:#fafaf8; --brass:#6b5527; --cite:#f3ecdd;
+  --blue:#195fb4; --sel:#edf5ff; --green:#177353; --red:#b3261e; --warn:#8a5a00;
+  --desk:#edf0f3; --dot:#d6dce1; --chrome:#eef3fa; --edge:#c9d1dc; --shadow:#2039561c;
+  --mono:Consolas, 'SFMono-Regular', monospace;
+}
+.dark {
+  color-scheme:dark; --paper:#1e1e1d; --ink:#e6e5e2; --sub:#b4b3ae; --line:#3a3937; --soft:#282827;
+  --hover:#343432; --action:#eae9e5; --opp:#1e1e1d; --brass:#dcc08c; --cite:#363024;
+  --blue:#91bfff; --sel:#243750; --green:#70d6ae; --red:#ff928b; --warn:#efc385;
+  --desk:#111416; --dot:#272a2e; --chrome:#252930; --edge:#414852; --shadow:#0004;
+}
+* { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--edge) transparent }
+[hidden] {display:none!important}
+body,h1,h2,h3,p,pre {margin:0}
+body {height:100dvh; min-height:440px; display:grid; place-items:center; color:var(--ink); font:14px/1.5 'Segoe UI Variable Text','Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif; font-variant-numeric:tabular-nums; background:radial-gradient(var(--dot) .8px,transparent 1px) center / 16px 16px var(--desk)}
+button,select,input,textarea {color:inherit; font:inherit; border:0; padding:0; background:none; min-width:0}
+button,select,summary,label:has([type=checkbox]) {cursor:pointer}
+button,.row {display:flex; gap:8px; align-items:center}
+button,select {white-space:nowrap; min-height:30px; border-radius:7px; padding:0 9px; justify-content:center; font-weight:500}
+button:hover:not(:disabled),select:hover {background-color:var(--hover)}
+button:disabled {cursor:default; opacity:.42}
+button.primary {background:var(--action); color:var(--opp); padding:0 16px; min-height:36px; font-weight:600}
+button.primary:hover:not(:disabled) {background:var(--action); opacity:.87}
+.outline,select {border:1px solid var(--line); background:var(--paper)}
+button.square {width:30px; flex:none; padding:0}
+:focus-visible {outline:2px solid var(--blue); outline-offset:-2px}
+input[type=checkbox] {width:15px; height:15px; accent-color:var(--action); margin:0; flex:none; cursor:pointer}
+input[type=checkbox]:focus-visible {outline-offset:2px}
+svg {width:16px; height:16px; flex:none; vertical-align:middle}
+.grow {flex:1; min-width:0; min-height:0}
+.clip {white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.muted,small {color:var(--sub)}
+small,.small {font-size:12px}
+.scroll {overflow:auto; overscroll-behavior:contain}
+.stack {display:flex; flex-direction:column; min-width:0; min-height:0}
+#stage {width:min(1250px,96vw); height:min(900px,96dvh); min-height:430px}
+#review {padding:0 3px 13px; gap:10px; font-size:13px}
+#review strong {font-size:16px; letter-spacing:-.45px}
+.mark {width:27px; height:27px}
+.sep {height:16px; width:1px; background:var(--edge); margin:0 4px}
+#review select {border-color:var(--edge); min-height:32px}
+#review .muted {font-size:12px}
+#screen {display:grid; grid-template-columns:minmax(0,1fr) min(592px,52%); overflow:hidden; background:var(--paper); border-radius:16px; box-shadow:0 12px 34px var(--shadow),0 1px 4px var(--shadow); border:1px solid var(--edge)}
+#stage.narrow #screen {grid-template-columns:minmax(0,1fr) 360px}
+#toggle {display:none}
+#width[aria-pressed=true] {background:var(--action); color:var(--opp)}
+#source {border-right:1px solid var(--edge); container-type:inline-size}
+#address {background:var(--chrome); padding:8px 14px; gap:14px; color:var(--sub); font-size:12px}
+#address .url {border-radius:18px; background:var(--paper); padding:6px 12px; color:var(--ink); gap:5px}
+#address .url svg {width:14px; margin-right:4px}
+#gallery {padding:0 clamp(16px,3.4cqw,36px) 20px; flex:none; overflow:hidden}
+#gallery header {height:63px; gap:10px}
+#gallery b {font-size:18px; font-weight:700; letter-spacing:1px}
+#gallery .mount {width:30px; height:26px; color:#398378}
+#gallery header button {font-size:12px; border-radius:18px; padding:0 12px; gap:4px}
+#pictures {display:grid; grid-template-columns:repeat(4,1fr); gap:1.6cqw}
+#pictures svg {width:100%; height:clamp(92px,18vh,182px); border-radius:7px; display:block}
+#pictures figcaption {margin-top:7px; font-size:12px; font-weight:500}
+figure {margin:0}
+#devtools {font:12px/1.4 'Segoe UI',sans-serif; border-top:1px solid var(--edge); position:relative}
+#devtools .row {flex-shrink:0}
+.tabs,.devbar,.devfoot {background:var(--chrome); border-bottom:1px solid var(--edge); min-height:31px; padding:0 10px; gap:16px; white-space:nowrap; overflow:hidden}
+.tabs strong {border-bottom:2px solid var(--blue); color:var(--blue); line-height:29px; padding:0 7px; font-weight:600}
+.devbar {gap:10px; background:var(--paper)}
+.devbar i {height:12px; width:12px; border:1px solid var(--sub); border-radius:2px}
+.devbar .rec {border-radius:50%; border:0; background:#dc3932}
+.devbar button,.tabs button {min-height:24px; width:24px}
+.devbar .pill {background:var(--sel); color:var(--blue); padding:1px 9px; border-radius:12px; border:1px solid var(--blue)}
+#overview {height:57px; flex:none; position:relative; background:repeating-linear-gradient(to right,transparent 0 calc(20% - 1px),var(--edge) calc(20% - 1px) 20%); border-bottom:1px solid var(--edge)}
+#overview span {position:absolute; top:2px; margin-left:4px; font-size:10px; color:var(--sub)}
+#overview i {position:absolute; background:#76adf8; height:3px}
+.net {display:grid; grid-template-columns:minmax(100px,1fr) 58px 60px 64px 65px 25%; text-align:left; font-weight:400; width:100%; border-radius:0; gap:0; padding:0; min-height:25px; align-items:stretch}
+.net>span {display:flex; align-items:center; gap:6px; padding:0 6px; border-right:1px solid var(--edge); min-width:0; overflow:hidden; white-space:nowrap}
+.net>span:nth-child(4),.net>span:nth-child(5) {justify-content:end}
+.net>span:last-child {border:0; position:relative; background:repeating-linear-gradient(to right,transparent 0 calc(25% - 1px),var(--line) calc(25% - 1px) 25%)}
+.net i {font:600 11px var(--mono); color:var(--warn); flex:none; width:15px}
+.net .resource {color:var(--blue)}
+.net .timing {position:absolute; height:9px; background:linear-gradient(to right,#82c98e 0 62%,#64a4f9 62%); border-left:1px solid #579b63}
+.nethead {border-bottom:1px solid var(--edge); background:var(--chrome); flex:none}
+#traffic,.nethead {overflow:auto; scrollbar-gutter:stable}
+.nethead {overflow:hidden}
+.net>span:nth-child(3) {padding-inline:3px}
+#traffic .net:nth-child(even) {background:color-mix(in srgb,var(--chrome) 54%,var(--paper))}
+#traffic .net:hover,#traffic .net.focused {background:var(--sel); box-shadow:inset 3px 0 var(--blue)}
+.err {color:var(--red)}
+.devfoot {min-height:27px; border-top:1px solid var(--edge); border-bottom:0; gap:10px; font-size:11px}
+.devfoot span+span {border-left:1px solid var(--edge); padding-left:10px}
+#devDetail {position:absolute; inset:120px 0 27px 31%; border-left:1px solid var(--edge); background:var(--paper); box-shadow:-4px 2px 10px var(--shadow)}
+#devDetail pre {padding:12px}
+#source.off #gallery {flex:1}
+#source.off #pictures svg {height:clamp(120px,32vh,330px)}
+#source.off #devtools {display:none}
+#openDev {display:none; margin:0 auto 30px}
+#source.off #openDev {display:flex}
+@container (width < 620px) {
+  #pictures {grid-template-columns:repeat(3,1fr)}
+  figure:last-child,.wide {display:none}
+  .net {grid-template-columns:minmax(94px,1fr) 52px 48px 58px 23%}
+  .net>span:nth-child(4) {display:none}
+  #devDetail {left:5%}
+}
+@container (width < 440px) {
+  .tabs,.devbar {gap:8px}
+  .net {grid-template-columns:minmax(84px,1fr) 48px 50px 22%}
+  .net>span:nth-child(3),.mid,#pictures figure:nth-child(3) {display:none}
+  #pictures {grid-template-columns:1fr 1fr}
+  #gallery header {height:52px}
+}
+/* Snapshot of main@7497da6: ui/recording/results.css + detail.css, bundled for offline review. */
+/* Both entry points mount this sheet in the available column, not the browser viewport. */
+.rec-results {
+  container: recording / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 16rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  --rec-blue: #275dab;
+  --rec-bar: #6696dc;
+  --rec-purple: #804295;
+}
+:root[data-theme="dark"] .rec-results {
+  --rec-blue: #9abffd;
+  --rec-bar: #689be7;
+  --rec-purple: #d4a5ff;
+}
+.rec-info summary {
+  border: 1px solid currentColor;
+  width: 0.85rem;
+  line-height: 0.75rem;
+  margin-top: 0.09rem;
+}
+.rec-filters,
+.rec-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.75rem;
+}
+:where(.rec-filters) .picker-search input {
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: 9px;
+  min-height: 36px;
+}
+:where(.rec-filters) .picker-search input:where(:focus) {
+  border-color: var(--color-action-border);
+}
+.rec-methods {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+.rec-methods button {
+  padding: 0 10px;
+  min-height: 27px;
+  border-radius: 6px;
+  color: var(--color-muted);
+  outline-offset: -2px;
+}
+.rec-methods button span {
+  font-size: 0.6875rem;
+  opacity: 0.85;
+}
+.rec-methods button:where(:hover) {
+  background: var(--color-hover);
+}
+.rec-methods button:where([aria-pressed="true"]) {
+  color: var(--color-on-action);
+  background: var(--color-action);
+}
+.rec-results select,
+.rec-results [data-record-export] {
+  border: 1px solid var(--color-divider);
+  border-radius: 7px;
+  min-height: 28px;
+  background: var(--color-raised);
+  color: var(--color-ink);
+  padding: 3px 9px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.rec-results [data-record-export] svg {
+  color: var(--rec-blue);
+}
+.rec-results select {
+  min-width: 0;
+  field-sizing: content;
+  max-width: 36%;
+  text-overflow: ellipsis;
+}
+.rec-results select:where(:hover),
+.rec-results [data-record-export]:hover {
+  border-color: var(--color-action-border);
+  background: var(--color-hover);
+}
+@supports (appearance: base-select) {
+  .rec-results select,
+  .rec-results select::picker(select) {
+    appearance: base-select;
+  }
+  .rec-results select::picker-icon {
+    color: var(--color-muted);
+    font-size: 10px;
+  }
+  .rec-results select::picker(select) {
+    background: var(--color-surface);
+    color: var(--color-ink);
+    padding: 4px;
+    border-radius: 9px;
+    border: 1px solid var(--color-divider);
+    box-shadow: 0 4px 16px #0002;
+    margin-block: 4px;
+  }
+  .rec-results option {
+    padding: 5px 9px;
+    border-radius: 5px;
+  }
+  .rec-results option:checked {
+    color: var(--rec-blue);
+    background: var(--color-raised);
+  }
+  .rec-results option:hover {
+    background: var(--color-hover);
+  }
+}
+.rec-workspace {
+  display: flex;
+  min-height: 6rem;
+  flex: 1;
+  border-block: 1px solid var(--color-divider);
+  --rec-columns: minmax(0, 1fr) 3.5rem 4.75rem;
+}
+.rec-workspace.has-times {
+  --rec-columns: minmax(0, 1fr) 3.5rem 3.5rem 3.875rem 24%;
+}
+.rec-list {
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scroll-padding-top: 2.125rem;
+}
+.rec-line {
+  display: flex;
+  min-height: 2.125rem;
+  padding-inline: 0.75rem;
+}
+.rec-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-raised);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.rec-line:not(.rec-head) {
+  min-height: clamp(1.875rem, calc((100% - 2.125rem) / var(--rec-rows)), 2.875rem);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 2.125rem;
+}
+.rec-line:nth-child(odd):not(.rec-head) {
+  background: color-mix(in srgb, var(--color-raised) 50%, transparent);
+}
+.rec-line:not(.rec-head):hover {
+  background: var(--color-hover);
+}
+.rec-list .rec-line.is-current {
+  background: color-mix(in srgb, var(--rec-bar) 18%, var(--color-surface));
+  box-shadow: inset 3px 0 var(--rec-blue);
+}
+.rec-check {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  margin-left: -0.375rem;
+  cursor: pointer;
+}
+.rec-check input {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  cursor: pointer;
+  accent-color: var(--color-action);
+}
+.rec-cells {
+  display: grid;
+  grid-template-columns: var(--rec-columns);
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  text-align: start;
+  line-height: 1.4;
+}
+.rec-cells > span:first-child {
+  padding-right: 0.375rem;
+}
+.rec-name,
+.rec-status {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.375rem;
+  padding-block: 0.25rem;
+}
+.rec-name::before {
+  content: "{}";
+  white-space: nowrap;
+  flex: none;
+  font: 600 0.75rem var(--font-mono);
+  color: var(--color-warn);
+}
+.rec-method {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 0.75rem var(--font-mono);
+  color: var(--rec-purple);
+}
+.rec-method[data-method="GET"] {
+  color: var(--rec-blue);
+}
+.rec-status {
+  font-size: 0.75rem;
+}
+.rec-status::before {
+  content: "";
+  flex: none;
+  border-radius: 50%;
+  width: 0.375rem;
+  height: 0.375rem;
+  background: var(--color-success);
+}
+.rec-status:is([data-status="3"], [data-status="i"])::before {
+  background: var(--color-warn);
+}
+.is-error :is(.rec-status, .rec-name),
+.is-error .rec-name::before {
+  color: var(--color-error);
+}
+.rec-water {
+  margin-left: 0.625rem;
+  white-space: nowrap;
+  min-width: 0;
+  font-size: 0.6875rem;
+}
+[data-waterfall] {
+  position: relative;
+  align-self: stretch;
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    to right,
+    color-mix(in srgb, var(--color-divider) 68%, transparent) 0 1px,
+    transparent 1px 25%
+  );
+}
+[data-waterfall] i {
+  position: absolute;
+  top: calc(50% - 0.21875rem);
+  height: 0.4375rem;
+  min-width: 3px;
+  border-radius: 2px;
+  background: var(--rec-bar);
+}
+.is-error .rec-status::before,
+.is-error [data-waterfall] i {
+  background: var(--color-error);
+}
+.rec-workspace [data-request-detail] {
+  width: 63%;
+  min-width: 0;
+  border-left: 1px solid var(--color-divider);
+}
+.is-split .rec-cells {
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+}
+.is-split .rec-cells > span:nth-child(2) {
+  grid-area: 1 / 1;
+}
+.is-split .rec-name::before,
+.is-split .rec-cells > span:nth-child(n + 3),
+.is-full .rec-list {
+  display: none;
+}
+.rec-workspace.is-split .rec-line {
+  padding-right: 0.125rem;
+}
+.is-full [data-request-detail] {
+  width: 100%;
+  border: 0;
+}
+.rec-pager {
+  color: var(--color-muted);
+  gap: 0.125rem;
+  padding-block: 0.5rem;
+  white-space: nowrap;
+}
+.rec-pager select {
+  margin-left: 0.375rem;
+}
+.rec-pager button {
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 0.375rem;
+  color: var(--color-ink);
+}
+.rec-page:hover {
+  background: var(--color-hover);
+}
+.rec-page[aria-current] {
+  background: var(--color-raised);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--color-divider);
+}
+.rec-pager input {
+  width: 2.125rem;
+  padding-block: 0.125rem;
+  border-radius: 0.375rem;
+  border-color: var(--color-divider);
+  text-align: center;
+  color: var(--color-ink);
+}
+@container recording (max-width: 31rem) {
+  .rec-page {
+    display: none;
+  }
+  .rec-workspace.has-times {
+    --rec-columns: minmax(0, 1fr) 3.5rem 3.25rem 3.75rem 19%;
+  }
+  .rec-water > span:last-child {
+    display: none;
+  }
+}
+@container recording (max-width: 450px) {
+  .is-split .rec-list {
+    display: none;
+  }
+  .rec-workspace [data-request-detail] {
+    width: 100%;
+    border: 0;
+  }
+}
+@container recording (max-width: 27rem) {
+  .rec-workspace.has-times {
+    --rec-columns: minmax(0, 1fr) 3.5rem 3.25rem 3.75rem;
+  }
+  .rec-water,
+  .rec-pager label span {
+    display: none;
+  }
+  .rec-line,
+  .rec-pager {
+    padding-inline: 0.5rem;
+  }
+  .rec-methods button {
+    padding-inline: 7px;
+  }
+}
+@container recording (max-width: 21rem) {
+  [data-record-export] span,
+  .rec-name::before,
+  .rec-status::before {
+    display: none;
+  }
+  .rec-workspace.has-times {
+    --rec-columns: minmax(0, 1fr) 3.25rem 2.75rem 3rem;
+  }
+  .rec-pager select {
+    max-width: 32%;
+    margin-left: 0;
+  }
+  .rec-pager button {
+    width: 1.25rem;
+  }
+  [data-record-preview] span:first-child {
+    display: none;
+  }
+  .rec-pager input {
+    width: 1.75rem;
+  }
+  .rec-filters {
+    padding-inline: 0.5rem;
+    gap: 0.2rem;
+  }
+}
+.rec-detail {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--color-surface);
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+
+.rec-detail-top,
+.rec-detail-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.rec-detail-top {
+  min-height: 34px;
+  background: var(--color-raised);
+}
+
+.rec-detail .icon-btn {
+  width: 25px;
+  height: 25px;
+  color: var(--color-muted);
+}
+
+.rec-detail .icon-btn:disabled {
+  opacity: 0.4;
+}
+
+.rec-detail .icon-btn:enabled:hover {
+  color: var(--color-ink);
+}
+
+.rec-detail [data-detail-prev] svg {
+  transform: rotate(180deg);
+}
+
+.rec-detail [data-detail-check] {
+  display: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  margin: 0 4px;
+  accent-color: var(--color-action);
+  cursor: pointer;
+}
+
+.rec-workspace.is-full [data-detail-check] {
+  display: block;
+}
+
+@container recording (max-width: 450px) {
+  .rec-detail [data-detail-check] {
+    display: block;
+  }
+  .rec-detail [data-detail-expand] {
+    display: none;
+  }
+}
+
+.rec-detail-tabs [role="tablist"] {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  margin-inline-end: auto;
+}
+
+.rec-detail-tabs [role="tab"] {
+  min-height: 36px;
+  padding: 0 0.5em;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.rec-detail-tabs [aria-selected="true"] {
+  box-shadow: inset 0 -2px var(--rec-blue);
+  color: var(--rec-blue);
+  font-weight: 600;
+}
+
+.rec-detail :focus-visible {
+  outline-offset: -2px;
+}
+
+.rec-detail-data {
+  container: request / inline-size;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+
+.rec-detail-data summary {
+  padding: 7px 12px;
+  background: var(--color-raised);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rec-detail-tabs [role="tab"]:hover,
+.rec-detail-data summary:hover {
+  background: var(--color-hover);
+}
+
+.rec-detail-data summary::marker {
+  color: var(--color-muted);
+  font-size: 0.625rem;
+}
+
+.rec-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 12px 14px;
+}
+
+.rec-values dl {
+  display: grid;
+  grid-template-columns: minmax(30%, 5rem) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.rec-values dt {
+  color: var(--color-muted);
+}
+
+.rec-values dd,
+.rec-values code {
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.rec-url,
+.rec-values dl > div {
+  grid-column: 1 / -1;
+}
+.rec-values dl > div {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.rec-values .rec-headers > div {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 3rem;
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+  align-items: baseline;
+}
+.rec-values .rec-headers dt {
+  color: var(--rec-blue);
+}
+.rec-url,
+.rec-headers dd {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+@container request (max-width: 28rem) {
+  .rec-values .rec-headers > div,
+  .rec-values .rec-pairs > div {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .rec-values .rec-headers > div + div {
+    border-top: 1px solid var(--color-divider);
+    padding-top: 7px;
+  }
+}
+.rec-json-key {
+  color: var(--rec-blue);
+}
+.rec-json-string {
+  color: var(--color-success);
+}
+.rec-json-literal {
+  color: var(--rec-purple);
+}
+/* SideSloth */
+#side {position:relative; container-type:inline-size; background:var(--paper)}
+#side>section {height:100%; min-height:0}
+.head {padding:14px 16px 12px 12px; border-bottom:1px solid var(--line); gap:6px; flex:none}
+h1 {font-size:16px; font-weight:600}
+h2 {font-size:17px; margin:0 0 8px}
+h3 {font-size:13px; margin:0 0 8px; font-weight:600}
+.head .outline {font-size:12px; gap:6px}
+.connection {padding:15px 18px 11px; font-size:12px; color:var(--sub); gap:7px}
+.led {width:7px; height:7px; background:var(--green); border-radius:50%; flex:none}
+.led.off {background:var(--sub)}
+.search {margin:0 17px; border:1px solid var(--line); border-radius:9px; padding:0 10px; color:var(--sub); min-height:36px; font-size:13px}
+.search:focus-within,.composer:focus-within {border-color:var(--sub)}
+.search input {outline:none; color:var(--ink); width:100%}
+#picker {--color-ink:var(--ink);--color-surface:var(--paper);--color-muted:var(--sub);--color-hover:var(--hover);--color-divider:var(--line);--color-action:var(--action);--color-on-action:var(--opp);--color-action-border:var(--edge);--color-raised:var(--soft);--color-warn:var(--warn);--color-error:var(--red);--color-success:var(--green);--font-mono:var(--mono)}
+#picker .head {padding:8px 12px;gap:9px}
+#picker h1 {font-size:15px}
+#picker .connection {padding:9px 12px 0;gap:9px}
+.connection strong {color:var(--ink);font-size:13px}
+#refresh {font-size:12px;min-height:28px;background:var(--soft)}
+#refresh svg {color:var(--rec-blue)}
+#conn {padding:4px 12px 0}
+#picker .search {margin:0;flex-basis:100%;border:0;position:relative}
+#picker .search svg {position:absolute;left:9px;width:14px;z-index:1;pointer-events:none}
+#picker .search input {position:absolute;inset:0;padding:0 10px 0 32px;color:var(--ink);outline-offset:0}
+#picker .search input:focus {outline:1px solid var(--rec-blue)}
+#picker .rec-cells {padding:0;gap:0;min-height:0;border-radius:0;background:none;font-weight:400}
+.rec-cells .clip {min-width:0}
+#picker .rec-pager button {padding:0;min-height:0}
+.rec-pager input {border:1px solid var(--line);height:27px}
+.rec-detail-top .grow {display:flex;gap:5px;align-items:center}
+#picker .rec-detail button {padding:0 6px;min-height:26px;flex:none}
+#picker .rec-detail [role=tab] {min-height:35px;border-radius:0}
+.rec-detail dl,.rec-detail dd {margin:0}
+.rec-detail dd,.rec-detail dt {min-width:0}
+#picker .rec-detail-top .square {padding:0;width:24px}
+#picker .rec-detail-top .square svg {width:14px}
+#picker .rec-detail-top .square[data-dir] svg {transform:rotate(90deg)}
+#picker .rec-detail-top .square[data-dir="-1"] svg {transform:rotate(-90deg)}
+#sharing {padding:11px 12px;gap:8px;flex-wrap:wrap;font-size:12px;border-top:1px solid var(--line)}
+#sharing button {padding:0 3px;min-height:26px}
+#sharing #cite {padding:0 12px;min-height:32px;font-size:13px;gap:6px}
+#sharing #all {color:var(--rec-blue)}
+#sharing .actions {margin-left:auto;justify-content:end;gap:6px;flex-wrap:wrap}
+#sharing #preview {font-weight:400}
+#picker .rec-methods button {gap:5px}
+#picker .rec-pager .row {gap:4px}
+.rec-head .rec-water {display:flex;justify-content:space-between}
+@container recording (max-width:27rem) {.rec-head .rec-water {display:none}}
+#draftText {max-height:48px;overflow:auto;padding:4px 8px;margin:4px 0 0;border-radius:6px;background:var(--soft);font-size:11px}
+#batch {margin-bottom:6px;font-size:12px}
+#batch button {padding-inline:5px}
+#side #previewView {position:absolute;inset:5% 3%;z-index:3;height:auto;border-radius:12px;border:1px solid var(--line);background:var(--paper);box-shadow:0 0 0 100vmax #0003,0 6px 32px var(--shadow)}
+#side {overflow:hidden}
+#side #previewView .head {padding:10px}
+#side #previewView .foot {padding:10px 14px}
+#side #previewView .note {margin-bottom:6px}
+#previewHeading {font-size:14px}
+.center {text-align:center; align-items:center; justify-content:center; padding:24px; gap:8px; color:var(--sub); font-size:13px}
+.center h2 {color:var(--ink); margin:0}
+.center p {max-width:276px; line-height:1.75; margin:0 0 9px}
+.center>svg {width:36px; height:36px; margin-bottom:6px}
+.center button {flex:none}
+kbd {font:12px var(--mono); padding:1px 5px; border:1px solid var(--edge); border-radius:4px; background:var(--soft)}
+.foot {border-top:1px solid var(--line); padding:13px 18px 16px; flex:none; font-size:13px}
+.foot .muted {font-size:12px}
+.foot .note {margin-bottom:10px}
+.note {font-size:12px; line-height:1.6; color:var(--sub); gap:6px}
+.note svg {width:14px}
+.clear {padding:0 5px; font-size:12px; color:var(--sub)}
+#content {padding:16px 18px; font-size:13px}
+.options {display:flex; flex-wrap:wrap; gap:8px 16px; margin:9px 0 14px}
+.options label {gap:6px}
+#bodyMode {font-size:13px; max-width:65%; padding:0 6px}
+#privacy {margin:10px 0 14px; color:var(--sub); font-size:12px; line-height:1.65}
+#privacy.warn {color:var(--warn)}
+#missing {color:var(--warn); margin:6px 0 12px; font-size:12px}
+pre {font:12px/1.65 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2}
+.payload {background:var(--soft); border-radius:9px; padding:12px; margin-top:8px}
+.recipient {margin-bottom:6px; font-size:12px}
+#chat .head {padding-left:16px}
+#chat .head .mark {width:23px; height:23px}
+#chat .head button {font-size:12px}
+#messages {padding:18px; gap:20px}
+#messages .welcome {margin:auto; padding:12px 0 32px}
+.welcome .mark {width:54px; height:54px}
+.welcome button {font-size:13px; padding:5px 11px; color:var(--ink)}
+.composer {margin:8px 14px 14px; padding:10px; border:1px solid var(--edge); border-radius:16px; position:relative; box-shadow:0 2px 6px var(--shadow)}
+textarea {width:100%; resize:none; outline:none!important; padding:7px 5px; line-height:1.65}
+#send {border-radius:50%; min-height:34px; width:34px; padding:0}
+#menu {position:absolute; left:0; bottom:51px; background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:5px; box-shadow:0 6px 24px var(--shadow); z-index:2; width:min(249px,97%)}
+#menu button {width:100%; justify-content:flex-start; gap:11px; text-align:left; font-size:13px; padding:9px}
+#menu small {display:block; margin-top:2px}
+.chip {background:var(--cite); color:var(--brass); border-radius:8px; width:fit-content; max-width:100%; font-size:12px; gap:0}
+.chip button {font-size:12px; min-width:0}
+.chip button:hover:not(:disabled) {background:#846d3b1a}
+#expire {margin:0 15px; border-radius:8px; padding:10px; background:var(--cite); color:var(--brass); font-size:12px; gap:5px}
+#expire button {font-size:12px; text-decoration:underline}
+.bubble {white-space:pre-wrap; word-break:break-word; border-radius:14px; background:var(--soft); align-self:flex-end; max-width:92%; padding:12px 16px; flex:none}
+.bubble details {font-size:12px; color:var(--brass); margin-bottom:6px}
+#toast {position:absolute; z-index:4; width:max-content; max-width:92%; bottom:95px; left:50%; transform:translateX(-50%); background:var(--action); color:var(--opp); border-radius:10px; padding:10px 15px; font-size:13px; box-shadow:0 2px 10px var(--shadow); pointer-events:none}
+@container (width < 386px) {
+  .foot {padding-inline:13px}
+  .foot button.primary {padding:0 11px}
+  .head {padding-inline:8px 12px}
+  .connection {padding-inline:14px}
+}
+@media (max-height:770px) {
+  #stage {height:98dvh}
+  #review {padding-bottom:7px}
+  #gallery {padding-bottom:13px}
+  #gallery header {height:48px}
+  #pictures svg {height:15vh}
+  #overview {height:44px}
+  .foot {padding-block:10px}
+}
+@media (max-height:590px) {
+  #pictures,#overview {display:none}
+  #gallery {padding-bottom:0}
+  #devDetail {top:62px}
+  .head {padding-block:7px}
+  .connection {padding-block:7px}
+  .foot .note {margin-bottom:4px}
+}
+@media (max-width:900px) {
+  #stage {max-width:592px; height:98dvh}
+  #stage #screen,#stage.narrow #screen {display:flex; flex-direction:column}
+  #screen>* {flex:1}
+  #toggle {display:flex}
+  #width,#review .extra,#review .sep,#stage:not(.showSource) #source,#stage.showSource #side {display:none}
+  #review {gap:5px; padding:0 0 8px}
+  #review select {font-size:12px; max-width:134px; padding-inline:5px}
+  #review strong {font-size:14px}
+  #source {border:0}
+  #toggle {font-size:12px; padding:0 6px}
+}
+@media (max-width:555px) {
+  #stage {width:100%; height:100dvh}
+  #review {padding:6px 8px}
+  #screen {border-radius:0; border:0; border-top:1px solid var(--edge)}
+  #review strong {display:none}
+}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">
+<defs>
+  <symbol id="sloth" viewBox="0 0 256 256">
+    <path d="M248 83C248 38 232 22 188 22H129C57 22 8 70 8 137C8 200 54 234 128 234H188C232 234 248 218 248 174Z" fill="#827269" stroke="#2A282D" stroke-width="8"/>
+    <g transform="translate(117 134) rotate(-15) scale(1.17)">
+      <path id="mask" fill="#BCBBBD" d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"/>
+      <use href="#mask" transform="scale(-1 1)"/>
+      <path fill="#FFFDF9" d="M0 -42C-38 -63 -80 -37 -80 1C-68 -5 -62 -16 -48 -18C-30 -21 -17 1 -29 15C-36 24 -49 31 -56 42C-41 52 -22 58 0 58C22 58 41 52 56 42C49 31 36 24 29 15C17 1 30 -21 48 -18C62 -16 68 -5 80 1C80 -37 38 -63 0 -42Z"/>
+      <g fill="#222027"><ellipse cx="-36" cy="5" rx="6.3" ry="7.1"/><ellipse cx="36" cy="5" rx="6.3" ry="7.1"/><path transform="translate(0 7)" d="M-7.5 -.7C-7.5 -5.5 7.5 -5.5 7.5 -.7C7.5 2.2 2.9 5 0 5C-2.9 5 -7.5 2.2 -7.5 -.7Z"/></g>
+      <path transform="translate(0 16)" fill="none" stroke="#222027" stroke-width="4.25" stroke-linecap="round" d="M-19 2C-16 10 -6 11 0 4C6 11 16 10 19 2"/>
+    </g>
+  </symbol>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#658cad"/><stop offset=".63" stop-color="#ffd7b8"/></linearGradient>
+  <linearGradient id="bay" x2="0" y2="1"><stop stop-color="#97d2db"/><stop offset="1" stop-color="#ffebc1"/></linearGradient>
+  <linearGradient id="sand" x2="0" y2="1"><stop stop-color="#f4a16b"/><stop offset="1" stop-color="#782f36"/></linearGradient>
+  <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".76" numOctaves="3" stitchTiles="stitch"/></filter>
+  <path id="pine" d="M0 0l-5 19 2-1-6 13 3-1-6 14h24L6 30l3 1-6-13 2 1z"/>
+  <symbol id="alps" viewBox="0 0 240 180">
+    <path fill="url(#sky)" d="M0 0H240V180H0Z"/><circle cx="162" cy="59" r="23" fill="#fff2cb"/>
+    <path fill="#b6a9b0" d="M0 89L41 60 83 96 166 69 192 82 215 62 240 71V180H0Z"/>
+    <path fill="#405d83" d="M0 110L45 88 56 89 100 34 113 45 118 43 164 95 181 83 240 114V180H0Z"/>
+    <path fill="#ffe2ce" d="M48 98L100 34 113 45 118 43 161 91 132 74 120 56 118 64 104 47 108 68 90 62 80 87 79 72Z"/>
+    <path fill="#293e62" d="M11 143L100 34 91 65 93 71 74 104 109 81 134 118 190 98 240 108V180H0Z"/>
+    <path fill="#627d98" d="M0 101Q85 140 170 111L240 120V180H0Z"/><path d="M0 104Q48 122 101 132L240 85V180H0Z" fill="#273e57"/>
+    <path fill="#132f43" d="M0 114L240 161V180H0Z"/>
+    <g fill="#132f43"><use href="#pine" x="35" y="94"/><use href="#pine" x="60" y="112"/><use href="#pine" x="19" y="109"/><use href="#pine" x="198" y="120"/></g>
+  </symbol>
+  <symbol id="sea" viewBox="0 0 240 180">
+    <path fill="url(#bay)" d="M0 0H240V180H0Z"/><path fill="#fff6e3" d="M0 55Q32 35 53 50Q72 46 80 54L154 57H0Z"/>
+    <path fill="#347f96" d="M0 90H240V180H0Z"/><path fill="#4daea9" d="M0 109L218 92 51 122 187 115 0 168Z"/>
+    <path stroke="#f7f3ce" fill="none" d="M38 131l91-14M62 105l65-4M121 103l72-7M35 142l57-11M67 103L7 107"/>
+    <path fill="#356063" d="M0 73L42 87 62 96 0 109Z"/><path fill="#213f48" d="M240 75L190 76 146 92 125 120 95 136 66 180H240Z"/>
+    <path fill="#799658" d="M240 76L175 78 151 89 128 118 174 101 240 96Z"/>
+    <path fill="#fff4db" d="M166 85L171 40H182L187 85Z"/><path fill="#d45234" d="M167 44V38L176 32 185 38V44M169 54H184V63H169Z"/>
+    <path fill="#263d48" d="M172 40H181V46H172ZM173 72H179V82H173Z"/><path fill="#d77848" d="M240 109Q154 113 131 164L119 180H240Z"/>
+    <path stroke="#295463" fill="none" stroke-width="1.6" d="M67 72q4-2 8 2 4-6 8-5m8-7q4-1 6 2 2-5 6-4"/>
+  </symbol>
+  <symbol id="forest" viewBox="0 0 240 180">
+    <path fill="#eee7c2" d="M0 0H240V180H0Z"/><circle cx="99" cy="52" r="31" fill="#eeb95f"/>
+    <path fill="#abb899" d="M0 45L41 69 76 62 114 80 179 48 198 51 240 32V180H0Z"/>
+    <path fill="#759988" d="M0 60L124 109 240 55V180H0Z"/><path fill="#497969" d="M0 86L74 94 155 106 240 67V180H0Z"/>
+    <path fill="#b9c69b" d="M40 107H220V180H0Z"/><path fill="#fff3bd" d="M88 108L119 108 110 112 127 115 99 118 113 121 66 126 102 119 90 115 106 112Z"/>
+    <path fill="#194e45" d="M0 86L78 116 21 122 0 135ZM240 85L155 118 240 137Z"/>
+    <g fill="#194e45"><use href="#pine" x="54" y="72"/><use href="#pine" x="181" y="73"/><use href="#pine" x="200" y="62"/></g>
+    <path fill="#103932" d="M0 114L95 147 240 115V180H0Z"/>
+    <g fill="#103932" transform="scale(1.9)"><use href="#pine" x="18" y="27"/><use href="#pine" x="34" y="41"/><use href="#pine" x="102" y="38"/><use href="#pine" x="113" y="17"/></g>
+  </symbol>
+  <symbol id="dunes" viewBox="0 0 240 180">
+    <path fill="#efc6a2" d="M0 0H240V180H0Z"/><circle cx="150" cy="62" r="33" fill="#fff4ce"/>
+    <path fill="#dc8866" d="M0 67L70 94 167 77 240 95V180H0Z"/><path fill="#f4b477" d="M0 108Q55 87 97 75Q145 78 240 111V180H0Z"/>
+    <path fill="#b05040" d="M97 75Q89 103 0 123V180H240V111Q154 79 97 75Z"/>
+    <path fill="url(#sand)" d="M0 158Q48 121 215 88L240 97V180H0Z"/><path fill="#883d39" d="M215 88Q184 127 48 180H240V97Z"/>
+    <path fill="#572f35" d="M0 124Q125 145 182 180H0Z"/><path stroke="#8b4e39" stroke-width="2" fill="none" d="M40 51q6-1 8 3 3-5 9-4m3-10q5 0 6 3 3-4 6-3"/>
+  </symbol>
+</defs>
+</svg>
+<div id="stage" class="stack">
+  <header id="review" class="row" role="toolbar" aria-label="交互稿审阅工具">
+    <svg class="mark" aria-hidden="true"><use href="#sloth"/></svg><strong>sidesloth</strong><span class="sep"></span>
+    <b class="extra">引用 DevTools Network</b><span class="muted extra">交互稿 · 仅模拟数据</span>
+    <span class="grow"></span>
+    <button type="button" id="toggle" class="outline">查看 F12</button>
+    <select id="scene" aria-label="演示场景" title="跳转到演示场景，重置本次操作">
+      <option value="entry">入口 · API 按钮</option><option value="pick" selected>请求列表</option><option value="inspect">分栏详情</option><option value="many">分批引用 · 25 条</option>
+      <option value="preview">预览引用</option><option value="chat">带引用的草稿</option>
+      <option value="off">未打开 F12</option><option value="empty">没有请求</option>
+      <option value="expired">引用已失效</option><option value="gone">响应不可用</option>
+    </select>
+    <button type="button" id="width" class="square" title="切换 360 px 窄侧栏" aria-label="切换窄侧栏" aria-pressed="false" data-icon="panel"></button>
+    <button type="button" id="theme" class="square" aria-label="切换明暗主题" title="切换明暗主题" data-icon="moon"></button>
+    <button type="button" id="reset" class="square" aria-label="重置演示" title="重置演示" data-icon="reset"></button>
+  </header>
+  <main id="screen" class="grow">
+    <section id="source" class="stack" aria-label="模拟网页和开发者工具">
+      <div id="address" class="row"><span data-icon="back"></span><span data-icon="forward"></span><span data-icon="reload"></span><div class="url row grow"><span data-icon="sliders"></span><span class="clip">isle.example<span class="muted" id="location"></span></span></div><span data-icon="panel"></span></div>
+      <div id="gallery">
+        <header class="row">
+          <svg viewBox="0 0 34 26" class="mount" fill="currentColor" aria-hidden="true"><path d="M1 22L13 2 20 14 16 21 12 14 7 22ZM18 22L25 9 33 22Z"/><circle cx="26" cy="4" r="3" fill="#e19447"/></svg>
+          <b>山屿</b><span class="muted small mid">风景插画集</span><span class="grow"></span>
+          <small id="page"></small><button type="button" class="outline" id="next">下一页 <span data-icon="right"></span></button>
+        </header>
+        <div id="pictures"></div>
+      </div>
+      <button type="button" id="openDev" class="outline" data-icon="panel">模拟打开 F12</button>
+      <section id="devtools" class="stack grow" aria-label="模拟 DevTools Network">
+        <div class="tabs row"><span data-icon="inspect"></span><span class="mid">Elements</span><span>Console</span><span class="mid">Sources</span><strong>Network</strong><span class="wide">Performance</span><span class="grow"></span><span data-icon="dots"></span><button type="button" id="closeDev" class="square" title="模拟关闭 F12" aria-label="模拟关闭 F12" data-icon="x"></button></div>
+        <div class="devbar row"><i class="rec"></i><button type="button" id="clearLog" class="square" aria-label="清空模拟 Network" title="清空模拟 Network" data-icon="ban"></button><span class="sep"></span><span data-icon="filter"></span><span data-icon="search"></span><span class="sep"></span><i></i> Preserve log <i class="wide"></i><span class="wide">Disable cache</span><span class="grow"></span><span class="pill">All</span><span class="mid">Fetch/XHR</span></div>
+        <div id="overview"></div>
+        <div class="net nethead"><span>Name</span><span>Status</span><span>Type</span><span>Size</span><span>Time</span><span>Waterfall</span></div>
+        <div id="traffic" class="grow"></div>
+        <div id="stats" class="devfoot row"></div>
+        <div id="devDetail" class="stack" hidden><header class="row tabs"><button type="button" class="square" data-icon="x" aria-label="关闭模拟请求详情" id="closeDetail"></button><span>Headers</span><strong>Response</strong></header><pre class="scroll grow" id="response"></pre></div>
+      </section>
+    </section>
+    <aside id="side" class="stack" aria-label="sidesloth 侧栏 · 离线交互稿">
+      <section id="picker" class="stack rec-results">
+        <header class="row head"><button type="button" class="square" id="back" aria-label="返回对话" title="返回对话" data-icon="back"></button><h1 class="grow">DevTools Network</h1></header>
+        <div class="connection row"><strong>https://isle.example</strong><span id="total" class="grow"></span><button type="button" id="refresh" class="outline" data-icon="reload">刷新列表</button></div>
+        <div id="conn" class="muted small row"></div>
+        <div id="pickBody" class="stack grow">
+          <div class="rec-filters">
+            <label class="search picker-search row" data-icon="search"><input id="search" type="search" placeholder="筛选名称或 URL" aria-label="筛选名称或 URL"></label>
+            <section id="filters" class="rec-methods" aria-label="方法"></section>
+            <select id="status" aria-label="状态"><option value="">状态</option><option value="1">1xx</option><option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option><option value="failed">失败</option><option value="incomplete">不完整</option></select>
+          </div>
+          <div id="workspace" class="rec-workspace has-times">
+            <section id="requests" class="rec-list" aria-label="请求时间线"></section>
+            <aside id="detail" class="rec-detail" data-request-detail hidden aria-label="请求详情"></aside>
+          </div>
+          <nav id="pager" class="rec-pager" aria-label="请求分页"></nav>
+          <footer id="sharing" class="row">
+            <div class="row"><strong id="count" aria-live="polite"></strong><button type="button" id="clear">清空</button><button type="button" id="all"></button></div>
+            <div class="row actions"><button type="button" id="preview" data-record-preview><span class="muted">OpenAI / GPT-5</span><span>原文预览</span></button><button type="button" id="cite" class="primary"></button></div>
+          </footer>
+        </div>
+        <div id="empty" class="grow stack center scroll" hidden></div>
+      </section>
+      <section id="previewView" class="stack" role="dialog" aria-modal="true" aria-labelledby="previewHeading" hidden>
+        <header class="row head"><button type="button" id="prev" class="square" data-icon="back" title="返回" aria-label="返回"></button><h1 class="grow" id="previewHeading">预览引用</h1><button type="button" id="edit" class="outline" data-icon="list">重选请求</button></header>
+        <div class="grow scroll" id="content">
+          <h3 id="origin">请求来源</h3>
+          <div id="settings">
+            <p class="muted small">始终包含来源、方法、路径和状态码。</p>
+            <div class="options"><label class="row"><input id="params" type="checkbox">请求参数</label><label class="row"><input id="headers" type="checkbox">部分请求头</label><label class="row"><input id="timing" type="checkbox">耗时</label></div>
+            <label class="row"><span class="grow">响应内容</span><select id="bodyMode"><option value="none">不引用响应</option><option value="schema">只引用 JSON 结构</option><option value="body">引用响应正文</option></select></label>
+            <p id="privacy"></p>
+          </div>
+          <div class="row" id="batch" hidden><button type="button" id="earlier">‹ 上一批</button><span class="grow" id="batchLabel"></span><button type="button" id="later">下一批 ›</button></div>
+          <p id="missing" hidden></p>
+          <div class="row small"><b class="grow">将发给模型的引用原文</b><span class="muted" id="size"></span></div>
+          <pre class="payload" id="payload"></pre>
+        </div>
+        <footer class="foot">
+          <div class="row recipient"><span class="grow muted">发送时的接收方</span><strong>OpenAI / GPT-5</strong></div>
+          <div class="note row" id="scope"></div>
+          <div class="row"><button type="button" id="cancel">取消</button><span class="grow"></span><button type="button" class="primary" id="attach">加入草稿</button></div>
+        </footer>
+      </section>
+      <section id="chat" hidden class="stack">
+        <header class="row head"><svg class="mark" aria-hidden="true"><use href="#sloth"/></svg><h1 class="grow">sidesloth</h1><button type="button" id="new" class="outline" data-icon="plus">新对话</button></header>
+        <div class="stack grow scroll" id="messages"></div>
+        <div class="row" id="expire" hidden><span class="grow">F12 已关闭，引用已失效。问题已保留。</span><button type="button" id="retry">重新选择</button></div>
+        <div class="composer">
+          <div class="row chip" id="chip" hidden><button type="button" id="inspect" data-icon="network"><span id="chipLabel" class="clip"></span></button><button type="button" id="remove" class="square" aria-label="移除引用" title="移除引用" data-icon="x"></button></div>
+          <pre id="draftText" hidden></pre>
+          <textarea id="question" rows="3" placeholder="输入消息…" aria-label="对话草稿"></textarea>
+          <div class="row">
+            <button type="button" id="plus" data-icon="plus" class="square" aria-label="添加上下文" title="添加上下文"></button>
+            <button type="button" id="api" class="square" aria-label="录制或引用 API 请求" aria-controls="menu" aria-expanded="false" title="录制或引用 API 请求">
+              <svg aria-hidden="true" viewBox="0 0 24 24" style="width:21px;height:21px"><path d="m6 5-5 7 5 7m12-14 5 7-5 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>
+            </button>
+            <small>问答</small><span class="grow"></span><small>OpenAI / GPT-5</small><button type="button" id="send" class="primary" aria-label="模拟发送" title="模拟发送，不访问网络" data-icon="send"></button>
+          </div>
+          <section id="menu" aria-label="API 请求来源" hidden>
+            <button type="button" id="record" data-icon="record"><span>录制 API 请求<small>从现在开始，由你或 Agent 操作</small></span></button>
+            <button type="button" id="entry" data-icon="network"><span>引用 DevTools Network<small>本机读取 isle.example 的 F12 日志</small></span></button>
+          </section>
+        </div>
+      </section>
+      <div id="toast" role="status" hidden></div>
+    </aside>
+  </main>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const paths = {
+  back:'M20 12H4m7-7-7 7 7 7',forward:'M4 12h16m-7-7 7 7-7 7',right:'m9 6 6 6-6 6',
+  panel:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2Zm10 0v16',
+  reload:'M20 10a8 8 0 1 0-.6 6M20 4v6h-6',reset:'M4 10a8 8 0 1 1 .6 6M4 4v6h6',
+  moon:'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  search:'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0Zm-2 4.5 5 5',filter:'M3 5h18l-7 8v6l-4 1v-7Z',
+  sliders:'M4 8h3m5 0h8M4 16h8m5 0h3M12 8a2.5 2.5 0 1 0-5 0 2.5 2.5 0 1 0 5 0Zm5 8a2.5 2.5 0 1 0-5 0 2.5 2.5 0 1 0 5 0Z',
+  x:'m6 6 12 12M18 6 6 18',plus:'M5 12h14M12 5v14',send:'M12 20V4m-7 7 7-7 7 7',
+  globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3q-8 9 0 18 8-9 0-18Z',
+  shield:'m12 3 8 3v5q0 6-8 10-8-4-8-10V6Zm-3 9 2 2 4-4',
+  network:'M3 5h7m3 0h5m-12 7h12m-6 7h9M3 5v0m3 7v0m6 7v0',list:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
+  inspect:'M6 19H3V4h18v4m-11 2 11 4-5 2-2 5Z',dots:'M12 5v.3m0 6.5v.3m0 6.5v.3',
+  ban:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM6 18 18 6',record:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'
+};
+function icon(name) {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${['dots','network'].includes(name)?3:1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+}
+document.querySelectorAll('[data-icon]').forEach(el => { el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)); });
+let toastTimer;
+function toast(text) {
+  clearTimeout(toastTimer);
+  $('toast').hidden=false;
+  $('toast').textContent=text;
+  toastTimer=setTimeout(() => $('toast').hidden=true,2600);
+}
+// All traffic, including the response snippets, is fictional and exists only in this page.
+const artworks=['alps','sea','forest','dunes'];
+const names=['雪山初照','海角灯塔','林间薄雾','沙海落日','山巅暮色','南岸来风','松林深处','流沙与月'];
+const example='对比两次图集请求，翻页时变了哪个参数？';
+let page,open,log,snapshot,picked,filter,expanded,attachment,view,editing,serial;
+let current,tabName,listPage,pageSize,batchIndex,reviewRows,batches,readAt;
+const site='https://isle.example';
+const titles={general:'常规',payload:'载荷',headers:'标头',raw:'原文'};
+const rowNo=r=>'R'+(snapshot.indexOf(r)+1);
+const displayStatus=r=>({failed:'失败',incomplete:'不完整'}[r.status]||r.status);
+const timeLabel=ms=>ms>=1000?(ms/1000).toFixed(1)+' s':Math.round(ms)+' ms';
+function request(url,ms,kb,body,options={}) {
+  return {id:++serial,at:Math.round((serial-1)*165+(serial%4)*19),url,path:url.split('?')[0],query:url.split('?')[1]||'',ms,kb,body,method:'GET',status:200,type:'fetch',...options};
+}
+function album(n) {
+  const items=Array.from({length:4},(_,i)=>({id:(n-1)*4+i+1,title:names[(i+n-2+8)%8]}));
+  return request(`/api/gallery?page=${n}&limit=4`,n===1?186:143,4.2,{page:n,total:48,items,has_more:n<12});
+}
+function sample() {
+  return [request('/gallery',52,6,null,{type:'document'}),request('/app.js',78,28,null,{type:'script'}),
+    album(1),request('/api/categories',64,1.6,{tags:['山川','海岸','森林']}),
+    request('/api/favorites?collection=landscape',98,2.3,{ids:[3,6,7]}),
+    request('/alps.webp',127,56,null,{type:'webp'}),request('/coast.webp',83,42,null,{type:'webp'}),
+    request('/api/events',39,.2,null,{type:'xhr',method:'POST',status:204,data:{event:'view',page:1}}),
+    request('/metrics',20,.3,null,{external:true}),album(2),
+    request('/api/recommend?tag=mountain',216,3.8,{items:[{id:27,title:'山巅暮色'}]}),
+    request('/api/collections?sort=new',81,.4,{error:'unavailable'},{status:503}),
+    request('/api/events',51,.3,null,{type:'xhr',method:'POST',status:204,data:{event:'view',page:2}}),
+    request('/api/profile',75,.7,null,{lost:true}),
+    request('/api/gallery/featured?size=8',357,8.2,{count:8}),
+    request('/api/artist?name=Lin',55,1.8,{name:'Lin'}),
+    request('/api/related?item=6',0,0,null,{status:'incomplete'}),
+    request('/api/gallery/featured?size=12',291,12.8,{count:12}),
+    request('/api/categories?locale=zh',67,1.1,{tags:['海岸','山川']}),
+    request('/api/collection/stats',86,.9,{total:48})];
+}
+const eligible=r=>!r.external && ['fetch','xhr'].includes(r.type);
+const selected=()=>snapshot.filter(r=>picked.has(r.id));
+function gallery() {
+  $('page').textContent=`第 ${page} / 12 页`;
+  $('next').firstChild.textContent=page===12?'回到首页 ':'下一页 ';
+  $('location').textContent='/gallery?page='+page;
+  $('pictures').innerHTML=artworks.map((a,i)=>{
+    const k=(i+page-2+8)%8;
+    return `<figure><svg viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#${artworks[k%4]}" width="240" height="180"/><rect width="240" height="180" filter="url(#grain)" opacity=".12"/></svg><figcaption>${names[k]}</figcaption></figure>`;
+  }).join('');
+}
+function drawNetwork() {
+  $('source').classList.toggle('off',!open);
+  $('devDetail').hidden=true;
+  $('overview').innerHTML=log.length ? Array.from({length:5},(_,i)=>`<span style="left:${i*20}%">${i*200} ms</span>`).join(''):'';
+  $('traffic').innerHTML=log.map((r,i)=>{
+    const start=Math.round(i*74/log.length),length=r.ms/11;
+    $('overview').insertAdjacentHTML('beforeend',`<i style="left:${start}%;width:${length}%;top:${40+i%5*11}%"></i>`);
+    const name=r.url.split('/').pop();
+    return `<button type="button" class="net ${r.status>=400?'err':''}" data-net="${r.id}" title="${r.external?'stats.example':'isle.example'}${r.url}"><span><i class="${eligible(r)?'':'resource'}">${['fetch','xhr'].includes(r.type)?'{ }':r.type==='webp'?'▧':'▤'}</i><span class="clip">${name}</span></span><span>${displayStatus(r)}</span><span>${r.type}</span><span>${r.kb} kB</span><span>${r.ms} ms</span><span><b class="timing" style="left:${start}%;width:${length}%"></b></span></button>`;
+  }).join('') || '<div class="stack center"><b>Recording network activity…</b>在模拟网页点「下一页」生成请求。</div>';
+  $('stats').innerHTML=`<span>${log.length} requests</span><span>${log.reduce((n,r)=>n+r.kb,0).toFixed(1)} kB transferred</span><span class="mid">${log.filter(eligible).length} 条同源 Fetch/XHR</span>`;
+}
+$('traffic').onclick=e=>{
+  const r=log.find(r=>r.id===Number(e.target.closest('[data-net]')?.dataset.net));
+  if(!r)return;
+  $('response').textContent=r.url+'\n\n'+(r.body?JSON.stringify(r.body,null,2):r.lost?'Response data is no longer available.':'No response preview.');
+  $('devDetail').hidden=false;
+};
+$('closeDetail').onclick=()=>$('devDetail').hidden=true;
+$('next').onclick=()=>{
+  page=page%12+1;
+  gallery();
+  if(!open)return;
+  log.push(album(page));
+  drawNetwork();
+  $('traffic').scrollTop=$('traffic').scrollHeight;
+  if(view==='picker')toast('模拟网页已翻页，点「刷新列表」读取新请求。');
+};
+function sideOnly(source=false) {
+  $('stage').classList.toggle('showSource',source);
+  $('toggle').textContent=source?'返回侧栏':'查看 F12';
+}
+$('toggle').onclick=()=>sideOnly(!$('stage').classList.contains('showSource'));
+function show(next) {
+  view=next;
+  $('previewView').hidden=view!=='previewView';
+  $('picker').hidden=view==='chat'||(view==='previewView'&&editing);
+  $('chat').hidden=view==='picker'||(view==='previewView'&&!editing);
+  $('chat').inert=$('picker').inert=view==='previewView';
+  $('toast').hidden=true;
+  menu(false);
+  sideOnly();
+  if(view==='picker') $('scene').value=!open?'off':!snapshot.length?'empty':'pick';
+  if(view==='previewView') $('scene').value='preview';
+  if(view==='chat') $('scene').value=attachment?.expired?'expired':attachment?'chat':'entry';
+}
+function resetFilters() {
+  filter=''; expanded=false; current=null; tabName='general'; listPage=1; pageSize=12;
+  $('status').value=$('search').value='';
+  readAt=new Date().toLocaleTimeString('zh-CN',{hour12:false});
+}
+function readList() {
+  const previous=snapshot;
+  readAt=new Date().toLocaleTimeString('zh-CN',{hour12:false});
+  snapshot=log.filter(eligible);
+  picked=new Set(selected().map(r=>r.id));
+  show('picker');
+  renderPicker();
+  const n=snapshot.length-previous.length;
+  if(n>0) {
+    resetFilters();listPage=Math.ceil(snapshot.length/pageSize);renderPicker();$('requests').scrollTop=$('requests').scrollHeight;
+  }
+  toast(n>0?`新增 ${n} 条请求，保留原选择。`:'已刷新，没有新请求。');
+}
+function renderPicker() {
+  const empty=!open||!snapshot.length;
+  $('pickBody').hidden=empty;
+  $('empty').hidden=!empty;
+  $('refresh').disabled=!open;
+  $('total').textContent=open?`${snapshot.length} 个请求`:'';
+  $('conn').innerHTML=open?`<span class="grow">本次读取 ${readAt}</span><span>临时 · 未保存</span><button type="button" class="square" id="info" aria-label="有关临时引用" style="min-height:18px;width:18px">ⓘ</button>`:'DevTools 未连接';
+  if(open)$('info').onclick=()=>toast('仅列出经核验的同源 Fetch/XHR，不持续录制。不会保存到 API 录制历史。');
+  if(!empty) {renderRows();return;}
+  $('requests').replaceChildren();$('detail').replaceChildren();$('pager').replaceChildren();
+  $('empty').innerHTML=!open ? `${icon('panel')}<h2>请先打开开发者工具</h2><p>在当前标签页按 <kbd>F12</kbd>，打开 Network，完成要分析的操作。打开前的请求可能不在列表里。</p><button type="button" class="primary" id="connect">模拟打开 F12</button><button type="button" class="small" id="instead">改用 API 录制</button>` : `${icon('network')}<h2>还没有可引用的请求</h2><p>保持 F12 打开，在网页里翻页或搜索，再刷新列表。只显示当前页同源的 Fetch/XHR。</p><button type="button" id="simulate" class="outline">模拟网页翻页</button>`;
+  if(!open) {
+    $('connect').onclick=connect;
+    $('instead').onclick=record;
+  } else $('simulate').onclick=()=> $('next').click();
+}
+function matches() {
+  const q=$('search').value.trim().toLowerCase(),status=$('status').value;
+  return snapshot.filter(r=>(!filter||r.method===filter)&&String(r.status).startsWith(status)&&(site+r.url).toLowerCase().includes(q));
+}
+function range() {return picked.size?selected():current?[current]:matches()}
+function visible(rows) {return rows.slice((listPage-1)*pageSize,listPage*pageSize)}
+function updateChecks() {
+  const rows=matches(),shown=visible(rows),n=shown.filter(r=>picked.has(r.id)).length;
+  $('pageCheck').checked=!!n&&n===shown.length;
+  $('pageCheck').indeterminate=!!n&&n<shown.length;
+  document.querySelectorAll('[data-check]').forEach(el => { el.checked=picked.has(+el.dataset.check); });
+  $('count').textContent=`已选 ${picked.size} 条`;
+  $('clear').hidden=!picked.size;
+  $('all').textContent=`全选 ${rows.length} 条`;
+  $('all').disabled=!rows.length;
+  $('all').hidden=!!picked.size&&rows.every(r=>picked.has(r.id));
+  $('preview').disabled=$('cite').disabled=!range().length;
+  $('cite').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 16a8 8 0 1 1 4 3l-6 2Z"/></svg>'+(picked.size>20?'分批引用':!picked.size&&current?'引用此请求':'引用到对话');
+}
+function renderRows() {
+  const rows=matches(),shown=visible(rows),pos=(listPage-1)*pageSize;
+  const methods=new Map([['',snapshot.length]]);
+  for(const r of snapshot)methods.set(r.method,(methods.get(r.method)||0)+1);
+  $('filters').innerHTML=[...methods].map(([m,n])=>`<button type="button" data-group="${m}" aria-pressed="${m===filter}">${m||'全部'} <span>${n}</span></button>`).join('');
+  const start=shown[0]?.at||0,span=Math.max(1,...shown.filter(r=>r.ms).map(r=>r.at+r.ms-start));
+  $('workspace').classList.toggle('is-split',!!current);
+  $('workspace').classList.toggle('is-full',!!current&&expanded);
+  $('workspace').classList.toggle('has-times',shown.some(r=>r.ms));
+  const times=shown.some(r=>r.ms);
+  $('requests').style.setProperty('--rec-rows',pageSize);
+  $('requests').innerHTML=`<div class="rec-line rec-head"><label class="rec-check"><input id="pageCheck" type="checkbox" aria-label="全选本页" ${shown.length?'':'disabled'}></label><div class="rec-cells"><span>名称</span><span>方法</span><span>状态</span>${times?`<span style="text-align:right">耗时</span><span class="rec-water"><span>瀑布图</span><span>${timeLabel(span)}</span></span>`:''}</div></div>`+shown.map(r=>{
+    const title=`${rowNo(r)} ${r.method} ${site}${r.url}`;
+    return `<div class="rec-line ${r===current?'is-current':''} ${r.status>=400?'is-error':''}" data-id="${r.id}">
+      <label class="rec-check"><input aria-label="选择 ${title}" type="checkbox" data-check="${r.id}"></label>
+      <button type="button" class="rec-cells" data-open="${r.id}" title="${title}" aria-label="${title}" aria-current="${r===current}">
+        <span class="rec-name"><span class="clip">${r.path.split('/').pop()}<span class="muted">${r.query?'?'+r.query:''}</span></span></span>
+        <span class="rec-method" data-method="${r.method}">${r.method}</span><span class="rec-status" data-status="${String(r.status)[0]}">${displayStatus(r)}</span>
+        ${times?`<span class="muted small" style="text-align:right">${r.ms?timeLabel(r.ms):'—'}</span><span class="rec-water" data-waterfall>${r.ms?`<i style="left:${(r.at-start)*100/span}%;width:${r.ms*100/span}%"></i>`:''}</span>`:''}
+      </button></div>`;
+  }).join('')+(shown.length?'':'<div class="stack center">没有匹配的请求<button type="button" id="resetQuery">清除筛选</button></div>');
+  const pages=Math.ceil(rows.length/pageSize);
+  $('pager').innerHTML=`<span>${rows.length?pos+1:0}–${pos+shown.length} / ${rows.length}</span>
+    <select aria-label="每页条数" id="perPage">${[12,20,50].map(n=>`<option value="${n}" ${pageSize===n?'selected':''}>${n} 条/页</option>`).join('')}</select>
+    ${pages>1?`<span class="grow"></span><button type="button" aria-label="上一页请求" data-page="${listPage-1}" ${listPage===1?'disabled':''}>‹</button>
+      ${Array.from({length:pages},(_,i)=>`<button type="button" class="rec-page" data-page="${i+1}" ${listPage===i+1?'aria-current="page"':''}>${i+1}</button>`).join('')}
+      <button type="button" aria-label="下一页请求" data-page="${listPage+1}" ${listPage===pages?'disabled':''}>›</button>
+      <label class="row"><span>跳至</span><input id="jump" inputmode="numeric" aria-label="跳至页码" value="${listPage}"> / ${pages}</label>`:''}`;
+  $('perPage').onchange=e=>{
+    pageSize=Number(e.target.value);listPage=Math.floor((current?rows.indexOf(current):pos)/pageSize)+1;
+    renderRows();$('requests').scrollTop=0;
+  };
+  if($('jump')) {
+    $('jump').onfocus=e=>e.target.select();
+    $('jump').onblur=e=>{
+      const n=Number(e.target.value);
+      if(Number.isInteger(n)&&n>0&&n<=pages&&n!==listPage)move(n);
+      else e.target.value=listPage;
+    };
+    $('jump').onkeydown=e=>{
+      if(e.key==='Escape'){e.stopPropagation();e.target.value=listPage}
+      if(['Enter','Escape'].includes(e.key))e.target.blur();
+    };
+  }
+  renderDetail();updateChecks();
+}
+function move(n) {
+  listPage=n;
+  if(current)current=visible(matches())[0];
+  renderRows();$('requests').scrollTop=0;
+}
+$('pager').onclick=e=>{if(e.target.dataset.page)move(+e.target.dataset.page)};
+function check(rows,on) {
+  for(const r of rows)on?picked.add(r.id):picked.delete(r.id);
+  updateChecks();
+}
+$('workspace').onchange=e=>{
+  if(e.target.id==='pageCheck')check(visible(matches()),e.target.checked);
+  else if(e.target.dataset.check)check(snapshot.filter(r=>r.id===+e.target.dataset.check),e.target.checked);
+};
+function openRow(r) {
+  if(!r)return;
+  current=r;listPage=Math.floor(matches().indexOf(r)/pageSize)+1;renderRows();
+  document.querySelector(`[data-open="${r.id}"]`)?.scrollIntoView({block:'nearest'});
+  $('closeRow').focus({preventScroll:true});
+  $('scene').value='inspect';
+}
+function closeDetail() {
+  const id=current?.id;
+  current=null;expanded=false;tabName='general';renderRows();$('scene').value='pick';
+  document.querySelector(`[data-open="${id}"]`)?.focus();
+}
+$('requests').onclick=e=>{
+  if(e.target.id==='resetQuery'){resetFilters();renderRows();return}
+  const id=e.target.closest('[data-open]')?.dataset.open;
+  if(id)openRow(snapshot.find(r=>r.id===+id));
+};
+$('requests').onmouseover=e=>{
+  const id=e.target.closest('[data-id]')?.dataset.id;
+  document.querySelectorAll('[data-net]').forEach(el => { el.classList.toggle('focused',el.dataset.net===id); });
+};
+$('requests').onmouseleave=()=>document.querySelector('.focused')?.classList.remove('focused');
+function applyFilters() {
+  listPage=1;current=null;expanded=false;tabName='general';renderRows();$('requests').scrollTop=0;
+  $('scene').value='pick';
+}
+$('filters').onclick=e=>{
+  const b=e.target.closest('[data-group]');if(!b)return;
+  filter=b.dataset.group;applyFilters();document.querySelector(`[data-group="${filter}"]`).focus();
+};
+$('status').onchange=$('search').oninput=applyFilters;
+$('all').onclick=()=>check(matches(),true);
+$('clear').onclick=()=>{picked.clear();updateChecks()};
+$('refresh').onclick=readList;
+function dataFor(r) {
+  return {origin:site,method:r.method,path:r.path,status:r.status,query:r.query?'?'+r.query:undefined,body:r.data,at:r.at-snapshot[0].at,durationMs:r.ms||undefined,requestHeaders:[['Accept','application/json']],responseHeaders:r.body?[['Content-Type','application/json; charset=utf-8']]:[]};
+}
+function comparison(r) {
+  const prev=snapshot.slice(0,snapshot.indexOf(r)).reverse().find(x=>x.method===r.method&&x.path===r.path);
+  if(prev) {
+    const q=new URLSearchParams(prev.query),diff=[];
+    for(const [key,val] of new URLSearchParams(r.query))if(q.has(key)&&q.get(key)!==val)diff.push(`URL 参数 · ${key}: ${q.get(key)} → ${val}`);
+    for(const [key,val] of Object.entries(r.data||{}))if(prev.data?.[key]!=null&&prev.data[key]!==val)diff.push(`请求体 · ${key}: ${prev.data[key]} → ${val}`);
+    if(diff.length)return diff.join('\n');
+  }
+  return '没有可确认的参数变化。仅比较两次请求中都能解析的参数。';
+}
+function renderDetail() {
+  const r=current,detail=$('detail');detail.hidden=!r;detail.replaceChildren();
+  if(!r)return;
+  const rows=matches(),pos=rows.indexOf(r),data=dataFor(r);
+  const group=(title,body)=>`<details open><summary>${title}</summary><div class="rec-values">${body}</div></details>`;
+  const pairs=(entries,cls)=>entries.length?`<dl class="${cls}">${entries.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`:'<span class="muted">空</span>';
+  const raw=JSON.stringify(data,null,2);
+  let content;
+  if(tabName==='general')content=group('常规',`<dl><dt class="rec-url">请求 URL</dt><dd class="rec-url">${site}${r.url}</dd><dt>方法</dt><dd>${r.method}</dd><dt>状态</dt><dd>${displayStatus(r)}</dd><dt>起始时间</dt><dd>+${data.at.toFixed(1)} ms</dd><dt>耗时</dt><dd>${r.ms?r.ms.toFixed(1)+' ms':'未知'}</dd><dt>声明长度</dt><dd>未知</dd></dl><span class="muted">DevTools Network · 临时引用</span>`)+group('与同接口上一次请求的参数差异',`<span class="muted">${comparison(r)}</span>`);
+  if(tabName==='payload')content=group('URL 参数',pairs([...new URLSearchParams(r.query)],'rec-pairs'))+group('请求体',r.data?`<pre>${JSON.stringify(r.data,null,2)}</pre>`:'空');
+  if(tabName==='headers')content=group('请求头',pairs(data.requestHeaders,'rec-headers'))+group('响应头',pairs(data.responseHeaders,'rec-headers'))+'<p class="muted" style="padding:10px">仅显示允许引用的标头。</p>';
+  if(tabName==='raw')content='<pre id="raw" style="padding:12px"></pre>';
+  detail.innerHTML=`<div class="rec-detail-top">
+    <button type="button" id="closeRow" class="square" aria-label="关闭详情">${icon('x')}</button>
+    <input data-detail-check type="checkbox" data-check="${r.id}" aria-label="选择当前请求" ${picked.has(r.id)?'checked':''}>
+    <span class="grow"><span class="rec-method" data-method="${r.method}">${r.method}</span><span class="clip">${rowNo(r)} ${r.path.split('/').pop()}</span></span>
+    <button type="button" class="square" data-dir="-1" aria-label="上一条请求" ${pos===0?'disabled':''}>${icon('right')}</button>
+    <button type="button" class="square" data-dir="1" aria-label="下一条请求" ${pos===rows.length-1?'disabled':''}>${icon('right')}</button>
+    <button type="button" data-detail-expand id="expandRow" aria-label="${expanded?'恢复分栏':'展开详情'}" class="square">${expanded?'↙':'⛶'}</button>
+    </div><div class="rec-detail-tabs"><div role="tablist">${Object.entries(titles).map(([key,label])=>`<button type="button" role="tab" tabindex="${tabName===key?0:-1}" aria-selected="${key===tabName}" data-tab="${key}">${label}</button>`).join('')}</div>
+    <button type="button" id="copy" aria-label="复制请求原文" title="复制请求原文"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 8H20V20H8ZM5 15H3V3H15V5"/></svg></button></div>
+    <div class="rec-detail-data" role="tabpanel" tabindex="0">${content}</div>`;
+  if($('raw'))for(const token of raw.split(/("[^"\n]*"(?=:)|"[^"\n]*"|\b\d+\b)/g)) {
+    const span=document.createElement('span');span.textContent=token;
+    span.className=token.startsWith('"')?(raw.includes(token+':')?'rec-json-key':'rec-json-string'):'rec-json-literal';
+    $('raw').append(span);
+  }
+  $('copy').onclick=async()=>{
+    try{await navigator.clipboard.writeText(raw);if(r===current)toast('已复制请求原文')}
+    catch{if(r===current)toast('复制不可用，请在原文页签中手动选择。')}
+  };
+  $('closeRow').onclick=closeDetail;
+  $('expandRow').onclick=()=>{expanded=!expanded;renderRows();$('expandRow').focus()};
+}
+function changeTab(key) {
+  tabName=key;renderDetail();document.querySelector(`[data-tab="${key}"]`).focus();
+}
+$('detail').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.dir){const rows=matches();openRow(rows[rows.indexOf(current)+Number(b.dataset.dir)])}
+  if(b.dataset.tab)changeTab(b.dataset.tab);
+};
+$('detail').onkeydown=e=>{
+  if(e.target.getAttribute('role')==='tabpanel')return;
+  if(['ArrowUp','ArrowDown'].includes(e.key)) {
+    e.preventDefault();const rows=matches();openRow(rows[rows.indexOf(current)+(e.key==='ArrowUp'?-1:1)]);
+  }
+  if(!e.target.dataset.tab)return;
+  const keys=Object.keys(titles),n=keys.indexOf(tabName);
+  const to={Home:0,End:3,ArrowLeft:(n+3)%4,ArrowRight:(n+1)%4}[e.key];
+  if(to!==undefined){e.preventDefault();changeTab(keys[to])}
+};
+function options() {
+  return {params:$('params').checked,headers:$('headers').checked,timing:$('timing').checked,mode:$('bodyMode').value};
+}
+function applyOptions(o={}) {
+  for(const key of ['params','headers','timing'])$(key).checked=!!o[key];
+  $('bodyMode').value=o.mode||'none';
+}
+function shape(x) {
+  if(Array.isArray(x))return x.length?[shape(x[0])]:[];
+  if(x && typeof x==='object')return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,shape(v)]));
+  return typeof x;
+}
+function evidence(r) {
+  const o=options(),d=dataFor(r);
+  const line={origin:d.origin,method:r.method,path:r.path,status:r.status};
+  if(o.params){line.query=d.query;line.body=d.body}
+  if(o.headers){line.requestHeaders=d.requestHeaders;line.responseHeaders=d.responseHeaders}
+  if(o.timing)line.durationMs=d.durationMs;
+  if(r.body&&o.mode==='body')line.response=r.body;
+  if(r.body&&o.mode==='schema')line.responseShape=shape(r.body);
+  return `${rowNo(r)} ${JSON.stringify(line).replaceAll('<','\\u003c')}`;
+}
+const payload=rows=>rows.map(evidence).join('\n');
+function needsReplace(rows) {
+  return attachment&&!attachment.expired&&(attachment.text!==payload(rows)||JSON.stringify(attachment.options)!==JSON.stringify(options()));
+}
+function attachRows(rows) {
+  attachment={ids:rows.map(r=>r.id),numbers:rows.map(rowNo).join('、'),options:options(),text:payload(rows)};
+  reviewRows=[];batches=[];chat();$('question').focus();
+}
+function updatePreview() {
+  const o=options(),rows=batches[batchIndex],text=payload(rows);
+  const missing=rows.filter(r=>!r.body).map(rowNo);
+  $('origin').textContent=`isle.example · ${reviewRows.length} 条网络请求`;
+  $('batch').hidden=batches.length<=1;
+  $('batchLabel').textContent=`第 ${batchIndex+1} / ${batches.length} 批 · ${rows.length} 条`;
+  $('earlier').disabled=batchIndex===0;$('later').disabled=batchIndex===batches.length-1;
+  $('privacy').classList.toggle('warn',o.mode==='body'||o.params);
+  const responseNote=o.mode==='schema'?'在本机提取字段名和类型，不附响应值。':o.mode==='body'?'响应原文可能涉及个人信息。':'';
+  $('privacy').textContent=responseNote+(o.params?'参数可能含凭据，请核对原文。':'默认不含参数。分析翻页时，请勾选「请求参数」。');
+  $('missing').hidden=!missing.length||o.mode==='none';
+  $('missing').textContent=`${missing.join('、')} 无正文或响应已失效，仅引用请求信息。`;
+  $('payload').textContent=text;
+  $('size').textContent=`${text.length.toLocaleString('en-US')} / 8,192 字符`;
+  $('attach').disabled=text.length>8192;
+  $('attach').textContent=needsReplace(rows)?'替换引用':batches.length>1?'引用本批':`引用到对话 (${rows.length})`;
+  $('scope').textContent=text.length>8192?`${rowNo(rows[0])} 超限，请减少字段。`:needsReplace(rows)?'将替换草稿中已有的引用。':batches.length>1?'只将当前一批加入草稿，不自动发送其余请求。':'只加入草稿，不会自动发送。';
+}
+function planBatches(){
+  batches=[];batchIndex=0;
+  let length=0;
+  for(const row of reviewRows) {
+    const n=evidence(row).length;
+    if(!batches.length||batches.at(-1).length===20||length+1+n>8192){batches.push([]);length=0}
+    length+=n+(length?1:0);batches.at(-1).push(row);
+  }
+  updatePreview();
+}
+function preview(fromChat=false) {
+  editing=fromChat;reviewRows=range();
+  if(!reviewRows.length)return;
+  show('previewView');
+  $('previewHeading').textContent=editing?'预览并选择':'请求原文预览';
+  $('content').scrollTop=0;planBatches();$('prev').focus();
+}
+$('settings').onchange=planBatches;
+$('earlier').onclick=()=>{batchIndex--;updatePreview()};
+$('later').onclick=()=>{batchIndex++;updatePreview()};
+$('preview').onclick=()=>preview();
+$('cite').onclick=()=>{
+  const rows=range(),o=options();
+  if((picked.size||current)&&rows.length<=20&&!o.params&&!o.headers&&!o.timing&&o.mode==='none'&&payload(rows).length<=8192&&!needsReplace(rows))attachRows(rows);
+  else preview();
+};
+$('prev').onclick=$('cancel').onclick=()=>{
+  if(editing)chat();
+  else {show('picker');$('preview').focus()}
+};
+$('edit').onclick=()=>{show('picker');renderPicker()};
+$('attach').onclick=()=>attachRows(batches[batchIndex]);
+function menu(visible) {
+  $('menu').hidden=!visible;
+  $('api').setAttribute('aria-expanded',String(visible));
+  if(visible)$('record').focus();
+}
+function updateSend() {
+  $('send').disabled=!!attachment?.expired||!$('question').value.trim();
+}
+function chat() {
+  show('chat');
+  $('chip').hidden=!attachment;
+  $('draftText').hidden=!attachment?.text;
+  $('draftText').textContent=attachment?.text||'';
+  $('expire').hidden=!attachment?.expired;
+  $('inspect').disabled=!!attachment?.expired;
+  $('chipLabel').textContent=attachment?.expired?'Network · 已失效':`Network · 临时 · ${attachment?.numbers||""} · 预览并选择`;
+  updateSend();
+}
+function startPicker(inspect=false) {
+  resetFilters();
+  snapshot=log.filter(eligible);
+  picked=new Set(attachment?.expired?[]:attachment?.ids);
+  applyOptions(attachment?.options);
+  show('picker');renderPicker();$('requests').scrollTop=0;
+  if(inspect&&picked.size)preview(true);
+}
+function welcome() {
+  $('messages').innerHTML=`<div class="stack center welcome"><svg class="mark" aria-hidden="true"><use href="#sloth"/></svg><h2>想了解哪些请求？</h2><button type="button" id="suggest" class="outline">对比两次请求的分页参数</button><button type="button" id="suggest2" class="outline">帮我找出失败的接口</button></div>`;
+  $('suggest').onclick=()=>fill(example);
+  $('suggest2').onclick=()=>fill('帮我找出失败的接口，解释状态码的含义。');
+}
+function fill(value) {$('question').value=value;updateSend();$('question').focus()}
+$('back').onclick=chat;
+$('plus').onclick=()=>toast('「＋」仍用于添加网页、截图和文件。');
+$('api').onclick=()=>menu($('menu').hidden);
+$('menu').onkeydown=e=>{
+  if(!['ArrowDown','ArrowUp'].includes(e.key))return;
+  e.preventDefault();
+  (e.target===$('record')?$('entry'):$('record')).focus();
+};
+$('entry').onclick=$('retry').onclick=()=>startPicker();
+$('inspect').onclick=()=>startPicker(true);
+$('remove').onclick=()=>{attachment=null;chat()};
+$('question').oninput=updateSend;
+$('new').onclick=()=>{attachment=null;welcome();chat();fill('')};
+$('send').onclick=()=>{
+  if($('send').disabled)return;
+  $('messages').querySelector('.welcome')?.remove();
+  const bubble=document.createElement('div');bubble.className='bubble';
+  if(attachment) {
+    const details=document.createElement('details'), summary=document.createElement('summary'), original=document.createElement('pre');
+    summary.textContent=`Network · ${attachment.ids.length} 条请求`;
+    original.textContent=attachment.text;
+    details.append(summary,original);bubble.append(details);
+  }
+  bubble.append(document.createTextNode($('question').value));
+  const note=document.createElement('small');note.textContent='已模拟发送至 OpenAI / GPT-5。没有访问网络。';
+  $('messages').append(bubble,note);attachment=null;chat();fill('');
+  $('messages').scrollTop=$('messages').scrollHeight;
+};
+function record() {chat();toast('这里转入现有的 API 录制流程。交互稿不会开始录制。')}
+$('record').onclick=record;
+document.addEventListener('click',e=>{if(!e.target.closest('#menu,#api,#scene'))menu(false)});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(!$('menu').hidden){menu(false);$('api').focus()}
+  else if(view==='previewView')$('prev').click();
+  else if(view==='picker'&&current)closeDetail();
+  else if(!$('devDetail').hidden)$('devDetail').hidden=true;
+  else if(view==='picker')chat();
+});
+function invalidate(closed) {
+  open=!closed;reviewRows=[];batches=[];$('detail').replaceChildren();
+  log=[];snapshot=[];picked.clear();resetFilters();applyOptions();
+  $('payload').replaceChildren();$('response').replaceChildren();$('requests').replaceChildren();
+  if(attachment)attachment={expired:true};
+  drawNetwork();
+  if(attachment||view==='chat')chat();
+  else {show('picker');renderPicker()}
+  if(!closed&&attachment)$('expire').firstElementChild.textContent='Network 已清空，引用已失效。问题已保留。';
+  else $('expire').firstElementChild.textContent='F12 已关闭，引用已失效。问题已保留。';
+}
+function connect() {
+  open=true;drawNetwork();sideOnly();
+  if(view==='picker'){show('picker');renderPicker()}
+}
+$('closeDev').onclick=()=>invalidate(true);
+$('clearLog').onclick=()=>invalidate(false);
+$('openDev').onclick=connect;
+function scene(name) {
+  open=true;serial=0;page=2;log=sample();snapshot=log.filter(eligible);attachment=null;
+  if(name==='many') {
+    for(let n=3;n<=12;n++)log.push(album(n));
+    snapshot=log.filter(eligible);
+  }
+  resetFilters();applyOptions({params:['preview','chat','expired'].includes(name)});
+  picked=new Set(snapshot.filter(r=>r.path==='/api/gallery').map(r=>r.id));
+  $('question').value=example;
+  gallery();drawNetwork();welcome();
+  $('traffic').scrollTop=0;
+  show('picker');renderPicker();$('requests').scrollTop=0;
+  if(name==='pick'||name==='inspect') {picked.clear();renderRows()}
+  if(name==='inspect')openRow(snapshot[0]);
+  if(name==='many') {picked=new Set(snapshot.map(r=>r.id));renderRows();$('scene').value='many'}
+  if(name==='entry') {picked.clear();chat();menu(true)}
+  if(name==='off'||name==='empty')invalidate(name==='off');
+  if(name==='preview')preview();
+  if(name==='gone') {
+    picked=new Set(snapshot.filter(r=>r.lost).map(r=>r.id));applyOptions({mode:'schema'});
+    renderPicker();preview();$('scene').value='gone';
+  }
+  if(name==='chat'||name==='expired') {
+    attachRows(selected());
+    if(name==='expired')invalidate(true);
+  }
+}
+$('scene').onchange=e=>scene(e.target.value);
+$('width').onclick=()=> $('width').setAttribute('aria-pressed',String($('stage').classList.toggle('narrow')));
+$('theme').onclick=()=>{
+  const dark=document.documentElement.classList.toggle('dark');
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  $('theme').innerHTML=icon(dark?'sun':'moon');
+};
+$('reset').onclick=()=>scene('pick');
+scene('pick');
+</script>
+</body>
+</html>
