@@ -65,9 +65,11 @@ test("the models page keeps key tails, addresses and help text readable", async 
   // The masked key stays inside its own column instead of running into the status.
   const tail = options.locator(".key .ktail");
   expect(await tail.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-  // An empty result column leaves its room to the address.
-  const lane = await options.locator('[data-lane="chat"] .url').boundingBox();
-  expect(lane?.width).toBeGreaterThan(200);
+  // Per-API addresses stay readable inside the advanced section.
+  await options.locator('[data-sec="connection"] summary').click();
+  const address = options.getByLabel("Chat Completions address");
+  await expect(address).toHaveValue(url);
+  expect((await address.boundingBox())?.width).toBeGreaterThan(200);
   // The help text is not squeezed to the width of the select above it.
   const help = await options.locator(".defaults .say").boundingBox();
   expect(help?.width).toBeGreaterThan(420);
@@ -110,7 +112,9 @@ providerTest(
     expect(probes.map((p) => p.protocol).sort()).toEqual(["anthropic", "chat"]);
     expect(probes.find((p) => p.protocol === "anthropic")?.model).toBe("claude-e2e");
     for (const probe of probes) probe.replay();
-    await options.locator("[data-adopt]").click();
+    await expect(options.locator('[data-lane="anthropic"] .res.ok')).toBeVisible();
+    await expect(options.getByRole("radio", { name: /Chat Completions/ })).toBeChecked();
+    await expect(options.locator("[data-lanes-foot]")).toContainText("Chat Completions");
 
     await options.locator("[data-fetch]").first().click();
     await options.getByRole("button", { name: /^All/ }).click();
@@ -128,10 +132,8 @@ providerTest(
     const local = (
       saved.providers as { providers: { id: string; name: string; endpoints: object }[] }
     ).providers.find((p) => p.name === "Local");
-    expect(local?.endpoints).toEqual({
-      chat: provider.baseURL,
-      anthropic: provider.baseURL,
-    });
+    // Anthropic answered, but detection alone must not configure it.
+    expect(local?.endpoints).toEqual({ chat: provider.baseURL });
     await expect
       .poll(async () => {
         const status = await options.evaluate(() => chrome.storage.local.get("provider-status"));

@@ -321,8 +321,33 @@ test("a new provider can be saved once it has a name and an address", async () =
   });
 });
 
-test("detection results are adopted into the draft; api.openai.com defaults to Responses", async () => {
+const radio = (protocol: string) =>
+  $<HTMLInputElement>(`[data-lane="${protocol}"] input[type="radio"]`);
+
+test("API types are selectable before entering an address, without detection or permission", async () => {
   await seed([]);
+  await mount();
+  await click($("[data-add-provider]"));
+  expect(radio("chat").checked).toBe(true);
+  expect($('[aria-label="options_probe"]').closest("details")?.open).toBe(false);
+  await click(radio("gemini"));
+  await type($<HTMLInputElement>(".pname"), "Gateway");
+  await type($<HTMLInputElement>('[aria-label="options_url"]'), "https://gateway.test/v1");
+  await click(radio("anthropic"));
+  expect(radio("anthropic").checked).toBe(true);
+  expect(detect).not.toHaveBeenCalled();
+  expect(fakeBrowser.permissions.request).not.toHaveBeenCalled();
+  await click($("[data-save]"));
+  expect((await stored<ProviderSettings>(PROVIDERS_KEY)).providers[0]).toMatchObject({
+    protocol: "anthropic",
+    endpoints: { gemini: "https://gateway.test/v1beta", anthropic: "https://gateway.test/v1" },
+  });
+});
+
+test("detection suggests Responses for OpenAI but only selecting changes the draft", async () => {
+  const openai = provider(P1, "OpenAI", []);
+  openai.endpoints = { chat: "https://api.openai.com/v1" };
+  await seed([openai]);
   vi.mocked(detect).mockResolvedValue([
     { protocol: "chat", endpoint: "https://api.openai.com/v1", model: "gpt-5", ms: 300 },
     { protocol: "responses", endpoint: "https://api.openai.com/v1", model: "gpt-5", ms: 280 },
@@ -334,18 +359,83 @@ test("detection results are adopted into the draft; api.openai.com defaults to R
     },
   ]);
   await mount();
-  await click($("[data-add-provider]"));
-  await type($<HTMLInputElement>(".pname"), "OpenAI");
-  await type($<HTMLInputElement>('[aria-label="options_url"]'), "https://api.openai.com");
-
   await click($("[data-detect]"));
-  expect(vi.mocked(detect).mock.calls[0]?.[0].url).toBe("https://api.openai.com");
   expect($('[data-lane="anthropic"] .res.bad').textContent).toContain("404 Not Found");
-  await click($("[data-adopt]"));
+  expect($("[data-lanes-foot]").textContent).toContain("options_protocol_responses");
+  expect(radio("chat").checked).toBe(true);
+  expect(savebar()).toBeNull();
+  expect(root.querySelector("[data-adopt]")).toBeNull();
+  await click(radio("responses"));
   await click($("[data-save]"));
   expect((await stored<ProviderSettings>(PROVIDERS_KEY)).providers[0]).toMatchObject({
     protocol: "responses",
     endpoints: { chat: "https://api.openai.com/v1", responses: "https://api.openai.com/v1" },
+  });
+});
+
+test("reselecting the current API uses its successful /v1 retry and keeps model overrides", async () => {
+  const p = provider(P1, "One", [model("m", { prefs: { ...defaultPrefs(), protocol: "gemini" } })]);
+  p.endpoints = { chat: "https://one.test/gateway", gemini: "https://other.test/custom" };
+  await seed([p]);
+  const endpoint = "https://one.test/gateway/v1";
+  vi.mocked(detect).mockResolvedValue([
+    { protocol: "chat", endpoint, model: "m", ms: 20 },
+    { protocol: "responses", endpoint, model: "m", ms: 10 },
+  ]);
+  await mount();
+  await click($("[data-detect]"));
+  expect(savebar()).toBeNull();
+  expect($('[data-lane="chat"]').textContent).toContain("options_detect_retry");
+  await click(radio("chat"));
+  expect($<HTMLInputElement>('[aria-label="options_url"]').value).toBe(endpoint);
+  expect($('[data-lane="chat"]').textContent).not.toContain("options_detect_retry");
+  await click($("[data-save]"));
+  const saved = (await stored<ProviderSettings>(PROVIDERS_KEY)).providers[0];
+  expect(saved?.endpoints).toEqual({ ...p.endpoints, chat: endpoint });
+  expect(saved?.models[0]?.prefs.protocol).toBe("gemini");
+});
+
+test("a manual API address wins over a late detection and survives switching types", async () => {
+  await seed([provider(P1, "One", [model("m")])]);
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof detect>>>();
+  vi.mocked(detect).mockReturnValue(pending.promise);
+  await mount();
+  await click($("[data-detect]"));
+  await click($('[data-sec="connection"] summary'));
+  const manual = "https://manual.test/route";
+  await type(
+    $<HTMLInputElement>('[aria-label="options_lane_url options_protocol_responses"]'),
+    manual,
+  );
+  pending.resolve([{ protocol: "responses", endpoint: "https://one.test/v1", model: "m", ms: 50 }]);
+  await settle();
+  expect(root.querySelector("[data-lanes-foot]")).toBeNull();
+  await click(radio("responses"));
+  expect($<HTMLInputElement>('[aria-label="options_url"]').value).toBe(manual);
+  await click(radio("chat"));
+  await click(radio("responses"));
+  await click($("[data-save]"));
+  expect((await stored<ProviderSettings>(PROVIDERS_KEY)).providers[0]?.endpoints).toEqual({
+    chat: "https://one.test/v1",
+    responses: manual,
+  });
+});
+
+test("switching to a different configured base drops suggestions from the previous one", async () => {
+  const p = provider(P1, "One", []);
+  p.endpoints.anthropic = "https://two.test/v1";
+  await seed([p]);
+  vi.mocked(detect).mockResolvedValue([
+    { protocol: "responses", endpoint: "https://one.test/v1", model: "m", ms: 10 },
+  ]);
+  await mount();
+  await click($("[data-detect]"));
+  await click(radio("anthropic"));
+  await click(radio("responses"));
+  await click($("[data-save]"));
+  expect((await stored<ProviderSettings>(PROVIDERS_KEY)).providers[0]?.endpoints).toEqual({
+    ...p.endpoints,
+    responses: "https://two.test/v1",
   });
 });
 
