@@ -2,13 +2,14 @@ import type { JSX } from "@solidjs/web";
 import { type Component, createSignal, createUniqueId, onSettled, Show } from "solid-js";
 import { Icon } from "./Icon";
 
-export type MenuControls = { open(byKeyboard: boolean): void };
+export type MenuControls = { open(byKeyboard: boolean): void; focus(): void };
 type Close = (restoreFocus?: boolean) => void;
 
 /** Keep placement, dismissal and focus ownership identical in the toolbar and settings. */
 export const Popup: Component<{
   id?: string;
-  kind: "mode" | "model" | "language" | "quick";
+  kind: "mode" | "model" | "language" | "quick" | "record";
+  onOpen?: () => void;
   label: string;
   buttonLabel?: string;
   title?: string;
@@ -22,6 +23,7 @@ export const Popup: Component<{
   let button!: HTMLButtonElement;
   let keyboard = false;
   const show = (byKeyboard: boolean) => {
+    props.onOpen?.();
     keyboard = byKeyboard;
     setOpen(true);
   };
@@ -30,7 +32,7 @@ export const Popup: Component<{
     if (restore) button.focus({ preventScroll: true });
   };
   onSettled(() => {
-    props.controls?.({ open: show });
+    props.controls?.({ open: show, focus: () => button.focus() });
   });
   const role = () => (props.kind === "model" ? "dialog" : "menu");
   const Surface: Component = () => {
@@ -124,11 +126,14 @@ export const Popup: Component<{
         class={
           props.id
             ? "inp field-trigger"
-            : props.kind === "quick"
-              ? "quick-action min-w-0 shrink"
-              : "model-trigger"
+            : props.kind === "record"
+              ? "group relative icon-btn size-8 rounded-full aria-expanded:bg-hover"
+              : props.kind === "quick"
+                ? "quick-action min-w-0 shrink"
+                : "model-trigger"
         }
         data-model-menu={!props.id && props.kind === "model" ? "" : undefined}
+        data-record={props.kind === "record" ? "" : undefined}
         data-mode-menu={props.kind === "mode" ? "" : undefined}
         id={props.id}
         aria-label={props.buttonLabel}
@@ -146,7 +151,9 @@ export const Popup: Component<{
         }}
       >
         {props.trigger}
-        <Icon name="down" size={14} />
+        <Show when={props.kind !== "record"}>
+          <Icon name="down" size={14} />
+        </Show>
       </button>
       <Show when={open()}>
         <Surface />

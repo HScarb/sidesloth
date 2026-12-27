@@ -87,6 +87,7 @@ async function cycles(panel: Page, page: Page, worker: Worker) {
     }, page.url());
     await expect.poll(() => panelValues(panel, "[data-record]")).toHaveLength(1);
     await clickPanel(panel, "[data-record]");
+    await clickPanel(panel, "[data-record-new]");
     await expect.poll(() => panelValues(panel, "[data-reload]:checked")).toHaveLength(1);
     await clickPanel(panel, "[data-preset=detailed]");
     await clickPanel(panel, "[data-reload]");
@@ -222,6 +223,7 @@ async function session(mode: Mode | "cycles") {
     }
     if (mode !== "off") {
       await panel.locator("[data-record]").click();
+      await panel.locator("[data-record-new]").click();
       if (mode === "agent") await panel.locator("[data-record-agent]").click();
       await panel.locator("[data-reload]").uncheck();
       await panel.locator("[data-record-start]").click();

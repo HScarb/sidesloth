@@ -9,15 +9,18 @@ import {
   Show,
   Switch,
 } from "solid-js";
+import type { NetworkRow } from "../../network/snapshot";
 import { changes } from "../../recording/report";
 import { evidenceLine } from "../../recording/share";
 import type { Field, Row } from "../../recording/timeline";
 import { Icon } from "../Icon";
 import { msg } from "../i18n";
-import type { Result } from "./client";
 import { DetailList } from "./DetailList";
 import { isJsonContainer, JsonTree } from "./JsonTree";
 import "./detail.css";
+
+type Request = Row | NetworkRow;
+type Result = { origin: string; rows: readonly Request[]; fields?: readonly Field[] };
 
 type Props = {
   result: Result;
@@ -37,8 +40,15 @@ type Tab = (typeof tabs)[number];
 type DataField = Exclude<Field, "metrics">;
 type Pair = [string, string | number | number[]];
 
-function fieldData(row: Row, field: DataField, selected: boolean): string | Pair[] {
-  if (row[field] === undefined) return msg(selected ? "record_unknown" : "record_not_recorded");
+function fieldData(row: Request, field: DataField, selected: boolean | undefined): string | Pair[] {
+  if (row[field] === undefined)
+    return msg(
+      selected === undefined
+        ? "network_inspector_unavailable"
+        : selected
+          ? "record_unknown"
+          : "record_not_recorded",
+    );
   if (row.format === undefined) return Object.entries(row[field] ?? {});
   const value = row[field];
   if (typeof value === "string") {
@@ -49,9 +59,13 @@ function fieldData(row: Row, field: DataField, selected: boolean): string | Pair
   return msg(`record_${value.unavailable}`);
 }
 
-const FieldGroup: Component<{ row: Row; field: DataField; fields: Field[] }> = (props) => {
+const FieldGroup: Component<{
+  row: Request;
+  field: DataField;
+  fields: readonly Field[] | undefined;
+}> = (props) => {
   const data = createMemo(() =>
-    fieldData(props.row, props.field, props.fields.includes(props.field)),
+    fieldData(props.row, props.field, props.fields?.includes(props.field)),
   );
   const headers = () => props.field === "requestHeaders" || props.field === "responseHeaders";
   return (
@@ -104,7 +118,9 @@ export function operation(row: Row) {
   return row.step === undefined ? msg("record_operation") : step;
 }
 
-const General: Component<{ row: Row; url: string; result: Result; index: number }> = (props) => {
+const General: Component<{ row: Request; url: string; result: Result; index: number }> = (
+  props,
+) => {
   const differences = createMemo(() =>
     changes(props.result.rows, props.index)
       .map(
@@ -114,7 +130,9 @@ const General: Component<{ row: Row; url: string; result: Result; index: number 
       .join("\n"),
   );
   const missing = () =>
-    msg(props.result.fields.includes("metrics") ? "record_unknown" : "record_not_recorded");
+    msg(
+      props.result.fields?.includes("metrics") === false ? "record_not_recorded" : "record_unknown",
+    );
   return (
     <>
       <details open>
@@ -134,7 +152,11 @@ const General: Component<{ row: Row; url: string; result: Result; index: number 
                 : msg(`record_${props.row.status}`)}
             </dd>
             <dt>{msg("record_start_time")}</dt>
-            <dd>+{props.row.at.toFixed(1)} ms</dd>
+            <dd>
+              {props.row.at === undefined
+                ? msg("record_unknown")
+                : `+${props.row.at.toFixed(1)} ms`}
+            </dd>
           </dl>
           <dl data-field-value="metrics">
             <dt>{msg("record_duration")}</dt>
@@ -148,7 +170,9 @@ const General: Component<{ row: Row; url: string; result: Result; index: number 
                 : `${props.row.metrics.declaredBytes} B`}
             </dd>
           </dl>
-          <p class="text-muted">{operation(props.row)}</p>
+          <Show when={props.row.phase !== undefined && operation(props.row)}>
+            {(label) => <p class="text-muted">{label()}</p>}
+          </Show>
         </div>
       </details>
       <details open data-changes>
@@ -203,6 +227,8 @@ export const RequestDetail: Component<Props> = (props) => {
             (row.origin ?? props.result.origin) +
             row.path +
             (typeof row.query === "string" ? row.query : "");
+          const copyLabel = () =>
+            msg("phase" in row ? "record_copy_raw" : "network_inspector_copy");
           const [notice, setNotice] = createSignal("");
           let close!: HTMLButtonElement;
           let timer: ReturnType<typeof setTimeout> | undefined;
@@ -349,8 +375,8 @@ export const RequestDetail: Component<Props> = (props) => {
                   type="button"
                   class="icon-btn"
                   data-detail-copy
-                  title={msg("record_copy_raw")}
-                  aria-label={msg("record_copy_raw")}
+                  title={copyLabel()}
+                  aria-label={copyLabel()}
                   onClick={copy}
                 >
                   <Icon name="copy" size={15} />

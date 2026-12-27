@@ -1,4 +1,39 @@
 {
+  "network_inspector_read": {
+    "message": "Read at $TIME$",
+    "placeholders": { "time": { "content": "$1" } }
+  },
+  "network_inspector_temporary": { "message": "Temporary · Not saved" },
+  "network_inspector_info": { "message": "About this Network snapshot" },
+  "network_inspector_scope": {
+    "message": "HTTP(S) requests in this tab’s log may come from earlier pages, frames or other sites. Only locally filtered data is shown. Response bodies are excluded."
+  },
+  "network_inspector_expiry": {
+    "message": "Clearing the DevTools log does not remove this snapshot. Closing DevTools or changing documents invalidates unsent references."
+  },
+  "network_inspector_privacy": {
+    "message": "Filtered data can still contain private information. Check it before copying or attaching it."
+  },
+  "network_inspector_copy": {
+    "message": "Copy the filtered request. It may still contain private information."
+  },
+  "network_inspector_limited": {
+    "message": "Showing only the $COUNT$ requests retained in this snapshot.",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "network_inspector_omitted": { "message": "Some requests or fields were filtered or omitted." },
+  "network_inspector_unavailable": { "message": "Missing from the log or filtered out" },
+  "network_inspector_fields": {
+    "message": "Only the filtered origin, method, path and status are included by default. Select extra fields below. Dimmed fields are unavailable."
+  },
+  "network_inspector_hidden": {
+    "message": "Selected requests hidden by the current filters: $COUNT$. Check which requests you’re attaching.",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "network_inspector_replace_confirm": {
+    "message": "Replace the request reference or recording setup in your draft? Your text will be kept."
+  },
+  "network_inspector_replace": { "message": "Confirm replacement" },
   "app_name": { "message": "sidesloth" },
   "md_reader_title": {
     "message": "Extract as Markdown"
@@ -392,6 +427,51 @@
   "history_recording_preview": { "message": "Original requests for" },
   "history_recording_rejected": {
     "message": "Couldn’t add this selection. Check the draft and selected model, then try again."
+  },
+  "network_menu": { "message": "Record or reference API requests" },
+  "network_new_hint": { "message": "Start recording your actions or the Agent’s" },
+  "network_open": { "message": "Reference DevTools Network" },
+  "network_hint": { "message": "Inspect this tab’s existing log locally" },
+  "network_title": { "message": "DevTools Network" },
+  "network_read": { "message": "Read once" },
+  "network_notice": {
+    "message": "The browser shares this tab’s entire available Network log with the extension for local filtering, including requests from other sites, embedded frames and previous pages. It may contain private data. Nothing is sent to a model until you click Send."
+  },
+  "network_snapshot": {
+    "message": "Clearing Network won’t remove this copy. Closing DevTools invalidates unsent references."
+  },
+  "network_offline": {
+    "message": "Open DevTools (F12) → Network in this tab, then check again. Earlier requests may be missing."
+  },
+  "network_unsupported": { "message": "This browser doesn’t support reading DevTools Network." },
+  "network_permission": { "message": "Allow site access for this tab, then check again." },
+  "network_unavailable": {
+    "message": "Network isn’t available on this page. Open a website in a normal window."
+  },
+  "network_changed": {
+    "message": "The page or DevTools connection changed. Check the target again."
+  },
+  "network_failed": { "message": "Couldn’t read the Network log. Try again." },
+  "network_retry": { "message": "Check again" },
+  "network_manual": { "message": "Use API recording instead" },
+  "network_reading": { "message": "Reading Network log…" },
+  "network_empty": {
+    "message": "No HTTP requests yet. Interact with the page, then refresh the list."
+  },
+  "network_omitted": {
+    "message": "No displayable HTTP requests in this log. Some entries were omitted."
+  },
+  "network_refresh": { "message": "Refresh list" },
+  "network_reset": {
+    "message": "Refreshing clears your selection. A batch already in the draft won’t change."
+  },
+  "network_reselect": { "message": "Select again" },
+  "network_draft": {
+    "message": "Network · Temporary · $ROWS$ → $MODEL$. Clearing Network won’t remove this batch.",
+    "placeholders": { "rows": { "content": "$1" }, "model": { "content": "$2" } }
+  },
+  "network_expired": {
+    "message": "Network reference expired. Your question is still here. Select requests again or remove the reference."
   },
   "record_open": { "message": "Record API requests" },
   "record_stop": { "message": "Stop recording" },

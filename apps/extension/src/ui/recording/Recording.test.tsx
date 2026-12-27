@@ -64,6 +64,7 @@ async function setup() {
       current as unknown as ReturnType<typeof fakeBrowser.runtime.connect>,
     );
     click(selector);
+    if (selector === "[data-record]") click("[data-record-new]");
     await vi.waitFor(() =>
       expect(current.postMessage).toHaveBeenCalledExactlyOnceWith({
         type: "inspect",
@@ -84,6 +85,22 @@ async function setup() {
   };
   return { ...view, find, request, open };
 }
+
+test("the API menu moves focus without inspecting or recording; Escape returns to its button", async () => {
+  const { click, find } = await setup();
+  click("[data-record]");
+  expect(document.activeElement).toBe(find("[data-record-new]"));
+  const press = (key: string) => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    flush();
+  };
+  press("ArrowDown");
+  expect(document.activeElement).toBe(find("[data-network-open]"));
+  press("Escape");
+  expect(find("[data-network-open]")).toBeNull();
+  expect(document.activeElement).toBe(find("[data-record]"));
+  expect(fakeBrowser.runtime.connect).not.toHaveBeenCalled();
+});
 
 const running = {
   id: "chat",
@@ -107,6 +124,23 @@ async function agent() {
   flush();
   return view;
 }
+
+test("an Agent recording must not silently replace a temporary Network batch", async () => {
+  const { set, chat, open, click, find } = await agent();
+  const configureRecording = vi.fn(() => true);
+  Object.assign(chat, { configureRecording });
+  set((s) => {
+    s.recording = { network: true, indices: [1], label: "Example / test", preview: "R2 {}" };
+  });
+  flush();
+  await open();
+  click("[data-record-agent]");
+  expect(find("[data-record-start]")?.disabled).toBe(true);
+  expect(configureRecording).not.toHaveBeenCalled();
+  click("[data-record-replace]");
+  click("[data-record-start]");
+  expect(configureRecording).toHaveBeenCalledOnce();
+});
 
 test("preconfiguration retains its offer but does not refresh, start or send", async () => {
   const { el, click, open, chat, find } = await agent();

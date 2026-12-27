@@ -505,6 +505,49 @@ test("Markdown uses the remaining text budget; only an explicit send stores its 
   });
 });
 
+test("a Network batch stays in the draft and sends only its one-use token without the default page", async () => {
+  const { chat } = await setup();
+  const release = vi.fn();
+  const recipient = chat.recordingRecipient()?.recipient ?? "";
+  expect(chat.shareNetwork("once", recipient, [3], "R4 PRIVATE_VIEW", release)).toBe(true);
+  chat.attachRecording("automatic-after-stop");
+  flush();
+  expect(chat.state.recording).toMatchObject({ network: true, preview: "R4 PRIVATE_VIEW" });
+  expect(JSON.stringify(chat.state.recording)).not.toContain("once");
+  expect(await chat.ask("Compare")).toBe(true);
+  const sent = handle.mock.calls.at(-1)?.[0];
+  expect(sent).toMatchObject({
+    network: "once",
+    message: { parts: [{ type: "text", text: "Compare" }] },
+  });
+  expect(JSON.stringify(sent)).not.toContain("PRIVATE_VIEW");
+  expect(release).toHaveBeenCalledOnce();
+  expect(await chat.ask("Follow-up")).toBe(true);
+  expect(handle.mock.calls.at(-1)?.[0]).not.toHaveProperty("network");
+});
+
+test("expired Network data cannot reappear after changing model or a late disconnect", async () => {
+  const { chat, setModels } = await setup();
+  const recipient = chat.recordingRecipient()?.recipient ?? "";
+  const release = vi.fn();
+  expect(chat.shareNetwork("one", recipient, [0], "R1 old", release)).toBe(true);
+  expect(chat.shareNetwork("two", recipient, [1], "R2 new", release)).toBe(true);
+  chat.expireRecording("one");
+  flush();
+  expect(chat.state.recording).toMatchObject({ preview: "R2 new" });
+  setModels(modelsRead([testProvider({ endpoints: { chat: "https://another.test" } })]));
+  flush();
+  setModels(modelsRead());
+  flush();
+  expect(chat.state.recording).toEqual({ network: true });
+  expect(release).toHaveBeenCalledTimes(2);
+  expect(await chat.ask("Compare")).toBe(false);
+  expect(handle).not.toHaveBeenCalled();
+  await chat.newConversation();
+  flush();
+  expect(chat.state.recording).toBeUndefined();
+});
+
 test("a local recording requires preview and shares only its reference once without a page", async () => {
   const { chat } = await setup();
   chat.attachRecording("saved");
