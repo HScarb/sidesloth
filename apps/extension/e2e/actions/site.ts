@@ -3,7 +3,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, type Page } from "@playwright/test";
-import { clickPanel, panelValues } from "../panel";
+import { askAgent, panelValues } from "../panel";
 import { test as base } from "../provider";
 
 export type Write = { method: string; path: string; body: string };
@@ -112,7 +112,7 @@ export const resultIn = (body: string) =>
     (m) => m.role === "tool",
   )?.content ?? "";
 
-export const ask = (helper: Page) => clickPanel(helper, "[data-suggestion=agent]");
+export const ask = (helper: Page) => askAgent(helper, "Help me complete the registration form.");
 export const card = (helper: Page) => panelValues(helper, "fieldset dl");
 
 export async function stopWorker(page: Page) {

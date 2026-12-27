@@ -13,6 +13,8 @@ import {
   generalSystem,
   recordingEvidence,
   renderPassages,
+  VIDEO_CONTEXT_RULE,
+  videoQuestion,
   withExcerpts,
   withInstructions,
 } from "./prompts";
@@ -94,6 +96,7 @@ export async function* ask(
     question: string;
     /** Authorized recording summary, not part of the question or its history. */
     evidence?: string;
+    videoSummary?: string;
     excerpts?: readonly Excerpt[];
     docs: readonly PageDoc[];
     history: readonly Turn[];
@@ -106,14 +109,28 @@ export async function* ask(
 ): AsyncGenerator<AnswerEvent> {
   const budget = budgetFor(opts.contextTokens);
   const history = keepHistory(input.history, budget);
-  const { question, excerpts, attachments } = input;
+  const { excerpts, attachments, videoSummary } = input;
+  const question = videoQuestion(input.question, videoSummary);
   const turns = [...history, { question, excerpts, attachments, answer: "" }];
   const system = withInstructions(
-    (input.docs.length ? askSystem : generalSystem)(opts.outputLang),
+    (input.docs.length ? askSystem : generalSystem)(opts.outputLang) +
+      (videoSummary ? VIDEO_CONTEXT_RULE : ""),
     opts.instructions,
   );
   const fixed = [system, ...turns.flatMap((t) => [withExcerpts(t.question, t.excerpts), t.answer])];
   const available = room(fixed, OUTPUT_TOKENS, budget);
+  if (videoSummary && available < 0) {
+    yield { type: "sources", sources: [] };
+    yield {
+      type: "end",
+      outcome: "failed",
+      finish: null,
+      calls: [],
+      invalidCitations: 0,
+      error: { kind: "context-length", status: null, retryAfterMs: null, message: "" },
+    };
+    return;
+  }
   const evidence = recordingEvidence(input.evidence, available);
   const limit = available - (evidence?.tokens ?? 0);
   const all = numberChunks(input.docs);

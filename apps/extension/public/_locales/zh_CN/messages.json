@@ -66,12 +66,31 @@
     "placeholders": { "title": { "content": "$1" }, "reason": { "content": "$2" } }
   },
   "error_tab_timeout": { "message": "这个标签页没有响应。" },
-  "empty_title": { "message": "想从这一页知道什么？" },
+  "empty_title": { "message": "想了解什么？" },
   "empty_hint": {
     "message": "点加号可以带上其他网页、截图或文件。问答只读附带的页面，Agent 还能读这个窗口里的其他标签页。"
   },
-  "suggest_question": { "message": "这一页的要点是什么？" },
-  "suggest_agent": { "message": "和其他标签页里的内容对比一下" },
+  "quick_actions": { "message": "快捷操作" },
+  "suggest_summary": { "message": "总结此页（填入草稿）" },
+  "suggest_page": { "message": "总结所附网页" },
+  "suggest_checklist": { "message": "整理成行动清单" },
+  "suggest_compare": { "message": "和其他网页对比" },
+  "suggest_table": { "message": "为所附网页生成对比表" },
+  "suggest_differences": { "message": "找出所附网页的主要差异" },
+  "suggest_conclusions": { "message": "合并所附网页的结论" },
+  "suggest_explain": { "message": "解释这段话" },
+  "suggest_translate": { "message": "把这段话翻译成英文" },
+  "suggest_points": { "message": "提取这段话的关键观点" },
+  "suggest_contrast": { "message": "比较选段的异同" },
+  "suggest_merge": { "message": "把选段合并成一段笔记" },
+  "suggest_common": { "message": "找出选段中的共同观点" },
+  "suggest_document": { "message": "总结文档" },
+  "suggest_data": { "message": "提取文档里的关键数据" },
+  "suggest_describe": { "message": "描述图片内容" },
+  "suggest_ocr": { "message": "提取图片中的文字" },
+  "suggest_structure": { "message": "分析图片的布局和结构" },
+  "suggest_detail": { "message": "举例解释其中的关键观点" },
+  "suggest_timestamps": { "message": "哪些时间段讲到了这些要点？" },
   "page_ready": { "message": "已读取" },
   "page_available": { "message": "可读取" },
   "page_permission": { "message": "需要授权" },
@@ -485,8 +504,24 @@
   "effort_high": { "message": "高" },
   "effort_xhigh": { "message": "极高" },
   "effort_max": { "message": "最高" },
-  "no_model": { "message": "还没有可用的模型。" },
-  "no_model_open": { "message": "打开设置添加服务商" },
+  "no_model": {
+    "message": "去设置测试并保存自己的模型。保持侧栏打开就能保留草稿，回来后由你发送。"
+  },
+  "no_model_open": { "message": "连接模型" },
+  "connect_intro": {
+    "message": "添加或选择服务商，选择 API，填写地址和可选的 Key，再启用模型。测试会向服务商发短请求，可能产生费用。你的问题只留在侧栏。"
+  },
+  "connect_steps": { "message": "请选择已启用的服务商，填写地址，添加或启用一个模型后测试。" },
+  "connect_destination": {
+    "message": "测试会向 $URL$ 发短请求，服务商可能收费。",
+    "placeholders": { "url": { "content": "$1" } }
+  },
+  "connect_passed": {
+    "message": "连接成功。未测试图片和 PDF 支持。保存后所有窗口都将选用此模型。"
+  },
+  "connect_retry": { "message": "重试连接" },
+  "connect_save": { "message": "保存并返回原网页" },
+  "connect_page_changed": { "message": "原网页已变更或无法访问，请点 + 重新选择网页。" },
   "no_tools_named": {
     "message": "$NAME$ 不支持工具调用，用不了 Agent。",
     "placeholders": { "name": { "content": "$1" } }
@@ -848,6 +883,14 @@
   "options_clear_all": { "message": "删除全部" },
   "options_cleared": { "message": "已删除所有对话" },
   "options_clear_failed": { "message": "对话没能删除，再试一次。" },
+  "video_remove_context": { "message": "移除视频总结或章节" },
+  "video_park_draft": { "message": "另开对话追问视频？原草稿会保留到侧栏关闭。" },
+  "video_wait_draft": { "message": "请先完成当前操作或返回原草稿。" },
+  "video_stay": { "message": "留在这里" },
+  "video_fork": { "message": "另开对话" },
+  "video_return": { "message": "返回原草稿" },
+  "video_finish_draft": { "message": "请先发送或清空当前草稿。" },
+  "video_handoff_changed": { "message": "视频、总结或模型已变化。请重新选择视频内容或移除引用。" },
   "video_title": { "message": "视频总结" },
   "video_tab_summary": { "message": "总结" },
   "video_tab_chapters": { "message": "章节" },
@@ -876,6 +919,7 @@
   "video_chapters_none": { "message": "这次没有生成章节，可以重新生成。" },
   "video_seek": { "message": "跳到 $TIME$", "placeholders": { "time": { "content": "$1" } } },
   "video_ask": { "message": "继续提问" },
+  "video_ask_chapter": { "message": "问这章" },
   "read_ad": { "message": "正在播放广告，广告结束后才能读取字幕。" },
   "video_copy": { "message": "复制" },
   "video_saved": {

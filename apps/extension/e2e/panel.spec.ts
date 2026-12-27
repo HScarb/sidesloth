@@ -49,7 +49,7 @@ test("the panel offers history and new chat without a duplicate title bar and fo
 }) => {
   await expect(panelTab.getByRole("textbox")).toBeVisible();
   await expect(panelTab.locator("header").getByRole("img", { name: "sidesloth" })).toHaveCount(0);
-  await expect(panelTab.locator("[data-suggestion]")).toHaveCount(3);
+  await expect(panelTab.locator("[data-suggestion], [data-summarize]")).toHaveCount(0);
   await expect(panelTab.getByRole("button", { name: /history|历史/i })).toBeVisible();
   await expect(
     panelTab.getByRole("button", { name: /new (chat|conversation)|新对话/i }),

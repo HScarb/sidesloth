@@ -2,6 +2,7 @@ import type { ChatMetadata, ChatPart } from "@sidesloth/core";
 import { defineExtensionMessaging } from "@webext-core/messaging";
 import * as z from "zod/mini";
 import { recordingFields } from "../recording/protocol";
+import { videoHandoffSchema } from "../video/handoff";
 import { messageSchema, metadataSchema, partSchema, turnSchema } from "./chat-schema";
 
 const id = z.string().check(z.minLength(1));
@@ -38,6 +39,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     id,
     message: messageSchema,
     share: z.optional(share),
+    video: z.optional(z.strictObject({ ref: videoHandoffSchema, recipient: id })),
     capture: z.optional(capture),
   }),
   z.object({ type: z.literal("stop"), ...answer, runId: id }),
@@ -66,7 +68,7 @@ export const replySchema = z.union([
   }),
   z.object({
     ok: z.literal(false),
-    reason: z.enum(["busy", "failed", "no-provider", "settings-unreadable"]),
+    reason: z.enum(["busy", "failed", "no-provider", "settings-unreadable", "video-changed"]),
   }),
 ]);
 export type Command = z.infer<typeof commandSchema>;

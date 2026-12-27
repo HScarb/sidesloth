@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import type { browser } from "wxt/browser";
-import { clickPanel, closePanel, panelValues } from "./panel";
+import { askAgent, clickPanel, closePanel, panelValues } from "./panel";
 import { test } from "./provider";
 
 declare const chrome: typeof browser;
@@ -41,7 +41,9 @@ test("a QA thought streams, survives reopening and stays out of the next request
   provider,
   triggerAction,
 }) => {
-  await clickPanel(panelTab, "[data-suggestion=qa]");
+  await clickPanel(panelTab, "[data-suggestion=checklist]");
+  expect(provider.calls).toHaveLength(0);
+  await clickPanel(panelTab, "[data-send]");
   const call = await provider.next();
   call.think("Check [1]\n");
   const thought = () => panelValues(panelTab, "[data-thought]");
@@ -231,7 +233,7 @@ test("Agent sees the full URL and can read another site without prompting", asyn
   provider,
 }) => {
   const { tabId } = await anotherTab(panelTab, "https://one.test/#private-fragment");
-  await clickPanel(panelTab, "[data-suggestion=agent]");
+  await askAgent(panelTab, "Compare this with my other tab.");
   const first = await provider.next();
   expect(first.body).toContain("list_tabs");
   first.tool("list_tabs", {});
@@ -252,15 +254,18 @@ test("Q&A reads two attached tabs and follows a citation to the second document"
   provider,
 }) => {
   const { tabId, tab } = await anotherTab(panelTab, "https://fixture.test/zh-long-article");
-  await clickPanel(panelTab, "[data-add]");
+  await clickPanel(panelTab, "[data-suggestion=compare]");
   const choice = `[data-tab='${tabId}']`;
   await expect.poll(() => panelValues(panelTab, choice)).toHaveLength(1);
   await clickPanel(panelTab, choice);
-  await expect.poll(() => panelValues(panelTab, choice, "aria-checked")).toEqual(["true"]);
-  await clickPanel(panelTab, "[data-add]");
+  await expect.poll(() => panelValues(panelTab, "[data-picker]")).toEqual([]);
+  await expect.poll(() => panelValues(panelTab, "[data-send]:enabled")).toHaveLength(1);
+  expect(await panelValues(panelTab, `[data-ref='${tabId}']`)).toHaveLength(1);
   expect(await panelValues(panelTab, "[data-summarize]")).toEqual([]);
-  await clickPanel(panelTab, "[data-suggestion=qa]");
+  expect(provider.calls).toHaveLength(0);
+  await clickPanel(panelTab, "[data-send]");
   const call = await provider.next();
+  expect(call.body).not.toContain("list_tabs");
   expect(call.body).toContain(FARE);
   const content = JSON.parse(call.body).messages.at(-1).content as string;
   const second = content.split(tab.url())[1] ?? "";
@@ -284,7 +289,7 @@ test("Agent can read a referenced tab without listing or preloading the pages", 
   await expect.poll(() => panelValues(panelTab, choice)).toHaveLength(1);
   await clickPanel(panelTab, choice);
   await clickPanel(panelTab, "[data-add]");
-  await clickPanel(panelTab, "[data-suggestion=agent]");
+  await askAgent(panelTab, "Compare this with my other tab.");
   const first = await provider.next();
   expect(first.body).toContain(`<page tabId=${tabId} `);
   expect(first.body).not.toContain(FARE);
@@ -301,7 +306,7 @@ test("Agent reads a second tab, expands its tool result and switches to the cite
   provider,
 }) => {
   const { tabId, tab } = await anotherTab(panelTab, "https://fixture.test/zh-long-article");
-  await clickPanel(panelTab, "[data-suggestion=agent]");
+  await askAgent(panelTab, "Compare this with my other tab.");
   (await provider.next()).tool("list_tabs", {});
   const list = await provider.next();
   expect(list.body).toContain(tab.url());

@@ -21,6 +21,7 @@ import { browser } from "wxt/browser";
 import * as z from "zod/mini";
 import { MAX_PAGES } from "../platform/chat-schema";
 import { EXCERPT_CHARS, MAX_EXCERPTS } from "../platform/excerpt-limits";
+import { openSetup } from "../platform/open-options";
 import { site } from "../platform/page-access";
 import {
   type CaptureRequest,
@@ -35,12 +36,14 @@ import {
 import { type ModelsRead, requestOrigins, updateChoice } from "../platform/settings";
 import { referenceTabs } from "../platform/tab-references";
 import { msg } from "../ui/i18n";
+import { videoInboxKey } from "../video/handoff";
 import { createCapture } from "./capture";
 import { createFiles } from "./files";
 import { allowPage, createPage } from "./page";
 import { createRecordingDraft } from "./recordings";
 import { subscribe } from "./stream-text";
 import type { ActiveRecording, ChatDeps, ChatState } from "./types";
+import { createVideoDraft, sameVideo, type VideoDraft } from "./video-draft";
 
 const PAGE_SIZE = 50;
 const MODE = "panel:mode";
@@ -104,6 +107,18 @@ export function createChat(deps: ChatDeps) {
       Object.assign(s, fields);
     });
   const files = createFiles(update);
+  const video = createVideoDraft(update);
+  let parked:
+    | {
+        id: string | null;
+        text: string;
+        refs: AgentTab[];
+        excerpts: Excerpt[];
+        includePage: boolean;
+        video: VideoDraft | undefined;
+        files: ReturnType<typeof files.park>;
+      }
+    | undefined;
   let windowId: number | undefined;
   const capture = createCapture({
     current: deps.page.current,
@@ -191,7 +206,12 @@ export function createChat(deps: ChatDeps) {
     await ready;
     if (windowId === undefined) return;
     const key = inboxKey(windowId);
-    receive((await browser.storage.session.get(key))[key]);
+    const other = videoInboxKey(windowId);
+    const { signal } = selection;
+    const stored = await browser.storage.session.get([key, other]);
+    if (signal.aborted) return;
+    receive(stored[key]);
+    await video.receive(stored[other], windowId, signal);
   }
 
   async function listRefs(signal: AbortSignal) {
@@ -278,6 +298,8 @@ export function createChat(deps: ChatDeps) {
 
   function reset(next: string | null) {
     selection.abort();
+    video.dismiss();
+    video.attach();
     recording.clear();
     selection = new AbortController();
     disconnect();
@@ -302,6 +324,72 @@ export function createChat(deps: ChatDeps) {
       refs,
       excerpts,
     });
+  }
+
+  function discardParked() {
+    parked?.files.discard();
+    parked = undefined;
+    update({ parked: false });
+  }
+
+  function takeVideo(text: string, park: boolean) {
+    const next = video.offer();
+    if (!next || disposed || sending || files.busy() || recording.current() || state.capturing)
+      return false;
+    if (!sameVideo(next, deps.page.current())) {
+      video.dismiss();
+      update({ error: "video-changed" });
+      return false;
+    }
+    if (park) {
+      if (parked) return false;
+      parked = {
+        id,
+        text,
+        refs,
+        excerpts,
+        includePage,
+        video: video.current(),
+        files: files.park(),
+      };
+      reset(null);
+      update({ parked: true });
+      void remember();
+    } else {
+      if (id || text || refs.length || excerpts.length || files.list().length || video.current())
+        return false;
+      video.dismiss();
+      setIncludePage(true);
+    }
+    video.attach(next);
+    update({ error: null });
+    return true;
+  }
+
+  function returnToDraft() {
+    if (
+      !parked ||
+      sending ||
+      files.busy() ||
+      recording.current() ||
+      state.capturing ||
+      refs.length ||
+      excerpts.length ||
+      files.list().length
+    )
+      return;
+    const old = parked;
+    parked = undefined;
+    reset(old.id);
+    update({ parked: false });
+    setRefs(old.refs);
+    setExcerpts(old.excerpts);
+    setIncludePage(old.includePage);
+    old.files.restore();
+    video.attach(old.video);
+    void remember();
+    void reload();
+    return old.text;
   }
 
   async function remember() {
@@ -417,6 +505,12 @@ export function createChat(deps: ChatDeps) {
     const draft = recording.current();
     if ((kind === "summary" && draft) || !recording.valid(draft, chosen, attached)) return false;
     const active = deps.page.current();
+    const held = video.current();
+    if (held && (kind === "summary" || !sameVideo(held, active))) {
+      update({ error: "video-changed" });
+      return false;
+    }
+    const to = held && recording.recordingRecipient()?.recipient;
     const tab = attached ? active : null;
     if (kind === "summary" && refs.some((ref) => ref.tabId !== active?.tabId)) return false;
     sending = true;
@@ -479,8 +573,20 @@ export function createChat(deps: ChatDeps) {
         if (ids.length) await deps.store.removeFiles(ids).catch(() => undefined);
         return false;
       }
+      if (
+        held &&
+        (!to ||
+          held !== video.current() ||
+          !sameVideo(held, deps.page.current()) ||
+          to !== recording.recordingRecipient()?.recipient)
+      ) {
+        update({ error: "video-changed" });
+        if (ids.length) await deps.store.removeFiles(ids).catch(() => undefined);
+        return false;
+      }
       const reply = await command({
         type: "send",
+        ...(held && to && { video: { ref: held.ref, recipient: to } }),
         id: destination,
         message,
         ...(draft && ("id" in draft ? { share: draft.share } : { capture: draft.capture })),
@@ -503,6 +609,7 @@ export function createChat(deps: ChatDeps) {
         recording.clear();
         setIncludePage(true);
       }
+      if (held && held === video.current()) video.attach();
       // Keep what was added while the command was on its way.
       setExcerpts(excerpts.filter((excerpt) => !added.includes(excerpt)));
       if (ids.length) files.remove(ids);
@@ -636,6 +743,8 @@ export function createChat(deps: ChatDeps) {
       }
       return void refreshRecordings();
     }
+    if ("cleared" in notice || ("deleted" in notice && notice.deleted === parked?.id))
+      discardParked();
     if ("cleared" in notice || ("deleted" in notice && notice.deleted === id)) {
       void selectConversation(null);
     } else if ("id" in notice && notice.id === id && !detach) {
@@ -661,7 +770,13 @@ export function createChat(deps: ChatDeps) {
     const onStorage = (changes: Record<string, { newValue?: unknown }>, area: string) => {
       if (area === "session")
         void ready.then(() => {
-          if (windowId !== undefined) receive(changes[inboxKey(windowId)]?.newValue);
+          if (windowId === undefined || disposed) return;
+          receive(changes[inboxKey(windowId)]?.newValue);
+          void video.receive(
+            changes[videoInboxKey(windowId)]?.newValue,
+            windowId,
+            selection.signal,
+          );
         });
       if (area !== "local") return;
       if (MODE in changes) {
@@ -674,6 +789,7 @@ export function createChat(deps: ChatDeps) {
     return () => {
       recording.clear();
       disposed = true;
+      parked?.files.discard();
       capture.stop();
       files.clear();
       selection.abort();
@@ -691,6 +807,12 @@ export function createChat(deps: ChatDeps) {
     ...page,
     models: deps.models,
     recordingStore: deps.store,
+    takeVideo,
+    returnToDraft,
+    dismissVideo: video.dismiss,
+    removeVideo() {
+      if (!sending) video.attach();
+    },
     recordingRecipient: recording.recordingRecipient,
     attachRecording: recording.attachRecording,
     shareRecording: recording.shareRecording,
@@ -701,6 +823,26 @@ export function createChat(deps: ChatDeps) {
       return selection.signal;
     },
     stopRecording,
+    async connectModel(edited: AbortSignal) {
+      const signal = AbortSignal.any([selection.signal, edited]);
+      const target = deps.page.current();
+      const attached = includePage;
+      // The active tab follows Settings. A duplicate explicit reference must not follow a navigation either.
+      setIncludePage(false);
+      const before = refs;
+      if (target && refs.some((ref) => ref.tabId === target.tabId)) removeRef(target.tabId);
+      const remaining = refs;
+      update({ error: null });
+      const result = await openSetup(target, signal);
+      if (signal.aborted || remaining !== refs || sending || recording.current()) return false;
+      if (result === "changed") {
+        if (attached || before !== remaining) update({ error: "connect-page-changed" });
+        return false;
+      }
+      if (before !== remaining) setRefs(before);
+      if (attached) setIncludePage(true);
+      return true;
+    },
     /** Takes effect at once, for every window: the choice is global. */
     async selectModel(ref: ModelRef) {
       update({ error: null });
@@ -801,6 +943,7 @@ export function createChat(deps: ChatDeps) {
       const result = await command({ type: "delete", id: deleted });
       if (disposed) return;
       if (!result.ok) return update({ error: "history-error" });
+      if (parked?.id === deleted) discardParked();
       if (id === deleted) await selectConversation(null);
       await refreshHistory();
     },
@@ -808,6 +951,7 @@ export function createChat(deps: ChatDeps) {
       const mine = selection;
       const result = await command({ type: "clear" });
       if (!result.ok) throw new Error("Clear failed");
+      discardParked();
       if (!mine.signal.aborted) await selectConversation(null);
       await refreshHistory();
     },

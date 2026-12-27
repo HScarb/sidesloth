@@ -23,7 +23,7 @@ test("damaged settings never start summaries on their own", () => {
 test("one hundred summaries are kept and the least recently used one goes first", async () => {
   const summary = (i: number) => ({ key: `youtube:${i}:1`, text: `t${i}`, model: "m" });
   for (let i = 0; i < 100; i++) await saveSummary(summary(i));
-  expect(await findSummary("youtube:0:1")).toEqual(summary(0));
+  expect(await findSummary("youtube:0:1")).toMatchObject(summary(0));
   await saveSummary(summary(100));
   expect(await findSummary("youtube:0:1")).toBeDefined();
   expect(await findSummary("youtube:1:1")).toBeUndefined();

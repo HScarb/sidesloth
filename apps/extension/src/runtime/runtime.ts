@@ -12,6 +12,7 @@ import type { ChangeNotice, ChatEvent, Command, Progress, Reply } from "../platf
 import type { TargetRead } from "../platform/settings";
 import { discardManual } from "../recording/serve";
 import { evidence, recipient } from "../recording/share";
+import { resolveVideoHandoff, type VideoHandoff } from "../video/handoff";
 import {
   actionNumber,
   archive,
@@ -35,6 +36,7 @@ export type Execution = {
   onRead(origin: string): void;
   /** What is in an attached file; undefined when it is no longer stored. */
   file(id: string): Promise<Blob | undefined>;
+  video?: VideoHandoff;
   evidence?(): string | undefined;
   beforeAction?(tabId?: number): Promise<void>;
   progress(value: Progress): void;
@@ -226,6 +228,7 @@ export function createRuntime(options: Options) {
     target: Target,
     summary?: string,
     session?: Session,
+    video?: { ref: VideoHandoff; origin: string },
   ): Promise<Reply> {
     if (runs.size >= 3) return { ok: false, reason: "busy" };
     const { id } = chat;
@@ -238,6 +241,7 @@ export function createRuntime(options: Options) {
       origins: new Set([new URL(endpointOf(target)).origin]),
       abort: new AbortController(),
     };
+    if (video) run.origins.add(video.origin);
     for (const part of answer.parts) {
       // Pages that were only looked at or operated have no passages to cite.
       const pages =
@@ -275,6 +279,7 @@ export function createRuntime(options: Options) {
       : undefined;
     const job: Execution = {
       beforeAction,
+      ...(video && { video: video.ref }),
       target,
       messages: chat.messages,
       signal,
@@ -458,7 +463,23 @@ export function createRuntime(options: Options) {
     const { target } = settings;
     if (!target) return { ok: false, reason: "no-provider" };
     let summary: string | undefined;
+    let video: { ref: VideoHandoff; origin: string } | undefined;
     if (cmd.type === "send") {
+      if (user.metadata.video) return failure;
+      if (cmd.video) {
+        const { ref, recipient: to } = cmd.video;
+        const resolved =
+          to === recipient(target) &&
+          user.metadata.kind !== "summary" &&
+          (await resolveVideoHandoff(ref, user.metadata.windowId));
+        if (!resolved) return { ok: false, reason: "video-changed" };
+        video = { ref, origin: resolved.origin };
+        // Only the source label is durable. Never save the cache handle or its contents.
+        chat.messages[chat.messages.length - 1] = {
+          ...user,
+          metadata: { ...user.metadata, video: { key: ref.key, start: resolved.start } },
+        };
+      }
       const ref = user.parts.find((part) => part.type === "data-recording");
       const { share } = cmd;
       if (ref || share) {
@@ -536,6 +557,7 @@ export function createRuntime(options: Options) {
       target,
       summary,
       session,
+      video,
     );
   }
 

@@ -91,21 +91,23 @@ export const ModelsSection: Component<{ provider: Provider }> = (props) => {
     <div class="sec" data-sec="models">
       <div class="sec-head">
         <h3>{msg("options_models")}</h3>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          data-test-enabled
-          disabled={!enabled().length}
-          onClick={() =>
-            void options.testModels(
-              pid(),
-              enabled().map((m) => m.id),
-            )
-          }
-        >
-          <Icon name="play" size={12} />
-          {msg("options_test_enabled")}
-        </button>
+        <Show when={!options.setup()}>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-test-enabled
+            disabled={!enabled().length}
+            onClick={() =>
+              void options.testModels(
+                pid(),
+                enabled().map((m) => m.id),
+              )
+            }
+          >
+            <Icon name="play" size={12} />
+            {msg("options_test_enabled")}
+          </button>
+        </Show>
         <button type="button" class="btn btn-ghost btn-sm" onClick={() => setAdding(true)}>
           <Icon name="plus" size={14} />
           {msg("options_add_model")}

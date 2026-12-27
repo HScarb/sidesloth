@@ -211,6 +211,149 @@ test("empty chat offers three local suggestions and a detachable current page, w
   expect(el.querySelector("[data-page]")).toBeNull();
 });
 
+const suggestions = (el: Element) =>
+  [...el.querySelectorAll("[data-suggestion]")].map((button) =>
+    button.getAttribute("data-suggestion"),
+  );
+
+test("suggestions append to the draft without reading, sending, or changing modes", () => {
+  const { el, chat, input, type, click } = panel({ mode: "agent" });
+  expect(suggestions(el)).toEqual(["summary", "checklist", "compare"]);
+  type("Existing text  ");
+  click("[data-suggestion=checklist]");
+  expect(input.value).toBe("Existing text  \nsuggest_checklist");
+  expect(document.activeElement).toBe(input);
+  expect(chat.read).not.toHaveBeenCalled();
+  expect(chat.listRefs).not.toHaveBeenCalled();
+  expect(chat.setMode).not.toHaveBeenCalled();
+  expect(chat.ask).not.toHaveBeenCalled();
+  click("[data-send]");
+  expect(chat.ask).toHaveBeenCalledWith(input.value, "agent");
+});
+
+test("an untouched page summary draft runs the fixed flow only on send; edits are questions", () => {
+  const { chat, input, type, click } = panel({ mode: "agent" });
+  click("[data-suggestion=summary]");
+  expect(input.value).toBe("summarize_page");
+  expect(chat.summarize).not.toHaveBeenCalled();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(chat.summarize).toHaveBeenCalledOnce();
+  expect(chat.ask).not.toHaveBeenCalled();
+  type("Explain the last sentence");
+  click("[data-suggestion=summary]");
+  click("[data-send]");
+  expect(chat.ask).toHaveBeenCalledWith("Explain the last sentence\nsummarize_page", "agent");
+  expect(chat.setMode).not.toHaveBeenCalled();
+});
+
+test("compare first picks another tab, then prepares a table only after access succeeds", async () => {
+  const { el, chat, input, type, click, set } = panel();
+  type("Costs");
+  click("[data-suggestion=compare]");
+  await vi.waitFor(() => expect(el.querySelector("[data-tab]")).not.toBeNull());
+  expect(input.value).toBe("Costs");
+  chat.toggleRef.mockResolvedValueOnce(false);
+  click("[data-tab]");
+  await Promise.resolve();
+  flush();
+  expect(input.value).toBe("Costs");
+  chat.toggleRef.mockImplementationOnce(async () => {
+    set((s) => {
+      s.refs = [other];
+    });
+    return true;
+  });
+  click("[data-tab]");
+  await vi.waitFor(() => expect(input.value).toBe("Costs\nsuggest_table"));
+  expect(el.querySelector("[data-picker]")).toBeNull();
+  expect(suggestions(el)).toEqual(["table", "differences", "conclusions"]);
+  expect(chat.setMode).not.toHaveBeenCalled();
+  expect(chat.ask).not.toHaveBeenCalled();
+  expect(chat.read).not.toHaveBeenCalled();
+  click("[data-send]");
+  expect(chat.ask).toHaveBeenCalledWith("Costs\nsuggest_table", "qa");
+});
+
+test.each(["cancel", "new chat"])(
+  "a late comparison choice cannot change the draft after %s",
+  async (action) => {
+    const { el, chat, input, type, click, set } = panel();
+    const pending = Promise.withResolvers<boolean>();
+    chat.toggleRef.mockReturnValueOnce(pending.promise);
+    click("[data-suggestion=compare]");
+    await vi.waitFor(() => expect(el.querySelector("[data-tab]")).not.toBeNull());
+    click("[data-tab]");
+    if (action === "cancel")
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    else click("[data-new-chat]");
+    flush();
+    if (action === "new chat") type("Keep this");
+    set((s) => {
+      s.refs = [other];
+    });
+    flush();
+    pending.resolve(true);
+    await pending.promise;
+    flush();
+    expect(input.value).toBe(action === "new chat" ? "Keep this" : "");
+    expect(chat.ask).not.toHaveBeenCalled();
+  },
+);
+
+test("suggestions use only added excerpts and do not put the page's words in the draft", () => {
+  const { el, chat, click, set, input } = panel({ includePage: false, selection: excerpt });
+  expect(suggestions(el)).toEqual([]);
+  expect(el.querySelector("[data-add-excerpt]")).not.toBeNull();
+  expect(chat.addSelection).not.toHaveBeenCalled();
+  set((s) => {
+    s.excerpts = [excerpt];
+  });
+  flush();
+  expect(suggestions(el)).toEqual(["explain", "translate", "points"]);
+  click("[data-suggestion=explain]");
+  expect(input.value).toBe("suggest_explain");
+  set((s) => {
+    s.excerpts.push({ ...excerpt, n: 2 });
+    s.includePage = true;
+    s.refs = [other];
+  });
+  flush();
+  expect(suggestions(el)).toEqual(["contrast", "merge", "common"]);
+  expect(chat.ask).not.toHaveBeenCalled();
+});
+
+test("quick actions collapse after an answer and close on pick", () => {
+  const { el, click, input, chat } = panel({ messages: [answer({ status: "done" })] });
+  expect(suggestions(el)).toEqual([]);
+  click("[data-popup=quick] button");
+  expect(suggestions(el)).toEqual(["summary", "checklist", "compare"]);
+  click("[data-suggestion=checklist]");
+  expect(input.value).toBe("suggest_checklist");
+  expect(suggestions(el)).toEqual([]);
+  expect(document.activeElement).toBe(input);
+  expect(chat.ask).not.toHaveBeenCalled();
+});
+
+test.each<Partial<ChatState>>([
+  { sending: true },
+  { addingFiles: true },
+  { capturing: true },
+  { messages: [answer({ status: "waiting" })] },
+  { messages: [answer({ status: "running" })] },
+  { recording: { id: "draft" } },
+  { access: "needs-grant" },
+  { access: "denied" },
+  { access: "unsupported" },
+  { access: "checking" },
+  { target: null },
+  { doc: { status: "failed", reason: "unsupported" } },
+  { refs: [{ ...other, access: "needs-grant" }] },
+])("unavailable actions stay hidden for %j", (state) => {
+  const { el, type } = panel(state);
+  type("Draft");
+  expect(el.querySelector("[data-suggestion],[data-popup=quick],[data-summarize]")).toBeNull();
+});
+
 test("composing and Shift+Enter keep the draft; only a receipt clears the submitted text", async () => {
   const { el, chat, input, type, click } = panel({ includePage: false });
   type("What is MVCC?");
@@ -362,17 +505,19 @@ test("a failed answer shows the provider's own words, and why it was cut off", (
   expect(shown(cut, "content-filter")).toContain("answer_filteredcontent-filter, 1500");
 });
 
-test("unsupported tools disable Agent and the Agent suggestion, not Q&A or settings", () => {
+test("unsupported tools disable Agent, not Q&A suggestions or settings", () => {
   const { el, click, chat } = panel({ mode: "agent", toolSupport: false });
   click("[data-mode-menu]");
   expect(el.querySelector("[data-mode=agent]:disabled")?.textContent).toContain("no_tools");
-  expect(el.querySelector("[data-suggestion=agent]:disabled")).not.toBeNull();
+  expect(suggestions(el)).toEqual(["summary", "checklist", "compare"]);
   expect(el.querySelector("[data-mode=qa]")?.getAttribute("aria-checked")).toBe("true");
   expect(el.querySelector("[data-no-tools]")?.textContent).toContain("no_tools_named test");
   click("[data-no-tools] button");
   expect(el.querySelector("[data-model-list]")).not.toBeNull();
-  click("[data-suggestion=qa]");
-  expect(chat.ask).toHaveBeenCalledWith("suggest_question", "qa");
+  click("[data-suggestion=checklist]");
+  expect(chat.ask).not.toHaveBeenCalled();
+  click("[data-send]");
+  expect(chat.ask).toHaveBeenCalledWith("suggest_checklist", "qa");
 });
 
 const two = () => {
@@ -549,17 +694,44 @@ test("a model chosen in settings updates the menu button", () => {
 });
 
 test("without a usable model the button asks to choose one, sending is off and settings are one click away", () => {
-  const { el, click, type } = panel({}, modelsRead([]));
+  const { el, click, type, chat } = panel({}, modelsRead([]));
+  expect(el.querySelector("[data-suggestion],[data-summarize]")).toBeNull();
   expect(el.querySelector("[data-model-menu]")?.textContent).toContain("menu_choose");
   type("question");
   expect(el.querySelector<HTMLButtonElement>("[data-send]")?.disabled).toBe(true);
   click("[data-no-model] button");
-  expect(openOptions).toHaveBeenCalledOnce();
+  expect(chat.connectModel).toHaveBeenCalledOnce();
   click("[data-toggle-settings]");
   click("[data-model-menu]");
   click("[data-manage-models]");
-  expect(openOptions).toHaveBeenCalledTimes(3);
+  expect(openOptions).toHaveBeenCalledTimes(2);
 });
+
+test.each(["returned", "changed", "edited"])(
+  "first connection preserves the draft and never sends it: %s",
+  async (result) => {
+    const { el, click, type, input, chat, updateModels } = panel(
+      { excerpts: [excerpt] },
+      modelsRead([]),
+    );
+    const pending = Promise.withResolvers<boolean>();
+    chat.connectModel.mockReturnValueOnce(pending.promise);
+    type("private question");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    click("[data-no-model] button");
+    if (result === "edited") type("new question");
+    input.blur();
+    updateModels(modelsRead());
+    pending.resolve(result !== "changed");
+    await pending.promise;
+    flush();
+    expect(chat.connectModel.mock.calls[0]?.[0].aborted).toBe(result === "edited");
+    expect(document.activeElement === input).toBe(result === "returned");
+    expect(input.value).toBe(result === "edited" ? "new question" : "private question");
+    expect(el.querySelector("[data-excerpt]")).not.toBeNull();
+    expect(chat.ask).not.toHaveBeenCalled();
+  },
+);
 
 test("history groups by local date and deletion of an active conversation warns before stopping it", async () => {
   const now = new Date();
@@ -905,3 +1077,24 @@ test.each(["agent", "qa"] as const)(
     expect(chat.resume).toHaveBeenCalledWith(last.id);
   },
 );
+
+test("a selected chapter offers follow-up questions and shows the recipient without sending", () => {
+  const video = {
+    ref: {
+      key: "youtube:aaaaaaaaaaa:1",
+      at: 1,
+      revision: "test",
+      documentId: "doc",
+      tabId: 3,
+      chapterIndex: 0,
+    },
+    text: "A first chapter",
+    start: 0,
+  };
+  const { el, chat, click, input } = panel({ video });
+  expect(el.querySelector("[data-summarize]")).toBeNull();
+  expect(el.querySelector("[data-video-context]")?.textContent).toContain("0:00");
+  click("[data-suggestion=detail]");
+  expect(input.value).toContain("suggest_detail");
+  expect(chat.ask).not.toHaveBeenCalled();
+});

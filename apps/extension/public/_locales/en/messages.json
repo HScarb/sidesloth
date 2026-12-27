@@ -86,12 +86,31 @@
     "placeholders": { "title": { "content": "$1" }, "reason": { "content": "$2" } }
   },
   "error_tab_timeout": { "message": "This tab didn’t respond." },
-  "empty_title": { "message": "What would you like to know about this page?" },
+  "empty_title": { "message": "What would you like to know?" },
   "empty_hint": {
     "message": "Use + to add tabs, a screenshot or files. Q&A reads the attached pages. Agent can also read other tabs in this window."
   },
-  "suggest_question": { "message": "What are the key points on this page?" },
-  "suggest_agent": { "message": "Compare this with the content in my other tabs" },
+  "quick_actions": { "message": "Quick actions" },
+  "suggest_summary": { "message": "Summarize this page (add to draft)" },
+  "suggest_page": { "message": "Summarize the attached page" },
+  "suggest_checklist": { "message": "Make an action checklist" },
+  "suggest_compare": { "message": "Compare with another page" },
+  "suggest_table": { "message": "Compare the attached pages in a table" },
+  "suggest_differences": { "message": "Find the main differences between the attached pages" },
+  "suggest_conclusions": { "message": "Combine the conclusions from the attached pages" },
+  "suggest_explain": { "message": "Explain this excerpt" },
+  "suggest_translate": { "message": "Translate this excerpt into English" },
+  "suggest_points": { "message": "Extract the key ideas from this excerpt" },
+  "suggest_contrast": { "message": "Compare and contrast the excerpts" },
+  "suggest_merge": { "message": "Combine the excerpts into one note" },
+  "suggest_common": { "message": "Find common themes across the excerpts" },
+  "suggest_document": { "message": "Summarize the document" },
+  "suggest_data": { "message": "Extract key figures from the document" },
+  "suggest_describe": { "message": "Describe the image" },
+  "suggest_ocr": { "message": "Extract the text from the image" },
+  "suggest_structure": { "message": "Explain the image layout and structure" },
+  "suggest_detail": { "message": "Explain the key ideas with examples" },
+  "suggest_timestamps": { "message": "When are these points discussed in the video?" },
   "page_ready": { "message": "Read" },
   "page_available": { "message": "Can read" },
   "page_permission": { "message": "Access needed" },
@@ -549,8 +568,28 @@
   "effort_high": { "message": "High" },
   "effort_xhigh": { "message": "Extra high" },
   "effort_max": { "message": "Max" },
-  "no_model": { "message": "No model is available yet." },
-  "no_model_open": { "message": "Open settings to add a provider" },
+  "no_model": {
+    "message": "Test and save a model in Settings. Keep this panel open to keep your draft. It won’t be sent automatically."
+  },
+  "no_model_open": { "message": "Connect a model" },
+  "connect_intro": {
+    "message": "Add or select a provider. Choose an API, enter its address and an optional key, then enable a model. Tests send short requests to the provider and may cost money. Your question stays in the side panel."
+  },
+  "connect_steps": {
+    "message": "Choose an enabled provider, enter its address and add or enable a model to test."
+  },
+  "connect_destination": {
+    "message": "Test sends a short request to $URL$. Your provider may charge for it.",
+    "placeholders": { "url": { "content": "$1" } }
+  },
+  "connect_passed": {
+    "message": "Connection verified. Image and PDF support were not tested. Saving will select this model for all windows."
+  },
+  "connect_retry": { "message": "Retry test" },
+  "connect_save": { "message": "Save and return to page" },
+  "connect_page_changed": {
+    "message": "The original page is no longer available or has changed. Select a page again with +."
+  },
   "no_tools_named": {
     "message": "$NAME$ does not support tool calls, so Agent mode is unavailable.",
     "placeholders": { "name": { "content": "$1" } }
@@ -938,6 +977,20 @@
   "options_clear_all": { "message": "Delete all" },
   "options_cleared": { "message": "All conversations deleted" },
   "options_clear_failed": { "message": "The conversations could not be deleted. Try again." },
+  "video_remove_context": { "message": "Remove the video context" },
+  "video_park_draft": {
+    "message": "Ask about the video in a new chat? Your current draft stays in this panel until you close it."
+  },
+  "video_wait_draft": {
+    "message": "Finish the current operation or return to your earlier draft first."
+  },
+  "video_stay": { "message": "Stay here" },
+  "video_fork": { "message": "New chat" },
+  "video_return": { "message": "Return to previous draft" },
+  "video_finish_draft": { "message": "Send or clear the current draft first." },
+  "video_handoff_changed": {
+    "message": "The video, summary or model changed. Choose the video context again or remove it."
+  },
   "video_title": { "message": "Video summary" },
   "video_tab_summary": { "message": "Summary" },
   "video_tab_chapters": { "message": "Chapters" },
@@ -972,6 +1025,7 @@
   },
   "video_seek": { "message": "Jump to $TIME$", "placeholders": { "time": { "content": "$1" } } },
   "video_ask": { "message": "Ask more" },
+  "video_ask_chapter": { "message": "Ask about this chapter" },
   "read_ad": { "message": "An ad is playing. The captions can be read when it ends." },
   "video_copy": { "message": "Copy" },
   "video_saved": {

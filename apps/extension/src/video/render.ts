@@ -1,6 +1,6 @@
 // Turns the summary's Markdown into DOM nodes. Everything becomes text or one
 // of a few fixed elements; only time links act, other links stay words.
-import { clock } from "@sidesloth/core/video";
+import { clock, splitChapters } from "@sidesloth/core/video";
 import { msg } from "../ui/i18n";
 import { type Block, type Inline, type ListItem, parseMarkdown } from "../ui/markdown-parse";
 
@@ -103,7 +103,23 @@ function groups(text: string, isTimed: boolean) {
 /** Keeps the blocks that did not change, so a growing answer only touches its end. */
 export function createTextView(root: HTMLElement, isTimed: boolean) {
   let shown: { key: string; nodes: HTMLElement[] }[] = [];
-  return (text: string) => {
+  return (text: string, ask?: (chapterIndex: number) => void) => {
+    // Bind the index to the button itself, never to a page-editable DOM attribute.
+    if (ask && text) {
+      shown = splitChapters(text).map(({ text, start }, index) => {
+        const nodes = groups(text, true).flatMap((group) => group.nodes());
+        if (start !== undefined) {
+          const button = el("button", { type: "button", class: "btn" }, msg("video_ask_chapter"));
+          button.addEventListener("click", (event) => {
+            if (event.isTrusted) ask(index);
+          });
+          nodes[0]?.append(button);
+        }
+        return { key: "", nodes };
+      });
+      root.replaceChildren(...shown.flatMap((group) => group.nodes));
+      return;
+    }
     const next = groups(text, isTimed);
     const same = next.findIndex((group, i) => group.key !== shown[i]?.key);
     const keep = same < 0 ? next.length : same;

@@ -26,6 +26,8 @@ test("a video is summarized by itself in a box that keeps its height, seeks and 
   await page.goto(VIDEO_A);
   await page.bringToFront();
   const call = await provider.next();
+  // Stacked rows retain the original viewport limit.
+  await page.addStyleTag({ content: "#columns { display: block }" });
   expect(call.body).toContain("Sentence 12 about cold rooms.");
   expect(call.body).toContain("[2] (0:40)");
   await expect(box(page).getByRole("status")).toHaveText("Reading captions");
@@ -49,12 +51,84 @@ test("a video is summarized by itself in a box that keeps its height, seeks and 
   await page.evaluate(() =>
     document.querySelector("video")?.dispatchEvent(new Event("timeupdate")),
   );
-  await expect(box(page).locator(".now")).toHaveText("2:00What to fix");
+  const active = box(page).locator(".now");
+  await expect(active.locator("[data-seek]")).toHaveText("2:00");
+  await expect(active.locator("h3")).toHaveText("What to fix");
+  await expect(active.getByRole("button", { name: "Ask about this chapter" })).toBeVisible();
 
   await page.reload();
   await expect(box(page).getByText("Saved summary · main-model")).toBeVisible();
   await expect(box(page).getByText("Most cold comes from leaks.")).toBeVisible();
   expect(provider.calls).toHaveLength(1);
+});
+
+test("the YouTube box fits the player across streaming, tab changes and narrow windows", async ({
+  page,
+  provider,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  await page.addStyleTag({
+    content: "#top { height: 78px } #movie_player, video { height: 536px }",
+  });
+  const call = await provider.next();
+  call.write(ANSWER[0]);
+  await expect(box(page).getByText("seal them first")).toBeVisible();
+  await expect.poll(() => height(page)).toBe(536);
+  call.write("More about leaks. ".repeat(200));
+  await expect(box(page).getByText("More about leaks.")).toBeVisible();
+  expect(await height(page)).toBe(536);
+  call.finish(`\n\n${ANSWER[1]}`);
+  const ask = box(page).getByRole("button", { name: "Ask more" });
+  await expect(ask).toBeInViewport();
+  const panel = box(page).getByRole("tabpanel");
+  await panel.evaluate((node) => node.scrollTo(0, 90));
+  await box(page).getByRole("tab", { name: "Chapters" }).click();
+  await expect(box(page).getByRole("button", { name: "2:00" })).toBeVisible();
+  expect(await height(page)).toBe(536);
+  await box(page).getByRole("tab", { name: "Summary" }).click();
+  expect(await panel.evaluate((node) => node.scrollTop)).toBe(90);
+  await page.addStyleTag({ content: "#movie_player, video { height: 362px }" });
+  await expect.poll(() => height(page)).toBe(362);
+  await page.setViewportSize({ width: 800, height: 720 });
+  await expect(page.locator("ytd-watch-metadata + [data-sidesloth-video]")).toBeVisible();
+  await expect.poll(() => height(page)).toBe(396);
+  await page.setViewportSize({ width: 1440, height: 400 });
+  await expect.poll(() => height(page)).toBe(306);
+  await expect(ask).toBeInViewport();
+});
+
+test("Bilibili fits below the uploader and excludes the comment bar", async ({
+  page,
+  panelTab,
+}) => {
+  await panelTab.evaluate(() =>
+    chrome.storage.local.set({
+      "video-summaries": [
+        { key: "bilibili:av123:1", model: "local", text: "Keep warm. ".repeat(400) },
+      ],
+    }),
+  );
+  await page.route("https://www.bilibili.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><style>
+      body { display:flex; margin:78px 0 } video { display:block; width:900px; height:579px }
+      .right-container-inner { width:350px } .up-panel-container { height:95px }
+    </style><div id="bilibili-player"><video></video><div style="height:50px">Comments</div></div>
+    <div class="right-container-inner"><div class="up-panel-container"></div></div>`,
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("https://www.bilibili.com/video/av123/");
+  await page.bringToFront();
+  await expect(box(page).getByText("Keep warm.")).toBeVisible();
+  await expect.poll(() => height(page)).toBe(484);
+  await page.addStyleTag({ content: ".up-panel-container { height: 135px }" });
+  await expect.poll(() => height(page)).toBe(444);
+  await page.addStyleTag({ content: "video { display:none }" });
+  await expect.poll(() => height(page)).toBe(420);
 });
 
 test("moving to another video drops the old answer and starts the new one", async ({
@@ -246,8 +320,16 @@ test("Ask more opens the side panel, which answers from the captions and cites m
   (await provider.next()).finish(ANSWER.join(""));
   await box(page).getByRole("button", { name: "Ask more" }).click();
   await expect.poll(() => panelValues(panelTab, "[data-access=granted]")).toHaveLength(1);
-  await clickPanel(panelTab, "[data-summarize]");
+  await expect
+    .poll(() => panelValues(panelTab, "[data-video-context] p"))
+    .toEqual([expect.stringContaining("seal them first")]);
+  await expect(panelTab.locator("[data-video-context]")).toHaveCount(0);
+  await clickPanel(panelTab, "[data-suggestion=detail]");
+  expect(provider.calls).toHaveLength(1);
+  await clickPanel(panelTab, "[data-send]");
   const call = await provider.next();
+  expect(call.body).toContain("seal them first");
+  expect(call.body).not.toContain("Where it leaks");
   expect(call.body).toContain("[3] (1:20)");
   expect(call.body).not.toContain("About this video");
   call.finish("Seal the frames first [3].");
@@ -262,4 +344,41 @@ test("Ask more opens the side panel, which answers from the captions and cites m
   await expect
     .poll(() => panelValues(panelTab, "[data-fallback]", "data-fallback"))
     .toEqual(["other-page"]);
+});
+
+test("a chapter can travel without the caption page and does not replace an unfinished question", async ({
+  page,
+  panelTab,
+  provider,
+  triggerAction,
+}) => {
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  (await provider.next()).finish(ANSWER.join(""));
+  await expect(box(page).getByText("main-model")).toBeVisible();
+  await triggerAction(page);
+  await expect.poll(() => panelValues(panelTab, "[data-suggestion=checklist]")).toHaveLength(1);
+  await clickPanel(panelTab, "[data-suggestion=checklist]");
+  await box(page).getByRole("tab", { name: "Chapters" }).click();
+  await box(page).getByRole("button", { name: "Ask about this chapter" }).nth(1).click();
+  await expect.poll(() => panelValues(panelTab, "[data-video-offer]")).toHaveLength(1);
+  expect(await panelValues(panelTab, "[data-video-context]")).toHaveLength(0);
+  await clickPanel(panelTab, "[data-video-fork]");
+  await expect
+    .poll(() => panelValues(panelTab, "[data-video-context] p"))
+    .toEqual([expect.stringContaining("Doors")]);
+  await clickPanel(panelTab, "[data-detach]");
+  await clickPanel(panelTab, "[data-suggestion=detail]");
+  await clickPanel(panelTab, "[data-send]");
+  const sent = await provider.next();
+  expect(sent.body).toContain("What to fix");
+  expect(sent.body).not.toMatch(/seal them first|Where it leaks|Sentence 12|About this video/);
+  sent.finish("Use a strip.");
+  await expect.poll(() => panelValues(panelTab, "[data-message=done]")).toHaveLength(1);
+  await expect
+    .poll(() => panelValues(panelTab, "[data-sent-video]"))
+    .toEqual([expect.stringContaining("2:00")]);
+  await clickPanel(panelTab, "[data-video-return]");
+  await expect.poll(() => panelValues(panelTab, "[data-send]:enabled")).toHaveLength(1);
+  expect(provider.calls).toHaveLength(2);
 });

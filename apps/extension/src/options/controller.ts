@@ -16,7 +16,7 @@ async function clearData(type: "clear" | "clear-recordings"): Promise<boolean> {
 }
 
 /** Call in a component body: listening starts once the page has settled. */
-export function createOptions() {
+export function createOptions(setup: () => string | undefined) {
   const store = createOptionsState();
   const drafts = createDrafts(store);
   const probes = createProbes(store, drafts);
@@ -43,7 +43,16 @@ export function createOptions() {
     };
   });
 
-  return { ...store, ...drafts, ...probes, clearData };
+  return {
+    ...store,
+    ...drafts,
+    ...probes,
+    clearData,
+    setup,
+    // First connection has its own explicit test, after showing the destination.
+    addModel: (id: string, model: string) =>
+      setup() ? drafts.addModel(id, model) : probes.addModel(id, model),
+  };
 }
 
 export type Options = ReturnType<typeof createOptions>;

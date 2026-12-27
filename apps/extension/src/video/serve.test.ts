@@ -99,15 +99,24 @@ test("an opened video is summarized with real times, and shown again without ano
   const events = await run();
   expect(events[0]).toEqual({ type: "ready", auto: true });
   expect(events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("")).toBe(text);
-  expect(events.at(-1)).toEqual({ type: "done", model: "test", cached: false });
+  const done = events.at(-1);
+  expect(done).toEqual({
+    type: "done",
+    model: "test",
+    cached: false,
+    revision: expect.any(String),
+  });
+  const revision = done?.type === "done" && done.revision;
   expect(await run()).toEqual([
     { type: "ready", auto: true },
     { type: "text", text },
-    { type: "done", model: "test", cached: true },
+    { type: "done", model: "test", cached: true, revision },
   ]);
   expect(llm.calls).toHaveLength(1);
   expect(captions).toHaveBeenCalledTimes(1);
-  await run("fresh");
+  const fresh = (await run("fresh")).at(-1);
+  expect(fresh).toMatchObject({ type: "done", revision: expect.any(String) });
+  expect(fresh).not.toMatchObject({ revision });
   expect(llm.calls).toHaveLength(2);
 });
 
@@ -229,8 +238,37 @@ test("the box can switch automatic summaries off and hide itself on its own site
   expect(llm.calls).toHaveLength(0);
 });
 
-test("the side panel opens before anything is awaited, while the click still counts", () => {
-  const { connect, services } = setup();
-  connect().send({ type: "panel" });
+test("legacy summaries and requests still open the panel without handing off text", async () => {
+  const { connect, services, run } = setup();
+  await browser.storage.local.set({ "video-summaries": [{ key: KEY_A, text: "old", model: "m" }] });
+  expect((await run()).at(-1)).toEqual({ type: "done", cached: true, model: "m" });
+  const box = connect();
+  box.send({ type: "panel" });
   expect(services.openPanel).toHaveBeenCalledWith({ id: 5 });
+  await box.closed;
+  expect(await browser.storage.session.get(null)).toEqual({});
+});
+
+test("a trusted source opens the panel immediately and leaves only the selected chapter reference", async () => {
+  const { connect, services, run, llm } = setup();
+  const tab = { id: 5, windowId: 9, url: URL_A };
+  const done = (await run()).at(-1);
+  if (done?.type !== "done" || !done.revision) throw new Error("missing completed revision");
+  const revision = done.revision;
+  const box = connect({ tab, documentId: "doc" });
+  const handoff = { key: KEY_A, revision, chapterIndex: 0, text: "forged", start: 7, tabId: 42 };
+  box.send({ type: "panel", handoff });
+  expect(services.openPanel).toHaveBeenCalledWith(tab);
+  await box.closed;
+  expect(await browser.storage.session.get(null)).toEqual({
+    "panel:video:9": {
+      at: expect.any(Number),
+      tabId: 5,
+      documentId: "doc",
+      key: KEY_A,
+      revision,
+      chapterIndex: 0,
+    },
+  });
+  expect(llm.calls).toHaveLength(1);
 });

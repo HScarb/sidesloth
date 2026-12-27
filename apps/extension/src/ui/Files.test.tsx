@@ -133,6 +133,38 @@ test("files show what is cut and why others were refused; Backspace removes the 
   expect(el.querySelector("[data-image-view]")).toBeNull();
 });
 
+test("suggestions prefer excerpts, then PDFs, images and documents over page actions", () => {
+  const { el, set, updateModels } = panel({ files: [csv], refs: [other] });
+  const visible = () =>
+    [...el.querySelectorAll("[data-suggestion]")].map((item) => item.textContent);
+  expect(visible()).toEqual(["suggest_document", "suggest_data", "suggest_checklist"]);
+  set((s) => {
+    s.files.push(image);
+  });
+  flush();
+  expect(visible()).toEqual(["suggest_describe", "suggest_ocr", "suggest_structure"]);
+  set((s) => {
+    s.files.push({
+      id: "p",
+      kind: "pdf",
+      name: "notes.pdf",
+      mediaType: "application/pdf",
+      bytes: 200,
+      url: null,
+    });
+  });
+  flush();
+  expect(visible()).toEqual(["suggest_document", "suggest_data", "suggest_checklist"]);
+  set((s) => {
+    s.excerpts.push({ ...page, n: 1, text: "clip", documentId: "doc" });
+  });
+  flush();
+  expect(visible()).toEqual(["suggest_explain", "suggest_translate", "suggest_points"]);
+  updateModels(blind);
+  expect(visible()).toEqual([]);
+  expect(el.querySelector("[data-files-blocked]")).not.toBeNull();
+});
+
 test("a model known not to read images holds the message until they or the model are changed", async () => {
   const { chat, click, el, type, input, updateModels } = panel({ files: [image, csv] }, blind);
   type("What is this?");

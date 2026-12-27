@@ -32,15 +32,86 @@ export function place(site: VideoSite, box: HTMLElement): boolean {
   return true;
 }
 
-/** The side column comes and goes with the window's width, a moment after the window changed. */
+const MIN_LIMIT = 220;
+
+function summaryLimit(box: DOMRect, picture?: DOMRect) {
+  // Test overlap against the minimum open height, not the box's current (possibly folded) size.
+  if (
+    !picture ||
+    document.fullscreenElement ||
+    !picture.width ||
+    !picture.height ||
+    !box.width ||
+    picture.right > box.left ||
+    picture.bottom <= box.top ||
+    picture.top >= box.top + MIN_LIMIT
+  )
+    return Math.round(Math.min(420, innerHeight * 0.55));
+
+  // The viewport budget is relative to the document, not where the reader scrolled.
+  const available = Math.max(MIN_LIMIT, innerHeight - (box.top + scrollY) - 16);
+  return Math.round(Math.min(680, available, Math.max(280, picture.bottom - box.top)));
+}
+
+/** YouTube hides its column after resize. On Bilibili the uploader can change height independently. */
 export function followColumn(site: VideoSite, box: HTMLElement, signal: AbortSignal) {
-  const column = site === "youtube" && find("ytd-watch-flexy #secondary");
-  if (!column) return;
-  const observer = new ResizeObserver(() => {
-    if (box.isConnected) place(site, box);
+  const youtube = site === "youtube";
+  const column = youtube ? find("ytd-watch-flexy #secondary") : box.parentElement;
+  const up = !youtube && box.previousElementSibling;
+  let player: HTMLElement | null = null;
+  let frame = 0;
+  let limit = 0;
+  let width = -1;
+  const measure = () => {
+    frame = 0;
+    if (!box.isConnected || signal.aborted) return;
+    if (youtube) place(site, box);
+    // Bilibili's player container also includes the comment bar below the video.
+    const next = youtube ? find("#movie_player") : mainVideo();
+    if (player !== next) {
+      if (player) observer.unobserve(player);
+      player = next;
+      if (player) observer.observe(player);
+    }
+    const picture = box.parentElement === column ? player?.getBoundingClientRect() : undefined;
+    const height = summaryLimit(box.getBoundingClientRect(), picture);
+    if (height === limit) return;
+    limit = height;
+    box.style.setProperty("--summary-limit", `${height}px`);
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(measure);
+  };
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      // Column height also changes when the box opens. Never feed that back into sizing.
+      if (entry.target === column) {
+        if (entry.contentRect.width === width) continue;
+        width = entry.contentRect.width;
+      }
+      schedule();
+    }
   });
-  observer.observe(column);
-  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+  if (column) observer.observe(column);
+  if (up) observer.observe(up);
+  window.addEventListener("resize", schedule, { signal });
+  document.addEventListener("fullscreenchange", schedule, { signal });
+  document.addEventListener(
+    "loadedmetadata",
+    (event) => {
+      if (event.target === mainVideo()) schedule();
+    },
+    { capture: true, signal },
+  );
+  signal.addEventListener(
+    "abort",
+    () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    },
+    { once: true },
+  );
+  schedule();
 }
 
 const PLACE_MS = 15_000;

@@ -32,6 +32,19 @@ export async function clickPanel(helper: Page, selector: string, text?: string) 
   );
 }
 
+export async function askAgent(helper: Page, question: string) {
+  await clickPanel(helper, "[data-mode-menu]");
+  await clickPanel(helper, "[data-mode=agent]");
+  await helper.evaluate((text) => {
+    const view = chrome.extension.getViews().find((view) => view !== window);
+    const input = (view as Window | undefined)?.document.querySelector("textarea");
+    if (!input) throw new Error("Missing panel input");
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, question);
+  await clickPanel(helper, "[data-send]");
+}
+
 export async function openPageDetails(helper: Page) {
   await expect.poll(() => panelValues(helper, "[data-access=granted]")).toHaveLength(1);
   if (!(await panelValues(helper, "[data-doc]")).length) await clickPanel(helper, "[data-page]");

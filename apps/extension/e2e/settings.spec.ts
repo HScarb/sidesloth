@@ -219,6 +219,64 @@ test("the gear opens the options page once and switches to it after that", async
 });
 
 providerTest(
+  "first connection keeps the question in the real panel and only sends a probe before Send",
+  async ({ context, extensionId, page, panelTab, provider, triggerAction }) => {
+    await panelTab.evaluate(() =>
+      chrome.storage.local.remove(["providers", "model-choice", "provider-status"]),
+    );
+    const source = "https://fixture.test/zh-short-news";
+    const question = "Private draft: how much does this cost?";
+    await page.goto(source);
+    await page.bringToFront();
+    await triggerAction(page);
+    await expect.poll(() => panelValues(panelTab, "[data-access=granted]")).toHaveLength(1);
+    await panelTab.evaluate((question) => {
+      const view = chrome.extension.getViews().find((view) => view !== window);
+      const input = (view as Window | undefined)?.document.querySelector("textarea");
+      if (!input) throw new Error("Missing panel input");
+      input.value = question;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, question);
+    const opened = context.waitForEvent("page");
+    await clickPanel(panelTab, "[data-no-model] button");
+    const options = await opened;
+    await options.waitForURL(`chrome-extension://${extensionId}/options.html#/models/connect/*`);
+    expect(await options.content()).not.toContain(question);
+    await options.locator("[data-add-provider]").first().click();
+    await options.getByLabel("Provider name").fill("Local");
+    await options.getByLabel("API address").fill(provider.baseURL);
+    await options.getByRole("button", { name: "Add model", exact: true }).click();
+    await options.getByLabel("Model ID", { exact: true }).fill("main-model");
+    await options.locator("[data-add-model]").click();
+    await options.locator("[data-connect-test]").click();
+    const probe = await provider.next();
+    expect(probe.body).toContain("ping");
+    expect(probe.body).not.toContain(question);
+    expect(probe.body).not.toContain(source);
+    probe.replay();
+    await options.locator("[data-connect-save]").click();
+    await expect
+      .poll(() =>
+        options.evaluate(async () => {
+          const [tab] = await chrome.tabs.query({ currentWindow: true, active: true });
+          return tab?.url;
+        }),
+      )
+      .toBe(source);
+    await options.close();
+    await expect.poll(() => panelValues(panelTab, "[data-access=granted]")).toHaveLength(1);
+    await expect.poll(() => panelValues(panelTab, "[data-send]:enabled")).toHaveLength(1);
+    expect(provider.calls).toHaveLength(1);
+    await clickPanel(panelTab, "[data-send]");
+    const answer = await provider.next();
+    expect(answer.body).toContain(question);
+    expect(answer.body).not.toContain("options.html");
+    answer.replay();
+    await expect.poll(() => panelValues(panelTab, "[data-message=done]")).toHaveLength(1);
+  },
+);
+
+providerTest(
   "a provider added on the options page is detected, listed, tested, saved and then answers",
   async ({ context, extensionId, page, panelTab, provider, triggerAction }) => {
     const options = await context.newPage();

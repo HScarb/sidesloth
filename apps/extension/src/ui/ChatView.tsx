@@ -1,4 +1,4 @@
-import type { Citation, Excerpt, Mode, Source } from "@sidesloth/core";
+import type { AgentTab, Citation, Excerpt, Mode, Source } from "@sidesloth/core";
 import { MAX_FILES } from "@sidesloth/core/budget";
 import { displayName, findModel, imageSupport, pdfSupport } from "@sidesloth/llm/settings";
 import {
@@ -6,6 +6,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   Loading,
   lazy,
   Match,
@@ -25,9 +26,12 @@ import { MessageList } from "./MessageList";
 import { type MenuControls, ModelMenu } from "./ModelMenu";
 import { ModeMenu } from "./ModeMenu";
 import { PageDetails } from "./PageDetails";
+import { Popup } from "./Popup";
 import { createRecording, RecordingActions } from "./recording/client";
 import { AgentRecordings, pendingConsent, RecordingChip } from "./recording/Indicators";
+import { type Suggestion, suggestions } from "./suggestions";
 import { mention, type Picker, type PickerAction, TabPicker } from "./TabPicker";
+import { VideoContext } from "./VideoContext";
 
 /** Other text files can still be dropped or pasted: what counts is their content. */
 const ACCEPT =
@@ -75,12 +79,6 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   let composing = false;
   const refs = createMemo(() => state().refs.filter((ref) => ref.tabId !== state().target?.tabId));
   const count = () => refs().length + Number(state().includePage);
-  const single = () =>
-    !state().recording &&
-    state().includePage &&
-    !refs().length &&
-    !state().excerpts.length &&
-    !state().files.length;
   /** The page's selection, until it is added; removing or sending it offers it again. */
   const offered = createMemo(() => {
     const text = state().selection?.text;
@@ -96,9 +94,22 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   };
   let revision = 0;
   let citation = 0;
+  const [connecting, setConnecting] = createSignal(false);
+  let setup: AbortController | undefined;
   const edit = (text: string) => {
     revision++;
+    setup?.abort();
     setDraft(text);
+  };
+  const connect = async () => {
+    if (connecting()) return;
+    const mine = revision;
+    setup = new AbortController();
+    setConnecting(true);
+    const returned = await props.chat.connectModel(setup.signal);
+    setup = undefined;
+    setConnecting(false);
+    if (returned && mine === revision) input.focus();
   };
   const detect = () => {
     const next = mention(input);
@@ -166,6 +177,49 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
       input.focus();
     });
   };
+  const busyDraft = () =>
+    state().sending ||
+    state().addingFiles ||
+    state().capturing ||
+    !!state().recording ||
+    !!recording.panel();
+  const hasMaterials = () => state().refs.length || state().excerpts.length || state().files.length;
+  const enterVideo = (park: boolean) => {
+    if (busyDraft() || !props.chat.takeVideo(input.value, park)) return;
+    setHistory(false);
+    setPicker(null);
+    setPage(false);
+    setFallback(null);
+    setViewing(null);
+    citation++;
+    edit("");
+    input.focus();
+  };
+  createEffect(
+    () => state().videoOffer,
+    (offer) => {
+      if (!offer) return;
+      setHistory(false);
+      if (
+        !input.value &&
+        !state().conversationId &&
+        !state().video &&
+        !hasMaterials() &&
+        !busyDraft() &&
+        !composing
+      )
+        enterVideo(false);
+    },
+  );
+  const returnDraft = () => {
+    if (input.value || busyDraft() || hasMaterials()) return;
+    const text = props.chat.returnToDraft();
+    if (text === undefined) return;
+    setPage(false);
+    setPicker(null);
+    edit(text);
+    input.focus();
+  };
   const closeHistory = () => {
     setHistory(false);
     onSettled(() => {
@@ -218,6 +272,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   const stop = () => running() || (status() === "waiting" && !draft().trim());
   const canSend = (selection: Mode) => {
     if (
+      noModel() ||
       running() ||
       state().sending ||
       state().addingFiles ||
@@ -237,22 +292,98 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     setPage(false);
     return true;
   };
+  const choices = createMemo<readonly Suggestion[]>(() => {
+    const s = state();
+    if (
+      s.recording ||
+      s.sending ||
+      s.addingFiles ||
+      s.capturing ||
+      running() ||
+      status() === "waiting"
+    )
+      return [];
+    if (noModel() || blocked().length) return [];
+    if (
+      s.includePage &&
+      (s.access !== "granted" ||
+        !s.target?.url ||
+        s.doc.status === "failed" ||
+        s.doc.status === "no-access")
+    )
+      return [];
+    if (refs().some((tab) => tab.access !== "granted")) return [];
+    return suggestions(
+      {
+        pages: count(),
+        current: s.includePage,
+        excerpts: s.excerpts.length,
+        files: s.files,
+      },
+      s.video ? (s.video.start === undefined ? "summary" : "chapter") : undefined,
+    );
+  });
+  const single = () => choices().includes("summary");
   const summarize = () => {
     if (single() && canSend("qa")) void props.chat.summarize();
   };
+  let summaryRevision = -1;
   const send = async (text: string, selection: Mode) => {
-    if (!text || !canSend(selection)) return;
+    // Only an untouched, standalone summary request can use the fixed flow.
+    const fixed = revision === summaryRevision && single();
+    if (!text || !canSend(fixed ? "qa" : selection)) return;
     setPicker(null);
     const mine = revision;
+    const accepted = await (fixed ? props.chat.summarize() : props.chat.ask(text, selection));
     // A late receipt must not clear text typed since the click, even if identical.
-    if ((await props.chat.ask(text, selection)) && mine === revision) edit("");
+    if (accepted && mine === revision) edit("");
   };
-  const suggest = (selection: Mode) => {
-    const text = msg(selection === "agent" ? "suggest_agent" : "suggest_question");
-    props.chat.setMode(selection);
-    edit(text);
-    void send(text, selection);
+  const fill = (action: Suggestion) => {
+    const text = action === "summary" ? msg("summarize_page") : msg(`suggest_${action}`);
+    const before = input.value;
+    setPicker(null);
+    edit(before ? `${before}\n${text}` : text);
+    if (!before && action === "summary") summaryRevision = revision;
+    input.focus();
   };
+  const compare = async (tab: AgentTab) => {
+    const match = picker();
+    const mine = revision;
+    const id = state().conversationId;
+    if (!choices().includes("compare") || !(await props.chat.toggleRef(tab))) return;
+    // A permission prompt can outlive the picker, the draft, or the chat.
+    if (
+      match !== picker() ||
+      mine !== revision ||
+      id !== state().conversationId ||
+      !choices().includes("table")
+    )
+      return;
+    fill("table");
+  };
+  const Actions: Component<{ close?: (restore: boolean) => void }> = (actions) => (
+    <For each={choices()}>
+      {(action) => (
+        <button
+          type="button"
+          data-suggestion={action}
+          class={actions.close ? "menu-item" : "suggestion"}
+          role={actions.close ? "menuitem" : undefined}
+          tabindex={actions.close ? -1 : undefined}
+          onClick={() => {
+            if (composing) return;
+            actions.close?.(false);
+            setPage(false);
+            if (action === "compare") setPicker({ start: -1, query: "", compare });
+            else fill(action);
+          }}
+        >
+          <Icon name={action === "compare" ? "tabs" : action === "checklist" ? "list" : "qa"} />
+          {msg(`suggest_${action}`)}
+        </button>
+      )}
+    </For>
+  );
   // After the menu click the keyboard is here, not on the page.
   createEffect(
     () => state().capturing,
@@ -379,41 +510,9 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               />
               <h2 class="mt-1 text-[1.0625rem] leading-snug font-semibold">{msg("empty_title")}</h2>
               <p class="text-[0.8125rem] text-muted">{msg("empty_hint")}</p>
-              <Show when={!state().recording}>
+              <Show when={choices().length}>
                 <div class="mt-1 grid gap-0.5">
-                  <Show when={single()}>
-                    <button
-                      type="button"
-                      data-suggestion="summary"
-                      class="suggestion"
-                      disabled={!state().includePage || state().sending}
-                      onClick={summarize}
-                    >
-                      <Icon name="list" />
-                      {msg("summarize_page")}
-                    </button>
-                  </Show>
-                  <button
-                    type="button"
-                    data-suggestion="qa"
-                    class="suggestion"
-                    disabled={!state().includePage || state().sending}
-                    onClick={() => suggest("qa")}
-                  >
-                    <Icon name="qa" />
-                    {msg("suggest_question")}
-                  </button>
-                  <button
-                    type="button"
-                    data-suggestion="agent"
-                    class="suggestion"
-                    disabled={unsupported() || state().sending}
-                    onClick={() => suggest("agent")}
-                  >
-                    <Icon name="agent" />
-                    {msg("suggest_agent")}
-                    <span class="agent-tag ml-auto">{msg("mode_agent")}</span>
-                  </button>
+                  <Actions />
                 </div>
               </Show>
             </div>
@@ -440,6 +539,44 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
             </aside>
           )}
         </Show>
+        <Show when={state().videoOffer}>
+          <aside data-video-offer class="mx-3 my-1 rounded-lg bg-raised p-2 text-[0.8125rem]">
+            <p>{msg(state().parked || busyDraft() ? "video_wait_draft" : "video_park_draft")}</p>
+            <div class="mt-1 flex flex-wrap items-center justify-end gap-1">
+              <button
+                type="button"
+                class="btn-ghost"
+                data-video-stay
+                onClick={() => props.chat.dismissVideo()}
+              >
+                {msg("video_stay")}
+              </button>
+              <button
+                type="button"
+                class="btn-primary"
+                data-video-fork
+                disabled={state().parked || busyDraft()}
+                onClick={() => enterVideo(true)}
+              >
+                {msg("video_fork")}
+              </button>
+            </div>
+          </aside>
+        </Show>
+        <Show when={state().parked}>
+          <div class="mx-3 flex flex-wrap items-center gap-1 text-xs text-muted">
+            <button
+              type="button"
+              class="btn-ghost"
+              data-video-return
+              disabled={!!draft() || busyDraft() || !!hasMaterials()}
+              onClick={returnDraft}
+            >
+              <Icon name="history" size={14} /> {msg("video_return")}
+            </button>
+            <Show when={draft() || hasMaterials()}>{msg("video_finish_draft")}</Show>
+          </div>
+        </Show>
         <Show when={state().error}>
           {(kind) => (
             <p role="alert" data-error={kind()} class="px-4 text-[0.8125rem] text-error">
@@ -449,7 +586,15 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
         </Show>
         <div class="relative shrink-0 px-3 pt-0.5 pb-3">
           <div class="-mx-0.5 mb-1 flex items-center gap-0.5 text-muted">
-            <Show when={single() && !stop()}>
+            <Show when={state().messages.length && choices().length && !offered()}>
+              <Popup
+                kind="quick"
+                label={msg("quick_actions")}
+                trigger={<span class="truncate">{msg("quick_actions")}</span>}
+                content={(close) => <Actions close={close} />}
+              />
+            </Show>
+            <Show when={single()}>
               <button
                 type="button"
                 data-summarize
@@ -533,6 +678,15 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               )}
             </Show>
             <RecordingChip chat={props.chat} review={showHistory} />
+            <Show when={state().video}>
+              {(video) => (
+                <VideoContext
+                  chat={props.chat}
+                  video={video()}
+                  recipient={model()?.provider.name ?? ""}
+                />
+              )}
+            </Show>
             <Excerpts chat={props.chat} onCite={cite} />
             <DraftFiles
               chat={props.chat}
@@ -573,6 +727,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   const last = refs().at(-1);
                   if (file) props.chat.removeFiles([file.id]);
                   else if (excerpt) props.chat.removeExcerpt(excerpt.n);
+                  else if (state().video) props.chat.removeVideo();
                   else if (state().recording) props.chat.removeRecording();
                   else if (last) props.chat.removeRef(last.tabId);
                   else if (state().includePage) props.chat.setIncludePage(false);
@@ -757,7 +912,8 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 <button
                   type="button"
                   class="text-link underline underline-offset-2"
-                  onClick={() => props.onSettings()}
+                  disabled={connecting()}
+                  onClick={() => void connect()}
                 >
                   {msg("no_model_open")}
                 </button>
