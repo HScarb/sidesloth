@@ -1,12 +1,13 @@
 import "fake-indexeddb/auto";
-import type { ChatMessage, TurnState } from "@sidesloth/core";
+import { Blob as NodeBlob } from "node:buffer";
+import type { ChatMessage, MarkdownRef, TurnState } from "@sidesloth/core";
 import { afterEach, expect, test, vi } from "vitest";
 import { createChatStore } from "../platform/chat-store";
 import { type ChatEvent, commandSchema } from "../platform/protocol";
 import { recipient } from "../recording/share";
 import { testTarget } from "../testing/models";
 import * as handoff from "../video/handoff";
-import { createRuntime, type Execution } from "./runtime";
+import { createRuntime, type Execution, type MarkdownJob, type MarkdownOutcome } from "./runtime";
 
 const send = (id: string, question = "Hello") => ({
   type: "send" as const,
@@ -22,6 +23,7 @@ const send = (id: string, question = "Hello") => ({
 function harness() {
   const store = createChatStore(crypto.randomUUID());
   const jobs: (Execution & { finish(turn: TurnState): void })[] = [];
+  const markdown: (MarkdownJob & { finish(outcome: MarkdownOutcome): void })[] = [];
   const ping = vi.fn();
   const options = {
     store,
@@ -31,12 +33,195 @@ function harness() {
     summaryTitle: async (title: string) => title,
     target: async () => ({ status: "ok" as const, target: testTarget() }),
     execute: (job: Execution) => new Promise<TurnState>((finish) => jobs.push({ ...job, finish })),
+    executeMarkdown: (job: MarkdownJob) =>
+      new Promise<MarkdownOutcome>((finish) => markdown.push({ ...job, finish })),
   };
   const runtime = createRuntime(options);
-  return { ...runtime, store, jobs, options, ping };
+  return { ...runtime, store, jobs, options, ping, markdown };
 }
 
 afterEach(() => vi.useRealTimers());
+
+const ref: MarkdownRef = { id: "doc", kind: "extract", name: "A.md", chars: 6, sections: 1 };
+const blobOf = (text: string) => new NodeBlob([text]) as unknown as Blob;
+const extracted: MarkdownOutcome = { ok: true, ref, blob: blobOf("secret"), calls: [] };
+function task(kind: MarkdownRef["kind"], id = "a", to = recipient(testTarget())) {
+  const { message } = send(id, "Local task");
+  const user: ChatMessage = {
+    ...message,
+    metadata: {
+      ...message.metadata,
+      kind,
+      ...(kind !== "extract" && {
+        markdown: { id: ref.id, recipient: to, ...(kind === "digest" && { sections: ["one"] }) },
+      }),
+    },
+  };
+  if (kind === "extract")
+    user.parts.push({ type: "data-page", data: { tabId: 3, url: "https://a.test/", title: "A" } });
+  return { type: "send" as const, id, message: user };
+}
+
+async function complete(h: ReturnType<typeof harness>, outcome: MarkdownOutcome = extracted) {
+  const done = Promise.withResolvers<void>();
+  await h.attach("a", (e) => {
+    if (e.type === "end") done.resolve();
+  });
+  const job = h.markdown.at(-1);
+  if (!job) throw Error("missing Markdown job");
+  job.finish(outcome);
+  await done.promise;
+  return (await h.store.get("a"))?.messages.at(-1);
+}
+
+test("Markdown extraction bypasses settings and publishes only a committed reference", async () => {
+  const h = harness();
+  const target = vi.spyOn(h.options, "target").mockRejectedValue(Error("no settings"));
+  expect(await h.command(task("extract"))).toMatchObject({ ok: true });
+  expect(target).not.toHaveBeenCalled();
+  expect(h.jobs).toHaveLength(0);
+  expect(h.markdown[0]?.target).toBeUndefined();
+  const events: ChatEvent[] = [];
+  await h.attach("a", (event) => events.push(event));
+  expect(events[0]).toMatchObject({
+    type: "snapshot",
+    answer: { metadata: { markdownTask: "extract", model: "", turn: { status: "running" } } },
+  });
+  expect(await complete(h)).toMatchObject({
+    metadata: { turn: { status: "done" }, model: "" },
+    parts: [{ type: "data-markdown", data: ref }],
+  });
+  expect(events.map((e) => e.type)).toEqual(["snapshot", "patch", "end"]);
+  expect(JSON.stringify(events)).not.toContain("secret");
+  expect(await (await h.store.file(ref.id))?.text()).toBe("secret");
+  await h.command({ type: "delete", id: "a" });
+  expect(await h.store.file(ref.id)).toBeUndefined();
+});
+
+test("Markdown versions require the same chat, a fresh recipient and no recording; restart never resends", async () => {
+  const h = harness();
+  await h.command(task("extract"));
+  await complete(h);
+  const share = { id: "r", recipient: recipient(testTarget()), indices: [0] };
+  const capture = { token: "t", recipient: share.recipient, fields: [], reload: false };
+  for (const cmd of [
+    task("supplement", "other"),
+    task("digest", "a", "old"),
+    { ...task("digest"), share },
+    { ...task("supplement"), capture },
+    { ...task("extract"), capture },
+  ])
+    expect(await h.command(cmd)).toMatchObject({ ok: false });
+  expect(h.markdown).toHaveLength(1);
+  expect(await h.command(task("supplement"))).toMatchObject({ ok: true });
+  const next: MarkdownRef = { ...ref, id: "next", parentId: ref.id, kind: "supplement" };
+  await complete(h, { ok: true, ref: next, blob: blobOf("expanded"), calls: [] });
+  expect(await (await h.store.file(next.id))?.text()).toBe("expanded");
+  expect(await h.command(task("digest"))).toMatchObject({ ok: true });
+  const job = h.markdown[2];
+  expect(job?.target).toEqual(testTarget());
+  expect(await (await job?.file(ref.id))?.text()).toBe("secret");
+  expect(await job?.file(next.id)).toBeUndefined();
+  const chat = await h.store.get("a");
+  expect(JSON.stringify(chat)).not.toContain("model.test");
+  const restarted = createRuntime(h.options);
+  await restarted.command({
+    type: "resume",
+    id: "a",
+    answerId: chat?.messages.at(-1)?.id ?? "",
+    windowId: 4,
+  });
+  expect((await h.store.get("a"))?.messages.at(-1)?.metadata).toMatchObject({
+    turn: { status: "stopped" },
+  });
+  expect(h.markdown).toHaveLength(3);
+  expect(h.jobs).toHaveLength(0);
+  await h.command({ type: "clear" });
+});
+
+test("Markdown processing cannot use a stopped answer or an unrelated upload as its source", async () => {
+  const h = harness();
+  await h.command(task("extract"));
+  const answer = await complete(h);
+  const chat = await h.store.get("a");
+  if (!chat || !answer || !("turn" in answer.metadata)) throw Error("missing extraction");
+  await h.store.put({
+    ...chat,
+    messages: [
+      task("extract").message,
+      { ...answer, metadata: { ...answer.metadata, turn: { status: "stopped" } } },
+    ],
+  });
+  expect(await h.command(task("digest"))).toMatchObject({ ok: false });
+  await h.store.put(chat);
+  await h.store.addFiles("a", [{ id: "upload", blob: blobOf("private") }]);
+  const { message } = task("supplement");
+  if (!("windowId" in message.metadata) || !message.metadata.markdown) throw Error("missing task");
+  message.metadata.markdown.id = "upload";
+  expect(await h.command({ type: "send", id: "a", message })).toMatchObject({ ok: false });
+  expect(h.markdown).toHaveLength(1);
+});
+
+test("Markdown jobs and blobs stay out of ordinary executions, even via forged attachment ids", async () => {
+  const h = harness();
+  await h.command(task("extract"));
+  await complete(h);
+  await h.store.addFiles("a", [{ id: "copy", blob: blobOf("explicit") }]);
+  await h.store.addFiles("b", [{ id: "other", blob: blobOf("private") }]);
+  const request = send("a");
+  const message: ChatMessage = request.message;
+  for (const id of [ref.id, "copy", "other"]) {
+    const link = id === "copy" ? { markdownId: ref.id } : {};
+    message.parts.push({
+      type: "data-file",
+      data: { id, kind: "text", bytes: 10, mediaType: "text/plain", name: "A.md", ...link },
+    });
+  }
+  await h.command(request);
+  const execution = h.jobs[0];
+  expect(execution?.messages).toHaveLength(2);
+  expect(await execution?.file(ref.id)).toBeUndefined();
+  expect(await execution?.file("other")).toBeUndefined();
+  expect(await (await execution?.file("copy"))?.text()).toBe("explicit");
+  await h.command({ type: "clear" });
+});
+
+test.each(["stop", "revoke"])(
+  "late Markdown completion after %s cannot leave a file",
+  async (action) => {
+    const h = harness();
+    await h.command(task("extract"));
+    const job = h.markdown[0];
+    if (action === "stop") {
+      const answer = (await h.store.get("a"))?.messages.at(-1);
+      if (!answer || !("runId" in answer.metadata)) throw Error("missing run");
+      await h.command({ type: "stop", id: "a", answerId: answer.id, runId: answer.metadata.runId });
+    } else {
+      job?.onRead("https://a.test");
+      h.revoke("https://a.test");
+    }
+    expect(job?.signal.aborted).toBe(true);
+    job?.finish(extracted);
+    await h.command(send("a"));
+    expect((await h.store.get("a"))?.messages[1]).toMatchObject({
+      parts: [],
+      metadata: { turn: { status: "stopped" } },
+    });
+    expect(await h.store.file(ref.id)).toBeUndefined();
+    await h.command({ type: "clear" });
+  },
+);
+
+test("Markdown commit conflicts leave the old file and never announce success", async () => {
+  const h = harness();
+  await h.store.addFiles("b", [{ id: ref.id, blob: blobOf("before") }]);
+  await h.command(task("extract"));
+  const events: ChatEvent[] = [];
+  await h.attach("a", (event) => events.push(event));
+  expect(await complete(h)).toMatchObject({ parts: [], metadata: { turn: { status: "failed" } } });
+  expect(JSON.stringify(events)).not.toContain("data-markdown");
+  expect(await (await h.store.file(ref.id))?.text()).toBe("before");
+});
 
 test("reasoning patches only send the suffix", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

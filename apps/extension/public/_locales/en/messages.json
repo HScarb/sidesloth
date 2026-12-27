@@ -1,5 +1,207 @@
 {
   "app_name": { "message": "sidesloth" },
+  "md_reader_title": {
+    "message": "Extract as Markdown"
+  },
+  "md_reader_close": {
+    "message": "Back to chat, keeping your draft"
+  },
+  "md_reader_outline": {
+    "message": "Contents"
+  },
+  "md_reader_top": {
+    "message": "Back to top"
+  },
+  "md_reader_extract_again": {
+    "message": "Extract the current page again"
+  },
+  "md_reader_preview": {
+    "message": "Preview"
+  },
+  "md_reader_raw": {
+    "message": "Source"
+  },
+  "md_reader_locate": {
+    "message": "Show on the original page: $TITLE$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "md_reader_previous": {
+    "message": "Previous version"
+  },
+  "md_reader_original": {
+    "message": "Back to original"
+  },
+  "md_reader_stale": {
+    "message": "This is a saved version. Switch back to the original page to locate or read more text."
+  },
+  "md_reader_folded": {
+    "message": "Excerpt: some content is collapsed. You can also expand it yourself and extract again."
+  },
+  "md_reader_login": {
+    "message": "Excerpt: only visible text was extracted. Sign in on the original page and extract again."
+  },
+  "md_reader_truncated": {
+    "message": "Excerpt: the text exceeded the limit. The end was not extracted."
+  },
+  "md_reader_fallback": {
+    "message": "Excerpt: only readable text was extracted. Some content or formatting may be missing."
+  },
+  "md_reader_info": {
+    "message": "$METHOD$ · $CHARS$ characters",
+    "placeholders": {
+      "method": {
+        "content": "$1"
+      },
+      "chars": {
+        "content": "$2"
+      }
+    }
+  },
+  "md_reader_extract": {
+    "message": "Local extraction"
+  },
+  "md_reader_partial": {
+    "message": "Excerpt"
+  },
+  "md_reader_supplement": {
+    "message": "Expanded text"
+  },
+  "md_reader_digest": {
+    "message": "AI summary, not original text"
+  },
+  "md_reader_attach": {
+    "message": "Add to chat"
+  },
+  "md_reader_copy": {
+    "message": "Copy Markdown"
+  },
+  "md_reader_copied": {
+    "message": "Markdown copied"
+  },
+  "md_reader_copy_failed": {
+    "message": "Copy failed. Switch to Source and copy the text manually."
+  },
+  "md_reader_export": {
+    "message": "Export .md"
+  },
+  "md_reader_ask_digest": {
+    "message": "Summarize sections"
+  },
+  "md_reader_ask_supplement": {
+    "message": "Ask Agent to read more"
+  },
+  "md_reader_recipient": {
+    "message": "Send to"
+  },
+  "md_reader_no_model": {
+    "message": "Choose a model in chat first."
+  },
+  "md_reader_digest_scope": {
+    "message": "Only the titles and text of the selected sections (up to 12) will be sent. The summary will cite the original and be saved separately."
+  },
+  "md_reader_supplement_scope": {
+    "message": "Only section titles and the labels of collapsed areas will be sent. Agent will expand safe sections on the original page only and save the text in a new file without rewriting it."
+  },
+  "md_reader_generate": {
+    "message": "Generate summary"
+  },
+  "md_reader_start": {
+    "message": "Read more"
+  },
+  "md_reader_cancel": {
+    "message": "Cancel"
+  },
+  "md_extract": {
+    "message": "Extract article"
+  },
+  "md_unavailable": {
+    "message": "This document is unavailable or has been cleared."
+  },
+  "md_attach_failed": {
+    "message": "Could not attach this document. Check the attachments or reopen it."
+  },
+  "md_source": {
+    "message": "Source"
+  },
+  "md_excerpt": {
+    "message": "Excerpt"
+  },
+  "md_digest": {
+    "message": "Summary"
+  },
+  "md_untitled": {
+    "message": "Article"
+  },
+  "md_intro": {
+    "message": "Body"
+  },
+  "md_result_running_extract": {
+    "message": "Extracting the article locally…"
+  },
+  "md_result_running_supplement": {
+    "message": "Reading collapsed sections…"
+  },
+  "md_result_running_digest": {
+    "message": "Summarizing selected sections…"
+  },
+  "md_result_extract": {
+    "message": "Extracted locally. Sections: $SECTIONS$. Characters: $CHARS$.",
+    "placeholders": {
+      "sections": {
+        "content": "$1"
+      },
+      "chars": {
+        "content": "$2"
+      }
+    }
+  },
+  "md_result_supplement": {
+    "message": "Added missing text. Total sections: $SECTIONS$. Characters: $CHARS$.",
+    "placeholders": {
+      "sections": {
+        "content": "$1"
+      },
+      "chars": {
+        "content": "$2"
+      }
+    }
+  },
+  "md_result_digest": {
+    "message": "Model-generated summary. Sections: $SECTIONS$. Characters: $CHARS$.",
+    "placeholders": {
+      "sections": {
+        "content": "$1"
+      },
+      "chars": {
+        "content": "$2"
+      }
+    }
+  },
+  "md_result_folded": {
+    "message": "This excerpt leaves out collapsed content."
+  },
+  "md_result_login": {
+    "message": "This is an excerpt. Sign in and extract the article again."
+  },
+  "md_result_truncated": {
+    "message": "The article was too long. Only the beginning was saved."
+  },
+  "md_result_fallback": {
+    "message": "Could not identify the article. This excerpt may include unrelated text."
+  },
+  "md_result_attach": {
+    "message": "Attach"
+  },
+  "md_result_ask_supplement": {
+    "message": "Ask Agent to read more"
+  },
+  "md_result_unchanged": {
+    "message": "No new content found. The original document is unchanged."
+  },
   "current_tab": { "message": "Current page" },
   "translate_menu": { "message": "Translate page (bilingual) / Show original" },
   "translate_wait": { "message": "Translating visible paragraphs…" },

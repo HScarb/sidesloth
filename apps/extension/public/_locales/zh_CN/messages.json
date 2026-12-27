@@ -1,5 +1,207 @@
 {
   "app_name": { "message": "sidesloth" },
+  "md_reader_title": {
+    "message": "提取为 Markdown"
+  },
+  "md_reader_close": {
+    "message": "返回对话，保留草稿"
+  },
+  "md_reader_outline": {
+    "message": "目录"
+  },
+  "md_reader_top": {
+    "message": "回到开头"
+  },
+  "md_reader_extract_again": {
+    "message": "重新提取当前页"
+  },
+  "md_reader_preview": {
+    "message": "预览"
+  },
+  "md_reader_raw": {
+    "message": "源码"
+  },
+  "md_reader_locate": {
+    "message": "定位原文：$TITLE$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "md_reader_previous": {
+    "message": "返回上一版"
+  },
+  "md_reader_original": {
+    "message": "返回原文"
+  },
+  "md_reader_stale": {
+    "message": "这是之前保存的版本。请切回原网页再定位或补读。"
+  },
+  "md_reader_folded": {
+    "message": "节选：网页还有折叠的内容。也可以自行展开后重新提取。"
+  },
+  "md_reader_login": {
+    "message": "节选：仅含可见内容。请在原网页自行登录后重新提取。"
+  },
+  "md_reader_truncated": {
+    "message": "节选：正文超出读取上限，末尾未提取。"
+  },
+  "md_reader_fallback": {
+    "message": "节选：仅提取了可读取的文字，部分内容或格式可能缺失。"
+  },
+  "md_reader_info": {
+    "message": "$METHOD$，$CHARS$ 字",
+    "placeholders": {
+      "method": {
+        "content": "$1"
+      },
+      "chars": {
+        "content": "$2"
+      }
+    }
+  },
+  "md_reader_extract": {
+    "message": "本地提取"
+  },
+  "md_reader_partial": {
+    "message": "节选"
+  },
+  "md_reader_supplement": {
+    "message": "已补读"
+  },
+  "md_reader_digest": {
+    "message": "模型汇总，非原文"
+  },
+  "md_reader_attach": {
+    "message": "引用到对话"
+  },
+  "md_reader_copy": {
+    "message": "复制 Markdown"
+  },
+  "md_reader_copied": {
+    "message": "已复制 Markdown"
+  },
+  "md_reader_copy_failed": {
+    "message": "复制失败，请切换到源码手动复制。"
+  },
+  "md_reader_export": {
+    "message": "导出 .md"
+  },
+  "md_reader_ask_digest": {
+    "message": "按章节汇总"
+  },
+  "md_reader_ask_supplement": {
+    "message": "让 Agent 补读"
+  },
+  "md_reader_recipient": {
+    "message": "接收方"
+  },
+  "md_reader_no_model": {
+    "message": "请先在对话中选择模型。"
+  },
+  "md_reader_digest_scope": {
+    "message": "只发送所选章节的标题和正文，最多 12 节。汇总会注明出处，另存为新文件。"
+  },
+  "md_reader_supplement_scope": {
+    "message": "只发送章节标题和折叠区域的标签。仅在原网页展开可安全读取的内容，补读原文另存为新文件，不改写正文。"
+  },
+  "md_reader_generate": {
+    "message": "生成汇总"
+  },
+  "md_reader_start": {
+    "message": "开始补读"
+  },
+  "md_reader_cancel": {
+    "message": "取消"
+  },
+  "md_extract": {
+    "message": "提取正文"
+  },
+  "md_unavailable": {
+    "message": "这份文稿已清理或无法读取。"
+  },
+  "md_attach_failed": {
+    "message": "未能加入文稿，请检查附件或重新打开文稿。"
+  },
+  "md_source": {
+    "message": "来源"
+  },
+  "md_excerpt": {
+    "message": "节选"
+  },
+  "md_digest": {
+    "message": "汇总"
+  },
+  "md_untitled": {
+    "message": "网页正文"
+  },
+  "md_intro": {
+    "message": "正文"
+  },
+  "md_result_running_extract": {
+    "message": "正在本地提取正文…"
+  },
+  "md_result_running_supplement": {
+    "message": "正在补读折叠的正文…"
+  },
+  "md_result_running_digest": {
+    "message": "正在汇总所选章节…"
+  },
+  "md_result_extract": {
+    "message": "已在本地提取 $SECTIONS$ 节，共 $CHARS$ 字。",
+    "placeholders": {
+      "sections": {
+        "content": "$1"
+      },
+      "chars": {
+        "content": "$2"
+      }
+    }
+  },
+  "md_result_supplement": {
+    "message": "已补读原文，现有 $SECTIONS$ 节，共 $CHARS$ 字。",
+    "placeholders": {
+      "sections": {
+        "content": "$1"
+      },
+      "chars": {
+        "content": "$2"
+      }
+    }
+  },
+  "md_result_digest": {
+    "message": "模型已汇总 $SECTIONS$ 节，共 $CHARS$ 字。",
+    "placeholders": {
+      "sections": {
+        "content": "$1"
+      },
+      "chars": {
+        "content": "$2"
+      }
+    }
+  },
+  "md_result_folded": {
+    "message": "这是一份节选，还有折叠的内容未提取。"
+  },
+  "md_result_login": {
+    "message": "这是一份节选，登录后可重新提取。"
+  },
+  "md_result_truncated": {
+    "message": "正文过长，仅保留了开头部分。"
+  },
+  "md_result_fallback": {
+    "message": "未能识别正文，网页节选可能含有无关内容。"
+  },
+  "md_result_attach": {
+    "message": "引用"
+  },
+  "md_result_ask_supplement": {
+    "message": "让 Agent 补读"
+  },
+  "md_result_unchanged": {
+    "message": "没有读到新内容，原文稿未变。"
+  },
   "current_tab": { "message": "当前页" },
   "translate_menu": { "message": "双语翻译此页 / 显示原文" },
   "translate_wait": { "message": "正在翻译当前可见的段落…" },
