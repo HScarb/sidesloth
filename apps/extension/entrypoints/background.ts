@@ -21,6 +21,8 @@ import { RECORDING_PORT } from "../src/recording/protocol";
 import { serveRecording } from "../src/recording/serve";
 import { execute, guardedLlm } from "../src/runtime/execute";
 import { createRuntime } from "../src/runtime/runtime";
+import { TRANSLATION_PORT } from "../src/translation/protocol";
+import { registerTranslation, serveTranslation, toggleTranslation } from "../src/translation/serve";
 import { format, loadMessages } from "../src/ui/i18n";
 import { VIDEO_PORT } from "../src/video/protocol";
 import { syncVideoScripts } from "../src/video/register";
@@ -120,7 +122,9 @@ export default defineBackground(() => {
       return { ok: false, reason: "failed" } as const;
     return runtime.command(request.data);
   });
+  registerTranslation();
   browser.runtime.onConnect.addListener((port) => {
+    if (port.name === TRANSLATION_PORT) return serveTranslation(port);
     if (port.name === VIDEO_PORT)
       return serveVideo(port, {
         captions: readCaptions,
@@ -174,6 +178,12 @@ export default defineBackground(() => {
     void syncVideoScripts();
     browser.contextMenus.removeAll(() => {
       browser.contextMenus.create({
+        id: "translate-page",
+        contexts: ["page"],
+        documentUrlPatterns: ["https://*/*", "http://*/*"],
+        title: browser.i18n.getMessage("translate_menu"),
+      });
+      browser.contextMenus.create({
         id: MENU,
         contexts: ["selection"],
         title: browser.i18n.getMessage("excerpt_menu"),
@@ -186,7 +196,9 @@ export default defineBackground(() => {
   browser.action.onClicked.addListener((tab) => void openPanel(tab));
   browser.contextMenus.onClicked.addListener((info, tab) => {
     // No tab: the text is in the side panel itself.
-    if (info.menuItemId !== MENU || !tab) return;
+    if (!tab) return;
+    if (info.menuItemId === "translate-page") return toggleTranslation(info, tab);
+    if (info.menuItemId !== MENU) return;
     void openPanel(tab);
     void addExcerpt(info, tab);
   });

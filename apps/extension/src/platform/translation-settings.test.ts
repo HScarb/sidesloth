@@ -52,7 +52,7 @@ test("unreadable or damaged translation settings never select another recipient 
   await local.set({ [TRANSLATION_KEY]: { ...defaults, model: fixed } });
   // fake-browser treats a stored null as removal; Chrome can return it as a value.
   const get = vi
-    .spyOn(local, "get")
+    .spyOn(local as { get(key: string): Promise<Record<string, unknown>> }, "get")
     .mockResolvedValueOnce({ [TRANSLATION_KEY]: null })
     .mockRejectedValue(new Error("unreadable"));
   expect(await loadTranslationSettings()).toBeNull();

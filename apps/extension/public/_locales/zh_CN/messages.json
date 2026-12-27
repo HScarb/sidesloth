@@ -1,6 +1,13 @@
 {
   "app_name": { "message": "sidesloth" },
   "current_tab": { "message": "当前页" },
+  "translate_menu": { "message": "双语翻译此页 / 显示原文" },
+  "translate_wait": { "message": "正在翻译当前可见的段落…" },
+  "translate_empty": { "message": "当前没有需要翻译的文字，滚动时会继续翻译。" },
+  "translate_skipped": { "message": "部分段落无法翻译，已保留原文。" },
+  "translate_unavailable": { "message": "翻译模型不可用，请到设置的「模型服务」中重新选择。" },
+  "translate_failed": { "message": "翻译中断，请从右键菜单恢复原文或重试。" },
+  "translate_limit": { "message": "本次翻译已达上限。如需继续，请先显示原文，再次开启翻译。" },
   "checking": { "message": "正在检查读取权限…" },
   "granted": { "message": "sidesloth 可以读取此页。" },
   "needs_grant": { "message": "没有权限读取此页。" },
