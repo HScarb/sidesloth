@@ -54,12 +54,12 @@ afterEach(() => {
 });
 async function extract(article: PageDoc) {
   vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key) => key);
-  vi.spyOn(fakeBrowser.tabs, "get").mockResolvedValue({
-    ...(await fakeBrowser.tabs.create({ url: page.url })),
+  const tab = await fakeBrowser.tabs.create({ url: page.url });
+  vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async () => ({
+    ...tab,
     windowId: 8,
     id: 4,
-    status: "complete",
-  });
+  }));
   vi.mocked(read).mockResolvedValue({ ok: true, snapshot: { doc: article, documentId: "doc" } });
   const result = await executeMarkdown(job());
   if (!result.ok) throw Error(JSON.stringify(result));

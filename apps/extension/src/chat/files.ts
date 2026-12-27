@@ -39,15 +39,17 @@ export function createFiles(update: (fields: Partial<ChatState>) => void) {
   });
 
   /** One after another: each needs to know what room the ones before it left. */
-  function add(sources: readonly { name: string; prepare: Prepare }[]) {
+  function add(sources: readonly { name: string; prepare: Prepare; markdownId?: string }[]) {
     if (!sources.length) return queue;
     const { signal } = lifetime;
     const notes: FileNote[] = [];
     pending++;
     update({ addingFiles: true, fileNotes: [] });
     const task = queue.then(async () => {
-      for (const { name, prepare } of sources) {
+      for (const { name, prepare, markdownId } of sources) {
         if (signal.aborted) return;
+        // A previous click may still have been preparing the same version when this was queued.
+        if (markdownId && items.some((item) => item.markdownId === markdownId)) continue;
         if (items.length >= MAX_FILES) {
           notes.push({ name, problem: "count" });
           break;
@@ -60,7 +62,17 @@ export function createFiles(update: (fields: Partial<ChatState>) => void) {
         }
         const { file, blob, tokens } = result;
         const url = file.kind === "image" ? URL.createObjectURL(blob) : null;
-        show([...items, { ...file, id: crypto.randomUUID(), url, blob, tokens }]);
+        show([
+          ...items,
+          {
+            ...file,
+            ...(markdownId && { markdownId }),
+            id: crypto.randomUUID(),
+            url,
+            blob,
+            tokens,
+          },
+        ]);
       }
     });
     queue = task.finally(() => {
