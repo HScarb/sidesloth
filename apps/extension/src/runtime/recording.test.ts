@@ -71,14 +71,15 @@ test("no recorded rows are looked up or sent on a bare reference, missing permis
   }
 });
 
-const rows = [1, 2].map((page) => ({
+const rowFor = (page: number) => ({
   phase: "operation" as const,
   method: "POST",
   path: "/api/list",
   status: 200,
   at: page,
   body: { page },
-}));
+});
+const rows = [1, 2].map(rowFor);
 const recording = {
   id,
   origin: "https://gallery.test",
@@ -162,26 +163,25 @@ test("a saved multi-site selection numbers only the chosen sites and sends the s
   }
 });
 
-test("Agent site numbers survive later increments, status updates and return visits", () => {
+test("automatic updates include only basic facts even after completion and a new site", () => {
   const next = increments();
-  const second = rows.map((row) => ({ ...row, origin: "https://second.test" }));
-  const third = rows.map((row) => ({ ...row, origin: "https://third.test" }));
-  const first = next(second.map((row) => ({ ...row, status: "incomplete" })));
-  expect(first).not.toContain("second.test");
-  expect(first?.match(/"site":\d+/g)).toEqual(['"site":1', '"site":1']);
-  const update = next([...second, ...third]);
-  expect(update).not.toMatch(/\.test|origin/);
-  expect(update?.match(/"site":\d+/g)).toEqual(['"site":1', '"site":1', '"site":2', '"site":2']);
-  const back = next([...second, ...third, ...rows, ...second]);
-  expect(back?.match(/"site":\d+/g)).toEqual(['"site":1', '"site":1']);
-});
-
-test("incremental reports identify pending requests and never reorder the displayed evidence", () => {
-  const next = increments();
-  expect(next(rows.map((row) => ({ ...row, status: "incomplete" })))).toContain("R2 ");
-  expect(next(rows)).toBe(evidence(rows, [0, 1]));
-  expect(next(rows)).toBeUndefined();
-  expect(next([...rows, ...rows])).toBe(evidence([...rows, ...rows], [2, 3]));
-  expect(() => evidence(rows, [1, 1])).toThrow();
-  expect(() => evidence(rows, [0, 2])).toThrow();
+  const visit = {
+    ...rowFor(1),
+    origin: "https://second.test",
+    query: { q: "PRIVATE" },
+    requestHeaders: { custom: "PRIVATE" },
+    responseHeaders: { custom: "PRIVATE" },
+    step: 2,
+  };
+  const pending = next([{ ...visit, status: "incomplete" }]);
+  expect(pending).toContain("R1 ");
+  expect(pending).toContain("incomplete");
+  const update = next([visit, ...rows]);
+  expect(update).toContain("R1 ");
+  expect(update).toContain("R3 ");
+  expect(update).toContain('"status":200');
+  expect(update).toContain('"step":2');
+  for (const report of [pending, update])
+    expect(report).not.toMatch(/PRIVATE|second|origin|site|query|path|body|Headers|list|page/);
+  expect(next([visit, ...rows])).toBeUndefined();
 });
