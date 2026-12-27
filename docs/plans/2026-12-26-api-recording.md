@@ -231,6 +231,14 @@ superseded-by: none
 - `pnpm check`（106 个 warning）、`pnpm test`（682 项）、`pnpm build`、`pnpm size` 和 `pnpm eval:actions`（本地脚本 23 项）通过。对照主线与本分支：侧栏 103.56 → 103.83 kB、后台 352.17 → 352.75 kB gzip，未改权限。`pnpm bench:memory` 三轮整浏览器峰值增量 220.1、216.7、208.1 MB。`node bench/recording.ts` 开关 20 次无残留网络监听或意外写入，9 个负载组合未观测到网页长任务。
 - `pnpm bench` 输入到绘制 P95 为 480 ms（门槛 64 ms），同机主线 432 ms；本分支追加 `node bench/perf/run.ts --repeat 3` 分别为 416、408、336 ms，第二轮操作网页出现 1 个长任务（门槛 0）。首次冷启动 P95 51.6 ms，侧栏长任务 0。单跑 `node bench/perf/run.ts --self-test` 捕获全部故障。用相同的 `typeAndMeasure` 交替测量，不加载扩展的空白输入框也有 320、352 ms，不能据此确定延迟根因或判定过关。保留原门槛，待复核。
 
+### 合入首次启动改动后复验 · 2026-12-27
+
+变基到 `origin/main` 的 `6f52983` 后，实测 `b74fc1b`（tree `c086c722ab3ea44511e48b4c43b279f599b7c081`）。验收前后工作树干净。沿用主线的安装权限与五个可选字段，不再需要授权后重启；首次启动即可验证连续导航，原生侧栏改用敏感页面验证停止和撤监听。
+
+- `pnpm check`（106 个 warning）、`pnpm test`（686 项）、`pnpm build`（权限核对及扫描 43 个文件）、`pnpm test:e2e`（Chromium 97 项）、Edge 录制专项（5 项）和 `pnpm eval:actions`（脚本回放 23 项）通过。
+- `pnpm size` 通过，侧栏 103.69、后台 352.56 kB gzip。**本次 `pnpm bench` 通过**，生产冷启动 P95 53.1 ms、输入到绘制 P95 32 ms，侧栏和网页长任务、外部请求均为 0；故障自检按预期捕获三项故障。未调整门槛，不能据此确定变基前波动的原因。
+- `pnpm bench:memory` 三轮整浏览器峰值增量 206.3、213.9、214.3 MB；`node bench/recording.ts` 开关 20 次，残留网络监听和意外写入均为 0。仍未人工验收正式 Chrome、真实站点和真实模型。
+
 ## 参考
 
 - [v1 设计](2026-12-16-v1-design.md) §1、§2、§9；[后台执行](2026-12-21-background-agent-runtime.md)；[附件](2026-12-22-composer-attachments.md)；[后台对话与 Agent](../subsystems/agent-runtime.md)。
