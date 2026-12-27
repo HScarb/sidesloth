@@ -23,7 +23,7 @@
   }
   * { box-sizing:border-box }
   body,h1,h2,h3,p,blockquote,figure,pre { margin:0 }
-  body { background:var(--surface); color:var(--ink); height:100vh; height:100dvh; display:flex; flex-direction:column; font-size:.875rem }
+  body { background:var(--surface); color:var(--ink); height:100dvh; display:flex; flex-direction:column; font-size:.875rem }
   [hidden] { display:none!important }
   button,select,textarea { font:inherit; color:inherit }
   button { cursor:pointer; background:none; border:0; display:inline-flex; align-items:center; justify-content:center; gap:6px; border-radius:8px; min-height:32px; padding:5px 9px; line-height:1.4; white-space:nowrap }
@@ -38,7 +38,7 @@
   button.primary:not(:disabled):hover { color:var(--on-action); background:var(--action-hover) }
   .secondary { border:1px solid var(--border) }
   .plain { text-decoration:underline; text-underline-offset:4px; text-decoration-color:var(--underline); min-height:28px; padding:2px 4px }
-  .seg { background:var(--raised); padding:3px; display:inline-flex; gap:2px; border-radius:9px; white-space:nowrap; color:var(--muted) }
+  .seg { border:0; margin:0; min-width:0; background:var(--raised); padding:3px; display:inline-flex; gap:2px; border-radius:9px; white-space:nowrap; color:var(--muted) }
   .seg button { font-size:.8125rem; border-radius:6px; padding:4px 13px; min-height:28px }
   .seg button[aria-pressed=true] { color:var(--ink); background:var(--surface); box-shadow:0 1px 3px #0002,0 0 0 1px #00000006; font-weight:550 }
   /* The bar belongs to the prototype, not the extension. */
@@ -249,17 +249,18 @@
     <symbol id="world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18Z"/></symbol>
   </defs>
 </svg>
-<header class="demo row" aria-label="交互原型控制栏">
+<header class="demo row">
   <div class="identity row"><svg width="30" height="30" aria-hidden="true"><use href="#sloth"/></svg><strong>sidesloth</strong><span>Markdown 交互原型</span></div>
-  <div class="seg" id="scenes" role="group" aria-label="模拟网页场景">
-    <button data-scene="article">普通文章</button><button data-scene="disabled">禁止选中</button><button data-scene="folded">正文折叠</button><button data-scene="login">需要登录</button>
-  </div>
+  <fieldset class="seg" id="scenes" aria-label="模拟网页场景">
+    <button type="button" data-scene="article">普通文章</button><button type="button" data-scene="disabled">禁止选中</button><button type="button" data-scene="folded">正文折叠</button><button type="button" data-scene="login">需要登录</button>
+  </fieldset>
   <select id="chooser" aria-label="切换模拟网页"></select>
-  <button id="mobile-view">查看网页</button>
-  <div class="demo-actions row"><small>离线示例，不调用真实模型</small><button class="icon-button" id="theme" aria-label="切换深色模式"></button></div>
+  <button type="button" id="mobile-view">查看网页</button>
+  <div class="demo-actions row"><small>离线示例，不调用真实模型</small><button type="button" class="icon-button" id="theme" aria-label="切换深色模式"></button></div>
 </header>
 <main>
-  <div id="website" class="site" tabindex="0" aria-label="模拟网页原文">
+  <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: This independent scroll pane must be keyboard accessible. -->
+  <section id="website" class="site" tabindex="0" aria-label="模拟网页原文">
     <div class="site-wrap">
       <div class="mast row">
         <svg class="waves" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M2 19c7 1 10-13 20-12-4 2-5 7 1 10 4 2 8 1 11 0M2 24c6 1 11-7 15-5 6 3 10 7 17 3M5 29c6 0 9-6 14-4 5 2 7 5 13 3"/></svg>
@@ -328,59 +329,60 @@
           <p>雾气和海浪都可能遮住一次闪光。对不上时，换个视野开阔的位置再观察几轮。</p>
         </section>
       </article>
-      <div class="site-end" id="gate"><button id="reveal"></button><div id="gate-text"></div></div>
+      <div class="site-end" id="gate"><button type="button" id="reveal"></button><div id="gate-text"></div></div>
     </div>
-  </div>
+  </section>
   <aside class="panel" aria-label="sidesloth 侧边栏">
     <section class="sheet" id="home" aria-label="当前对话">
-      <div class="home-top row"><svg class="icon"><use href="#side"/></svg>当前对话<span class="push">本地演示</span></div>
+      <div class="home-top row"><svg class="icon" aria-hidden="true"><use href="#side"/></svg>当前对话<span class="push">本地演示</span></div>
       <div id="chat">
         <div class="welcome">
           <svg width="44" height="44" aria-hidden="true"><use href="#sloth"/></svg>
           <h2>想怎么处理这一页？</h2>
           <p>提取正文会保留文章结构，生成的 Markdown 文件可以在这里预览和导出。</p>
-          <button class="suggest" data-extract><svg class="icon"><use href="#md"/></svg>提取为 Markdown<span class="tag push">本地</span></button>
-          <button class="suggest" data-summary><svg class="icon"><use href="#list"/></svg>总结此页</button>
-          <button class="suggest" disabled><svg class="icon"><use href="#world"/></svg>和其他标签页里的内容对比一下<span class="tag push">Agent</span></button>
+          <button type="button" class="suggest" data-extract><svg class="icon" aria-hidden="true"><use href="#md"/></svg>提取为 Markdown<span class="tag push">本地</span></button>
+          <button type="button" class="suggest" data-summary><svg class="icon" aria-hidden="true"><use href="#list"/></svg>总结此页</button>
+          <button type="button" class="suggest" disabled><svg class="icon" aria-hidden="true"><use href="#world"/></svg>和其他标签页里的内容对比一下<span class="tag push">Agent</span></button>
         </div>
         <div id="messages" role="log" aria-label="对话消息"></div>
       </div>
-      <div class="row tools"><button data-summary><svg class="icon"><use href="#list"/></svg>总结此页</button><button data-extract><svg class="icon"><use href="#md"/></svg>提取正文</button><span class="push" aria-hidden="true"><svg class="icon"><use href="#history"/></svg><svg class="icon"><use href="#plus"/></svg></span></div>
+      <div class="row tools"><button type="button" data-summary><svg class="icon" aria-hidden="true"><use href="#list"/></svg>总结此页</button><button type="button" data-extract><svg class="icon" aria-hidden="true"><use href="#md"/></svg>提取正文</button><span class="push" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#history"/></svg><svg class="icon" aria-hidden="true"><use href="#plus"/></svg></span></div>
       <div class="composer">
-        <button class="chip" id="page-chip" aria-expanded="false" aria-controls="page-note"><svg class="icon"><use href="#world"/></svg><span>如何读懂灯塔的闪光</span><span id="chip-state">可读取</span><svg class="icon"><use href="#down"/></svg></button>
+        <button type="button" class="chip" id="page-chip" aria-expanded="false" aria-controls="page-note"><svg class="icon" aria-hidden="true"><use href="#world"/></svg><span>如何读懂灯塔的闪光</span><span id="chip-state">可读取</span><svg class="icon" aria-hidden="true"><use href="#down"/></svg></button>
         <p id="page-note" hidden>岸线手记　https://shore.example/notes/lighthouse</p>
-        <div id="refs" aria-label="引用的 Markdown 文件" hidden></div>
+        <section id="refs" aria-label="引用的 Markdown 文件" hidden></section>
         <textarea id="draft" aria-label="对话草稿" placeholder="问点什么…" spellcheck="false"></textarea>
-        <div class="row bar"><svg class="icon"><use href="#plus"/></svg><button id="mode" title="切换问答或 Agent 模式"><span>问答</span><svg class="icon"><use href="#down"/></svg></button><span>GPT-4.1</span><button id="send" class="push send primary" aria-label="发送" disabled><svg class="icon"><use href="#up"/></svg></button></div>
+        <div class="row bar"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg><button type="button" id="mode" title="切换问答或 Agent 模式"><span>问答</span><svg class="icon" aria-hidden="true"><use href="#down"/></svg></button><span>GPT-4.1</span><button type="button" id="send" class="push send primary" aria-label="发送" disabled><svg class="icon" aria-hidden="true"><use href="#up"/></svg></button></div>
       </div>
     </section>
     <section id="reader" class="sheet" aria-label="提取为 Markdown" hidden>
       <div class="row toolbar">
-        <button id="go-back" title="返回对话，保留草稿" aria-label="返回对话" class="icon-button"><svg class="icon"><use href="#back"/></svg></button>
+        <button type="button" id="go-back" title="返回对话，保留草稿" aria-label="返回对话" class="icon-button"><svg class="icon" aria-hidden="true"><use href="#back"/></svg></button>
         <strong>提取为 Markdown</strong>
-        <button id="toc" class="textbtn push" aria-expanded="false" aria-controls="outline"><svg class="icon"><use href="#list"/></svg>目录</button>
-        <button id="again" class="icon-button" title="重新提取当前页" aria-label="重新提取当前页"><svg class="icon"><use href="#refresh"/></svg></button>
+        <button type="button" id="toc" class="textbtn push" aria-expanded="false" aria-controls="outline"><svg class="icon" aria-hidden="true"><use href="#list"/></svg>目录</button>
+        <button type="button" id="again" class="icon-button" title="重新提取当前页" aria-label="重新提取当前页"><svg class="icon" aria-hidden="true"><use href="#refresh"/></svg></button>
       </div>
       <div class="row viewbar">
-        <div class="seg" role="group" aria-label="显示方式"><button id="pretty" aria-pressed="true"><svg class="icon"><use href="#doc"/></svg>预览</button><button id="raw" aria-pressed="false"><svg class="icon"><use href="#code"/></svg>源码</button></div>
-        <button id="agent-action"></button>
+        <fieldset class="seg" aria-label="显示方式"><button type="button" id="pretty" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#doc"/></svg>预览</button><button type="button" id="raw" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#code"/></svg>源码</button></fieldset>
+        <button type="button" id="agent-action"></button>
       </div>
       <div id="notice" class="notice" role="status" hidden></div>
-      <div class="scroll" id="scroll" tabindex="0" aria-label="文稿内容">
+      <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users scroll the source and jump here from the outline. -->
+      <section class="scroll" id="scroll" tabindex="0" aria-label="文稿内容">
         <article class="document" id="preview"></article>
         <pre class="source-code" id="markdown" hidden></pre>
-      </div>
+      </section>
       <div class="foot">
         <div id="info" class="row info"></div>
-        <div class="actions"><button class="secondary" id="copy"><svg class="icon"><use href="#copy-icon"/></svg>复制 Markdown</button><button class="primary" id="export"><svg class="icon"><use href="#download"/></svg>导出 .md</button></div>
+        <div class="actions"><button type="button" class="secondary" id="copy"><svg class="icon" aria-hidden="true"><use href="#copy-icon"/></svg>复制 Markdown</button><button type="button" class="primary" id="export"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>导出 .md</button></div>
       </div>
       <nav id="outline" aria-label="文稿目录" hidden></nav>
     </section>
     <div class="overlay" id="overlay" hidden>
       <section role="dialog" aria-modal="true" aria-labelledby="dialog-title" class="dialog">
-        <div class="row"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon-button push" aria-label="关闭"><svg class="icon"><use href="#close"/></svg></button></div>
+        <div class="row"><h2 id="dialog-title">确认操作</h2><button type="button" id="close-dialog" class="icon-button push" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
         <div id="body"></div>
-        <div class="actions"><button id="cancel" class="secondary">取消</button><button id="confirm" class="primary"></button></div>
+        <div class="actions"><button type="button" id="cancel" class="secondary">取消</button><button type="button" id="confirm" class="primary"></button></div>
       </section>
     </div>
     <div id="toast" role="status" hidden></div>
@@ -408,6 +410,7 @@
   }
   function button(label, run, cls, symbol) {
     const b = node('button', label, cls);
+    b.type = 'button';
     if (symbol) b.prepend(icon(symbol));
     b.onclick = run;
     return b;
@@ -634,7 +637,7 @@
     const login = scene === 'login' && !sourceOpened;
     $('#article').classList.toggle('no-select',scene === 'disabled');
     $('#site-label').textContent = scene === 'disabled' ? '此页不支持选中文字' : '航海常识　／　第 17 期';
-    sections.forEach((s,i) => s.hidden = login || (fold && i > 0));
+    sections.forEach((s,i) => { s.hidden = login || (fold && i > 0); });
     $('#reveal').hidden = !fold && !login;
     $('#reveal').replaceChildren(icon(fold ? 'down' : 'lock'),fold ? '展开剩余 2 节' : '模拟登录成功');
     $('#gate-text').textContent = login ? '登录后继续阅读（演示不需要账号）' : fold ? '读懂海图上的标注　/　在岸边试一次' : '岸线手记　／　航海常识';
@@ -925,10 +928,10 @@
     $('#go-back').focus({preventScroll:true});
   }
   $('#go-back').onclick = goHome;
-  all('[data-extract]').forEach(b => b.onclick = extract);
-  all('[data-summary]').forEach(b => b.onclick = () => {
+  for (const b of all('[data-extract]')) b.onclick = extract;
+  for (const b of all('[data-summary]')) b.onclick = () => {
     runTask('总结此页',['正在阅读当前网页…','正在整理要点…'],() => sampleAnswer('',[]));
-  });
+  };
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (!$('#overlay').hidden) closeDialog();
@@ -942,7 +945,7 @@
     $('#toast').hidden = true;
     scene = value;
     sourceOpened = false;
-    all('[data-scene]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.scene === value)));
+    for (const b of all('[data-scene]')) b.setAttribute('aria-pressed',String(b.dataset.scene === value));
     $('#chooser').value = value;
     updateSite();
     page++;
