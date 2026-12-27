@@ -71,14 +71,38 @@ export const turnSchema: z.ZodMiniType<TurnState> = z.discriminatedUnion("status
 ]);
 
 const common = { mode: z.enum(["qa", "agent"]), createdAt: count };
+const markdownTask = z.enum(["extract", "supplement", "digest"]);
+export const markdownRefSchema = z.strictObject({
+  id,
+  name: z.string().check(z.maxLength(255), z.regex(/^[^\\/:*?"<>|\r\n]+\.md$/u)),
+  chars: count,
+  sections: z.int().check(z.minimum(1), z.maximum(500)),
+  kind: markdownTask,
+  partial: z.optional(z.enum(["folded", "login", "truncated", "fallback"])),
+  parentId: z.optional(id),
+});
 const userMetadata = z.strictObject({
   ...common,
   windowId: count,
-  kind: z.optional(z.enum(["summary", "question"])),
   video: z.optional(z.strictObject({ key: id, start: z.optional(count) })),
+  kind: z.optional(z.union([z.enum(["summary", "question"]), markdownTask])),
+  markdown: z.optional(
+    z.strictObject({
+      id,
+      recipient: z.string(),
+      sections: z.optional(
+        z.array(id).check(
+          z.minLength(1),
+          z.maxLength(12),
+          z.refine((ids) => new Set(ids).size === ids.length),
+        ),
+      ),
+    }),
+  ),
 });
 const assistantMetadata = z.strictObject({
   ...common,
+  markdownTask: z.optional(markdownTask),
   model: z.string(),
   calls: z.array(callSchema),
   updatedAt: count,
@@ -135,14 +159,17 @@ const excerptPart = z.object({
     documentId: z.nullable(id),
   }),
 });
-const attachment: z.ZodMiniType<Attachment> = z.object({
-  id,
-  kind: z.enum(["image", "pdf", "text"]),
-  name: z.string().check(z.minLength(1), z.maxLength(255)),
-  mediaType: z.string().check(z.regex(/^[\w.+-]+\/[\w.+-]+$/)),
-  bytes: count,
-  kept: z.optional(z.int().check(z.minimum(1), z.maximum(99))),
-});
+const attachment: z.ZodMiniType<Attachment> = z
+  .object({
+    id,
+    kind: z.enum(["image", "pdf", "text"]),
+    name: z.string().check(z.minLength(1), z.maxLength(255)),
+    mediaType: z.string().check(z.regex(/^[\w.+-]+\/[\w.+-]+$/)),
+    bytes: count,
+    kept: z.optional(z.int().check(z.minimum(1), z.maximum(99))),
+    markdownId: z.optional(id),
+  })
+  .check(z.refine((file) => !file.markdownId || file.kind === "text"));
 const recordingPart = z.strictObject({
   type: z.literal("data-recording"),
   data: z.strictObject({ id }),
@@ -202,6 +229,7 @@ const answerPart = z.discriminatedUnion("type", [
   reasoning,
   z.object({ type: z.literal("step-start") }),
   z.object({ type: z.literal("data-trimmed"), data: z.null() }),
+  z.object({ type: z.literal("data-markdown"), data: markdownRefSchema }),
   z.object({ type: z.literal("data-sources"), id: dataId, data: z.array(source) }),
   z.object({ type: z.literal("data-tabs"), id: dataId, data: z.array(tab) }),
   z.object({ type: z.literal("data-context"), id: dataId, data: context }),
@@ -305,17 +333,22 @@ const userParts = z
     }),
   );
 export const messageSchema: z.ZodMiniType<ChatMessage> = z.discriminatedUnion("role", [
-  z
-    .object({ id, role: z.literal("user"), metadata: userMetadata, parts: userParts })
-    .check(
-      z.refine(
-        ({ metadata, parts }) =>
-          metadata.kind !== "summary" ||
-          (metadata.mode === "qa" &&
-            parts.length === 2 &&
-            parts.some((part) => part.type === "data-page")),
-      ),
-    ),
+  z.object({ id, role: z.literal("user"), metadata: userMetadata, parts: userParts }).check(
+    z.refine(({ metadata: { kind, markdown, mode }, parts }) => {
+      if (kind === "digest" || kind === "supplement")
+        return (
+          mode === "qa" &&
+          parts.length === 1 &&
+          !!markdown &&
+          (kind === "digest") === !!markdown.sections
+        );
+      if (markdown) return false;
+      return (
+        (kind !== "summary" && kind !== "extract") ||
+        (mode === "qa" && parts.length === 2 && parts.some((part) => part.type === "data-page"))
+      );
+    }),
+  ),
   z.object({
     id,
     role: z.literal("assistant"),

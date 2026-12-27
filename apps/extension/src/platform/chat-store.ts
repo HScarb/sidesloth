@@ -45,7 +45,11 @@ export type StoredFile = {
   createdAt: number;
   bytes: number;
   blob: Blob;
+  /** Only originals committed by the worker. Older entries are all uploads. */
+  markdown?: true;
 };
+
+type MarkdownFile = { id: string; blob: Blob; signal: AbortSignal };
 
 interface ChatDB extends DBSchema {
   recordings: {
@@ -126,6 +130,23 @@ const CHAT_WRITE = [...CHATS, "recordings"] as const;
 const ARCHIVE = ["recordings", "recordingRows"] as const;
 type ChatWrite = IDBPTransaction<ChatDB, typeof CHAT_WRITE, "readwrite">;
 
+async function trimFiles<T extends typeof CHAT_WRITE | ["attachments"]>(
+  tx: IDBPTransaction<ChatDB, T, "readwrite">,
+  requiredId?: string,
+) {
+  const files = tx.objectStore("attachments");
+  let left = MAX_STORED_BYTES;
+  let cursor = await files.index("age").openKeyCursor(null, "prev");
+  while (cursor) {
+    left -= cursor.key[1];
+    if (left < 0) {
+      if (cursor.primaryKey === requiredId) throw Error("Markdown exceeded file budget");
+      await files.delete(cursor.primaryKey);
+    }
+    cursor = await cursor.continue();
+  }
+}
+
 function references(messages: ChatMessage[]) {
   const ids = new Set<string>();
   for (const { role, metadata, parts } of messages) {
@@ -183,14 +204,37 @@ export function createChatStore(dbName = DB_NAME) {
 
   return {
     get,
-    async put(record: Conversation) {
+    async put(record: Conversation, markdown?: MarkdownFile) {
       if (record.messages.length === 0) return;
       const header = headerSchema.parse(record);
-      const tx = (await connect()).transaction(CHAT_WRITE, "readwrite");
+      const ids = references(record.messages);
+      const db = await connect();
+      markdown?.signal.throwIfAborted();
+      const tx = db.transaction(CHAT_WRITE, "readwrite");
+      const abort = () => {
+        try {
+          tx.abort();
+        } catch {
+          // Already committed or aborted by IndexedDB.
+        }
+      };
+      markdown?.signal.addEventListener("abort", abort);
       const save = async () => {
         const store = tx.objectStore("conversations");
         const links = tx.objectStore("recordingLinks");
-        const ids = references(record.messages);
+        // A restart or a duplicate id must not leave a reference without its original, or vice versa.
+        if (markdown) {
+          const { id, blob } = markdown;
+          await tx.objectStore("attachments").add({
+            id,
+            blob,
+            conversationId: header.id,
+            createdAt: Date.now(),
+            bytes: blob.size,
+            markdown: true,
+          });
+          await trimFiles(tx, id);
+        }
         await Promise.all([
           store.put({ ...header, messages: record.messages }),
           ids.length ? links.put(ids, header.id) : links.delete(header.id),
@@ -206,7 +250,15 @@ export function createChatStore(dbName = DB_NAME) {
           cursor = await cursor.continue();
         }
       };
-      await Promise.all([save(), tx.done]);
+      try {
+        await Promise.all([save(), tx.done]);
+      } catch (error) {
+        // A synchronous clone failure does not itself roll back preceding writes.
+        abort();
+        throw error;
+      } finally {
+        markdown?.signal.removeEventListener("abort", abort);
+      }
     },
     async list(): Promise<ConversationRow[]> {
       const tx = (await connect()).transaction("conversations");
@@ -340,24 +392,34 @@ export function createChatStore(dbName = DB_NAME) {
       const tx = (await connect()).transaction("attachments", "readwrite");
       const save = async () => {
         const createdAt = Date.now();
-        for (const { id, blob } of files)
+        for (const { id, blob } of files) {
+          // A draft may retry its own upload, but cannot turn an original into an upload.
+          if ((await tx.store.get(id))?.markdown) {
+            tx.abort();
+            throw Error("Attachment id in use");
+          }
           await tx.store.put({ id, conversationId, createdAt, bytes: blob.size, blob });
-        let left = MAX_STORED_BYTES;
-        let cursor = await tx.store.index("age").openKeyCursor(null, "prev");
-        while (cursor) {
-          left -= cursor.key[1];
-          if (left < 0) await tx.store.delete(cursor.primaryKey);
-          cursor = await cursor.continue();
         }
+        await trimFiles(tx);
       };
       await Promise.all([save(), tx.done]);
     },
-    async file(id: string): Promise<Blob | undefined> {
-      return (await (await connect()).get("attachments", id))?.blob;
+    async file(
+      id: string,
+      scope?: { conversationId: string; kind: "upload" | "markdown" },
+    ): Promise<Blob | undefined> {
+      const file = await (await connect()).get("attachments", id);
+      if (!file) return;
+      if (scope && file.conversationId !== scope.conversationId) return;
+      if (scope && file.markdown !== (scope.kind === "markdown" ? true : undefined)) return;
+      return file.blob;
     },
     async removeFiles(ids: readonly string[]) {
       const tx = (await connect()).transaction("attachments", "readwrite");
-      await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+      const removeUpload = async (id: string) => {
+        if (!(await tx.store.get(id))?.markdown) await tx.store.delete(id);
+      };
+      await Promise.all([...ids.map(removeUpload), tx.done]);
     },
     /** Files whose message was never saved, such as when the browser quit in between. */
     async sweepFiles() {
