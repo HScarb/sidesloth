@@ -447,8 +447,7 @@ test("distinguishes empty, missing and unavailable fields and pages large raw te
   click("[data-record-tab=headers]");
   expect(detail()).toMatch(/X-Test.*first.*X-Test.*second/s);
   expect(detail()).toMatch(/Binary.*0.*255/s);
-  expect(detail()).not.toContain("last value");
-  click("[data-field-value=requestHeaders] button:last-of-type");
+  expect(find("[data-field-value=requestHeaders] button")).toBeNull();
   expect(detail()).toContain("last value");
   click("[data-record-tab=payload]");
   expect(detail()).toContain("record_field_empty");
@@ -472,6 +471,9 @@ test("distinguishes empty, missing and unavailable fields and pages large raw te
   expect(text().startsWith("<img src=x>")).toBe(true);
   click("[data-record-tab=raw]");
   expect(detail()).not.toContain("END_OF_BODY");
+  expect(find(".rec-json-key")?.textContent).toMatch(/^".+"$/);
+  expect(find(".rec-json-string")?.textContent).toBeTruthy();
+  expect(find(".rec-detail-top .rec-method")?.textContent).toBe("POST");
   expect(find("[data-request-detail] img")).toBeNull();
   const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
   click("[data-detail-copy]");
@@ -484,7 +486,7 @@ test("distinguishes empty, missing and unavailable fields and pages large raw te
 });
 
 test("detail navigation keeps original row numbers, tabs and checks but not stale clipboard results", async () => {
-  const { click, find, chat, open, el } = await agent();
+  const { click, find, chat, open } = await agent();
   Object.assign(chat, { attachRecording: vi.fn() });
   const current = await open();
   click("[data-record-start]");
@@ -519,11 +521,7 @@ test("detail navigation keeps original row numbers, tabs and checks but not stal
     ],
   });
   await vi.waitFor(() => expect(find("[data-request]")).not.toBeNull());
-  const method = el.querySelector<HTMLSelectElement>("[data-record-method]");
-  if (!method) throw Error("Missing method filter");
-  method.value = "POST";
-  method.dispatchEvent(new Event("change", { bubbles: true }));
-  flush();
+  click('[data-record-method="POST"]');
   const key = (selector: string, key: string) => {
     find(selector)?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     flush();

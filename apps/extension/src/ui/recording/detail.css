@@ -89,6 +89,7 @@
 }
 
 .rec-detail-data {
+  container: request / inline-size;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -136,4 +137,47 @@
   font-family: var(--font-mono);
   white-space: pre-wrap;
   user-select: text;
+}
+
+.rec-url,
+.rec-values dl > div {
+  grid-column: 1 / -1;
+}
+.rec-values dl > div {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.rec-values .rec-headers > div {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 3rem;
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+  align-items: baseline;
+}
+.rec-values .rec-headers dt {
+  color: var(--rec-blue);
+}
+.rec-url,
+.rec-headers dd {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+@container request (max-width: 28rem) {
+  .rec-values .rec-headers > div,
+  .rec-values .rec-pairs > div {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .rec-values .rec-headers > div + div {
+    border-top: 1px solid var(--color-divider);
+    padding-top: 7px;
+  }
+}
+.rec-json-key {
+  color: var(--rec-blue);
+}
+.rec-json-string {
+  color: var(--color-success);
+}
+.rec-json-literal {
+  color: var(--rec-purple);
 }

@@ -233,16 +233,24 @@ test("manual history exports the raw request and sends only its exact preview, o
   await panel.locator("[data-record-close]").click();
   await expect(panel.locator("[data-record-remove]")).toBeVisible();
   await panel.reload(); // Lose both the in-memory result and its draft reference.
+  await panel.setViewportSize({ width: 543, height: 863 });
   await openSaved(panel);
   await expect(panel.locator("[data-request]")).toHaveCount(2);
   await panel.locator('[data-request="1"]').click();
   const detail = panel.locator("[data-request-detail]");
   await expect(detail).toContainText(request.path);
+  await expect(panel.locator('[data-request="1"] [data-method="POST"]')).toBeVisible();
+  await expect(detail.locator(".rec-method")).toHaveText("POST");
   const general = await detail.textContent();
   await panel.locator("[data-record-tab=payload]").click();
   const payload = await detail.textContent();
   await panel.locator("[data-record-tab=headers]").click();
   const text = [general, payload, await detail.textContent()].join(" ");
+  await expect(detail.locator(".rec-headers button")).toHaveCount(0);
+  await panel.screenshot({ path: test.info().outputPath("headers.png") });
+  await panel.locator("[data-record-tab=raw]").click();
+  await expect(detail.locator(".rec-json-key").first()).toBeVisible();
+  await panel.screenshot({ path: test.info().outputPath("raw.png") });
   await panel.locator("[data-detail-close]").click();
   for (const value of [request.query, request.body, "ice-request", "frost-reply"]) {
     expect(text).toContain(value);

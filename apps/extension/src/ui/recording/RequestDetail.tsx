@@ -66,7 +66,27 @@ const Pager: Component<{
   </Show>
 );
 
-const PagedText: Component<{ text: string }> = (props) => {
+// Color the serialized text without parsing or rewriting values across page boundaries.
+function jsonParts(text: string, start: number, end: number) {
+  const parts = [];
+  let offset = start;
+  for (const match of text.matchAll(
+    /"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/g,
+  )) {
+    const from = match.index;
+    if (from >= end) break;
+    const to = from + match[0].length;
+    if (to <= start) continue;
+    if (from > offset) parts.push({ text: text.slice(offset, from), kind: "" });
+    const kind = match[0][0] === '"' ? (text[to] === ":" ? "key" : "string") : "literal";
+    parts.push({ text: text.slice(Math.max(start, from), Math.min(end, to)), kind });
+    offset = to;
+  }
+  if (offset < end) parts.push({ text: text.slice(offset, end), kind: "" });
+  return parts;
+}
+
+const PagedText: Component<{ text: string; json?: boolean }> = (props) => {
   const [start, move] = createSignal(0);
   // Serializing a large header must not run again on every page turn.
   const text = createMemo(() => props.text);
@@ -76,7 +96,15 @@ const PagedText: Component<{ text: string }> = (props) => {
   };
   return (
     <>
-      <code>{text().slice(cut(start()), cut(start() + chunkSize))}</code>
+      <code>
+        <Show when={props.json} fallback={text().slice(cut(start()), cut(start() + chunkSize))}>
+          <For each={jsonParts(text(), cut(start()), cut(start() + chunkSize))}>
+            {(part) =>
+              part.kind ? <span class={`rec-json-${part.kind}`}>{part.text}</span> : part.text
+            }
+          </For>
+        </Show>
+      </code>
       <Pager start={start()} count={text().length} size={chunkSize} move={move} />
     </>
   );
@@ -103,6 +131,7 @@ const FieldGroup: Component<{ row: Row; field: DataField; fields: Field[] }> = (
     fieldData(props.row, props.field, props.fields.includes(props.field)),
   );
   const [start, move] = createSignal(0);
+  const headers = () => props.field === "requestHeaders" || props.field === "responseHeaders";
   return (
     <details open data-field-value={props.field}>
       <summary>{msg(`record_${props.field}`)}</summary>
@@ -113,27 +142,26 @@ const FieldGroup: Component<{ row: Row; field: DataField; fields: Field[] }> = (
               <PagedText text={value} />
             ) : (
               <Show when={value.length} fallback={<code>{msg("record_field_empty")}</code>}>
-                <dl>
-                  <For each={value.slice(start(), start() + pairCount)}>
-                    {([name, item]) => (
-                      <>
-                        <dt>
-                          <PagedText text={name || msg("record_field_empty")} />
-                        </dt>
-                        <dd>
-                          <PagedText
-                            text={
-                              typeof item === "string"
-                                ? item || msg("record_field_empty")
-                                : JSON.stringify(item)
-                            }
-                          />
-                        </dd>
-                      </>
-                    )}
+                <dl class={headers() ? "rec-headers" : "rec-pairs"}>
+                  <For each={headers() ? value : value.slice(start(), start() + pairCount)}>
+                    {([name, item]) => {
+                      const key = name || msg("record_field_empty");
+                      const text =
+                        typeof item === "string"
+                          ? item || msg("record_field_empty")
+                          : JSON.stringify(item);
+                      return (
+                        <div>
+                          <dt>{headers() ? <code>{key}</code> : <PagedText text={key} />}</dt>
+                          <dd>{headers() ? text : <PagedText text={text} />}</dd>
+                        </div>
+                      );
+                    }}
                   </For>
                 </dl>
-                <Pager start={start()} count={value.length} size={pairCount} move={move} />
+                <Show when={!headers()}>
+                  <Pager start={start()} count={value.length} size={pairCount} move={move} />
+                </Show>
               </Show>
             )
           }
@@ -177,8 +205,8 @@ const General: Component<{ row: Row; url: string; result: Result; index: number 
         <summary>{msg("record_general")}</summary>
         <div class="rec-values">
           <dl>
-            <dt>{msg("record_url")}</dt>
-            <dd>
+            <dt class="rec-url">{msg("record_url")}</dt>
+            <dd class="rec-url" dir="ltr">
               <PagedText text={props.url} />
             </dd>
             <dt>{msg("record_method")}</dt>
@@ -261,6 +289,7 @@ export const RequestDetail: Component<Props> = (props) => {
           let timer: ReturnType<typeof setTimeout> | undefined;
           let copyId = 0;
           onSettled(() => {
+            content.scrollTop = 0;
             close.focus({ preventScroll: true });
             return () => {
               copyId++;
@@ -306,6 +335,9 @@ export const RequestDetail: Component<Props> = (props) => {
                     onChange={(event) => props.onCheck(event.currentTarget.checked)}
                   />
                 </Show>
+                <span class="rec-method" data-method={row.method}>
+                  {row.method}
+                </span>
                 <span class="min-w-0 flex-1 truncate font-semibold" title={url()}>
                   R{props.index + 1} {(row.path.split("/").findLast(Boolean) ?? "/").slice(0, 256)}
                 </span>
@@ -438,7 +470,7 @@ export const RequestDetail: Component<Props> = (props) => {
                   </Match>
                   <Match when={tab() === "raw"}>
                     <div class="rec-values">
-                      <PagedText text={rawText(row, props.result.origin)} />
+                      <PagedText json text={rawText(row, props.result.origin)} />
                     </div>
                   </Match>
                 </Switch>
