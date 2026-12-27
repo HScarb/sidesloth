@@ -1,19 +1,12 @@
 import { type Browser, browser } from "wxt/browser";
 import { withDeadline } from "../platform/page-access";
 import { claim } from "../platform/page-actor";
-import type { Failure, StopReason } from "./protocol";
+import { type Failure, recordingFields, type StopReason } from "./protocol";
 import { sensitive, type Target, target } from "./target";
-import { detailed, type Field, type Row, timeline } from "./timeline";
+import { type Field, type Row, timeline } from "./timeline";
 
 type Timeline = ReturnType<typeof timeline>;
 export type Capture = ReturnType<typeof createCapture>;
-
-function valid(fields: Field[]) {
-  return (
-    new Set(fields).size === fields.length &&
-    fields.every((field) => field !== "schema" && detailed.includes(field))
-  );
-}
 
 /** A segment's callbacks never see the next binding, even if already queued at pause. */
 function observe(
@@ -203,7 +196,8 @@ export function createCapture(
   return {
     async start(owner: AbortSignal): Promise<boolean> {
       if (lifetime.signal.aborted || active || owner.aborted) return false;
-      if (!valid(fields) || (!live && reload && !page.reloadAllowed)) return fail("unavailable");
+      if (!recordingFields.safeParse(fields).success || (!live && reload && !page.reloadAllowed))
+        return fail("unavailable");
       if (!claim(tabId, owner)) return fail("busy");
       active = new AbortController();
       const { signal } = active;
@@ -231,7 +225,7 @@ export function createCapture(
         active ||
         !live ||
         lifetime.signal.aborted ||
-        !valid(next) ||
+        !recordingFields.safeParse(next).success ||
         next.length <= fields.length ||
         !fields.every((field) => next.includes(field))
       )

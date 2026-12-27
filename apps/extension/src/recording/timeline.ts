@@ -1,7 +1,7 @@
 import type { Browser } from "wxt/browser";
 
 export const standard = ["query", "body", "metrics"] as const;
-export const detailed = [...standard, "requestHeaders", "responseHeaders", "schema"] as const;
+export const detailed = [...standard, "requestHeaders", "responseHeaders"] as const;
 export type Field = (typeof detailed)[number];
 type Scope = { tabId: number; origin: string; documentId: string };
 type Request = Browser.webRequest.OnBeforeRequestDetails;
@@ -189,7 +189,6 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
   }
 
   return {
-    enhance: selected.has("schema"),
     completed: () => completed,
     get rows(): readonly Row[] {
       return rows;

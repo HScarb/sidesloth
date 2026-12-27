@@ -286,20 +286,20 @@ test("without a key, opening just inspects and a double click starts once withou
   expect(current.postMessage).toHaveBeenLastCalledWith({ type: "start", fields, reload: true });
 });
 
-test("detailed requires explicit fallback, custom edits can be cancelled, video pages never reload", async () => {
+test("detailed starts directly, custom edits can be cancelled, video pages never reload", async () => {
   const { click, find, open, request, el } = await setup();
   const current = await open(false);
   expect(find("[data-reload]")?.checked).toBe(false);
   expect(find("[data-reload]")?.disabled).toBe(true);
   click("[data-preset=detailed]");
   click("[data-preset=custom]");
-  expect(el.querySelectorAll("[data-field]:checked")).toHaveLength(6);
+  expect(el.querySelectorAll("[data-field]:checked")).toHaveLength(5);
+  expect(find("[data-field=schema]")).toBeNull();
   click("[data-clear-fields]");
   click("[data-cancel-fields]");
   expect(find("[data-preset=detailed]")?.getAttribute("aria-pressed")).toBe("true");
-  click("[data-record-start]");
+  expect(find("[data-record-start]")?.disabled).toBe(false);
   expect(request).not.toHaveBeenCalled();
-  click("[data-schema-consent]");
   click("[data-record-start]");
   await vi.waitFor(() =>
     expect(current.postMessage).toHaveBeenLastCalledWith({
@@ -316,19 +316,27 @@ test("detailed requires explicit fallback, custom edits can be cancelled, video 
   expect(find("[data-record-panel]")).toBeNull();
 });
 
-test("custom starts from current selection, rechecks schema consent and can record just basic facts", async () => {
+test("select all starts with the five available fields and no downgrade prompt", async () => {
   const { click, find, open, el } = await setup();
   const current = await open();
   click("[data-preset=custom]");
   expect(el.querySelectorAll("[data-field]:checked")).toHaveLength(3);
   click("[data-select-all]");
+  expect(el.querySelectorAll("[data-field]:checked")).toHaveLength(5);
   click("[data-apply-fields]");
-  expect(find("[data-record-start]")?.disabled).toBe(true);
-  click("[data-schema-consent]");
-  click("[data-preset=custom]");
-  click("[data-field=body]");
-  click("[data-apply-fields]");
-  expect(find("[data-record-start]")?.disabled).toBe(true);
+  expect(find("[data-schema-consent]")).toBeNull();
+  expect(find("[data-record-start]")?.disabled).toBe(false);
+  click("[data-record-start]");
+  expect(current.postMessage).toHaveBeenLastCalledWith({
+    type: "start",
+    fields: [...fields, "requestHeaders", "responseHeaders"],
+    reload: true,
+  });
+});
+
+test("clearing custom fields records just basic facts", async () => {
+  const { click, find, open, el } = await setup();
+  const current = await open();
   click("[data-preset=custom]");
   click("[data-clear-fields]");
   click("[data-apply-fields]");
@@ -359,7 +367,7 @@ test("Escape cancels a custom edit, then cancels the detailed offer without prom
   click("[data-preset=custom]");
   click("[data-clear-fields]");
   pressEscape();
-  expect(find("[data-schema-consent]")?.checked).toBe(false);
+  expect(find("[data-preset=detailed]")?.getAttribute("aria-pressed")).toBe("true");
   pressEscape();
   expect(find("[data-record-panel]")).toBeNull();
   expect(document.activeElement).toBe(find("[data-record]"));

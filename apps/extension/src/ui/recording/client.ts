@@ -105,7 +105,7 @@ export function createRecording(chat: () => Chat) {
   async function start(fields: Field[], reload: boolean, recipient?: string) {
     const current = port;
     const offer = state();
-    if (!current || offer?.type !== "ready" || selection || fields.includes("schema")) return;
+    if (!current || offer?.type !== "ready" || selection) return;
     // Take the offer synchronously before Solid commits a second click.
     selection = { origin: offer.origin, fields };
     const { intent, origin, tabId, token } = offer;

@@ -243,14 +243,9 @@
   "record_metrics": { "message": "Duration and size" },
   "record_requestHeaders": { "message": "Request headers" },
   "record_responseHeaders": { "message": "Response headers" },
-  "record_schema": { "message": "Response structure" },
   "record_all": { "message": "Select all" },
   "record_clear": { "message": "Clear all" },
   "record_apply": { "message": "Apply" },
-  "record_no_schema": {
-    "message": "Response structure is unavailable. Continue without it or cancel."
-  },
-  "record_consent": { "message": "Remove response structure and keep only the remaining fields" },
   "record_reload": { "message": "Reload the page before recording" },
   "record_unsaved": {
     "message": "Reloading may lose unsaved changes. Early requests may be missed while the new page is verified."

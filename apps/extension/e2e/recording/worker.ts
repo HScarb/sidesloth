@@ -66,11 +66,8 @@ function observe(
       if (stopped || run || (previous === documentId) === reload)
         throw new Error("Unexpected gallery document");
       // No event from before validation is buffered for later attribution.
-      run = timeline(
-        { tabId, documentId, origin: GALLERY },
-        schema ? [...standard, "schema"] : standard,
-      );
-      if (run.enhance) {
+      run = timeline({ tabId, documentId, origin: GALLERY }, standard);
+      if (schema) {
         probe = enable(documentId);
         await probe;
       }

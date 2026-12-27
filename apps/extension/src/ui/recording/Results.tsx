@@ -32,7 +32,6 @@ function status(row: Row) {
 
 function fieldText(row: Row, field: Field) {
   const unknown = msg("record_unknown");
-  if (field === "schema") return unknown;
   if (field === "metrics") {
     const duration = row.metrics ? `${row.metrics.durationMs.toFixed(1)} ms` : unknown;
     const size = row.metrics?.declaredBytes;

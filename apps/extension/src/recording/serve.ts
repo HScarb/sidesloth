@@ -3,9 +3,14 @@ import * as z from "zod/mini";
 import { withDeadline } from "../platform/page-access";
 import type { Recording } from "./archive";
 import { type Capture, createCapture } from "./capture";
-import type { Command, Failure, StopReason, Update } from "./protocol";
+import {
+  type Command,
+  type Failure,
+  recordingFields,
+  type StopReason,
+  type Update,
+} from "./protocol";
 import { type Target, target } from "./target";
-import { detailed } from "./timeline";
 
 const commands = z.discriminatedUnion("type", [
   z.strictObject({
@@ -16,7 +21,7 @@ const commands = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("start"),
     reload: z.boolean(),
-    fields: z.array(z.enum(detailed)).check(z.maxLength(detailed.length)),
+    fields: recordingFields,
   }),
   z.strictObject({ type: z.literal("stop") }),
   z.strictObject({ type: z.literal("discard") }),

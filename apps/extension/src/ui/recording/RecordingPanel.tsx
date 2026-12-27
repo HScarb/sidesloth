@@ -44,13 +44,9 @@ const RecordingPanel: Component<{
   const [preset, setPreset] = createSignal<Preset>(() => (previous() ? "custom" : "standard"));
   const [fields, setFields] = createSignal<readonly Field[]>(() => previous() ?? standard);
   const [editing, setEditing] = createSignal<readonly Field[] | null>(null);
-  const [consent, setConsent] = createSignal(false);
   let panel!: HTMLElement;
-  const selected = () => fields().filter((field) => field !== "schema");
   const blocked = () =>
-    (fields().includes("schema") && !consent()) ||
-    (agent() && !destination()) ||
-    selected().length <= (previous()?.length ?? -1);
+    (agent() && !destination()) || fields().length <= (previous()?.length ?? -1);
   const startText = () => {
     if (previous()) return msg("record_add_fields");
     if (approval()) return msg(reload() ? "record_refresh_continue" : "record_continue");
@@ -62,7 +58,6 @@ const RecordingPanel: Component<{
   const choose = (name: Preset, values: readonly Field[]) => {
     setPreset(name);
     setFields(detailed.filter((field) => previous()?.includes(field) || values.includes(field)));
-    setConsent(false);
     setEditing(null);
   };
   const endEdit = () => {
@@ -192,21 +187,6 @@ const RecordingPanel: Component<{
                             : msg("record_basic_only")}
                         </p>
                       </div>
-                      <Show when={fields().includes("schema")}>
-                        <div class="grid gap-1 rounded-lg border border-warn p-2">
-                          <p class="text-warn">{msg("record_no_schema")}</p>
-                          <label class="flex items-start gap-2">
-                            <input
-                              type="checkbox"
-                              data-schema-consent
-                              class="mt-1"
-                              checked={consent()}
-                              onChange={(e) => setConsent(e.currentTarget.checked)}
-                            />
-                            {msg("record_consent")}
-                          </label>
-                        </div>
-                      </Show>
                       <Show when={!previous()}>
                         <div>
                           <label class="flex items-center gap-2">
@@ -252,7 +232,7 @@ const RecordingPanel: Component<{
                         class="btn-primary"
                         onClick={() => {
                           if (!blocked())
-                            props.onStart(selected(), reload(), destination()?.recipient);
+                            props.onStart([...fields()], reload(), destination()?.recipient);
                         }}
                       >
                         {startText()}
