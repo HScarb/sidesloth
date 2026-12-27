@@ -20,6 +20,8 @@ const summarySchema = z.object({
   key: z.string(),
   text: z.string(),
   model: z.string(),
+  /** Older results can still be read but cannot identify what the reader saw. */
+  revision: z.optional(z.string()),
   /** BCP 47; missing in summaries saved before it was kept. */
   lang: z.optional(z.string()),
 });
@@ -79,13 +81,20 @@ export const findSummary = (key: string) =>
     return found;
   });
 
-export const saveSummary = (summary: VideoSummary) =>
+/** A panel can verify a version, but only the background may rewrite the LRU. */
+export async function readSummaryVersion(key: string, revision: string) {
+  return (await loadSummaries()).find((item) => item.key === key && item.revision === revision);
+}
+
+export const saveSummary = (summary: Omit<VideoSummary, "revision">) =>
   serial(async () => {
     const all = await loadSummaries();
+    const revision = crypto.randomUUID();
     await saveLast(
       all.filter(({ key }) => key !== summary.key),
-      summary,
+      { ...summary, revision },
     );
+    return revision;
   });
 
 export const clearSummaries = () => serial(() => browser.storage.local.remove(SUMMARIES_KEY));

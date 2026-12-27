@@ -11,6 +11,7 @@ import { loadPreferences, outputLang } from "../platform/preferences";
 import type { TargetRead } from "../platform/settings";
 import { errorDetail, finishDetail } from "../ui/errors";
 import { loadMessages } from "../ui/i18n";
+import { type VideoHandoff, videoInboxKey, videoSelectionSchema } from "./handoff";
 import type { VideoEvent, VideoRequest } from "./protocol";
 import { findSummary, loadVideoSettings, saveSummary, updateVideoSettings } from "./storage";
 
@@ -26,7 +27,7 @@ const requestSchema: z.ZodMiniType<VideoRequest> = z.discriminatedUnion("type", 
   z.object({ type: z.literal("show"), value: z.boolean() }),
   z.object({ type: z.literal("messages") }),
   z.object({ type: z.literal("options") }),
-  z.object({ type: z.literal("panel") }),
+  z.object({ type: z.literal("panel"), handoff: z.optional(videoSelectionSchema) }),
 ]);
 
 type Services = {
@@ -74,7 +75,7 @@ async function start(job: Job, services: Services) {
   // One in another language is written again; those from before languages were kept still count.
   if (saved && (saved.lang ?? lang.tag) === lang.tag) {
     post({ type: "text", text: saved.text });
-    return post({ type: "done", model: saved.model, cached: true });
+    return post({ type: "done", model: saved.model, cached: true, revision: saved.revision });
   }
   if (mode === "auto" && !settings.auto) return post({ type: "manual", reason: "off" });
   const read = await services.target();
@@ -130,8 +131,8 @@ async function write(
       if (event.finish === "content-filter")
         return post({ type: "failed", reason: "filtered", detail });
       if (!text.trim()) return post({ type: "failed", reason: "empty", detail });
-      await saveSummary({ key: videoKey(video), text, model, lang: lang.tag });
-      post({ type: "done", model, cached: false });
+      const revision = await saveSummary({ key: videoKey(video), text, model, lang: lang.tag });
+      post({ type: "done", model, cached: false, revision });
     }
   }
 }
@@ -139,11 +140,27 @@ async function write(
 async function handle(
   request: VideoRequest,
   tabId: number,
+  sender: Browser.runtime.MessageSender,
   signal: AbortSignal,
   post: (event: VideoEvent) => void,
   services: Services,
 ) {
-  if (request.type === "panel") return;
+  if (request.type === "panel") {
+    if (!sender.tab) return;
+    // Chrome needs the original click. Open before any await, even for an expired selection.
+    const opening = services.openPanel(sender.tab);
+    const at = Date.now();
+    await opening;
+    if (!request.handoff) return;
+    const ref: VideoHandoff = {
+      ...request.handoff,
+      at,
+      tabId,
+      documentId: sender.documentId ?? "",
+    };
+    // Keep the original binding on failure so the receiving panel can report a stale selection.
+    return browser.storage.session.set({ [videoInboxKey(sender.tab.windowId)]: ref });
+  }
   if (request.type === "messages") {
     const { uiLanguage } = await loadPreferences();
     return post({ type: "messages", messages: await loadMessages(uiLanguage) });
@@ -184,11 +201,8 @@ export function serveVideo(port: Browser.runtime.Port, services: Services) {
       if (!abort.signal.aborted) port.postMessage(event);
     };
     const request = requestSchema.safeParse(message);
-    // Chrome opens the panel only while the click still counts: nothing may be awaited before.
-    if (request.data?.type === "panel" && sender.tab)
-      void services.openPanel(sender.tab).catch(() => undefined);
     const work = request.success
-      ? handle(request.data, tabId, abort.signal, post, services)
+      ? handle(request.data, tabId, sender, abort.signal, post, services)
       : Promise.resolve();
     void work
       .catch((error) =>

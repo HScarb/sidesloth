@@ -22,7 +22,15 @@ export function linkTimes(text: string, starts: readonly (number | undefined)[])
 }
 
 const HEADING = /^#{1,6}\s/;
-const TIMED_HEADING = /^#{1,6}\s.*\]\(time:\d+\)/;
+const TIMED_HEADING = /^#{1,6}[^\S\n].*?\]\(time:(\d+)\)/;
+
+/** Use the same boundaries for rendering and handoff. Even an untimed heading ends the previous chapter. */
+export function splitChapters(chapters: string) {
+  return chapters.split(/\n(?=#{1,6}\s)/).map((text) => {
+    const start = Number(TIMED_HEADING.exec(text)?.[1]);
+    return { text, start: Number.isSafeInteger(start) ? start : undefined };
+  });
+}
 
 /**
  * Chapters start at the first heading with a time. Headings without one around
