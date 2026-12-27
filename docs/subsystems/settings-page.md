@@ -11,7 +11,7 @@
 - 三个存储键的结构与规则见[模型网关](model-gateway.md)。设置页是 `providers` 唯一的写入方（保存时整体写入），
   也写 `model-choice` 和 `provider-status`，读写都经 [settings.ts](../../apps/extension/src/platform/settings.ts)。
 - 页面状态在 [state.ts](../../apps/extension/src/options/state.ts) 的 store 里：已保存的设置（`saved`）、草稿（`draft`）、
-  所选模型、测试结果，以及只在页面里的东西：地址框的原文、试探模型、手动地址模式、检测结果、进行中的测试、获取列表的比较结果、
+  所选模型、测试结果，以及只在页面里的东西：地址框的原文、试探模型、检测结果、进行中的测试、获取列表的比较结果、
   "新"标记、筛选、搜索、参数抽屉、保存错误、缺授权的 origin。检测结果不保存。
 - 纯规则在 [rules.ts](../../apps/extension/src/options/rules.ts)：重新获取列表的合并、保存前的规范化与校验、保存后清理
   `model-choice` 与 `provider-status`、三个一组的并发池。
@@ -31,11 +31,11 @@
 - 网络动作（[probes.ts](../../apps/extension/src/options/probes.ts)）：检测协议、获取模型列表、测试模型、测试 API Key 都在点击处理函数里
   先同步调用 `requestOrigins`（草稿的全部 origin），再经用草稿 origin 构造的
   [guarded fetch](../../apps/extension/src/platform/guarded-fetch.ts) 调用网关的 `detect`、`listModels`、`testModel`、`testKey`
-  （[net.ts](../../apps/extension/src/options/net.ts) 懒加载，AI SDK 不进设置页首屏）。"采用检测结果"把有回应的协议地址写进草稿，
-  没回应的清空；地址在 `api.openai.com` 且 Responses 可用时默认协议设为 Responses。
+  （[net.ts](../../apps/extension/src/options/net.ts) 懒加载，AI SDK 不进设置页首屏）。检测只给建议和各 API 的状态，不改草稿。
+- [连接](../../apps/extension/src/options/Connection.tsx)可在填地址前后直接选择 API，不用先检测。点选写入草稿，优先使用该项成功探测到的地址（包括补 `/v1` 的结果），保留其他已配置地址与模型级覆盖。高级区可指定试探模型和逐协议地址。改地址或试探模型使旧检测失效。
 - 参数抽屉的“能力”里，工具调用、推理、图片输入、PDF 输入各有自动、支持、不支持三档，随保存条写入；自动的依据见[模型网关](model-gateway.md)。
 - 重新获取列表：新出现的标"新"（第一次获取不标），不在列表里但已启用的设 `listed: false` 显示"列表中已无"，不在列表里也没启用的删除，
-  手动添加的不受影响。模型列表一律按固定行高窗口化渲染。
+  手动添加的模型不会因列表变动而删除，同 ID 会更新列表信息，不覆盖手动偏好。设置页和侧栏共用[厂商分组与搜索](../../apps/extension/src/ui/model-list.ts)，只改变显示顺序。按全名、别名、完整 ID、厂商、服务商搜索；[虚拟列表](../../apps/extension/src/ui/ModelWindow.tsx)分别计入分组标题和模型行高度。
 - 测试结果经 `updateStatus` 的串行队列写入，三个一组并发，每个只改自己那一项。错误文字写入前再按这个服务商的秘密值脱敏，
   网络错误写成"连不上 {域名}"，并提示在代理工具里给这个域名加规则。
 - API Key 保存后只显示末四位，输入框不回填。
@@ -62,8 +62,9 @@
 
 - `pnpm --dir apps/extension exec vitest run src/options`：[规则](../../apps/extension/src/options/rules.test.ts)与
   [页面](../../apps/extension/src/options/OptionsApp.test.tsx)（草稿与保存条、立即生效的选择与推理强度、三个并发测试、
-  重新获取的比较规则、偏好设置的保存、删除服务商后的清理、额外请求体校验、新服务商的保存条件、采用检测结果、外部变化、删除所有对话）。
+  重新获取的比较规则、偏好设置的保存、删除服务商后的清理、额外请求体校验、新服务商的保存条件、无需检测直接选 API、迟到结果、外部变化、删除所有对话）。
 - `pnpm test:e2e` 的 [settings.spec.ts](../../apps/extension/e2e/settings.spec.ts)：生产构建里保存服务商与 key、不再显示 key、
   不发请求；齿轮打开设置页，已打开时切过去；测试构建里对本地假服务商检测、获取、测试、保存，回到侧边栏用它回答。
+- [model-picker.spec.ts](../../apps/extension/e2e/model-picker.spec.ts) 覆盖手填旧数据、同名渠道、离线能力、暗色大字号和窄面板，并核对本地服务收到的协议、原始 ID 和实际推理档位。
 - [preferences.spec.ts](../../apps/extension/e2e/preferences.spec.ts)：深浅色压过系统且首次绘制前生效、特大字号在 320 px 面板不横向溢出、
   换界面语言不丢草稿、视频总结框与总结标题的语言、系统提示词发给谁。

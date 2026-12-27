@@ -15,9 +15,11 @@
 - [resolveTarget](../../packages/llm/src/settings.ts) 把设置与选择解析为 `Target`（服务商、模型、协议、推理强度）。
   所选服务商或模型不存在、被停用或没启用时返回 `null`（"还没有选择"）。协议取模型的 `prefs.protocol`，是 `auto`
   或那个协议没有地址时取服务商的默认协议。推理能力是"不支持"时推理强度为 `null`。
-- 能力：工具调用 = `prefs.tools`（不是 `auto` 时）、否则最近一次测试的 `toolCalls`、否则未知；推理 = `prefs.reasoning`、
-  否则 `info.reasoning`、否则未知（`toolSupport`、`reasoningSupport`）。图片与 PDF 输入同样取 `prefs.images`、`prefs.pdf` 或 `info`
-  （`imageSupport`、`pdfSupport`）。这两个 `prefs` 是后加的，schema 给默认值 `auto`，否则以前保存的设置会读不出来。`info` 只来自服务商自己的模型列表。
+- 模型事实分三层：服务商列表的 `info` 和用户的 `prefs` 保存在本机；[model-facts](../../apps/extension/src/platform/model-facts.ts) 从扩展资源加载离线索引，按实际协议的地址和原始 ID 补充 `known`，不写回配置。设置页解析当前服务商，侧栏只补启用项，后台只补本次选择。目录不可读时仍能用已有设置。
+- [离线生成脚本](../../scripts/model-catalog.mjs) 读取固定版本的 models.dev 快照（来源、用法见[声明](../../scripts/notices/models.dev.md)），保留各服务商记录和跨渠道共识。仅在没有直接记录时用 canonical ID 补齐，档位按整组投票，同服务商的相同档位组只计一次。同族可借用早于或同日发布的档位，纯预算和仅开关不等于有档位。
+- [createModelCatalog](../../packages/llm/src/model-catalog.ts) 优先匹配接口主机、路径及完整 ID，再尝试裸 ID、规范拼写、日期和渠道变体。只读目录里的主机名做匹配，不从目录选请求目的地。别名不改变发给服务商的模型 ID，也不会合并不同渠道。
+- `modelInfo` 以服务商明确给出的值覆盖目录。用户的非自动设置优先。工具调用还看同协议、同接口的确切测试结果；旧探测可能误把截断当成不支持，与正面声明冲突时不锁 Agent。未知允许尝试。图片、PDF 和推理分别判断，不能从工具能力推断。
+- `effortOptions` 和 `effectiveEffort` 为两处选择器和实际请求限定可用档位。默认不指定，关闭是显式请求。无档位、仅预算或仅开关不显示通用档位；没有信息的中转保留手选低、中、高。换模型或协议后不发送已保存但不适用的值，不改写原选择。
 - 旧的 `settings` 与 `capabilities` 键在安装或更新时删除，不迁移。
 
 ## 运行路径
@@ -40,12 +42,11 @@
 - 图片和 PDF 作为 `file` part 以 base64 放在用户消息里，由 provider 包换成各协议的字段，不用服务商的文件接口。上传时间算在 25 秒响应头超时之内，
   实测 10 MB 在 6 Mbps 上行时 19 秒完成，4 Mbps 时超时。
 - 参数：`temperature`、`topP` 不为空才发送。推理强度只在读者看到的回答上发送（问答回答、总结的最后一步、Agent 每一步，
-  即 `StreamRequest.reasoning` 为真或 `step`），作为 `streamText` 的 `reasoning`，由 provider 包换成各协议的字段。
+  即 `StreamRequest.reasoning` 为真或 `step`），一般作为 `streamText` 的 `reasoning`，由 provider 包换成各协议的字段。
 - 输出上限（[outputLimit](../../packages/llm/src/gateway.ts)）：Chat、Responses、Gemini 把推理 token 计入上限，
   模型又可能不经要求就推理，所以只对推理能力是"不支持"的模型传上限；探测固定为 16；Anthropic 沿用调用方的上限（SDK 把推理预算加在上限之上）。
   `prefs.maxOutput` 不为空时总取较小的一个。
-- 关闭思考：不带推理的调用上，DeepSeek V4 起的模型（按模型 ID 判断，Chat 与 Anthropic 协议）发送
-  `thinking: { type: "disabled" }`，因为它们默认思考。模型的 `extraBody` 优先。
+- DeepSeek V4 系列默认思考，短探测和非推理调用显式关思考（始终推理的除外）。Chat 用 `thinking` 和 `reasoning_effort`，Messages 用 `thinking` 和 `output_config.effort`，Responses 用 `reasoning.effort`。模型的 `extraBody` 优先。
 - `stream` 读 SDK 的 `result.stream`，将非空 `text-delta` 作为文字增量发出。仅在 `reasoning: true` 时把非空
   `reasoning-delta` 作为独立的 `reasoning` 事件转出。`firstTokenMs` 仍计到第一个正文 token，不计思考。
 - `step` 接收 `system`、`ModelMessage[]`、工具定义、`repairInput` 和 `signal`，`isStepCount(1)` 限制为一步。
@@ -69,10 +70,10 @@
 - [listModels](../../packages/llm/src/catalog.ts) 翻页取全：OpenAI 式读 `data` 或 `models`、`has_more` 时用 `after`；
   Anthropic `?limit=1000`、`after_id`；Gemini `?pageSize=1000`、`pageToken`，去掉 `models/` 前缀，只留支持 `generateContent` 的，
   `x-goog-api-key` 返回 401 时改用 `Bearer`。上下文窗口读 `context_length`、`context_window`、`max_context_length`、
-  `max_input_tokens`、`inputTokenLimit`，推理读 Gemini 的 `thinking`，图片和 PDF 读 OpenRouter 的 `architecture.input_modalities`
+  `max_input_tokens`、`inputTokenLimit`，同时识别显示名、输出上限、`tool_call`、`supported_parameters`、`thinking`、`reasoning`、`supported_reasoning_levels` 及 `reasoning_levels` 等。输入模态读 `modalities.input`、`input_modalities`、MIME 类型和 OpenRouter 的 `architecture.input_modalities`
   （没有 `file` 不说明读不了 PDF，因为它会替模型解析，所以只记“支持”或未知）。
 - [testModel](../../packages/llm/src/gateway.ts) 只给模型一个没有执行函数的 `ping` 工具，先 `required`、仅在 HTTP 400 时再 `auto`；
-  带上模型的 `extraBody` 和服务商的请求头。返回耗时、`toolCalls` 与所用协议。
+  带上模型的 `extraBody` 和服务商的请求头。仅完整调用才记 `toolCalls: true`，明确拒绝工具才记 `false`。只返回文字、思考、参数不完整或输出截断均不判定为不支持。
 - [testKey](../../packages/llm/src/probe.ts) 只用这一把 key 列模型；列模型返回 404 或 405 时对默认协议发最小请求。
 
 ## 状态与生命周期
