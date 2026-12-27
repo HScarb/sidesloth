@@ -7,8 +7,9 @@ type Scope = { tabId: number; origin: string; documentId: string };
 type Request = Browser.webRequest.OnBeforeRequestDetails;
 type Headers = Browser.webRequest.HttpHeader[];
 type Params = Record<string, string | number>;
+type HeaderList = [string, string | number[]][];
 
-export type Row = {
+type Facts = {
   /** Omitted for requests from the recording’s starting origin. */
   origin?: string;
   phase: "operation";
@@ -18,127 +19,114 @@ export type Row = {
   status: number | "failed" | "incomplete";
   step?: number;
   segment?: number;
-  query?: Params;
-  body?: Params;
-  requestHeaders?: Record<string, string>;
-  responseHeaders?: Record<string, string>;
   metrics?: { durationMs: number; declaredBytes?: number };
 };
 
+type Captured = Facts & {
+  format: 2;
+  query?: string;
+  body?: string | [string, string][] | { unavailable: "file" | "unreadable" | "limit" };
+  requestHeaders?: HeaderList;
+  responseHeaders?: HeaderList;
+};
+
+// Existing recordings have flat maps. Only the reader needs to accept them.
+export type Row =
+  | Captured
+  | (Facts & {
+      format?: undefined;
+      query?: Params;
+      body?: Params;
+      requestHeaders?: Record<string, string>;
+      responseHeaders?: Record<string, string>;
+    });
+
 export const methods = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
-export const routes =
-  /^(api|v[1-3]|list|filters|items|products|categories|search|results|details|data|query|graphql|posts|articles|images|feed|catalog)$/;
-// Skip sensitive and encoded routes entirely, before projecting any fields.
-const sensitive =
-  /%|auth|log[-_]?(in|out)|sign[-_]?(in|up|out)|register|password|passcode|token|secret|api[-_]?key|session|private|credential|account|bank|pay|billing|checkout|wallet|card|verify|verification|otp|mfa|sso|upload/i;
+export const maxRows = 500;
+export const maxBytes = 5 * 1024 * 1024;
+export const maxBodyBytes = 64 * 1024;
+export const maxHeaders = 1024;
+export const maxFormValues = 4096;
+const encoder = new TextEncoder();
+export const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength;
+
+export function fitsForm(pairs: [string, string | number][]) {
+  let left = maxBodyBytes;
+  for (const [key, value] of pairs) {
+    const text = String(value);
+    if (key.length + text.length > left) return false;
+    left -= encoder.encode(key).length + encoder.encode(text).length;
+    if (left < 0) return false;
+  }
+  return true;
+}
 
 function route(address: string, origin: string) {
   if (address.length > 8192) return;
-  let url: URL;
   try {
-    url = new URL(address);
+    const url = new URL(address);
+    if (
+      /^https?:$/.test(url.protocol) &&
+      url.origin === origin &&
+      !url.username &&
+      !url.password &&
+      url.href.length <= 8192
+    )
+      return url;
   } catch {
     return;
   }
-  if (
-    !/^https?:$/.test(url.protocol) ||
-    url.origin !== origin ||
-    url.username ||
-    url.password ||
-    sensitive.test(url.pathname)
-  )
-    return;
-  const parts = url.pathname.split("/");
-  if (parts.length > 17) return;
-  const path = parts.map((part) => (!part || routes.test(part) ? part : ":redacted")).join("/");
-  return { url, path };
 }
 
-export function parameters(read: (key: string) => unknown) {
-  const result: Params = {};
-  for (const key of ["page", "pageSize", "offset", "limit"]) {
-    const value = read(key);
-    if (typeof value === "string" && /^(0|[1-9]\d{0,4})$/.test(value)) result[key] = Number(value);
-    if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 100000)
-      result[key] = value;
-  }
-  const category = read("category");
-  if (category === "mountains" || category === "coast") result.category = category;
-  const sort = read("sort");
-  if (sort === "asc" || sort === "desc") result.sort = sort;
-  return Object.keys(result).length ? result : undefined;
-}
-
-function body(data: Request["requestBody"]) {
-  if (!data || data.error !== undefined) return;
+function body(data: NonNullable<Request["requestBody"]>): NonNullable<Captured["body"]> {
   const { formData, raw } = data;
+  const unreadable = { unavailable: "unreadable" } as const;
+  const limit = { unavailable: "limit" } as const;
+  if (data.error !== undefined || (formData && raw)) return unreadable;
   if (formData) {
-    if (raw) return;
-    let remaining = 64 * 1024;
-    let fields = 0;
-    for (const key in formData) {
+    const pairs: [string, string][] = [];
+    for (const key of Object.keys(formData)) {
       for (const value of formData[key] ?? []) {
-        if (typeof value !== "string" || ++fields > 128) return;
-        remaining -= 3 * (key.length + value.length) + 2;
-        if (remaining < 0) return;
+        if (typeof value !== "string") return unreadable;
+        if (pairs.length >= maxFormValues) return limit;
+        pairs.push([key, value]);
       }
     }
-    return parameters((key) => (formData[key]?.length === 1 ? formData[key][0] : undefined));
+    return fitsForm(pairs) ? pairs : limit;
   }
-  const part = raw?.length === 1 && raw[0];
-  if (!part || part.file !== undefined || !part.bytes || part.bytes.byteLength > 64 * 1024) return;
+  if (!raw) return unreadable;
+  // Decode across part boundaries without reserializing JSON or opening files.
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  let left = maxBodyBytes;
+  let text = "";
   try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(part.bytes);
-    // JSON.parse takes the last duplicate. Skip escapes and require a unique literal key.
-    if (text.includes("\\")) return;
-    const json: unknown = JSON.parse(text);
-    if (json && typeof json === "object" && !Array.isArray(json)) {
-      return parameters((key) => {
-        const literal = `"${key}"`;
-        if (Object.hasOwn(json, key) && text.indexOf(literal) === text.lastIndexOf(literal))
-          return Reflect.get(json, key);
-      });
+    for (const { file, bytes } of raw) {
+      if (file !== undefined) return { unavailable: "file" };
+      if (!bytes) return unreadable;
+      left -= bytes.byteLength;
+      if (left < 0) return limit;
+      text += decoder.decode(bytes, { stream: true });
     }
+    return text + decoder.decode();
   } catch {
-    // An unreadable body is missing evidence, not an empty object.
+    return unreadable;
   }
 }
 
-function header(headers: Headers, name: string) {
-  if (headers.length > 128) return;
-  let value: string | undefined;
-  for (const h of headers) {
-    if (h.name.length !== name.length || h.name.toLowerCase() !== name) continue;
-    if (value !== undefined || !h.value || h.binaryValue || h.value.length > 256) return;
-    value = h.value;
+function headers(list: Headers): HeaderList | undefined {
+  if (list.length > maxHeaders) return;
+  const pairs: HeaderList = [];
+  let left = maxBytes;
+  for (const { name, value, binaryValue } of list) {
+    const data = value ?? binaryValue ?? "";
+    left -= name.length + data.length;
+    if (left < 0) return;
+    pairs.push([name, data]);
   }
-  return value;
+  return pairs;
 }
 
-function projectHeaders(headers: Headers, request: boolean) {
-  const result: Record<string, string> = {};
-  const type = header(headers, "content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-  if (type === "application/json" || type === "application/x-www-form-urlencoded")
-    result.contentType = type;
-  if (request) {
-    const accept = header(headers, "accept");
-    if (accept === "application/json" || accept === "*/*") result.accept = accept;
-  } else {
-    const cache = header(headers, "cache-control")
-      ?.split(",")
-      .map((s) => s.trim())
-      .filter((s) => /^(no-cache|no-store|private|public)$/.test(s));
-    if (cache?.length) result.cacheControl = cache.join(", ");
-  }
-  return Object.keys(result).length ? result : undefined;
-}
-
-// ASCII JSON per row: path ≤16 × 11, two 6-key parameter sets ≤256, projected headers
-// ≤640, origin ≤512, fixed fields and metrics ≤512 bytes. Even 500 × 3 KiB stays below 5 MiB.
-export const maxRows = 500;
-
-// The browser requestId identifies a request. This additional check rejects changed
-// URLs even when their redacted paths match, without keeping the original string.
+// Check the entire URL even when query capture is off, without retaining the query.
 function urlTag(url: string) {
   let hash = 2166136261;
   for (let i = 0; i < url.length; i++) hash = Math.imul(hash ^ url.charCodeAt(i), 16777619);
@@ -146,22 +134,44 @@ function urlTag(url: string) {
 }
 
 type Action = { step: number } | undefined;
-type Pending = { row: Row; start: number; tag: number; sent: boolean; action: Action };
+type Pending = {
+  index: number;
+  bytes: number;
+  start: number;
+  tag: number;
+  sent: boolean;
+  action: Action;
+};
 
 export function timeline(scope: Scope, fields: readonly Field[], segment?: number) {
   const initialOrigin = scope.origin;
   let selected = new Set(fields);
   let action: Action;
-  const rows: Row[] = [];
+  const rows: Captured[] = [];
   // null cuts off a reused ID in this document. Only accepted starts can allocate entries.
   const pending = new Map<string, Pending | null>();
   let first: number | undefined;
   let stopped = false;
   let completed = 0;
+  let left = maxBytes - 2; // Array brackets. Count only the changed row on each event.
+
+  function save(entry: Pending, row: Captured) {
+    const bytes = jsonBytes(row);
+    const delta = bytes - entry.bytes + (entry.bytes === 0 && entry.index ? 1 : 0);
+    if (delta > left) {
+      left = 0;
+      return false;
+    }
+    left -= delta;
+    entry.bytes = bytes;
+    rows[entry.index] = row;
+    return true;
+  }
 
   function pathOf(e: Request) {
     if (
       stopped ||
+      !left ||
       e.tabId !== scope.tabId ||
       e.frameId !== 0 ||
       (e.parentFrameId !== undefined && e.parentFrameId !== -1) ||
@@ -182,13 +192,15 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
     if (e.documentId !== scope.documentId) return;
     const entry = pending.get(e.requestId);
     if (!entry) return;
+    const row = rows[entry.index];
     if (
+      row &&
       e.timeStamp >= entry.start &&
-      entry.row.method === e.method &&
-      pathOf(e)?.path === entry.row.path &&
+      row.method === e.method &&
+      pathOf(e)?.pathname === row.path &&
       urlTag(e.url) === entry.tag
     )
-      return entry;
+      return { entry, row: { ...row } };
     pending.set(e.requestId, null);
   }
 
@@ -213,7 +225,7 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
       return rows.length;
     },
     get full() {
-      return rows.length >= maxRows;
+      return rows.length >= maxRows || left === 0;
     },
     start(e: Request) {
       if (rows.length >= maxRows || e.documentId !== scope.documentId) return;
@@ -224,46 +236,44 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
       const target = pathOf(e);
       if (!target) return;
       first ??= e.timeStamp;
-      const row: Row = {
+      const row: Captured = {
+        format: 2,
         phase: "operation",
         method: e.method,
-        path: target.path,
+        path: target.pathname,
         at: e.timeStamp - first,
         status: "incomplete",
       };
       if (scope.origin !== initialOrigin) row.origin = scope.origin;
       if (segment !== undefined) row.segment = segment;
-      if (selected.has("query")) {
-        const query = parameters((key) => {
-          const values = target.url.searchParams.getAll(key);
-          return values.length === 1 ? values[0] : undefined;
-        });
-        if (query) row.query = query;
-      }
-      if (selected.has("body")) {
-        const value = body(e.requestBody);
-        if (value) row.body = value;
-      }
-      rows.push(row);
-      pending.set(e.requestId, {
-        row,
+      if (selected.has("query")) row.query = target.search;
+      if (selected.has("body") && e.requestBody) row.body = body(e.requestBody);
+      const entry = {
+        index: rows.length,
+        bytes: 0,
         start: e.timeStamp,
         tag: urlTag(e.url),
         sent: false,
         action,
-      });
+      };
+      if (save(entry, row)) pending.set(e.requestId, entry);
     },
     sent(e: Request & { requestHeaders?: Headers }) {
-      const entry = current(e);
-      if (!entry) return;
+      const match = current(e);
+      if (!match) return;
+      const { entry, row } = match;
       if (entry.sent) {
         pending.set(e.requestId, null);
         return;
       }
       entry.sent = true;
       if (selected.has("requestHeaders") && e.requestHeaders) {
-        const headers = projectHeaders(e.requestHeaders, true);
-        if (headers) entry.row.requestHeaders = headers;
+        const values = headers(e.requestHeaders);
+        if (!values) left = 0;
+        else {
+          row.requestHeaders = values;
+          save(entry, row);
+        }
       }
     },
     finish(
@@ -274,9 +284,9 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
         redirectUrl?: string;
       },
     ) {
-      const entry = current(e);
-      if (!entry) return;
-      const { row, start } = entry;
+      const match = current(e);
+      if (!match) return;
+      const { entry, row } = match;
       if (action && entry.action === action) row.step = action.step;
       const code = e.statusCode;
       row.status =
@@ -287,6 +297,21 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
         code <= 599
           ? code
           : "failed";
+      if (selected.has("metrics")) {
+        row.metrics = { durationMs: e.timeStamp - entry.start };
+        const lengths = e.responseHeaders?.filter((h) => h.name.toLowerCase() === "content-length");
+        const length = lengths?.length === 1 && lengths[0]?.value;
+        if (length && /^\d{1,15}$/.test(length)) row.metrics.declaredBytes = Number(length);
+      }
+      if (selected.has("responseHeaders") && e.responseHeaders) {
+        const values = headers(e.responseHeaders);
+        if (!values) {
+          left = 0;
+          return;
+        }
+        row.responseHeaders = values;
+      }
+      if (!save(entry, row)) return;
       if (
         row.status === 401 ||
         row.status === 407 ||
@@ -295,15 +320,6 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
         pending.set(e.requestId, null);
       else pending.delete(e.requestId);
       completed++;
-      if (selected.has("metrics")) {
-        row.metrics = { durationMs: e.timeStamp - start };
-        const length = e.responseHeaders && header(e.responseHeaders, "content-length");
-        if (length && /^\d{1,15}$/.test(length)) row.metrics.declaredBytes = Number(length);
-      }
-      if (selected.has("responseHeaders") && e.responseHeaders) {
-        const headers = projectHeaders(e.responseHeaders, false);
-        if (headers) row.responseHeaders = headers;
-      }
     },
     stop() {
       stopped = true;

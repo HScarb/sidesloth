@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Browser } from "wxt/browser";
-import { detailed, standard, timeline } from "./timeline";
+import { detailed, jsonBytes, maxBytes, standard, timeline } from "./timeline";
 
 const scope = { tabId: 7, origin: "http://127.0.0.1:3000", documentId: "current" };
 const event = {
@@ -16,20 +16,21 @@ const event = {
   timeStamp: 1000,
 };
 const raw = (text: string) => [{ bytes: new TextEncoder().encode(text).buffer }];
-const requestBody = {
-  raw: raw('{"page":2,"category":"mountains","nested":{"password":"PRIVATE"}}'),
-};
+const text = JSON.stringify({
+  operationName: "Issues",
+  variables: { page: 2, labels: ["a", "山川"] },
+});
+const requestBody = { raw: raw(text) };
 const headers = [
-  { name: "Authorization", value: "PRIVATE" },
-  { name: "Cookie", value: "PRIVATE" },
-  { name: "Set-Cookie", value: "PRIVATE" },
+  { name: "X-Trace", value: "test" },
+  { name: "X-Trace", value: "" },
   { name: "content-type", value: "application/json; boundary=PRIVATE" },
   { name: "Accept", value: "application/json" },
   { name: "Cache-Control", value: "no-store, PRIVATE" },
   { name: "Content-Length", value: "45" },
 ];
 
-it("projects only selected fields in all 32 supported combinations", () => {
+it("retains only selected fields in all 32 supported combinations", () => {
   expect(standard).toEqual(["query", "body", "metrics"]);
   expect(detailed).toEqual([...standard, "requestHeaders", "responseHeaders"]);
   for (let mask = 0; mask < 32; mask++) {
@@ -40,20 +41,17 @@ it("projects only selected fields in all 32 supported combinations", () => {
     run.finish({ ...event, timeStamp: 1025, statusCode: 200, responseHeaders: headers });
     expect(run.stop()).toStrictEqual([
       {
+        format: 2,
         phase: "operation",
         method: "POST",
         path: "/api/list",
         at: 0,
         status: 200,
-        ...(mask & 1 && { query: { page: 1 } }),
-        ...(mask & 2 && { body: { page: 2, category: "mountains" } }),
+        ...(mask & 1 && { query: "?page=1&search=PRIVATE" }),
+        ...(mask & 2 && { body: text }),
         ...(mask & 4 && { metrics: { durationMs: 25, declaredBytes: 45 } }),
-        ...(mask & 8 && {
-          requestHeaders: { accept: "application/json", contentType: "application/json" },
-        }),
-        ...(mask & 16 && {
-          responseHeaders: { contentType: "application/json", cacheControl: "no-store" },
-        }),
+        ...(mask & 8 && { requestHeaders: headers.map((h) => [h.name, h.value]) }),
+        ...(mask & 16 && { responseHeaders: headers.map((h) => [h.name, h.value]) }),
       },
     ]);
   }
@@ -67,19 +65,12 @@ it("drops other tabs, frames, documents, initiators and destinations before read
     { frameType: "sub_frame" as const },
     { documentLifecycle: "prerender" as const },
     { parentFrameId: 2 },
-    { url: `${scope.origin}/api/register` },
-    { url: `${scope.origin}/api/api-key` },
     { documentId: undefined },
     { documentId: "old" },
     { initiator: "null" },
     { url: "http://127.0.0.1:3001/api/list" },
     { type: "image" as const },
-    { url: `${scope.origin}/api/PRIVATE` },
     { method: "PRIVATE" },
-    { url: `${scope.origin}/api/OAuth2/token` },
-    { url: `${scope.origin}/v1/%6Cogin` },
-    { url: `${scope.origin}/api/%2570ayments` },
-    { url: `${scope.origin}/bank/account` },
     { url: `http://user:PRIVATE@127.0.0.1:3000/api/list` },
     { url: `blob:${scope.origin}/api/list` },
     { url: "not a URL" },
@@ -95,103 +86,99 @@ it("drops other tabs, frames, documents, initiators and destinations before read
   run.start(event);
   expect(run.stop()).toStrictEqual([
     {
+      format: 2,
       phase: "operation",
       method: "POST",
       path: "/api/list",
-      query: { page: 1 },
+      query: "?page=1&search=PRIVATE",
       at: 0,
       status: "incomplete",
     },
   ]);
 });
 
-it("retains only known route segments outside the gallery, with bounded placeholders", () => {
+it("keeps encoded paths, repeated query keys, leading zeros and empty values", () => {
   const run = timeline(scope, standard);
-  for (const [i, path] of [
-    "/v1/products/search",
-    "/api/items/12345/details",
-    "/unlisted/guest-name/list",
-  ].entries()) {
-    run.start({
-      ...event,
-      requestId: String(i),
-      url: `${scope.origin}${path}?sort=desc&id=PRIVATE`,
-    });
-  }
-  expect(run.stop().map(({ path, query }) => [path, query])).toEqual([
-    ["/v1/products/search", { sort: "desc" }],
-    ["/api/items/:redacted/details", { sort: "desc" }],
-    ["/:redacted/:redacted/list", { sort: "desc" }],
-  ]);
+  const path = "/owner/repo/authors/%E5%B1%B1/payload";
+  const query = "?q=a+b&state=open&q=x%20y&x=&id=001&__proto__=ok";
+  run.start({ ...event, url: scope.origin + path + query, requestBody });
+  expect(run.stop()[0]).toMatchObject({ path, query, body: text });
 });
 
-it("keeps safe form fields but not ambiguous, malformed, large or unavailable values", () => {
+it("keeps UTF-8 across raw parts and distinguishes forms, empty values and unavailable data", () => {
   const run = timeline(scope, standard);
-  const bodies = [
-    { formData: { page: ["2"], offset: ["0", "3"], category: ["PRIVATE"] } },
-    { raw: raw('{"page":1,"pageSize":50,"sort":"PRIVATE"}') },
-    { raw: raw('{"page":2}'), error: "PRIVATE" },
-    { raw: raw('{"page":2') },
-    { raw: raw(`{"page":2,"text":"${"x".repeat(65536)}"}`) },
-    { raw: [{ file: "PRIVATE" }] },
-    { raw: raw('{"page":-3,"limit":99999999,"offset":{"key":"PRIVATE"}}') },
-  ];
-  for (const [i, requestBody] of bodies.entries()) {
-    run.start({
-      ...event,
-      requestId: String(i),
-      url: `${scope.origin}/api/list?page=2&page=3`,
-      requestBody,
-    });
-  }
-  const rows = run.stop();
-  expect(rows.map((r) => r.body)).toEqual([
-    { page: 2 },
-    { page: 1, pageSize: 50 },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-  ]);
-  expect(rows.every((r) => !("query" in r))).toBe(true);
-  expect(JSON.stringify(rows)).not.toContain("PRIVATE");
-});
-
-it("omits duplicate JSON keys and skips mixed, binary, oversized or failed bodies", () => {
-  const run = timeline(scope, standard);
+  const source = String.raw`{"x":"山","x":[],"nested":{"q":"a\nb"}}`;
+  const bytes = new TextEncoder().encode(source);
   const bodies: Browser.webRequest.OnBeforeRequestDetails["requestBody"][] = [
-    { raw: raw('{"page":1,"page":2,"sort":"asc"}') },
-    { raw: raw('{"page":1,"p\\u0061ge":2}') },
-    { raw: [{ ...raw('{"page":2}')[0], file: "PRIVATE" }] },
-    { raw: raw('{"page":2}'), formData: { limit: ["4"] } },
-    { formData: { page: ["3"], file: [new ArrayBuffer(4)] } },
-    { formData: { page: ["3"], other: ["x".repeat(65536)] } },
-    { raw: raw('{"page":2}'), error: "" },
+    { formData: { label: ["1", "2"], empty: [""] } },
+    { raw: [{ bytes: bytes.slice(0, 7).buffer }, { bytes: bytes.slice(7).buffer }] },
+    { raw: raw("") },
+    { raw: raw("not JSON") },
+    { raw: raw("x".repeat(65536)) },
+    { raw: raw("山".repeat(22000)) },
+    { formData: { q: ["x".repeat(65536)] } },
+    { raw: [{ file: "local" }] },
+    { raw: [{ bytes: new Uint8Array([255]).buffer }] },
+    { raw: raw("unavailable"), error: "" },
+    { raw: raw("mixed"), formData: {} },
   ];
   for (const [i, requestBody] of bodies.entries())
     run.start({ ...event, requestId: String(i), requestBody });
-  const rows = run.stop();
-  expect(rows).toHaveLength(bodies.length);
-  expect(rows[0]?.body).toEqual({ sort: "asc" });
-  expect(rows.slice(1).every((row) => !("body" in row))).toBe(true);
+  const unavailable = { unavailable: "unreadable" };
+  expect(run.stop().map((r) => r.body)).toEqual([
+    [
+      ["label", "1"],
+      ["label", "2"],
+      ["empty", ""],
+    ],
+    source,
+    "",
+    "not JSON",
+    "x".repeat(65536),
+    { unavailable: "limit" },
+    { unavailable: "limit" },
+    { unavailable: "file" },
+    unavailable,
+    unavailable,
+    unavailable,
+  ]);
 });
 
-it("does not turn ambiguous headers into values or empty objects", () => {
+it("preserves duplicate and binary headers without guessing a conflicting declared length", () => {
   const run = timeline(scope, detailed);
-  const duplicates = [
-    { name: "Content-Type", value: "application/json" },
-    { name: "content-type", value: "PRIVATE" },
-    { name: "Content-Length", value: "123" },
-    { name: "Content-Length", value: "456" },
-  ];
   run.start(event);
-  run.sent({ ...event, requestHeaders: duplicates });
-  run.finish({ ...event, statusCode: 200, responseHeaders: duplicates });
-  const [row] = run.stop();
-  expect(row?.metrics).toStrictEqual({ durationMs: 0 });
-  expect(row).not.toHaveProperty("requestHeaders");
-  expect(row).not.toHaveProperty("responseHeaders");
+  run.finish({
+    ...event,
+    statusCode: 200,
+    responseHeaders: [
+      { name: "Content-Length", value: "45" },
+      { name: "Content-Length", value: "46" },
+      { name: "X-Bytes", binaryValue: [255] },
+    ],
+  });
+  expect(run.stop()[0]).toMatchObject({
+    responseHeaders: [
+      ["Content-Length", "45"],
+      ["Content-Length", "46"],
+      ["X-Bytes", [255]],
+    ],
+    metrics: { durationMs: 0 },
+  });
+  expect(run.rows[0]?.metrics).not.toHaveProperty("declaredBytes");
+});
+
+it("counts actual JSON bytes across segments and freezes before an oversized next request", () => {
+  const run = timeline(scope, standard);
+  const body = { raw: raw('山"'.repeat(16000)) };
+  for (let i = 0; i < 100; i++) {
+    if (i === 30) run.resume(standard);
+    run.start({ ...event, requestId: String(i), requestBody: body });
+  }
+  expect(run.full).toBe(true);
+  const rows = run.stop();
+  expect(rows.length).toBeGreaterThan(30);
+  expect(jsonBytes(rows)).toBeLessThanOrEqual(maxBytes);
+  expect(jsonBytes([...rows, rows[0]])).toBeGreaterThan(maxBytes);
 });
 
 it("isolates reused request IDs and late events across top documents", () => {
@@ -253,12 +240,12 @@ it("signals full on the 500th start, with room for every selected field under 5 
   expect(run.count).toBe(500);
   expect(run.completed()).toBe(499);
   const rows = run.stop();
-  expect(rows[0]).toMatchObject({ body: params, query: params });
+  expect(rows[0]).toMatchObject({ body: JSON.stringify(params), query: new URL(url).search });
   expect(new TextEncoder().encode(JSON.stringify(rows)).length).toBeLessThan(5 * 1024 * 1024);
 });
 
-it("cuts off an ID after a cross-origin or sensitive redirect, even if it comes back", () => {
-  for (const redirectUrl of ["https://other.test/api/list", `${scope.origin}/login`]) {
+it("cuts off an ID after a cross-origin redirect, even if it comes back", () => {
+  for (const redirectUrl of ["https://other.test/api/list", "https://other.test/login"]) {
     const run = timeline(scope, detailed);
     run.start(event);
     run.finish({ ...event, statusCode: 302, redirectUrl });
@@ -268,11 +255,11 @@ it("cuts off an ID after a cross-origin or sensitive redirect, even if it comes 
   }
 });
 
-it("never joins different requests that project to the same path or retries after a challenge", () => {
+it("never joins different requests that use the same request ID or retries after a challenge", () => {
   const run = timeline(scope, detailed);
-  const masked = { ...event, url: `${scope.origin}/items/123` };
-  const mismatch = { ...masked, url: `${scope.origin}/items/456` };
-  run.start(masked);
+  const original = { ...event, url: `${scope.origin}/items/123` };
+  const mismatch = { ...original, url: `${scope.origin}/items/456` };
+  run.start(original);
   run.sent({ ...mismatch, requestHeaders: headers });
   run.finish({ ...mismatch, statusCode: 200 });
   const other = { ...event, requestId: "second" };
@@ -310,7 +297,7 @@ it("links only requests completed within one action; resumed segments use the or
     [0, 1, undefined, 200, undefined],
     [0, 1, 1, 200, undefined],
     [0, 1, undefined, "incomplete", undefined],
-    [250, 2, undefined, 200, { page: 1 }],
+    [250, 2, undefined, 200, "?page=1&search=PRIVATE"],
   ]);
 });
 

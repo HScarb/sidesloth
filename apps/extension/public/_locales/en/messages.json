@@ -147,12 +147,12 @@
   "history_recording_step": { "message": "Possibly related to step" },
   "history_recording_unlinked": { "message": "No step linked" },
   "history_recording_select": {
-    "message": "Select requests for this turn only (up to 20). Nothing is sent until you send the message."
+    "message": "Select up to 20 requests for this turn. Check for private data before clicking Send."
   },
-  "history_recording_preview": { "message": "Redacted preview for" },
-  "history_recording_attach": { "message": "Add selection to draft" },
+  "history_recording_preview": { "message": "Original requests for" },
+  "history_recording_attach": { "message": "Add selected requests to draft" },
   "history_recording_limit": {
-    "message": "Select fewer requests. The preview can’t exceed 20 requests or 8,192 characters."
+    "message": "Select fewer requests. The preview cannot exceed 20 requests or 8,192 characters."
   },
   "history_recording_rejected": {
     "message": "Couldn’t add this selection. Check the draft and selected model, then try again."
@@ -160,12 +160,12 @@
   "record_open": { "message": "Record API requests" },
   "record_stop": { "message": "Stop recording" },
   "record_save_failed": {
-    "message": "Couldn’t save this recording locally. Download the redacted JSON before closing."
+    "message": "Couldn’t save this recording locally. Download the JSON before closing."
   },
   "record_manual": { "message": "I’ll operate the page" },
   "record_agent": { "message": "Let Agent operate" },
   "record_agent_share": {
-    "message": "For this answer only, Agent sends $MODEL$ redacted summaries of the selected fields across sites in this tab.",
+    "message": "Requests are saved on this device. This turn, $MODEL$ automatically receives only counts, request numbers, methods, statuses and step information. Preview and send details from history when done.",
     "placeholders": { "model": { "content": "$1" } }
   },
   "record_background": {
@@ -198,11 +198,11 @@
   "record_review": { "message": "Local API recording. Select requests before sending." },
   "record_preview": { "message": "Preview and select" },
   "record_selected": {
-    "message": "Click Send to share $ROWS$ with $MODEL$ for this answer only.",
+    "message": "Click Send to share the original requests $ROWS$ with $MODEL$ for this turn only.",
     "placeholders": { "rows": { "content": "$1" }, "model": { "content": "$2" } }
   },
   "record_pending": {
-    "message": "Click Send to record $SITE$ ($FIELDS$) and share redacted results with $MODEL$ for this answer.",
+    "message": "Click Send to record $SITE$ ($FIELDS$). Only progress, not request details, is sent automatically to $MODEL$ this turn.",
     "placeholders": {
       "site": { "content": "$1" },
       "fields": { "content": "$2" },
@@ -210,7 +210,7 @@
     }
   },
   "record_pending_reload": {
-    "message": "Click Send to reload and record $SITE$ ($FIELDS$). Unsaved changes may be lost. Share redacted results with $MODEL$ for this answer.",
+    "message": "Click Send to reload and record $SITE$ ($FIELDS$). Unsaved changes may be lost. Only progress, not request details, is sent automatically to $MODEL$ this turn.",
     "placeholders": {
       "site": { "content": "$1" },
       "fields": { "content": "$2" },
@@ -235,11 +235,11 @@
   "record_detailed": { "message": "Detailed" },
   "record_custom": { "message": "Custom" },
   "record_fixed": {
-    "message": "Always included: origin, method, redacted path, status, relative time and phase."
+    "message": "Always included: origin, method, path, status, relative time and phase. Selected data is recorded as provided and may contain credentials or private information."
   },
   "record_basic_only": { "message": "Custom · Basic information only" },
   "record_query": { "message": "URL parameters" },
-  "record_body": { "message": "Request body parameters" },
+  "record_body": { "message": "Request body" },
   "record_metrics": { "message": "Duration and size" },
   "record_requestHeaders": { "message": "Request headers" },
   "record_responseHeaders": { "message": "Response headers" },
@@ -254,7 +254,7 @@
     "message": "Reloading this page could trigger an automatic video summary. Recording is available without a reload."
   },
   "record_local": {
-    "message": "Redacted results are saved locally when you stop or reach a limit. Only summaries you select and send go to the model for one answer."
+    "message": "Original requests are saved locally when you stop or reach a limit. Only requests you select, preview and send are shared for that turn."
   },
   "record_lost": { "message": "Closing the panel during manual recording discards the recording." },
   "record_start": { "message": "Start recording" },
@@ -296,7 +296,14 @@
   "record_end_revoked": { "message": "Stopped because access is missing or has been revoked" },
   "record_end_interrupted": { "message": "Recording interrupted. Showing partial results" },
   "record_delete": { "message": "Close and discard" },
-  "record_export": { "message": "Download redacted JSON" },
+  "record_export_warning": {
+    "message": "The recording and downloaded JSON may contain credentials or private information. Keep them safe."
+  },
+  "record_field_empty": { "message": "Empty" },
+  "record_unreadable": { "message": "Could not read the request body" },
+  "record_limit": { "message": "Request body exceeds the size or field limit" },
+  "record_file": { "message": "File contents not recorded" },
+  "record_export": { "message": "Download JSON" },
   "record_empty": {
     "message": "No matching requests were observed. Cached requests may be missing."
   },
@@ -310,7 +317,9 @@
   "record_length": { "message": "Declared length" },
   "record_unknown": { "message": "Unknown" },
   "record_changes": { "message": "Changes since the previous call to this endpoint" },
-  "record_no_changes": { "message": "No parameter changes could be confirmed." },
+  "record_no_changes": {
+    "message": "No confirmed changes. Only parameters readable in both requests are compared."
+  },
   "files_upload": { "message": "Upload files" },
   "capture_page": { "message": "Take a screenshot" },
   "capture_unsupported": { "message": "Not on this page" },

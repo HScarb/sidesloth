@@ -35,13 +35,19 @@ function observe(
       if (run) progress();
     }, 100);
   };
-  const sent = (event: Browser.webRequest.OnSendHeadersDetails) => run?.sent(event);
+  const sent = (event: Browser.webRequest.OnSendHeadersDetails) => {
+    run?.sent(event);
+    if (run?.full) limit();
+  };
   const finish = (
     event:
       | Browser.webRequest.OnCompletedDetails
       | Browser.webRequest.OnBeforeRedirectDetails
       | Browser.webRequest.OnErrorOccurredDetails,
-  ) => run?.finish(event);
+  ) => {
+    run?.finish(event);
+    if (run?.full) limit();
+  };
   signal.addEventListener("abort", () => {
     clearTimeout(tick);
     run = undefined;

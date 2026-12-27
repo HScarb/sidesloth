@@ -255,22 +255,44 @@ test("references track the current user parts and agent answers, separate from t
   expect(await store.get("user")).toEqual(chat);
 });
 
-test("recordings over 100 MiB evict the earliest completion, not the earliest insert or read", async () => {
+test("v4 keeps legacy rows and charges raw UTF-8 bytes when evicting the oldest completion over 100 MiB", async () => {
   const name = freshName();
   const store = createChatStore(name);
   await store.saveRecording(recording("second", 2));
   await store.saveRecording(recording("first", 1));
+  const next: Recording = {
+    ...recording("new", 21),
+    fields: ["body"],
+    rows: [
+      {
+        format: 2,
+        phase: "operation",
+        method: "POST",
+        path: "/data",
+        at: 0,
+        status: 200,
+        body: "山川",
+      },
+    ],
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(next)).length;
   const db = await openDB(name);
   try {
-    for (const id of ["first", "second"]) {
-      const header = await db.get("recordings", id);
-      await db.put("recordings", { ...header, bytes: 50 * 1024 * 1024 });
-    }
-    expect(await store.recording("first")).toBeDefined();
-    await store.saveRecording(recording("third", 3));
+    expect(db.version).toBe(4);
+    // Model the index with one byte less free than the incoming recording needs.
+    const header = await db.get("recordings", "second");
+    const size = 5 * 1024 * 1024;
+    await db.put("recordings", { ...header, id: "first", createdAt: 1, bytes: size - bytes + 1 });
+    await db.put("recordings", { ...header, bytes: size });
+    for (let i = 3; i <= 20; i++)
+      await db.put("recordings", { ...header, id: `r${i}`, createdAt: i, bytes: size });
+    expect(await store.recording("first")).toEqual(recording("first", 1));
+    await store.saveRecording(next);
+    expect((await db.get("recordings", "new")).bytes).toBe(bytes);
     expect(await store.recording("first")).toBeUndefined();
-    expect(await db.getAllKeys("recordingRows")).toEqual(["second", "third"]);
-    expect((await store.recordings(5)).map((r) => r.id)).toEqual(["third", "second"]);
+    expect(await db.getAllKeys("recordingRows")).toEqual(["new", "second"]);
+    expect(await store.recording("second")).toEqual(recording("second", 2));
+    expect(await store.recording("new")).toStrictEqual(next);
   } finally {
     db.close();
   }

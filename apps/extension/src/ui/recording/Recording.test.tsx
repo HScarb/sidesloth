@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Browser } from "wxt/browser";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import type { Update } from "../../recording/protocol";
+import type { Row } from "../../recording/timeline";
 import { modelsRead } from "../../testing/models";
 import { panel } from "../../testing/panel";
 
@@ -398,7 +399,65 @@ test("ignore cancelled offers after reopening and disconnect on panel disposal",
   expect(next.onDisconnect.removeListener).toHaveBeenCalledOnce();
 });
 
-test("switching chats keeps recording independent; stop once and export the same paged, redacted evidence", async () => {
+test("distinguishes empty, missing and unavailable fields and pages large raw text on demand", async () => {
+  const { click, find, open } = await setup();
+  const current = await open();
+  click("[data-preset=detailed]");
+  click("[data-record-start]");
+  const request = {
+    format: 2,
+    phase: "operation",
+    at: 0,
+    method: "POST",
+    path: "/items/%2F",
+    status: 200,
+    query: "",
+  } as const;
+  const body = `<img src=x>\n${"a".repeat(12000)}END_OF_BODY`;
+  current.emit({
+    type: "result",
+    reason: "stopped",
+    rows: [
+      {
+        ...request,
+        body,
+        requestHeaders: [
+          ["X-Test", "first"],
+          ["X-Test", "second"],
+        ],
+        responseHeaders: [["Binary", [0, 255]]],
+      },
+      { ...request, body: "" },
+      { ...request, body: { unavailable: "file" } },
+      { ...request, body: { unavailable: "unreadable" } },
+      { ...request, body: { unavailable: "limit" } },
+    ] satisfies Extract<Row, { format: 2 }>[],
+  });
+  await vi.waitFor(() => expect(find("[data-request-detail]")).not.toBeNull());
+  const detail = () => find("[data-request-detail]")?.textContent;
+  expect(detail()).toContain("record_field_empty");
+  expect(detail()).toContain("record_unknown");
+  expect(detail()).toMatch(/X-Test.*first.*X-Test.*second/s);
+  expect(detail()).toMatch(/Binary.*0.*255/s);
+  expect(detail()).toContain("<img src=x>\n");
+  expect(find("[data-request-detail] img")).toBeNull();
+  expect(detail()).not.toContain("END_OF_BODY");
+  const text = () => find('[data-field-value="body"] code')?.textContent ?? "";
+  let displayed = text();
+  for (let i = 0; i < 16 && displayed.length < body.length; i++) {
+    click('[data-field-value="body"] button:last-of-type');
+    displayed += text();
+  }
+  expect(displayed === body).toBe(true);
+  for (const [index, key] of ["field_empty", "file", "unreadable", "limit"].entries()) {
+    click(`[data-request="${index + 1}"]`);
+    expect(text()).toBe(`record_${key}`);
+  }
+  click('[data-request="0"]');
+  expect(text().startsWith("<img src=x>")).toBe(true);
+});
+
+test("switching chats keeps recording independent; stop once and export the same paged raw evidence", async () => {
   const { click, find, open, el, chat, type, input } = await setup();
   const current = await open();
   click("[data-record-start]");
@@ -424,8 +483,10 @@ test("switching chats keeps recording independent; stop once and export the same
     phase: "operation" as const,
     status: 200,
     method: "POST",
-    path: "/api/list",
-    body: { page: index + 1 },
+    format: 2 as const,
+    path: "/api/%2F/list",
+    query: "?tag=one&tag=%2B&empty=",
+    body: `{ "filter": { "page": ${index + 1} }, "note": "演示" }`,
   }));
   current.emit({ type: "result", reason: "limit", rows });
   current.drop();
@@ -434,7 +495,12 @@ test("switching chats keeps recording independent; stop once and export the same
   expect(el.querySelectorAll("[data-request]").length).toBeLessThan(50);
   click('[data-request="1"]');
   expect(find("[data-changes]")?.textContent).toMatch(/page.*1.*2/);
-  expect(find("[data-request-detail]")?.textContent).toContain("record_unknown");
+  const detail = find("[data-request-detail]")?.textContent;
+  expect(detail).toContain("record_unknown");
+  expect(detail).toContain(rows[1]?.query);
+  expect(detail).toContain(rows[1]?.body);
+  expect(detail).not.toContain("record_requestHeaders");
+  expect(el.textContent).toContain("record_export_warning");
   const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
   const revoke = vi.spyOn(URL, "revokeObjectURL");
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
