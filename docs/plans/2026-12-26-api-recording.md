@@ -258,6 +258,15 @@ superseded-by: none
 - `pnpm check`（109 个 warning）、`pnpm test`（765 项）、`pnpm build`（权限核对、扫描 44 个文件）、`pnpm size`（侧栏 110.32、后台 354.35 kB gzip）、`pnpm eval:actions`（脚本回放 23 项）通过。
 - `pnpm bench` 通过，生产冷启动 P95 58.8 ms，输入到绘制 P95 32 ms，侧栏和网页长任务均为 0，故障自检捕获三项注入故障。`node bench/recording.ts` 开关 20 次无残留网络监听和意外写入，9 组负载均无网页长任务。`pnpm bench:memory` 三轮整浏览器峰值增量 213.7、213.1、202.7 MB（报告值）。
 
+### 录制结果查看与引用 · 2026-12-27
+
+`sidepanel/recording-results` 基于 `5d4162a`，实测 `e895c92`（tree `0d145e8b5b6760a778b15da8b6de8bc84badaa8d`）。Windows、Node 24.14.1、pnpm 10.33.2，验收前后工作树干净。完整日志在工作树 `.logs/*-approved.log`，主线对照在相邻 `sidesloth-recording-results-base/.logs/`。
+
+- 旧结果页的[回归用例](../../apps/extension/src/ui/recording/History.test.tsx)预期不再生成接口汇总，实际仍有 2 项（`.logs/red-results.log`）。直接引用的[草稿用例](../../apps/extension/src/chat/chat.test.ts)原先缺少可核对的预览（`.logs/red-draft.log`）。现按原编号完整分批，草稿原文仅供界面显示，不随消息引用传给后台。选择、预览和发送分离，切换接收方撤销原选择。
+- `pnpm check`（164 个 warning）、`pnpm test`（872 项）、`pnpm build`（权限核对、扫描 47 个文件）通过。正式构建的 `pnpm exec playwright test apps/extension/e2e/recording --workers=1`（Chromium 15 项）和 `SIDESLOTH_RECORDING_EDGE=1 pnpm exec playwright test apps/extension/e2e/recording/{linked,manual}.spec.ts --workers=1`（Edge 6 项）通过。首次验证旧用例在 320 px 详情打开后继续点击隐藏列表而超时，改用详情导航和关闭后通过（`.logs/e2e1.log`、`.logs/manual2.log`）。
+- [联动测试](../../apps/extension/e2e/recording/linked.spec.ts)以 25 个本机请求核对跳页、上下条、跨页选择、第二批加入草稿和重新预览。截图在 `test-results/{chromium,edge}-approved/`，覆盖 530 px 分栏、320 px 深色最大字号。另核对模拟服务商实收内容等于预览、追问不重发。不改权限、存储和报文协议；未运行非录制 E2E、真实站点及真实模型人工验收。
+- `pnpm size` 通过。主线 → 本分支 gzip：侧栏 114.47 → 114.78 kB，后台 357.89 → 357.93 kB，按需加载的 Results JS 4.14 → 10.48 kB。`pnpm bench` 生产冷启动 P95 74 → 60 ms，输入绘制 P95 40 → 24 ms，侧栏长任务 1 → 0；主线操作网页场景出现 1 次长任务未过门槛，本分支各项通过且故障自检全部捕获。仅为本机两次测量，不据此推断提速。`node bench/recording.ts` 通过，9 组负载无网页长任务。
+
 ## 参考
 
 - [v1 设计](2026-12-16-v1-design.md) §1、§2、§9；[后台执行](2026-12-21-background-agent-runtime.md)；[附件](2026-12-22-composer-attachments.md)；[后台对话与 Agent](../subsystems/agent-runtime.md)。
