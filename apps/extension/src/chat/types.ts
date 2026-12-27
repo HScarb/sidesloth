@@ -14,6 +14,7 @@ import type { Field } from "../recording/timeline";
 import type { PanelErrorKind } from "../ui/errors";
 import type { DraftFile, FileNote } from "./files";
 import type { Frames } from "./stream-text";
+import type { VideoDraft } from "./video-draft";
 
 export type DocState =
   | { status: "idle" }
@@ -29,6 +30,9 @@ export type RecordingDraft =
   | { origin: string; tabId: number; fields: Field[]; reload: boolean; label?: string };
 
 export type ChatState = {
+  videoOffer?: VideoDraft | undefined;
+  video?: VideoDraft | undefined;
+  parked?: boolean;
   recording?: RecordingDraft | undefined;
   recordings?: ActiveRecording[];
   recordingsVersion?: number;

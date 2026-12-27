@@ -1077,3 +1077,24 @@ test.each(["agent", "qa"] as const)(
     expect(chat.resume).toHaveBeenCalledWith(last.id);
   },
 );
+
+test("a selected chapter offers follow-up questions and shows the recipient without sending", () => {
+  const video = {
+    ref: {
+      key: "youtube:aaaaaaaaaaa:1",
+      at: 1,
+      revision: "test",
+      documentId: "doc",
+      tabId: 3,
+      chapterIndex: 0,
+    },
+    text: "A first chapter",
+    start: 0,
+  };
+  const { el, chat, click, input } = panel({ video });
+  expect(el.querySelector("[data-summarize]")).toBeNull();
+  expect(el.querySelector("[data-video-context]")?.textContent).toContain("0:00");
+  click("[data-suggestion=detail]");
+  expect(input.value).toContain("suggest_detail");
+  expect(chat.ask).not.toHaveBeenCalled();
+});

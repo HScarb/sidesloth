@@ -31,6 +31,7 @@ import { createRecording, RecordingActions } from "./recording/client";
 import { AgentRecordings, pendingConsent, RecordingChip } from "./recording/Indicators";
 import { type Suggestion, suggestions } from "./suggestions";
 import { mention, type Picker, type PickerAction, TabPicker } from "./TabPicker";
+import { VideoContext } from "./VideoContext";
 
 /** Other text files can still be dropped or pasted: what counts is their content. */
 const ACCEPT =
@@ -176,6 +177,49 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
       input.focus();
     });
   };
+  const busyDraft = () =>
+    state().sending ||
+    state().addingFiles ||
+    state().capturing ||
+    !!state().recording ||
+    !!recording.panel();
+  const hasMaterials = () => state().refs.length || state().excerpts.length || state().files.length;
+  const enterVideo = (park: boolean) => {
+    if (busyDraft() || !props.chat.takeVideo(input.value, park)) return;
+    setHistory(false);
+    setPicker(null);
+    setPage(false);
+    setFallback(null);
+    setViewing(null);
+    citation++;
+    edit("");
+    input.focus();
+  };
+  createEffect(
+    () => state().videoOffer,
+    (offer) => {
+      if (!offer) return;
+      setHistory(false);
+      if (
+        !input.value &&
+        !state().conversationId &&
+        !state().video &&
+        !hasMaterials() &&
+        !busyDraft() &&
+        !composing
+      )
+        enterVideo(false);
+    },
+  );
+  const returnDraft = () => {
+    if (input.value || busyDraft() || hasMaterials()) return;
+    const text = props.chat.returnToDraft();
+    if (text === undefined) return;
+    setPage(false);
+    setPicker(null);
+    edit(text);
+    input.focus();
+  };
   const closeHistory = () => {
     setHistory(false);
     onSettled(() => {
@@ -269,12 +313,15 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     )
       return [];
     if (refs().some((tab) => tab.access !== "granted")) return [];
-    return suggestions({
-      pages: count(),
-      current: s.includePage,
-      excerpts: s.excerpts.length,
-      files: s.files,
-    });
+    return suggestions(
+      {
+        pages: count(),
+        current: s.includePage,
+        excerpts: s.excerpts.length,
+        files: s.files,
+      },
+      s.video ? (s.video.start === undefined ? "summary" : "chapter") : undefined,
+    );
   });
   const single = () => choices().includes("summary");
   const summarize = () => {
@@ -492,6 +539,44 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
             </aside>
           )}
         </Show>
+        <Show when={state().videoOffer}>
+          <aside data-video-offer class="mx-3 my-1 rounded-lg bg-raised p-2 text-[0.8125rem]">
+            <p>{msg(state().parked || busyDraft() ? "video_wait_draft" : "video_park_draft")}</p>
+            <div class="mt-1 flex flex-wrap items-center justify-end gap-1">
+              <button
+                type="button"
+                class="btn-ghost"
+                data-video-stay
+                onClick={() => props.chat.dismissVideo()}
+              >
+                {msg("video_stay")}
+              </button>
+              <button
+                type="button"
+                class="btn-primary"
+                data-video-fork
+                disabled={state().parked || busyDraft()}
+                onClick={() => enterVideo(true)}
+              >
+                {msg("video_fork")}
+              </button>
+            </div>
+          </aside>
+        </Show>
+        <Show when={state().parked}>
+          <div class="mx-3 flex flex-wrap items-center gap-1 text-xs text-muted">
+            <button
+              type="button"
+              class="btn-ghost"
+              data-video-return
+              disabled={!!draft() || busyDraft() || !!hasMaterials()}
+              onClick={returnDraft}
+            >
+              <Icon name="history" size={14} /> {msg("video_return")}
+            </button>
+            <Show when={draft() || hasMaterials()}>{msg("video_finish_draft")}</Show>
+          </div>
+        </Show>
         <Show when={state().error}>
           {(kind) => (
             <p role="alert" data-error={kind()} class="px-4 text-[0.8125rem] text-error">
@@ -593,6 +678,15 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
               )}
             </Show>
             <RecordingChip chat={props.chat} review={showHistory} />
+            <Show when={state().video}>
+              {(video) => (
+                <VideoContext
+                  chat={props.chat}
+                  video={video()}
+                  recipient={model()?.provider.name ?? ""}
+                />
+              )}
+            </Show>
             <Excerpts chat={props.chat} onCite={cite} />
             <DraftFiles
               chat={props.chat}
@@ -633,6 +727,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                   const last = refs().at(-1);
                   if (file) props.chat.removeFiles([file.id]);
                   else if (excerpt) props.chat.removeExcerpt(excerpt.n);
+                  else if (state().video) props.chat.removeVideo();
                   else if (state().recording) props.chat.removeRecording();
                   else if (last) props.chat.removeRef(last.tabId);
                   else if (state().includePage) props.chat.setIncludePage(false);

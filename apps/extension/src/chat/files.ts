@@ -74,6 +74,17 @@ export function createFiles(update: (fields: Partial<ChatState>) => void) {
   return {
     busy: () => pending > 0,
     list: (): readonly Item[] => items,
+    /** Move, rather than copy, object URL ownership while asking about a video. */
+    park() {
+      const held = items;
+      items = [];
+      return {
+        restore: () => show(held),
+        discard() {
+          for (const { url } of held) if (url) URL.revokeObjectURL(url);
+        },
+      };
+    },
     add,
     remove: (ids: readonly string[]) => drop(ids, { fileNotes: [] }),
     /** Also discards what is still being prepared. */

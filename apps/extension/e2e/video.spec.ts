@@ -317,8 +317,15 @@ test("Ask more opens the side panel, which answers from the captions and cites m
   (await provider.next()).finish(ANSWER.join(""));
   await box(page).getByRole("button", { name: "Ask more" }).click();
   await expect.poll(() => panelValues(panelTab, "[data-access=granted]")).toHaveLength(1);
-  await clickPanel(panelTab, "[data-summarize]");
+  await expect
+    .poll(() => panelValues(panelTab, "[data-video-context] p"))
+    .toEqual([expect.stringContaining("seal them first")]);
+  await clickPanel(panelTab, "[data-suggestion=detail]");
+  expect(provider.calls).toHaveLength(1);
+  await clickPanel(panelTab, "[data-send]");
   const call = await provider.next();
+  expect(call.body).toContain("seal them first");
+  expect(call.body).not.toContain("Where it leaks");
   expect(call.body).toContain("[3] (1:20)");
   expect(call.body).not.toContain("About this video");
   call.finish("Seal the frames first [3].");
@@ -333,4 +340,41 @@ test("Ask more opens the side panel, which answers from the captions and cites m
   await expect
     .poll(() => panelValues(panelTab, "[data-fallback]", "data-fallback"))
     .toEqual(["other-page"]);
+});
+
+test("a chapter can travel without the caption page and does not replace an unfinished question", async ({
+  page,
+  panelTab,
+  provider,
+  triggerAction,
+}) => {
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  (await provider.next()).finish(ANSWER.join(""));
+  await expect(box(page).getByText("main-model")).toBeVisible();
+  await triggerAction(page);
+  await expect.poll(() => panelValues(panelTab, "[data-suggestion=checklist]")).toHaveLength(1);
+  await clickPanel(panelTab, "[data-suggestion=checklist]");
+  await box(page).getByRole("tab", { name: "Chapters" }).click();
+  await box(page).getByRole("button", { name: "Ask about this chapter" }).nth(1).click();
+  await expect.poll(() => panelValues(panelTab, "[data-video-offer]")).toHaveLength(1);
+  expect(await panelValues(panelTab, "[data-video-context]")).toHaveLength(0);
+  await clickPanel(panelTab, "[data-video-fork]");
+  await expect
+    .poll(() => panelValues(panelTab, "[data-video-context] p"))
+    .toEqual([expect.stringContaining("Doors")]);
+  await clickPanel(panelTab, "[data-detach]");
+  await clickPanel(panelTab, "[data-suggestion=detail]");
+  await clickPanel(panelTab, "[data-send]");
+  const sent = await provider.next();
+  expect(sent.body).toContain("What to fix");
+  expect(sent.body).not.toMatch(/seal them first|Where it leaks|Sentence 12|About this video/);
+  sent.finish("Use a strip.");
+  await expect.poll(() => panelValues(panelTab, "[data-message=done]")).toHaveLength(1);
+  await expect
+    .poll(() => panelValues(panelTab, "[data-sent-video]"))
+    .toEqual([expect.stringContaining("2:00")]);
+  await clickPanel(panelTab, "[data-video-return]");
+  await expect.poll(() => panelValues(panelTab, "[data-send]:enabled")).toHaveLength(1);
+  expect(provider.calls).toHaveLength(2);
 });
