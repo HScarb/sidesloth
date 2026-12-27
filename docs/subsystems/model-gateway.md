@@ -24,7 +24,7 @@
 
 ## 运行路径
 
-- [createLlm](../../packages/llm/src/gateway.ts) 同步返回，SDK 在首次调用时加载。四种协议：
+- [createLlm](../../packages/llm/src/gateway.ts) 同步返回，首次调用只加载[按名称导出的 SDK 接口](../../packages/llm/src/sdk.ts)，不传递各服务商的整个模块对象。设置页按需加载，经典后台脚本由构建器静态合并。四种协议：
   Chat Completions 用 `@ai-sdk/openai-compatible` 的 `chatModel`（`includeUsage: true`）；Responses、Anthropic、Gemini
   只从各包的 `/internal` 引入 `OpenAIResponsesLanguageModel`、`AnthropicMessagesLanguageModel`、`GoogleLanguageModel`，
   不引入带全部工具的工厂函数（后台包体积，见[性能](perf-bench.md)）。从不传字符串模型名（会走 AI SDK 的托管网关）。

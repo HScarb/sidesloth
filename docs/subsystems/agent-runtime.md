@@ -52,6 +52,13 @@
 
 `send.video` 仅携带视频绑定和目标服务商标识。[运行时](../../apps/extension/src/runtime/runtime.ts)核验目标与同一文档的缓存版本后才接受，来源加入撤权中止范围。读取附件和网页后，[执行前](../../apps/extension/src/runtime/execute.ts)再次解析原绑定。失效不改用其他总结；持久的用户消息只加 `metadata.video`（视频键、可选章节起点），旧消息无需迁移。后续问题或中断恢复没有本次发送绑定，不重放摘要。
 
+### Markdown 文稿
+
+- `extract` 只接受当前网页，在读取模型配置之前分流。`supplement` 与 `digest` 必须引用同一会话已完成的版本，分别执行[补读](page-reading.md)和[所选章节汇总](../../apps/extension/src/runtime/markdown-model.ts)，不附带其他对话、录制或视频资料。模型接收方包含端点，执行前核验，入库前清空。汇总一次最多 12 节，先检查所有请求的上下文及合计预算，按原文顺序逐节请求。
+- [executeMarkdown](../../apps/extension/src/runtime/markdown.ts) 依据标题合并正文块，最多 500 节。文稿保留完整来源供本机定位，导出的来源链接去掉用户信息、查询和片段。节选或汇总在文件内注明。每个结果有独立 ID；[文稿格式](../../apps/extension/src/markdown/document.ts) 封装标题、章节、来源和锚点，重开时校验，旧版本不重新读取网页。
+- [finishMarkdown](../../apps/extension/src/runtime/runtime.ts) 在同一 IndexedDB 事务中写入文稿和 `data-markdown` 结果，成功后才发布链接。原件与上传副本在 `attachments` 中分开标识，共用额度和删除规则，无需新表。终止或重启不自动重放。普通执行排除文稿任务回合，仅读本会话的上传副本；用户引用后发送的副本按普通文本附件处理，`markdownId` 用于重开原件。发起这次发送时的接收方只随命令传递，不入库。
+- [浏览器测试](../../apps/extension/e2e/markdown.spec.ts)覆盖无模型提取与实际下载、历史重开和删除、旧版引用，以及模拟服务商的补读与按章汇总。
+
 ### 录制与逐轮授权
 
 - v4 新增 `recordings`（元数据、来源和列表索引）、`recordingRows`（请求明细）和 `recordingLinks`（会话与所引用录制）。`origin` 为起始来源；非起始来源的行另存规范化 `origin`，旧行缺省沿用起始来源。新行标记 `format: 2`，保留已选原文；无格式标记的旧行只读已有字段。不改列表索引、旧会话格式或附件。完成时一次写入有界的结果；按完成时间淘汰，按紧凑 JSON 的 UTF-8 字节计量，独立预算 100 MiB。删除、淘汰或清空会话只解除关联。`clear-recordings` 先停止录制与相关运行，再清元数据和明细，保留会话文字和引用占位。[存档校验](../../apps/extension/src/recording/archive.ts)对写入、读回的字段和值再次检查。
