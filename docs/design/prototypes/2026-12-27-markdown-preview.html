@@ -143,13 +143,26 @@
   .turn .origin { font-size:.76rem; color:var(--muted); justify-content:flex-end; margin-bottom:6px }
   .origin .icon { width:14px; height:14px }
   .bubble { margin-left:auto; width:fit-content; max-width:90%; border-radius:15px 15px 4px 15px; padding:7px 13px; background:var(--raised); white-space:pre-wrap }
-  .reply { margin:16px 0 10px }
+  .reply { margin:16px 0 10px; white-space:pre-line }
   .working { font-size:.84rem; color:var(--muted) }
   .result { gap:6px; padding:4px 7px 4px 4px; border:1px solid var(--line); border-radius:10px; margin:9px 0 5px }
   .file-link { justify-content:flex-start; gap:9px; font-size:.87rem; min-width:0; padding:8px; text-align:left; color:var(--ink) }
   .file-link span { white-space:normal; overflow-wrap:anywhere; text-decoration:underline; text-decoration-color:var(--underline); text-underline-offset:4px }
   .result .file-link { flex:1 }
-  .result .icon { width:22px; height:22px }
+  .result .file-link .icon { width:22px; height:22px }
+  .attach { flex:none; font-size:.8rem; color:var(--ink); background:var(--raised); padding:5px 9px; min-height:29px; gap:4px }
+  .attach .icon { width:14px; height:14px }
+  .info .attach { margin-left:auto; font-size:.77rem; padding:4px 7px }
+  #refs { display:flex; flex-wrap:wrap; gap:4px; max-height:clamp(34px,15dvh,96px); overflow-y:auto; scrollbar-width:thin }
+  #refs .chip { border-radius:7px; padding:0; gap:0; background:var(--raised); align-items:center }
+  #refs .file-link,.sent-files .file-link { gap:5px; font-size:.78rem; padding:4px 6px; min-height:26px; border-radius:6px; max-width:100% }
+  #refs .file-link span { text-decoration:none; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+  #refs .remove { width:25px; height:25px; min-height:25px; padding:0 }
+  .sent-files { display:flex; flex-direction:column; align-items:flex-end; gap:2px; margin-bottom:5px }
+  .sent-files .file-link { color:var(--muted) }
+  .file-link .suffix { white-space:nowrap; font-style:normal }
+  #mode { padding:3px; gap:3px; font-size:inherit; min-height:28px }
+  #mode .icon { width:12px; height:12px }
   .recovery { flex-wrap:wrap; gap:6px; font-size:.8rem; margin-top:6px }
   .recovery .secondary { min-height:32px; padding:4px 9px; border-color:var(--line) }
   .recovery:empty { display:none }
@@ -174,6 +187,12 @@
     .slide { animation:slide .15s ease-out } @keyframes slide { from { opacity:.45; transform:translateX(14px) } }
     .dialog { animation:rise .16s ease-out } @keyframes rise { from { transform:translateY(15px); opacity:.5 } }
     .dot { animation:breathe 1.3s ease-in-out infinite alternate } @keyframes breathe { to { opacity:.32 } }
+  }
+  @container (width < 370px) {
+    .result { padding:4px; gap:3px }
+    .result .file-link { font-size:.81rem; padding:6px 4px; gap:5px }
+    .result .file-link .icon { width:17px; height:17px }
+    .result .attach { padding-inline:6px }
   }
   @container (width < 355px) {
     .viewbar { padding-inline:13px } .viewbar .seg button { padding-inline:9px }
@@ -330,8 +349,9 @@
       <div class="composer">
         <button class="chip" id="page-chip" aria-expanded="false" aria-controls="page-note"><svg class="icon"><use href="#world"/></svg><span>如何读懂灯塔的闪光</span><span id="chip-state">可读取</span><svg class="icon"><use href="#down"/></svg></button>
         <p id="page-note" hidden>岸线手记　https://shore.example/notes/lighthouse</p>
+        <div id="refs" aria-label="引用的 Markdown 文件" hidden></div>
         <textarea id="draft" aria-label="对话草稿" placeholder="问点什么…" spellcheck="false"></textarea>
-        <div class="row bar"><svg class="icon"><use href="#plus"/></svg><span>问答</span><span>GPT-4.1</span><button id="send" class="push send primary" aria-label="发送" disabled><svg class="icon"><use href="#up"/></svg></button></div>
+        <div class="row bar"><svg class="icon"><use href="#plus"/></svg><button id="mode" title="切换问答或 Agent 模式"><span>问答</span><svg class="icon"><use href="#down"/></svg></button><span>GPT-4.1</span><button id="send" class="push send primary" aria-label="发送" disabled><svg class="icon"><use href="#up"/></svg></button></div>
       </div>
     </section>
     <section id="reader" class="sheet" aria-label="提取为 Markdown" hidden>
@@ -562,6 +582,7 @@
     const method = digest ? 'Agent 汇总' : missing ? '节选' : kind === 'supplement' ? 'Agent 补读' : '本地提取';
     info.replaceChildren(icon(missing ? 'doc' : 'check'),node('span',`${method}，${count} 字`,missing ? 'status' : ''));
     if (digest) info.append(button('重新汇总',askSummary,'plain'));
+    info.append(button('引用到对话',() => attach(current),'attach','plus'));
   }
   function recovery(file) {
     const actions = node('div','','row recovery');
@@ -713,13 +734,47 @@
   }
   function fileLink(file) {
     const link = button('',() => openReader(file,link),'file-link','md');
-    link.append(node('span',file.filename));
+    const name = node('span',title);
+    name.append(node('span',file.filename.slice(title.length),'suffix'));
+    link.append(name);
+    link.setAttribute('aria-label',file.filename);
     link.title = '预览 ' + file.filename;
     return link;
   }
+  const references = new Map();
+  function showReferences() {
+    const list = $('#refs');
+    pageDetails(false);
+    pageChip.hidden = references.size > 0;
+    list.hidden = !references.size;
+    draft.placeholder = references.size ? '针对引用的文稿提问…' : '问点什么…';
+    list.replaceChildren();
+    for (const file of references.values()) {
+      const chip = node('div','','chip');
+      const remove = button('',() => {
+        references.delete(file.id);
+        showReferences();
+        draft.focus();
+      },'remove icon-button','close');
+      remove.setAttribute('aria-label','移除引用：' + file.filename);
+      chip.append(fileLink(file),remove);
+      list.append(chip);
+    }
+    list.scrollTop = list.scrollHeight;
+  }
+  function attach(file) {
+    if (current) goHome();
+    if (references.has(file.id)) toast('这份文稿已加入草稿');
+    else if (references.size === 5) toast('最多引用 5 份文稿，请先移除一份');
+    else {
+      references.set(file.id,file);
+      showReferences();
+    }
+    draft.focus();
+  }
   function showResult(reply,file) {
     const result = node('div','','row result');
-    result.append(fileLink(file));
+    result.append(fileLink(file),button('引用',() => attach(file),'attach','plus'));
     const method = file.kind === 'summary' ? '已汇总' : file.kind === 'supplement' ? '已补读 2 节，现有' : '已在本地提取';
     const text = file.locked ? '只读到导语，登录后可重新提取。' : file.missing ? '仅包含第 1 节，另有 2 节折叠。' : `${method} ${file.ids.length} 节，共 ${file.count} 字。`;
     reply.replaceChildren(node('p',text),result);
@@ -730,7 +785,7 @@
   function updateControls() {
     const busy = Boolean(task);
     for (const b of all('[data-extract], [data-summary], .recovery button, .check-end button, #info button')) b.disabled = busy;
-    send.disabled = !busy;
+    send.disabled = !busy && !draft.value.trim();
     send.setAttribute('aria-label',busy ? '停止' : '发送');
     send.replaceChildren(busy ? node('span','','square') : icon('up'));
     if (!current) return;
@@ -738,19 +793,23 @@
     $('#again').disabled = busy || current.page !== page;
     notice();
   }
-  function startTurn(prompt) {
+  function startTurn(prompt,files) {
     $('.welcome').hidden = true;
     const turn = node('section','','turn');
-    const origin = node('div',current?.filename || title,'origin row');
-    origin.prepend(icon(current ? 'md' : 'world'));
+    const origin = node('div','','origin row');
+    if (files.length) {
+      origin.className = 'sent-files';
+      origin.append(...files.map(fileLink));
+    } else if (current) origin.append(icon('md'),current.filename);
+    else origin.append(icon('world'),title);
     const reply = node('div','','reply');
     turn.append(origin,node('p',prompt,'bubble'),reply);
     messages.append(turn);
     return reply;
   }
-  function runTask(prompt,steps,done) {
+  function runTask(prompt,steps,done,files = []) {
     if (task) return;
-    const reply = startTurn(prompt);
+    const reply = startTurn(prompt,files);
     const progress = node('div','','row working');
     const status = node('span',steps[0]);
     progress.append(node('i','','dot'),status,button('停止',stopTask,'plain push'));
@@ -788,7 +847,40 @@
     updateControls();
     if (current) toast('已停止，保留原来的文稿');
   }
-  send.onclick = stopTask;
+  // Only use fixture answers for sections actually present in the submitted version.
+  function sampleAnswer(question,files) {
+    const ids = files.length ? [...new Set(files.flatMap(file => file.ids))] : sections.filter(s => !s.hidden).map(s => s.id);
+    const topic = /Fl\s*\(?3|海图|标注|白光|12s/i.test(question) ? 'chart'
+      : /步骤|岸边|怎么观察|测量/.test(question) ? 'observe'
+      : /节奏|周期|计时/.test(question) ? 'period' : null;
+    if (topic && !ids.includes(topic)) return `所选内容未包含「${label(topic)}」，请先补读或引用包含该节的版本。`;
+    if (!ids.length) return '目前只有导语：即使看不见塔身，也可以凭闪光的节奏辨认灯塔。';
+    if (topic) return summaries[topic];
+    return (files.length ? '根据引用的文稿，' : '根据当前网页，') + '可以这样辨认灯塔：\n' + ids.map((id,i) => `${i+1}. ${summaries[id]}`).join('\n');
+  }
+  function ask() {
+    const question = draft.value.trim();
+    if (task || !question) return;
+    const files = [...references.values()];
+    const reading = files.length ? '正在阅读引用的文稿…' : '正在阅读当前网页…';
+    draft.value = '';
+    references.clear();
+    showReferences();
+    runTask(question,[reading,'正在整理回答…'],() => sampleAnswer(question,files),files);
+    draft.focus();
+  }
+  $('#mode').onclick = () => {
+    const mode = $('#mode span');
+    mode.textContent = mode.textContent === '问答' ? 'Agent' : '问答';
+    draft.focus();
+  };
+  draft.oninput = () => send.disabled = !task && !draft.value.trim();
+  draft.onkeydown = event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    ask();
+  };
+  send.onclick = () => task ? stopTask() : ask();
   $('#again').onclick = extract;
   $('#copy').onclick = async () => {
     const file = current;
@@ -834,7 +926,9 @@
   }
   $('#go-back').onclick = goHome;
   all('[data-extract]').forEach(b => b.onclick = extract);
-  all('[data-summary]').forEach(b => b.onclick = () => toast('“总结此页”会在对话中回答。试试下方的“提取为 Markdown”。'));
+  all('[data-summary]').forEach(b => b.onclick = () => {
+    runTask('总结此页',['正在阅读当前网页…','正在整理要点…'],() => sampleAnswer('',[]));
+  });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (!$('#overlay').hidden) closeDialog();
