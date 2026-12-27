@@ -27,6 +27,7 @@ const record: Recording = {
 
 test("only bounded, canonical, selected evidence can cross the archive boundary", () => {
   expect(parseRecording(record)).toEqual(record);
+  expect(parseRecording({ ...record, reason: "sensitive" }).reason).toBe("sensitive");
   expect(parseRecording({ ...record, rows: Array(500).fill(row) }).rows).toHaveLength(500);
   for (const field of record.fields)
     expect(() =>

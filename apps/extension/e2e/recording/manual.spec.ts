@@ -239,12 +239,20 @@ test("first launch records and exports without a restart or a model", async () =
         .poll(() => panelValues(panel, "[data-record-live]"))
         .toEqual([expect.stringContaining("· 1 ·")]);
       await page.goto(`${site.origin}/login`);
-      await expect.poll(() => panelValues(panel, "[data-record-result=sensitive]")).toHaveLength(1);
+      await expect
+        .poll(() => panelValues(panel, "[data-record-live]:not([data-record-switching])"))
+        .toEqual([expect.stringContaining("· 1 ·")]);
+      await list(page, 2);
+      await expect
+        .poll(() => panelValues(panel, "[data-record-live]"))
+        .toEqual([expect.stringContaining("· 2 ·")]);
+      await clickPanel(panel, "[data-record]");
+      await expect.poll(() => panelValues(panel, "[data-record-result=stopped]")).toHaveLength(1);
       expect(await worker.evaluate(() => chrome.webRequest.onBeforeRequest.hasListeners())).toBe(
         false,
       );
-      await list(page, 2);
-      expect(await panelValues(panel, "[data-request]")).toHaveLength(1);
+      await list(page, 3);
+      expect(await panelValues(panel, "[data-request]")).toHaveLength(2);
       expect(await panelValues(panel, "[data-request-detail]")).toEqual([
         expect.stringContaining("application/json"),
       ]);

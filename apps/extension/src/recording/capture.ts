@@ -2,7 +2,7 @@ import { type Browser, browser } from "wxt/browser";
 import { withDeadline } from "../platform/page-access";
 import { claim } from "../platform/page-actor";
 import { type Failure, recordingFields, type StopReason } from "./protocol";
-import { sensitive, type Target, target } from "./target";
+import { type Target, target } from "./target";
 import { type Field, type Row, timeline } from "./timeline";
 
 type Timeline = ReturnType<typeof timeline>;
@@ -133,7 +133,6 @@ export function createCapture(
     }, signal)
       .then((found) => {
         if (signal.aborted) return;
-        if (found === "sensitive") return end(found);
         if (typeof found === "string") return end(found === "permission" ? "revoked" : "changed");
         const bind = observe(found, fields, signal, () => end("limit"), progress);
         page = found;
@@ -160,7 +159,6 @@ export function createCapture(
     const updated = (id: number, change: Browser.tabs.OnUpdatedInfo, tab: Browser.tabs.Tab) => {
       if (id !== tabId) return;
       if (change.discarded) return end("changed");
-      if (change.url && sensitive(change.url)) return end("sensitive");
       if (!live || !binding) {
         // Before consent is consumed or while paused, no navigation is authorized.
         if (change.url && change.url !== page.url) return end("changed");

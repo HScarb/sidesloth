@@ -302,7 +302,7 @@ test("Agent follows its link, upgrades on the destination and still asks before 
     await page.goto(`${site.origin}/catalog`);
     await page.evaluate((origin) => {
       const link = document.createElement("a");
-      link.href = `${origin}/details`;
+      link.href = `${origin}/details?code=123`;
       link.textContent = "Visit gallery";
       document.body.append(link);
     }, other.origin);
@@ -323,7 +323,7 @@ test("Agent follows its link, upgrades on the destination and still asks before 
     expect(seen.body).not.toContain("/api/list");
     seen.tool("act", { steps: [{ do: "click", ref: refIn(seen.body, "Visit gallery") }] });
     const arrived = await provider.next();
-    await expect(page).toHaveURL(`${other.origin}/details`);
+    await expect(page).toHaveURL(`${other.origin}/details?code=123`);
     await expect(live).toContainText(other.origin);
     arrived.tool("request_recording", {});
     const review = panel.locator("[data-allow=recording]");
@@ -353,7 +353,7 @@ test("Agent follows its link, upgrades on the destination and still asks before 
     const details = await provider.next();
     details.tool("act", { steps: [{ do: "click", ref: refIn(details.body, "Filters") }] });
     await expect(panel.locator("[data-site]")).toHaveText(new URL(other.origin).host);
-    expect(other.hits).toEqual(["/details"]);
+    expect(other.hits).toEqual(["/details?code=123"]);
     await panel.locator("[data-allow=site]").click();
     const result = await provider.next();
     expectIncrement(result.body, 2, "GET");
@@ -388,7 +388,7 @@ test("Agent follows its link, upgrades on the destination and still asks before 
     shared.finish("The second page.");
     await expect(panel.locator("[data-message=done]")).toHaveCount(2);
     expect(site.hits).toEqual(["/catalog", "/api/list?page=1"]);
-    expect(other.hits).toEqual(["/details", "/api/list?page=2"]);
+    expect(other.hits).toEqual(["/details?code=123", "/api/list?page=2"]);
   } finally {
     await other.close();
   }

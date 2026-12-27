@@ -1,5 +1,4 @@
 import { matchVideo } from "@sidesloth/adapters";
-import { isBank } from "@sidesloth/core";
 import { browser } from "wxt/browser";
 import { site } from "../platform/page-access";
 import type { Failure } from "./protocol";
@@ -14,19 +13,7 @@ export type Target = {
   reloadAllowed: boolean;
 };
 
-export function sensitive(url: string) {
-  const parsed = new URL(url);
-  if (parsed.username || parsed.password || isBank(url)) return true;
-  try {
-    return /(?:^|[^a-z0-9])(?:auth|oauth2?|authorize|sso|login|log-in|sign-?in|sign-?up|register|password|reset-password|mfa|otp|verify|verification|checkout|banking|pay|payment[s]?|billing|wallet|card|token|access_token|id_token|code)(?:[^a-z0-9]|$)/i.test(
-      decodeURIComponent(url),
-    );
-  } catch {
-    return true;
-  }
-}
-
-/** Inspect and reconfirm the actual top document. No form values leave the page. */
+/** Inspect and reconfirm the actual top document without querying its contents. */
 export async function target(
   windowId: number,
   signal: AbortSignal,
@@ -63,7 +50,6 @@ export async function target(
       (mode !== "navigate" && origin !== expected.origin))
   )
     return "changed";
-  if (sensitive(url)) return "sensitive";
   const { protocol, hostname } = new URL(origin);
   // Chromium match patterns do not isolate ports. The timeline compares full origins too.
   const pattern = `${protocol}//${hostname}/*`;
@@ -76,17 +62,9 @@ export async function target(
   const [frame] = await browser.scripting.executeScript({
     target: { tabId: tab.id },
     args: [url],
-    func: (expected: string) => {
-      if (location.href !== expected) return "changed";
-      return document.querySelector(
-        'input[type="password"],input[autocomplete*="one-time-code" i],input[autocomplete*="cc-" i]',
-      )
-        ? "sensitive"
-        : "ready";
-    },
+    func: (expected: string) => (location.href === expected ? "ready" : "changed"),
   });
   signal.throwIfAborted();
-  if (frame?.result === "sensitive") return "sensitive";
   if (frame?.frameId !== 0 || !frame.documentId || frame.result !== "ready") return "changed";
   if (mode === "resume" && frame.documentId !== expected?.documentId) return "changed";
   return {
