@@ -32,6 +32,9 @@ function start(html: string) {
     }
   }
   Object.defineProperty(view, "IntersectionObserver", { value: Viewport });
+  const box = new view.DOMRect(0, 0, 200, 20);
+  vi.spyOn(view.Element.prototype, "getBoundingClientRect").mockReturnValue(box);
+  vi.spyOn(view.Range.prototype, "getBoundingClientRect").mockReturnValue(box);
   const roots = vi.spyOn(view.Element.prototype, "attachShadow");
   const change = vi.fn();
   const session = observeTranslation(doc, change);
@@ -71,6 +74,17 @@ test("only intersecting MDN blocks are read, and a clean viewport is reusable", 
   expect(page.visible()).toContain(first);
 });
 
+test.each([
+  ["en-mdn-array", "Array"],
+  ["en-mdn-html-elements", "HTML elements reference"],
+] as const)("%s keeps the title and its translation together", async (name, title) => {
+  const page = start(fixtureHtml(name));
+  await page.scroll("h1");
+  expect(page.texts()).toEqual([title]);
+  page.visible()[0]?.show("标题");
+  await vi.waitFor(() => expect(page.doc.querySelector(`h1 > ${marker}`)).not.toBeNull());
+});
+
 test("a README and comments keep nested prose separate from headings, lists and cells", async () => {
   const page = start(`<article class="markdown-body"><h2>Getting <i>started</i></h2>
     <p>See <a href="/docs">our guide</a>.<br>More below.</p>
@@ -97,6 +111,47 @@ test("a README and comments keep nested prose separate from headings, lists and 
     .find((u) => u.text === "Outer item")
     ?.show("上层");
   await vi.waitFor(() => expect(page.doc.querySelector(`li > ${marker} + ul`)).not.toBeNull());
+});
+
+test("visual paragraphs keep their own text, soft breaks and trailing controls", async () => {
+  const page =
+    start(`<div>First<br>line<br> <br>Next <strong>part</strong>.<button>Save</button></div>
+    <div><span style="display:block">First card</span><span style="display:block">Other card</span></div>`);
+  await page.scroll("div");
+  expect(page.texts()).toEqual(["First line", "Next part.", "First card", "Other card"]);
+  for (const unit of page.visible()) unit.show(`译 ${unit.text}`);
+  await vi.waitFor(() => expect(page.doc.querySelectorAll(marker)).toHaveLength(4));
+  expect(page.doc.querySelector(`div > ${marker} + br`)).not.toBeNull();
+  expect(page.doc.querySelector(`div > ${marker} + button`)).not.toBeNull();
+  expect(page.doc.querySelectorAll(`div > span > ${marker}`)).toHaveLength(2);
+});
+
+test("translated cells do not consume the source node budget on revalidation", async () => {
+  const page = start(`<div style="display:grid">${"<span>Cell</span>".repeat(172)}</div>`);
+  await page.scroll("div");
+  expect(page.visible()).toHaveLength(172);
+  for (const unit of page.visible()) unit.show("单元格");
+  await vi.waitFor(() => expect(page.doc.querySelectorAll(marker)).toHaveLength(172));
+  await page.scroll("div");
+  expect(page.doc.querySelectorAll(marker)).toHaveLength(172);
+});
+
+test("moving the same text into a label repositions its translation without a new request", async () => {
+  const page = start("<div>Project details<button>Save</button></div>");
+  await page.scroll("div");
+  const [unit] = page.visible();
+  unit?.show("项目详情");
+  await vi.waitFor(() => expect(page.doc.querySelector(marker)).not.toBeNull());
+  const host = page.doc.querySelector(marker);
+  const label = page.doc.createElement("span");
+  label.innerHTML = "<b>Project details</b><button>Share</button>";
+  page.doc.querySelector("div")?.firstChild?.replaceWith(label);
+  await vi.waitFor(() => expect(label.querySelector(`b + ${marker}`)).toBe(host));
+  expect(page.visible()).toEqual([]);
+  page.dispose();
+  expect(page.doc.body.innerHTML).toBe(
+    "<div><span><b>Project details</b><button>Share</button></span><button>Save</button></div>",
+  );
 });
 
 test("hidden, interactive and editing text is excluded even inside readable blocks", async () => {

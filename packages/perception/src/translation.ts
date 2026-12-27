@@ -44,44 +44,59 @@ function rendered(el: Element, inline = false) {
     const box = el.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) return false;
   }
-  return true;
+  return style;
 }
 
-type Source = { text: string; values: string[]; after: Node | null; before: Node | null };
+type Source = {
+  text: string;
+  values: string[];
+  key: Node;
+  parent: Element;
+  first: Node;
+  last: Node;
+  partial: boolean;
+};
 
 // The article itself can intersect for the whole scroll. Its opening and
 // closing prose must not share that gate with all the blocks between them.
-function inView(block: Element, { after, before }: Source, view: Window) {
-  if (!after && !before) return true;
-  const box = block.getBoundingClientRect();
-  if (
-    box.top >= 0 &&
-    box.bottom <= view.innerHeight &&
-    box.left >= 0 &&
-    box.right <= view.innerWidth
-  )
-    return true;
-  if ((after && after.parentNode !== block) || (before && before.parentNode !== block))
-    return false;
+function inView(block: Element, { parent, first, last, partial }: Source, view: Window) {
+  if (!partial) return true;
+  if (!block.contains(first) || !block.contains(last)) return false;
   const range = block.ownerDocument.createRange();
-  range.selectNodeContents(block);
-  if (after) range.setStartAfter(after);
-  if (before) range.setEndBefore(before);
-  const { top, bottom, left, right } = range.getBoundingClientRect();
-  return bottom > 0 && top < view.innerHeight && right > 0 && left < view.innerWidth;
+  range.setStartBefore(first);
+  range.setEndAfter(last);
+  const box = range.getBoundingClientRect();
+  let top = Math.max(0, box.top);
+  let left = Math.max(0, box.left);
+  let bottom = Math.min(view.innerHeight, box.bottom);
+  let right = Math.min(view.innerWidth, box.right);
+  // A visible grid can still have entire columns outside its scrollport.
+  for (let el: Element | null = parent; el; el = el.parentElement) {
+    const bounds = el.getBoundingClientRect();
+    top = Math.max(top, bounds.top);
+    left = Math.max(left, bounds.left);
+    bottom = Math.min(bottom, bounds.bottom);
+    right = Math.min(right, bounds.right);
+    if (bottom <= top || right <= left) return false;
+    if (el === block) break;
+  }
+  return true;
 }
 
 // Only direct inline runs belong to this block. A nested list, paragraph or
 // cell has its own intersection and must not be read through its parent.
 function readBlock(block: Element): Source[] {
+  const maxNodes = 512;
+  // Allow one host per original node in the quick check. Count only originals below.
   // Named fields can shadow methods such as closest on a form itself.
   if (
     block.localName === "form" ||
-    block.childNodes.length > 512 ||
-    block.closest(`${skip},${code},a`) ||
-    !rendered(block)
+    block.childNodes.length > 2 * maxNodes ||
+    block.closest(`${skip},${code},a`)
   )
     return [];
+  const style = rendered(block);
+  if (!style) return [];
   const sources: Source[] = [];
   let values: string[] = [];
   let plain = "";
@@ -93,52 +108,87 @@ function readBlock(block: Element): Source[] {
     text += plain.replace(/\{\{\d+\}\}|[{}]/g, protect);
     plain = "";
   };
-  let after: Node | null = null;
-  const finish = (before: Node | null) => {
+  let first: Node | undefined;
+  let last: Node | undefined;
+  let lineBreak = false;
+  let split = false;
+  const finish = (parent: Element, end = false) => {
+    if (!end) split = true;
     flush();
     text = collapse(text);
-    if (/\p{L}/u.test(text) && !/^https?:\/\/\S+$/i.test(text))
-      sources.push({ text, values, before, after });
-    after = before;
+    if (first && last && /\p{L}/u.test(text) && !/^https?:\/\/\S+$/i.test(text)) {
+      const key = end ? parent : last;
+      sources.push({ text, values, parent, first, last, key, partial: split });
+    }
+    first = last = undefined;
+    lineBreak = false;
     text = "";
     values = [];
   };
 
-  // Revalidation has to be synchronous. Leave unusually deep/fragmented
-  // structures alone rather than blocking a frame or reading a partial run.
-  let remaining = 512;
-  function visit(node: Node, depth: number, literal: boolean): boolean {
-    if (--remaining < 0 || depth > 32) return false;
-    if (node.nodeType === 3) {
-      plain += node.nodeValue;
+  // Share the revalidation budget across visual blocks, including CSS-only
+  // columns that aren't independent IntersectionObserver targets.
+  let remaining = maxNodes;
+  function runs(parent: Element, display: string, depth: number): boolean {
+    const columns = /flex|grid/.test(display);
+    function visit(node: Node, anchor: Node, level: number, literal: boolean): boolean {
+      if (node.nodeType === 1 && isTranslationHost(node as Element)) return true;
+      if (--remaining < 0 || level > 32) return false;
+      const direct = anchor === node;
+      if (node.nodeType === 3) {
+        // Bare text would need a wrapper to avoid creating another flex/grid item.
+        if (columns && direct) return true;
+        const value = node.nodeValue ?? "";
+        if (value.trim()) {
+          first ??= anchor;
+          last = node;
+          lineBreak = false;
+        }
+        plain += value;
+        return true;
+      }
+      if (node.nodeType !== 1) return true;
+      const el = node as Element;
+      if (isBlock(el)) {
+        if (!direct) return false;
+        finish(parent);
+        return true;
+      }
+      if (el.matches(skip)) return true;
+      const css = rendered(el, true);
+      if (!css) return true;
+      if (el.localName === "br") {
+        if (direct && lineBreak) finish(parent);
+        else plain += " ";
+        lineBreak = direct;
+        return true;
+      }
+      if (
+        direct &&
+        (columns || /^(block|(?:inline-)?(?:flex|grid)|flow-root|list-item)$/.test(css.display))
+      ) {
+        finish(parent);
+        if (el.matches(`a,${code},[role=link],[tabindex]`)) return true;
+        return runs(el, css.display, level + 1);
+      }
+      const inlineCode = !literal && el.matches(code);
+      if (inlineCode) flush();
+      for (let child = el.firstChild; child; child = child.nextSibling) {
+        if (!visit(child, anchor, level + 1, literal || inlineCode)) return false;
+      }
+      if (inlineCode && plain) {
+        text += protect(plain);
+        plain = "";
+      }
       return true;
     }
-    if (node.nodeType !== 1) return true;
-    const el = node as Element;
-    if (isTranslationHost(el)) return true;
-    if (isBlock(el)) {
-      if (depth !== 0) return false;
-      finish(el);
-      return true;
+    for (let node = parent.firstChild; node; node = node.nextSibling) {
+      if (!visit(node, node, depth, false)) return false;
     }
-    if (el.matches(skip) || !rendered(el, true)) return true;
-    if (el.localName === "br") plain += " ";
-    const inlineCode = !literal && el.matches(code);
-    if (inlineCode) flush();
-    for (let child = el.firstChild; child; child = child.nextSibling) {
-      if (!visit(child, depth + 1, literal || inlineCode)) return false;
-    }
-    if (inlineCode && plain) {
-      text += protect(plain);
-      plain = "";
-    }
+    finish(parent, true);
     return true;
   }
-  for (let node = block.firstChild; node; node = node.nextSibling) {
-    if (!visit(node, 0, false)) return [];
-  }
-  finish(null);
-  return sources;
+  return runs(block, style.display, 0) ? sources : [];
 }
 
 function matches(a: Source, b: Source | undefined) {
@@ -147,6 +197,56 @@ function matches(a: Source, b: Source | undefined) {
     a.values.length === b.values.length &&
     a.values.every((v, i) => v === b.values[i])
   );
+}
+
+function linear(channel: string) {
+  const s = Number(channel) / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+
+// Only opaque sRGB backgrounds have a known contrast. Cache transparent
+// ancestors for this read phase, never across page theme changes.
+function translationColor(el: Element, colors: Map<Element, string>, depth = 0): string {
+  if (depth > 32) return "inherit";
+  const cached = colors.get(el);
+  if (cached) return cached;
+  const css = el.ownerDocument.defaultView?.getComputedStyle(el);
+  if (!css || (css.backgroundImage && css.backgroundImage !== "none")) return "inherit";
+  const bg = css.backgroundColor;
+  let color = "inherit";
+  if (bg === "rgba(0, 0, 0, 0)" || bg === "transparent") {
+    color = el.parentElement
+      ? translationColor(el.parentElement, colors, depth + 1)
+      : "light-dark(#0f766e, #5eead4)";
+  } else {
+    const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(bg);
+    if (rgb?.[1] && rgb[2] && rgb[3]) {
+      const y = 0.2126 * linear(rgb[1]) + 0.7152 * linear(rgb[2]) + 0.0722 * linear(rgb[3]);
+      // Background luminance limits for 4.5:1 against these two teals.
+      if (y >= 0.814) color = "#0f766e";
+      if (y <= 0.107) color = "#5eead4";
+    }
+  }
+  colors.set(el, color);
+  return color;
+}
+
+function placement({ parent, first, last, text }: Source, colors: Map<Element, string>) {
+  // Descend into a single label, but keep the translated text outside any
+  // inline link/emphasis and before controls following the last text node.
+  const label =
+    first.nodeType === 1 &&
+    first.contains(last) &&
+    (first as Element).matches("span:not([tabindex],[role=link])");
+  const target = label ? (first as Element) : parent;
+  let after = last;
+  while (after.parentElement && after.parentElement !== target) after = after.parentElement;
+  const inline =
+    label &&
+    parent.matches("div,section,aside,span") &&
+    text.length <= 24 &&
+    text.split(" ").length <= 4;
+  return { target, after, inline, color: translationColor(target, colors) };
 }
 
 type Entry = {
@@ -161,9 +261,9 @@ type Entry = {
 export function observeTranslation(doc: Document, onChange: () => void) {
   const view = doc.defaultView;
   if (!view) throw new Error("Translation requires a live document");
-  // A run ends at a child block or the end of its parent. Key by that
-  // boundary so inserting/removing an earlier run doesn't shift identities.
-  const entries = new WeakMap<Element, Map<Node | null, Entry>>();
+  // The final run is keyed by its container, earlier runs by their last
+  // contributing node. Moving the insertion point doesn't renumber them.
+  const entries = new WeakMap<Element, Map<Node, Entry>>();
   const viewport = new Set<Element>();
   const dirty = new Set<Element>();
   const queued = new Set<Element>();
@@ -181,14 +281,14 @@ export function observeTranslation(doc: Document, onChange: () => void) {
   };
 
   function create(block: Element, source: Source): Entry {
-    const owned = () => live(block) && entries.get(block)?.get(source.before) === entry;
+    const owned = () => live(block) && entries.get(block)?.get(source.key) === entry;
     const entry: Entry = {
       source,
       unit: {
         text: source.text,
         current() {
           if (!owned()) return false;
-          const now = readBlock(block).find((run) => run.before === source.before);
+          const now = readBlock(block).find((run) => run.key === source.key);
           if (matches(source, now)) return true;
           // CSS can hide part of a sentence without a new intersection or an
           // observed mutation. Don't keep applying for a slot for stale text.
@@ -217,27 +317,28 @@ export function observeTranslation(doc: Document, onChange: () => void) {
     }
   }
 
-  function display(block: Element, entry: Entry) {
+  function display(entry: Entry, { target, after, inline, color }: ReturnType<typeof placement>) {
     if (!entry.answer) return;
     if (!entry.host) {
       const host = doc.createElement("span");
       markTranslationHost(host);
       host.setAttribute("data-sidesloth-translation", "");
-      host.style.cssText =
-        "display: block !important; font: inherit; color: inherit; overflow-wrap: anywhere";
       host.attachShadow({ mode: "closed" }).textContent = entry.answer;
       hosts.add(host);
       entry.host = host;
     }
-    if (entry.host.parentNode !== block || entry.host.nextSibling !== entry.source.before) {
-      block.insertBefore(entry.host, entry.source.before);
-    }
+    const host = entry.host;
+    const layout = inline ? "margin-inline-start: .5em" : "display: block";
+    const style = `all: unset !important; ${layout} !important; color: ${color} !important; white-space: normal !important; overflow-wrap: anywhere !important`;
+    if (host.getAttribute("style") !== style) host.setAttribute("style", style);
+    if (after.nextSibling !== host) target.insertBefore(host, after.nextSibling);
   }
 
   function refresh() {
     frame = 0;
     if (stopped) return;
     const writes: (() => void)[] = [];
+    const colors = new Map<Element, string>();
     for (const block of queued) dirty.add(block);
     queued.clear();
     const start = performance.now();
@@ -245,15 +346,17 @@ export function observeTranslation(doc: Document, onChange: () => void) {
       dirty.delete(block);
       const previous = entries.get(block);
       const sources = live(block) ? readBlock(block) : [];
-      const next = new Map<Node | null, Entry>();
+      const next = new Map<Node, Entry>();
       partial.delete(block);
       for (const source of sources) {
-        const old = previous?.get(source.before);
+        const old = previous?.get(source.key);
         const entry = old && matches(old.source, source) ? old : create(block, source);
         entry.source = source;
-        next.set(source.before, entry);
-        if (entry.answer) writes.push(() => display(block, entry));
-        else if ((source.after || source.before) && viewport.has(block)) partial.add(block);
+        next.set(source.key, entry);
+        if (entry.answer) {
+          const position = placement(source, colors);
+          writes.push(() => display(entry, position));
+        } else if (source.partial && viewport.has(block)) partial.add(block);
       }
       previous?.forEach((entry, boundary) => {
         if (next.get(boundary) !== entry && entry.host) writes.push(() => remove(entry));
@@ -338,6 +441,7 @@ export function observeTranslation(doc: Document, onChange: () => void) {
       }
       const target =
         record.target.nodeType === 1 ? (record.target as Element) : record.target.parentElement;
+      if (target && isTranslationHost(target)) continue;
       const block = target && view.Element.prototype.closest.call(target, blocks);
       if (block && viewport.has(block)) dirty.add(block);
       if (record.type === "attributes" && target) {

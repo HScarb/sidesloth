@@ -336,6 +336,97 @@ test("direct text below a tall article is not sent before scrolling", async ({
   await expect(page.locator(host)).toHaveCount(2);
 });
 
+test("translations stay in their column and short labels stay beside their text", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<main style="width:320px">
+      <div style="display:grid;grid-template-columns:1fr 1fr"><span id="left">Left column</span><span id="right">Right column</span></div>
+      <div style="display:flex"><span id="title">Article title</span><button>Save</button></div>
+      <div><span id="label">Reading time</span></div>
+      <h2>Summary</h2>
+    </main>`,
+  );
+  await toggle(worker, page);
+  const call = await provider.next();
+  expect(call.body).not.toContain("Left columnRight column");
+  translate(call);
+  await expect(page.locator(host)).toHaveCount(5);
+  for (const selector of ["#left", "#right", "#title", "#label", "h2"]) {
+    const box = await page.locator(selector).evaluate((el, host) => {
+      const translated = el.querySelector(host);
+      if (!el.firstChild || !translated) throw Error(`Missing text in ${el.id || el.localName}`);
+      const range = document.createRange();
+      range.selectNodeContents(el.firstChild);
+      const original = range.getBoundingClientRect();
+      const translation = translated.getBoundingClientRect();
+      const container = el.getBoundingClientRect();
+      return {
+        below: translation.top >= original.bottom,
+        beside: translation.left > original.right && translation.top < original.bottom,
+        inside: translation.left >= container.left && translation.right <= container.right + 1,
+      };
+    }, host);
+    expect(box.inside, selector).toBe(true);
+    expect(selector === "#label" ? box.beside : box.below, selector).toBe(true);
+  }
+  await page.getByRole("button", { name: "Save" }).click();
+});
+
+test("a narrow scrolling grid does not send a distant column or widen for a long translation", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<div style="display:grid;width:160px;overflow:auto;grid-template-columns:160px 160px">
+      <span>Current column</span><span>Distant column</span></div>`,
+  );
+  await toggle(worker, page);
+  const first = await provider.next();
+  expect(first.body).toContain("Current column");
+  expect(first.body).not.toContain("Distant column");
+  translate(first, "abcdefgh".repeat(20));
+  await expect(page.locator(host)).toHaveCount(1);
+  const grid = page.locator("div");
+  expect(await grid.evaluate((el) => el.scrollWidth)).toBe(320);
+  await grid.evaluate((el) => el.scrollTo(160, 0));
+  const second = await provider.next();
+  expect(second.body).toContain("Distant column");
+  translate(second);
+  await expect(page.locator(host)).toHaveCount(2);
+});
+
+test("translation color follows the local background without retranslating", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<style>main { background:white; color:#111 } .dark { background:#111; color:white }
+      p > span { position:absolute; color:red !important }</style>
+    <main><p>Local theme</p><section class="dark"><p>Local theme</p></section></main>`,
+  );
+  await toggle(worker, page);
+  translate(await provider.next());
+  const light = page.locator(`main > p > ${host}`);
+  const dark = page.locator(`section p > ${host}`);
+  await expect(light).toHaveCSS("color", "rgb(15, 118, 110)");
+  await expect(dark).toHaveCSS("color", "rgb(94, 234, 212)");
+  await expect(light).toHaveCSS("position", "static");
+  await page.locator("section").evaluate((el) => el.classList.remove("dark"));
+  await expect(dark).toHaveCSS("color", "rgb(15, 118, 110)");
+  expect(provider.calls).toHaveLength(1);
+});
+
 test("a regular HTTP article also translates without relying on secure-context APIs", async ({
   page,
   panelTab,

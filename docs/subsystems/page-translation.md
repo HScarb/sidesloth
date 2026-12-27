@@ -12,9 +12,11 @@
 
 ## 段落与恢复
 
-[observeTranslation](../../packages/perception/src/translation.ts)先监听变化，再分片遍历结构。用 `IntersectionObserver` 找进入视口的块，按直属连续行内文字分段，嵌套块、表格单元格不归上层。高容器内的多个直属段落用各自的 Range 复核位置。只对候选块检查可见性；不读表单控件、编辑区、代码块、公式和 `translate=no` 区。行内代码与形似占位符的原文留在本地，翻译时只出现编号。语言检测可靠且与目标相同时跳过。
+[observeTranslation](../../packages/perception/src/translation.ts)先监听变化，再分片遍历结构。用 `IntersectionObserver` 找进入视口的块，按直属连续行内文字分段，嵌套块、表格单元格不归上层。单个 `<br>` 按空格合并，连续换行分段。直属 CSS 块和 Flex/Grid 子项分别处理；没有独立文字容器的 Flex/Grid 裸文本不另加布局项。分段后用各自的 Range 与容器边界复核位置，横向滚动到的列才参与翻译。只对候选块检查可见性；不读表单控件、编辑区、代码块、公式和 `translate=no` 区。行内代码与形似占位符的原文留在本地，翻译时只出现编号。语言检测可靠且与目标相同时跳过。
 
 `MutationObserver` 合并更新，按原文和边界复用段落。派发前和写入帧内都核验原文；先读后写。每段在原文之后插入空宿主，译文只在封闭 Shadow DOM 内作为纯文本。恢复删除持有的节点而不改写原页面，不会把网站新内容回滚。跨脚本以隔离世界的 [WeakSet](../../packages/perception/src/translation-host.ts) 确认宿主身份，不凭页面的属性认领。[actor](../../apps/extension/entrypoints/actor.ts) 不进入这些根，仍能读取网站自己的控件和封闭根。译文会改变高度，控件位置仍须照常复核。
+
+译文跟在最后一段有效文字之后，不放进链接、强调标记或操作控件里。正文和标题另起一行；独立的行内 `span` 短说明（至多 24 个 UTF-16 单位、按空格分至多 4 词）可同行，留半个字号间距。译文沿用页面字体和字号，浅底用深青，深底用浅青。只在可判断的不透明纯色背景上按 4.5:1 对比度选择；图片、半透明背景或两个色值都不够清晰时继承页面文字颜色。透明到根时跟随浏览器配色方案。页面用 class 或 style 切换配色时重新检查可见段落，原文不变不重译。
 
 不是全站通用的排版引擎：没有独立布局盒、极深或碎片很多的内容可能跳过。iframe、站点 Shadow DOM、OCR、视频字幕和纯译文模式不在此路径。问答、高亮仍走[页面读取](page-reading.md)。
 
@@ -29,5 +31,5 @@
 ## 验证
 
 - `pnpm test`：段落采集、重写、模型应答对齐、失败、设置和队列收缩。
-- `pnpm test:e2e`：[翻译场景](../../apps/extension/e2e/translation.spec.ts)向真实后台派发菜单事件，用本机模型检查分流、跨窗口调度、中断、HTTP 和滚动；[设置场景](../../apps/extension/e2e/settings.spec.ts)验证键盘及保存。模拟事件不能代替原生菜单实点。
+- `pnpm test:e2e`：[翻译场景](../../apps/extension/e2e/translation.spec.ts)向真实后台派发菜单事件，用本机模型检查分流、跨窗口调度、中断、HTTP 和滚动，并测量标题、短说明、窄列和按钮旁的实际位置，核对局部明暗配色切换不重发；[设置场景](../../apps/extension/e2e/settings.spec.ts)验证键盘及保存。模拟事件不能代替原生菜单实点。
 - `pnpm bench` 量注入；`pnpm build:e2e` 后运行 `node bench/perf/translation.ts` 检查默认与高并发下的重复请求、长任务和开关残留。见[性能 bench](perf-bench.md)。
