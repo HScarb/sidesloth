@@ -526,6 +526,24 @@ test("a Network batch stays in the draft and sends only its one-use token withou
   expect(handle.mock.calls.at(-1)?.[0]).not.toHaveProperty("network");
 });
 
+test("a lost Network receipt recognizes the saved turn without retrying the model call", async () => {
+  const { chat } = await setup();
+  const release = vi.fn();
+  const to = chat.recordingRecipient()?.recipient ?? "";
+  expect(chat.shareNetwork("once", to, [2], "R3 {}", release)).toBe(true);
+  handle.mockImplementationOnce(async (cmd) => {
+    if (cmd.type === "send")
+      await store.put({ ...conversation(cmd.id), messages: [cmd.message, answer()] });
+    throw Error("lost receipt");
+  });
+  expect(await chat.ask("Already saved")).toBe(true);
+  flush();
+  expect(chat.state.recording).toBeUndefined();
+  expect(chat.state.messages).toHaveLength(2);
+  expect(handle).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledOnce();
+});
+
 test("expired Network data cannot reappear after changing model or a late disconnect", async () => {
   const { chat, setModels } = await setup();
   const recipient = chat.recordingRecipient()?.recipient ?? "";
