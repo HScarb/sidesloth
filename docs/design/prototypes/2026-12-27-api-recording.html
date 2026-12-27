@@ -1,0 +1,2171 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    >
+    <title>API 录制结果 · sidesloth 交互稿</title>
+    <style>
+    :root {
+      color-scheme: light;
+      --paper: #fff;
+      --ink: #222221;
+      --muted: #676663;
+      --raised: #f4f4f2;
+      --line: #e2e1de;
+      --edge: #b2b2af;
+      --action: #262625;
+      --contrast: #fff;
+      --hover: #efefed;
+      --alt: #f8f9fb;
+      --canvas: #eeefef;
+      --dot: #d8dbdd;
+      --blue: #235cb8;
+      --active: #e5efff;
+      --bar: #6a9eee;
+      --grid: #e5e9ef;
+      --green: #177354;
+      --red: #b32a32;
+      --purple: #803f9e;
+      --amber: #996013;
+      --brass: #6b5527;
+      --tint: #f3ecdd;
+      --shade: #1825381a;
+      --mono: Consolas, "SFMono-Regular", "Liberation Mono", monospace;
+    }
+    :root.dark {
+      color-scheme: dark;
+      --paper: #1e1e1d;
+      --ink: #e6e5e2;
+      --muted: #aeaeaa;
+      --raised: #292928;
+      --line: #3b3b3a;
+      --edge: #777876;
+      --action: #eae9e5;
+      --contrast: #1e1e1d;
+      --hover: #303130;
+      --alt: #232425;
+      --canvas: #141516;
+      --dot: #2b2c2e;
+      --blue: #97bdff;
+      --active: #263957;
+      --bar: #598fe4;
+      --grid: #37393b;
+      --green: #6dd5ad;
+      --red: #ff8e87;
+      --purple: #d4a5ff;
+      --amber: #ecbe80;
+      --brass: #dcc08c;
+      --tint: #363024;
+      --shade: #0005;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    body,
+    h1,
+    h2,
+    p,
+    pre,
+    dl,
+    dd {
+      margin: 0;
+    }
+    body {
+      font:
+        14px / 1.5 "Segoe UI Variable Text",
+        "Segoe UI",
+        "PingFang SC",
+        "Microsoft YaHei UI",
+        sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(var(--dot) 0.8px, transparent 0.9px) center / 16px 16px var(--canvas);
+      height: 100dvh;
+      display: grid;
+      place-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      background: none;
+      min-width: 0;
+      padding: 0;
+    }
+    button,
+    select,
+    label:has(input[type="checkbox"]),
+    summary {
+      cursor: pointer;
+    }
+    button,
+    .button,
+    .flex {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    button,
+    .button {
+      justify-content: center;
+      border-radius: 7px;
+      min-height: 28px;
+      padding: 0 8px;
+      white-space: nowrap;
+      transition: background 0.12s;
+    }
+    button:hover:not(:disabled),
+    .button:hover {
+      background-color: var(--hover);
+    }
+    button:active:not(:disabled) {
+      opacity: 0.78;
+    }
+    button:disabled {
+      opacity: 0.36;
+      cursor: default;
+    }
+    :focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: -2px;
+    }
+    input[type="checkbox"] {
+      appearance: none;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      width: 15px;
+      height: 15px;
+      flex: none;
+      border: 1px solid var(--edge);
+      border-radius: 4px;
+      background: var(--paper);
+      cursor: pointer;
+    }
+    input[type="checkbox"]:is(:checked, :indeterminate) {
+      background: var(--action);
+      border-color: var(--action);
+    }
+    input[type="checkbox"]:checked:after {
+      content: "";
+      width: 7px;
+      height: 4px;
+      border: solid var(--contrast);
+      border-width: 0 0 1.7px 1.7px;
+      transform: translateY(-1px) rotate(-45deg);
+    }
+    input[type="checkbox"]:indeterminate:after {
+      content: "";
+      width: 8px;
+      height: 1.5px;
+      background: var(--contrast);
+    }
+    input[type="checkbox"]:focus-visible {
+      outline-offset: 2px;
+    }
+    svg {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      vertical-align: middle;
+    }
+    svg.icon {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .iconBtn {
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      flex: none;
+    }
+    .space {
+      flex: 1;
+      min-width: 0;
+    }
+    .muted {
+      color: var(--muted);
+    }
+    .small {
+      font-size: 12px;
+    }
+    .ellipsis {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .primary {
+      background: var(--action);
+      color: var(--contrast);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 0 15px;
+      min-height: 36px;
+      border-radius: 9px;
+    }
+    button.primary:hover:not(:disabled) {
+      background-color: var(--action);
+      opacity: 0.88;
+    }
+    .border {
+      border: 1px solid var(--line);
+      background: var(--paper);
+    }
+    .link {
+      padding: 0 4px;
+      color: var(--blue);
+      font-size: 12px;
+    }
+    /* 评审工具放在侧栏外。 */
+    #stage {
+      width: min(var(--width, 530px), calc(100vw - 32px));
+      height: min(880px, calc(100dvh - 36px));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+    #review {
+      font-size: 12px;
+      color: var(--muted);
+      gap: 5px;
+      flex: none;
+    }
+    #review strong {
+      font:
+        650 15px / 1 "Segoe UI",
+        sans-serif;
+      letter-spacing: -0.45px;
+      color: var(--ink);
+      margin-right: 4px;
+    }
+    .mark {
+      width: 23px;
+      height: 23px;
+    }
+    .sizes {
+      gap: 1px;
+      background: var(--hover);
+      box-shadow: 0 0 0 1px var(--line);
+      padding: 2px;
+      border-radius: 8px;
+      margin-right: 4px;
+    }
+    .sizes button {
+      min-height: 25px;
+      border-radius: 6px;
+      padding: 0 10px;
+    }
+    .sizes [aria-pressed="true"] {
+      background: var(--paper);
+      color: var(--ink);
+      box-shadow: 0 1px 3px #0002;
+      font-weight: 600;
+    }
+    #panel {
+      container: panel / inline-size;
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--paper);
+      border-radius: 15px;
+      box-shadow:
+        0 0 0 1px #797d8236,
+        0 14px 42px -12px var(--shade),
+        0 3px 8px -4px var(--shade);
+    }
+    .view {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .top {
+      padding: 14px 16px 10px;
+      flex: none;
+    }
+    .title {
+      gap: 8px;
+    }
+    .title .iconBtn:first-child {
+      margin-left: -6px;
+    }
+    .title svg {
+      width: 18px;
+      height: 18px;
+    }
+    h1 {
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: 0.1px;
+    }
+    #export {
+      font-size: 12px;
+      padding: 0 10px;
+      min-height: 30px;
+      gap: 6px;
+    }
+    #export svg {
+      width: 15px;
+      height: 15px;
+    }
+    .meta {
+      margin-top: 10px;
+      gap: 7px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .site {
+      font-size: 13px;
+      color: var(--ink);
+      font-weight: 600;
+      gap: 6px;
+    }
+    .divider {
+      height: 12px;
+      width: 1px;
+      background: var(--line);
+      margin: 0 3px;
+    }
+    .saved {
+      gap: 4px;
+    }
+    .saved svg {
+      color: var(--green);
+      width: 15px;
+    }
+    #info {
+      margin: 0 -5px 0 -7px;
+      height: 24px;
+      min-height: 24px;
+      width: 26px;
+    }
+    #info svg {
+      width: 14px;
+    }
+    .tools {
+      gap: 7px;
+      padding: 3px 16px 14px;
+      font-size: 12px;
+    }
+    .search,
+    .filter {
+      height: 33px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      position: relative;
+      background: var(--paper);
+    }
+    .search {
+      padding: 0 8px 0 10px;
+      color: var(--muted);
+      background: var(--raised);
+      border-color: transparent;
+    }
+    .search:focus-within,
+    .filter:focus-within {
+      border-color: var(--blue);
+      background: var(--paper);
+    }
+    .search input {
+      width: 100%;
+      height: 100%;
+      outline: none;
+      color: var(--ink);
+      font-size: 13px;
+    }
+    .search input::placeholder {
+      color: var(--muted);
+    }
+    kbd {
+      font:
+        12px "Segoe UI",
+        sans-serif;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 0 5px;
+      background: var(--paper);
+    }
+    .search:focus-within kbd,
+    .search:has(input:not(:placeholder-shown)) kbd {
+      display: none;
+    }
+    .filter {
+      gap: 4px;
+    }
+    .filter select {
+      appearance: none;
+      padding: 0 26px 0 10px;
+      height: 100%;
+      outline: none;
+      field-sizing: content;
+      min-width: 62px;
+    }
+    .filter svg {
+      position: absolute;
+      right: 8px;
+      width: 13px;
+      pointer-events: none;
+    }
+    .filter.active {
+      border-color: var(--bar);
+      color: var(--blue);
+      background: var(--active);
+    }
+    option {
+      background: var(--paper);
+      color: var(--ink);
+    }
+    /* 名称、方法、状态、耗时和瀑布图共用列宽。 */
+    #workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      border-block: 1px solid var(--line);
+      --cols: minmax(0, 1fr) 58px 58px 65px 25%;
+      --check: 42px;
+    }
+    #list {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .head,
+    .row {
+      display: grid;
+      grid-template-columns: var(--check) minmax(0, 1fr);
+      align-items: stretch;
+    }
+    .head {
+      background: var(--raised);
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+      height: 34px;
+      flex: none;
+    }
+    .cells {
+      display: grid;
+      grid-template-columns: var(--cols);
+      align-items: center;
+      text-align: left;
+      min-width: 0;
+      gap: 0;
+      padding: 0 13px 0 0;
+      border-radius: 0;
+    }
+    .cells > span {
+      min-width: 0;
+    }
+    .head .cells {
+      font-weight: 500;
+    }
+    .dur {
+      text-align: right;
+      padding-right: 13px;
+    }
+    .check {
+      display: flex;
+      align-items: center;
+      padding-left: 16px;
+    }
+    .head .check {
+      position: relative;
+      padding-left: 16px;
+    }
+    #choose {
+      width: 18px;
+      padding: 0;
+      min-height: 24px;
+    }
+    #choose svg {
+      width: 12px;
+    }
+    #choices {
+      position: absolute;
+      z-index: 3;
+      left: 10px;
+      top: 31px;
+      padding: 4px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      box-shadow: 0 5px 18px var(--shade);
+      border-radius: 9px;
+      color: var(--ink);
+    }
+    #choices button {
+      width: 100%;
+      justify-content: start;
+      height: 32px;
+    }
+    #rows {
+      overflow: auto;
+      scrollbar-width: thin;
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-auto-rows: minmax(29px, min(46px, calc(100% / var(--per))));
+      align-content: start;
+    }
+    .head {
+      padding-right: var(--scrollbar, 0px);
+    }
+    .head .cells > span:first-child {
+      padding-left: 5px;
+    }
+    .row {
+      position: relative;
+      font-size: 13px;
+    }
+    .row:nth-child(even) {
+      background: var(--alt);
+    }
+    .row:hover {
+      background: var(--hover);
+    }
+    .row.current {
+      background: var(--active);
+      box-shadow: inset 3px 0 var(--blue);
+    }
+    .row button:hover:not(:disabled) {
+      background: transparent;
+    }
+    .row button {
+      font-size: 13px;
+      font-weight: 400;
+    }
+    .row:has(input:checked) .name {
+      font-weight: 600;
+    }
+    .name {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding-right: 7px;
+    }
+    .name svg {
+      width: 15px;
+      color: var(--amber);
+      stroke-width: 2;
+    }
+    .query {
+      color: var(--muted);
+    }
+    .method {
+      color: var(--blue);
+      font: 600 12px var(--mono);
+    }
+    .method.post {
+      color: var(--purple);
+    }
+    .status {
+      font: 13px var(--mono);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status:before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      flex: none;
+    }
+    .status.redirect:before {
+      background: var(--amber);
+    }
+    .error .status,
+    .error .name,
+    .error .name svg {
+      color: var(--red);
+    }
+    .error .status:before,
+    .error .water i {
+      background: var(--red);
+    }
+    .row .dur {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .water {
+      background: repeating-linear-gradient(to right, var(--grid) 0 1px, transparent 1px 25%);
+      align-self: stretch;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .water i {
+      position: absolute;
+      min-width: 3px;
+      height: 7px;
+      border-radius: 2px;
+      background: var(--bar);
+    }
+    .scale {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-left: 6px;
+    }
+    .scale small {
+      font-size: 11px;
+    }
+    .empty {
+      grid-row: span 4;
+      align-self: center;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .empty button {
+      margin: 6px auto;
+    }
+    /* 固定的翻页与引用操作不随请求内容滚动。 */
+    #pager {
+      padding: 8px 14px;
+      min-height: 47px;
+      color: var(--muted);
+      font-size: 12px;
+      border-bottom: 1px solid var(--line);
+      gap: 7px;
+    }
+    #per {
+      font-size: 12px;
+      padding: 3px;
+      max-width: 94px;
+    }
+    #numbers {
+      gap: 2px;
+    }
+    #numbers button {
+      width: 26px;
+      min-height: 26px;
+      padding: 0;
+      color: var(--ink);
+    }
+    #numbers [aria-current="page"] {
+      background: var(--raised);
+      font-weight: 700;
+      box-shadow: inset 0 0 0 1px var(--line);
+    }
+    #numbers span {
+      width: 17px;
+      text-align: center;
+    }
+    .jump {
+      margin-left: 6px;
+      gap: 5px;
+    }
+    #page {
+      width: 32px;
+      text-align: center;
+      padding: 2px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      height: 26px;
+      color: var(--ink);
+    }
+    #foot {
+      padding: 13px 16px 15px;
+      min-height: 66px;
+      gap: 6px;
+      font-size: 13px;
+    }
+    #count {
+      font-weight: 600;
+    }
+    #foot .link {
+      margin-left: 2px;
+    }
+    #foot .primary {
+      min-width: 128px;
+    }
+    #foot .primary svg {
+      width: 17px;
+      height: 17px;
+    }
+    #limit {
+      font-size: 11px;
+      color: var(--amber);
+    }
+    /* 详情替换部分列，不增加列表高度。 */
+    #detail {
+      width: 63%;
+      border-left: 1px solid var(--line);
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      animation: reveal 0.14s ease-out;
+    }
+    @keyframes reveal {
+      from {
+        opacity: 0.5;
+        transform: translateX(6px);
+      }
+    }
+    #workspace.split {
+      --cols: minmax(0, 1fr);
+    }
+    .split .cells > *:not(:first-child) {
+      display: none;
+    }
+    .split .cells {
+      padding-right: 3px;
+    }
+    .split .name {
+      gap: 5px;
+    }
+    #workspace.full #list {
+      display: none;
+    }
+    #workspace.full #detail {
+      width: 100%;
+      border: 0;
+    }
+    .detailTop {
+      height: 34px;
+      background: var(--raised);
+      border-bottom: 1px solid var(--line);
+      padding: 0 5px;
+      gap: 3px;
+      flex: none;
+    }
+    .detailTop button {
+      padding: 0;
+      width: 25px;
+      min-height: 25px;
+      height: 25px;
+    }
+    .detailTop svg {
+      width: 15px;
+    }
+    #detailName {
+      font-size: 12px;
+      font-weight: 600;
+    }
+    #tabs {
+      border-bottom: 1px solid var(--line);
+      padding: 0 8px;
+      gap: 0;
+      flex: none;
+    }
+    #tabs button {
+      font-size: 12px;
+      height: 36px;
+      color: var(--muted);
+      padding: 0 10px;
+      border-radius: 0;
+    }
+    #tabs [aria-pressed="true"] {
+      box-shadow: inset 0 -2px var(--blue);
+      color: var(--blue);
+      font-weight: 600;
+    }
+    #data {
+      overflow: auto;
+      min-height: 0;
+      flex: 1;
+      font-size: 12px;
+      scrollbar-width: thin;
+      overflow-wrap: anywhere;
+    }
+    summary {
+      font-weight: 600;
+      background: var(--alt);
+      padding: 7px 12px;
+    }
+    summary::marker {
+      color: var(--muted);
+      font-size: 10px;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: minmax(80px, 32%) minmax(0, 1fr);
+      padding: 10px 13px 14px;
+      gap: 8px;
+    }
+    dt {
+      color: var(--muted);
+    }
+    dd,
+    pre {
+      font: 12px / 1.55 var(--mono);
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      user-select: text;
+    }
+    pre {
+      padding: 12px;
+    }
+    .key {
+      color: var(--blue);
+    }
+    .string {
+      color: var(--green);
+    }
+    #detailCheck {
+      display: none;
+    }
+    .full #detailCheck {
+      display: block;
+      margin: 0 4px;
+    }
+    #copy {
+      margin-left: auto;
+      height: 28px;
+      min-height: 28px;
+      color: var(--muted);
+    }
+    #copy svg {
+      width: 14px;
+    }
+    /* 草稿和确认。 */
+    #chat .top {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 13px;
+    }
+    #conversation {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    #welcome {
+      margin: auto;
+      text-align: center;
+      padding: 18px 0;
+    }
+    #welcome .mark {
+      width: 44px;
+      height: 44px;
+      margin-bottom: 10px;
+    }
+    #welcome h2 {
+      font-size: 17px;
+      font-weight: 600;
+    }
+    #welcome p {
+      margin: 7px 0 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    #welcome button {
+      font-size: 13px;
+      background: var(--raised);
+      margin: 7px auto;
+      text-align: left;
+      white-space: normal;
+      min-height: 34px;
+      padding: 7px 12px;
+      border-radius: 10px;
+    }
+    .bubble {
+      align-self: flex-end;
+      max-width: 90%;
+      padding: 9px 13px;
+      border-radius: 14px;
+      background: var(--raised);
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    #recipient {
+      margin: 3px 15px 9px;
+      font-size: 12px;
+      color: var(--muted);
+      flex-wrap: wrap;
+      gap: 3px;
+    }
+    #composer {
+      margin: 0 12px 12px;
+      padding: 10px;
+      border: 1px solid var(--edge);
+      border-radius: 14px;
+    }
+    #composer:focus-within {
+      border-color: var(--ink);
+    }
+    #attachment {
+      background: var(--tint);
+      color: var(--brass);
+      border-radius: 7px;
+      width: fit-content;
+      max-width: 100%;
+      gap: 0;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    #attachment button {
+      min-width: 0;
+    }
+    #attachment .iconBtn {
+      width: 26px;
+    }
+    textarea {
+      resize: none;
+      width: 100%;
+      display: block;
+      outline: none !important;
+      padding: 4px 2px;
+      margin-bottom: 6px;
+    }
+    #send {
+      width: 32px;
+      min-height: 32px;
+      border-radius: 50%;
+    }
+    #shade {
+      position: absolute;
+      inset: 0;
+      background: #13182238;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    #dialog {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 12px 42px #0002;
+      width: min(420px, 100%);
+      max-height: 94%;
+      background: var(--paper);
+      display: flex;
+      flex-direction: column;
+      font-size: 13px;
+      overflow: hidden;
+      animation: reveal 0.12s ease-out;
+    }
+    #dialog h2 {
+      font-size: 15px;
+    }
+    #dialog header {
+      padding: 13px 13px 8px 18px;
+    }
+    #body {
+      overflow: auto;
+      padding: 2px 18px 18px;
+      scrollbar-width: thin;
+      overflow-wrap: anywhere;
+    }
+    #body p + p {
+      margin-top: 8px;
+    }
+    #body pre {
+      background: var(--raised);
+      border-radius: 8px;
+      margin: 12px 0 0;
+    }
+    #body .primary {
+      margin: 16px 0 0 auto;
+    }
+    .batch {
+      width: 100%;
+      padding: 8px 10px;
+      margin-top: 9px;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .warn {
+      color: var(--amber);
+    }
+    #notice {
+      position: absolute;
+      bottom: 71px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 90%;
+      width: max-content;
+      color: var(--contrast);
+      background: var(--action);
+      padding: 8px 14px;
+      font-size: 12px;
+      border-radius: 9px;
+      z-index: 9;
+      pointer-events: none;
+    }
+    @container panel (max-width: 500px) {
+      #workspace {
+        --cols: minmax(0, 1fr) 52px 50px 56px 20%;
+        --check: 36px;
+      }
+      .check,
+      .head .check {
+        padding-left: 11px;
+      }
+      .name {
+        gap: 4px;
+      }
+      .name svg {
+        width: 13px;
+      }
+      .dur {
+        padding-right: 8px;
+      }
+      .scale small,
+      .jump > span,
+      #numbers span {
+        display: none;
+      }
+      #pager {
+        padding-inline: 10px;
+        gap: 4px;
+      }
+      .jump {
+        margin-left: 1px;
+      }
+      #numbers button {
+        width: 24px;
+      }
+      .top {
+        padding-inline: 12px;
+      }
+      .tools {
+        padding-inline: 12px;
+      }
+      #foot {
+        padding-inline: 12px;
+      }
+    }
+    @container panel (max-width: 425px) {
+      #workspace {
+        --cols: minmax(0, 1fr) 52px 49px 55px;
+      }
+      .water,
+      .scale,
+      #expand,
+      kbd,
+      #per {
+        display: none;
+      }
+      .dur {
+        padding-right: 0;
+      }
+      #numbers button[data-page]:not([aria-current]) {
+        display: none;
+      }
+      #numbers button[aria-current] {
+        display: none;
+      }
+      #numbers {
+        order: 3;
+      }
+      .jump > span {
+        display: inline;
+      }
+      .search input {
+        font-size: 12px;
+      }
+      .tools {
+        gap: 5px;
+      }
+      .filter select {
+        padding: 0 21px 0 7px;
+        min-width: 52px;
+      }
+      .filter svg {
+        right: 5px;
+      }
+      #foot .primary {
+        min-width: 0;
+        padding-inline: 11px;
+      }
+      #foot {
+        font-size: 12px;
+      }
+      .meta {
+        gap: 5px;
+      }
+    }
+    @container panel (max-width: 365px) {
+      .saved span,
+      .name svg,
+      .search svg,
+      .jump > span:first-child {
+        display: none;
+      }
+      #foot .primary svg {
+        display: none;
+      }
+      #foot {
+        padding-inline: 10px;
+      }
+      #foot .primary {
+        font-size: 12px;
+      }
+      #tabs button {
+        padding-inline: 8px;
+      }
+    }
+    @media (max-width: 570px), (max-height: 620px) {
+      #stage {
+        height: 100dvh;
+        gap: 0;
+        width: min(100vw, var(--width, 530px));
+      }
+      #panel {
+        border-radius: 0;
+      }
+      #review {
+        padding: 6px 10px;
+      }
+    }
+    @media (max-width: 395px) {
+      #review .caption {
+        display: none;
+      }
+      .sizes button {
+        padding-inline: 7px;
+      }
+    }
+    @media (max-height: 510px) {
+      #review {
+        display: none;
+      }
+      .top {
+        padding-block: 5px;
+      }
+      .meta {
+        margin-top: 2px;
+      }
+      .tools {
+        padding-block: 2px 6px;
+      }
+      #foot,
+      #pager {
+        min-height: 0;
+        padding-block: 5px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+    </style>
+  </head>
+  <body>
+    <svg style="position: absolute; width: 0; height: 0;" aria-hidden="true">
+      <defs>
+        <symbol id="sloth" viewBox="0 0 256 256">
+          <path
+            d="M248 83C248 38 232 22 188 22H129C57 22 8 70 8 137C8 200 54 234 128 234H188C232 234 248 218 248 174Z"
+            fill="#827269"
+            stroke="#2A282D"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+            stroke-width="8"
+          />
+          <g transform="translate(117 134) rotate(-15) scale(1.17)">
+            <path
+              fill="#BCBBBD"
+              d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"
+            />
+            <path
+              transform="scale(-1 1)"
+              fill="#BCBBBD"
+              d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1Z"
+            />
+            <path
+              fill="#FFFDF9"
+              d="M0 -42C-38 -63 -80 -37 -80 1C-68 -5 -62 -16 -48 -18C-30 -21 -17 1 -29 15C-36 24 -49 31 -56 42C-41 52 -22 58 0 58C22 58 41 52 56 42C49 31 36 24 29 15C17 1 30 -21 48 -18C62 -16 68 -5 80 1C80 -37 38 -63 0 -42Z"
+            />
+            <g fill="#222027">
+              <ellipse cx="-36" cy="5" rx="6.3" ry="7.1" />
+              <ellipse cx="36" cy="5" rx="6.3" ry="7.1" />
+              <path
+                transform="translate(0 7)"
+                d="M-7.5 -.7C-7.5 -5.5 7.5 -5.5 7.5 -.7C7.5 2.2 2.9 5 0 5C-2.9 5 -7.5 2.2 -7.5 -.7Z"
+              />
+            </g>
+            <path
+              transform="translate(0 16)"
+              fill="none"
+              stroke="#222027"
+              stroke-width="4.25"
+              stroke-linecap="round"
+              d="M-19 2C-16 10 -6 11 0 4C6 11 16 10 19 2"
+            />
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+    <div id="stage">
+      <header id="review" class="flex" aria-label="设计稿预览工具">
+        <svg class="mark"><use href="#sloth" /></svg>
+        <strong>sidesloth</strong>
+        <span class="caption">交互稿</span>
+        <div class="space"></div>
+        <div class="sizes flex" aria-label="预览宽度">
+          <button data-width="360" title="窄侧栏 · 360 px" aria-pressed="false">360</button>
+          <button data-width="530" title="截图宽度 · 530 px" aria-pressed="true">530</button>
+          <button data-width="760" title="宽侧栏 · 760 px" aria-pressed="false">760</button>
+        </div>
+        <button
+          id="theme"
+          class="iconBtn"
+          title="切换明暗主题"
+          aria-label="切换明暗主题"
+          data-icon="moon"
+        ></button>
+        <button
+          id="reset"
+          class="iconBtn"
+          title="重置演示"
+          aria-label="重置演示"
+          data-icon="reset"
+        ></button>
+      </header>
+      <main id="panel">
+        <section class="view" id="results" aria-label="录制结果">
+          <div class="top">
+            <div class="title flex">
+              <button
+                id="back"
+                class="iconBtn"
+                title="返回对话"
+                aria-label="返回对话"
+                data-icon="back"
+              ></button>
+              <h1>录制结果</h1>
+              <div class="space"></div>
+              <button class="border" id="export" data-icon="download">导出 JSON</button>
+            </div>
+            <div class="meta flex">
+              <span class="site flex" title="起始来源：https://github.com" data-icon="globe">
+                github.com
+              </span>
+              <span class="divider"></span>
+              <span id="total"></span>
+              <div class="space"></div>
+              <span class="saved flex" data-icon="check"><span>已保存到本机</span></span>
+              <button
+                class="iconBtn"
+                id="info"
+                aria-label="录制与隐私信息"
+                title="录制与隐私信息"
+                data-icon="info"
+              ></button>
+            </div>
+          </div>
+          <div class="tools flex">
+            <label class="search flex space" data-icon="search">
+              <input
+                type="search"
+                id="search"
+                placeholder="筛选名称或 URL"
+                aria-label="筛选名称或 URL"
+              >
+              <kbd>/</kbd>
+            </label>
+            <label class="filter flex" data-icon="down">
+              <select id="method" aria-label="请求方法">
+                <option value="">方法</option>
+                <option>GET</option>
+                <option>POST</option>
+                <option>PATCH</option>
+              </select>
+            </label>
+            <label class="filter flex" data-icon="down">
+              <select id="status" aria-label="请求状态">
+                <option value="">状态</option>
+                <option value="2">2xx</option>
+                <option value="3">3xx</option>
+                <option value="4">4xx</option>
+                <option value="5">5xx</option>
+                <option value="err">失败</option>
+              </select>
+            </label>
+          </div>
+          <div id="workspace">
+            <div id="list">
+              <div class="head">
+                <div class="check">
+                  <input id="all" type="checkbox" aria-label="全选本页" title="全选本页">
+                  <button
+                    id="choose"
+                    title="选择范围"
+                    aria-label="选择范围"
+                    aria-expanded="false"
+                    data-icon="down"
+                  ></button>
+                  <div id="choices" hidden>
+                    <button id="selectPage"></button>
+                    <button id="selectAll"></button>
+                    <button id="clear">清空选择</button>
+                  </div>
+                </div>
+                <div class="cells">
+                  <span>名称</span>
+                  <span>方法</span>
+                  <span>状态</span>
+                  <span class="dur">耗时</span>
+                  <span class="scale" title="本页请求的相对起始时间与耗时">
+                    <span>瀑布图</span>
+                    <small id="scale"></small>
+                  </span>
+                </div>
+              </div>
+              <div id="rows" aria-label="请求时间线"></div>
+            </div>
+            <aside id="detail" hidden aria-label="请求详情">
+              <div class="detailTop flex">
+                <button
+                  id="close"
+                  title="关闭详情 (Esc)"
+                  aria-label="关闭详情"
+                  data-icon="x"
+                ></button>
+                <input type="checkbox" id="detailCheck" aria-label="选择当前请求">
+                <span class="space ellipsis" id="detailName"></span>
+                <button
+                  id="prevReq"
+                  title="上一条 (↑)"
+                  aria-label="上一条请求"
+                  data-icon="up"
+                ></button>
+                <button
+                  id="nextReq"
+                  title="下一条 (↓)"
+                  aria-label="下一条请求"
+                  data-icon="down"
+                ></button>
+                <button
+                  id="expand"
+                  title="展开详情"
+                  aria-label="展开详情"
+                  data-icon="expand"
+                ></button>
+              </div>
+              <div class="flex" style="border-bottom: 1px solid var(--line); padding-right: 6px;">
+                <div id="tabs" class="flex" style="border: 0;">
+                  <button>常规</button>
+                  <button>载荷</button>
+                  <button>标头</button>
+                  <button>原文</button>
+                </div>
+                <button
+                  id="copy"
+                  class="iconBtn"
+                  aria-label="复制请求原文"
+                  title="复制请求原文"
+                  data-icon="copy"
+                ></button>
+              </div>
+              <div id="data" tabindex="0"></div>
+            </aside>
+          </div>
+          <nav class="flex" id="pager" aria-label="请求分页">
+            <span id="range"></span>
+            <select aria-label="每页条数" id="per">
+              <option value="12">12 条/页</option>
+              <option value="20">20 条/页</option>
+              <option value="50">50 条/页</option>
+            </select>
+            <div class="space"></div>
+            <div class="flex" id="numbers"></div>
+            <label class="flex jump">
+              <span>跳至</span>
+              <input
+                id="page"
+                inputmode="numeric"
+                aria-label="跳转页码"
+                title="输入页码，按回车跳转"
+              >
+              <span id="pages"></span>
+            </label>
+          </nav>
+          <footer class="flex" id="foot">
+            <div class="space">
+              <div class="flex">
+                <span id="count" aria-live="polite"></span>
+                <button id="bulk" class="link"></button>
+              </div>
+              <div id="limit" hidden></div>
+            </div>
+            <button id="cite" class="primary" data-icon="cite">引用到对话</button>
+          </footer>
+        </section>
+        <section class="view" id="chat" hidden>
+          <div class="top title flex">
+            <button class="iconBtn" aria-label="返回录制结果" id="return" data-icon="back"></button>
+            <h1>对话</h1>
+            <div class="space"></div>
+            <button class="border small" id="record" data-icon="activity">录制结果</button>
+          </div>
+          <div id="conversation">
+            <div id="welcome">
+              <svg class="mark"><use href="#sloth" /></svg>
+              <h2>想了解哪些请求？</h2>
+              <p id="context"></p>
+              <div id="prompts"></div>
+            </div>
+          </div>
+          <div id="recipient" class="flex"></div>
+          <div id="composer">
+            <div id="attachment" class="flex" hidden>
+              <button id="inspect" data-icon="cite">
+                <span id="label" class="ellipsis"></span>
+              </button>
+              <button
+                id="remove"
+                class="iconBtn"
+                title="移除引用"
+                aria-label="移除引用"
+                data-icon="x"
+              ></button>
+            </div>
+            <textarea id="draft" rows="2" placeholder="输入消息…" aria-label="对话草稿"></textarea>
+            <div class="flex small">
+              <button id="edit" data-icon="activity">选择请求</button>
+              <span class="space"></span>
+              <span class="muted">OpenAI / GPT-5</span>
+              <button
+                id="send"
+                class="primary iconBtn"
+                aria-label="模拟发送"
+                title="模拟发送，不访问网络"
+                data-icon="send"
+              ></button>
+            </div>
+          </div>
+        </section>
+        <div id="shade" hidden>
+          <section id="dialog" role="dialog" aria-modal="true" aria-labelledby="heading">
+            <header class="flex">
+              <h2 class="space" id="heading"></h2>
+              <button class="iconBtn" id="dismiss" data-icon="x" aria-label="关闭弹窗"></button>
+            </header>
+            <div id="body"></div>
+          </section>
+        </div>
+        <div id="notice" hidden role="status"></div>
+      </main>
+    </div>
+    <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const paths = {
+      moon: "M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z",
+      sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z",
+      reset: "M3 5v6h6M3.4 11a8.6 8.6 0 1 1 2.2 7",
+      back: "M20 12H4m7-7-7 7 7 7",
+      download: "M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4",
+      globe: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18Z",
+      check: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0m-13 0 2.8 2.8L16 9.5",
+      info: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5",
+      search: "M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15.5 15.5 21 21",
+      down: "m6 9 6 6 6-6",
+      up: "m6 15 6-6 6 6",
+      left: "m15 6-6 6 6 6",
+      right: "m9 6 6 6-6 6",
+      x: "M6 6l12 12M6 18 18 6",
+      braces:
+        "M9 3H8a2 2 0 0 0-2 2v4a3 3 0 0 1-3 3 3 3 0 0 1 3 3v4a2 2 0 0 0 2 2h1m6-18h1a2 2 0 0 1 2 2v4a3 3 0 0 0 3 3 3 3 0 0 0-3 3v4a2 2 0 0 1-2 2h-1",
+      cite: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 5h2v2l-2 2m5-4h2v2l-2 2",
+      copy: "M9 9h12v12H9zM15 6V3H3v12h3",
+      expand: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
+      shrink: "M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5",
+      activity: "M2 12h5l3-9 4 18 3-9h5",
+      send: "M12 20V4m-7 7 7-7 7 7",
+    };
+    function icon(name) {
+      const ns = "http://www.w3.org/2000/svg",
+        svg = document.createElementNS(ns, "svg"),
+        path = document.createElementNS(ns, "path");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("class", "icon");
+      svg.setAttribute("aria-hidden", "true");
+      path.setAttribute("d", paths[name]);
+      svg.append(path);
+      return svg;
+    }
+    document.querySelectorAll("[data-icon]").forEach((el) => el.prepend(icon(el.dataset.icon)));
+    function node(tag, text, cls) {
+      const el = document.createElement(tag);
+      if (text !== null) el.textContent = text;
+      if (cls) el.className = cls;
+      return el;
+    }
+    function button(text, fn, cls) {
+      const b = node("button", text, cls);
+      b.onclick = fn;
+      return b;
+    }
+    const origin = "https://github.com",
+      base = "/HScarb/sidesloth/pull/15/";
+    // 离线示例。每个条目均为一次请求，重复调用不合并。
+    const examples = [
+      ["diffstat", 0, 126],
+      ["review_requests", 12, 235],
+      ["assignees", 26, 102],
+      ["development", 54, 168],
+      ["labels", 82, 99],
+      ["projects", 140, 185],
+      ["milestone", 168, 64, 304],
+      ["participants", 195, 121],
+      ["graphql", 226, 268, 200, "POST"],
+      ["status_checks", 296, 183],
+      ["deployments", 332, 84, 403],
+      ["review_menu", 418, 142],
+      ["processing_indicator", 0, 105],
+      ["conversation_comments", 25, 210],
+      ["viewer-settings", 64, 98],
+      ["commits", 111, 138],
+      ["threads", 141, 170],
+      ["threads", 166, 199],
+      ["catch_up", 201, 89],
+      ["viewer", 240, 181],
+      ["stats", 250, 87, 502],
+      ["graphql", 277, 263, 200, "POST"],
+      ["merge_box", 346, 124],
+      ["notifications", 416, 157, 200, "PATCH"],
+      ["pull_request", 0, 144],
+      ["files", 12, 247],
+      ["checks", 66, 209],
+      ["annotations", 93, 111],
+      ["timeline", 142, 266],
+      ["reviews", 164, 131],
+      ["commits", 211, 173],
+      ["contributors", 241, 57, 304],
+      ["graphql", 279, 264, 200, "POST"],
+      ["branches", 347, 136],
+      ["permissions", 415, 79, 404],
+      ["reactions", 451, 158],
+    ];
+    const rows = Array.from({ length: 72 }, (_, i) => {
+      const [name, start, ms, status = 200, method = "GET"] = examples[i % examples.length];
+      const page = Math.floor(i / 12),
+        path = name === "graphql" ? "/_graphql" : base + (i % 36 < 8 ? "page_data/" : "") + name;
+      const query = ["threads", "conversation_comments", "files", "commits"].includes(name)
+        ? `page=${1 + Math.floor(i / 36) + (i % 36 === 17 ? 1 : 0)}&per_page=30`
+        : name === "status_checks"
+          ? `ref=main&pull=15`
+          : name === "pull_request"
+            ? "repo_id=1497998443"
+            : "";
+      const body =
+        method === "POST"
+          ? JSON.stringify({
+              operationName: "PullRequestTimeline",
+              variables: {
+                owner: "HScarb",
+                name: "sidesloth",
+                number: 15,
+                first: 20,
+                after: page ? "cursor_20" : null,
+              },
+            })
+          : method === "PATCH"
+            ? '{"subscribed":true}'
+            : undefined;
+      const requestHeaders = [
+        ["Accept", "application/json"],
+        ["X-Requested-With", "XMLHttpRequest"],
+      ];
+      if (body) requestHeaders.push(["Content-Type", "application/json"]);
+      const bytes = status === 304 ? 0 : 486 + (((i + 13) * 9457) % 7650);
+      const raw = {
+        origin,
+        phase: "operation",
+        method,
+        path,
+        at: page * 1060 + start,
+        status,
+        query,
+        body,
+        requestHeaders,
+        responseHeaders: [
+          ["Content-Type", "application/json; charset=utf-8"],
+          ["Content-Length", String(bytes)],
+        ],
+        metrics: { durationMs: ms + (i >= 36 ? (i % 7) * 11 : 0), declaredBytes: bytes },
+      };
+      return {
+        id: i + 1,
+        name: path.split("/").pop(),
+        raw,
+        url: origin + path + (query ? "?" + query : ""),
+        line: `R${i + 1} ${JSON.stringify(raw).replaceAll("<", "\\u003c")}`,
+      };
+    });
+    const selected = new Set();
+    let matches = rows,
+      visible = [],
+      page = 1,
+      per = 12,
+      current = null,
+      tab = 0,
+      expanded = false;
+    const pages = () => Math.max(1, Math.ceil(matches.length / per));
+    const selection = () => rows.filter((r) => selected.has(r.id));
+    const evidence = (items) => items.map((r) => r.line).join("\n");
+    const filtered = () => matches.length !== rows.length;
+    $("total").textContent = `${rows.length} 个请求`;
+    function filter() {
+      const q = $("search").value.toLowerCase().trim(),
+        method = $("method").value,
+        status = $("status").value;
+      for (const el of [$("method"), $("status")])
+        el.parentElement.classList.toggle("active", !!el.value);
+      matches = rows.filter(
+        ({ url, raw }) =>
+          url.toLowerCase().includes(q) &&
+          (!method || raw.method === method) &&
+          (!status ||
+            (status === "err" ? raw.status >= 400 : String(raw.status).startsWith(status))),
+      );
+      current = null;
+      expanded = false;
+      go(1);
+    }
+    $("search").oninput = filter;
+    $("method").onchange = $("status").onchange = filter;
+    function choose(items, on) {
+      for (const r of items) on ? selected.add(r.id) : selected.delete(r.id);
+      updateSelection();
+    }
+    function updateSelection() {
+      const n = selected.size,
+        here = visible.filter((r) => selected.has(r.id)).length;
+      $("all").checked = !!here && here === visible.length;
+      $("all").indeterminate = here > 0 && here < visible.length;
+      $("all").disabled = !visible.length;
+      for (const box of $("rows").querySelectorAll("input"))
+        box.checked = selected.has(Number(box.value));
+      $("selectPage").textContent = `全选本页（${visible.length}）`;
+      $("selectAll").textContent = `全选${filtered() ? "筛选结果" : "所有页"}（${matches.length}）`;
+      $("selectAll").disabled = $("selectPage").disabled = !matches.length;
+      $("clear").disabled = !n;
+      $("count").textContent = `已选 ${n} 条`;
+      $("bulk").textContent = n
+        ? "清空选择"
+        : `全选${filtered() ? "匹配的 " : " "}${matches.length} 条`;
+      $("bulk").disabled = !n && !matches.length;
+      const tooMany = n > 20 || evidence(selection()).length > 8192;
+      $("limit").hidden = !tooMany;
+      $("limit").textContent = n > 20 ? "每批最多 20 条" : "每批最多 8,192 字符";
+      $("detailCheck").checked = !!current && selected.has(current.id);
+      $("cite").disabled = !n && !matches.length;
+      $("cite").replaceChildren(
+        icon("cite"),
+        tooMany ? "分批引用" : !n && current ? "引用此请求" : "引用到对话",
+      );
+      $("cite").title = n
+        ? "将已选请求加入对话草稿"
+        : current
+          ? "将当前请求加入对话草稿"
+          : "选择录制的引用范围";
+    }
+    $("all").onchange = (e) => choose(visible, e.target.checked);
+    $("bulk").onclick = () => (selected.size ? choose(rows, false) : choose(matches, true));
+    $("selectPage").onclick = () => choose(visible, true);
+    $("selectAll").onclick = () => choose(matches, true);
+    $("clear").onclick = () => choose(rows, false);
+    function menu(open) {
+      $("choices").hidden = !open;
+      $("choose").setAttribute("aria-expanded", String(open));
+    }
+    $("choose").onclick = () => menu($("choices").hidden);
+    document.addEventListener("click", (e) => {
+      if (!$("choose").contains(e.target)) menu(false);
+    });
+    function buildRow(r, begin, span) {
+      const { method, status, query, at, metrics } = r.raw,
+        ms = metrics.durationMs;
+      const el = node("div", null, "row" + (status >= 400 ? " error" : ""));
+      el.id = "r" + r.id;
+      const label = node("label", null, "check"),
+        box = node("input", null);
+      box.type = "checkbox";
+      box.value = r.id;
+      box.setAttribute("aria-label", `选择 R${r.id} ${r.name}`);
+      box.onchange = () => choose([r], box.checked);
+      label.append(box);
+      const b = button("", () => openRow(r), "cells");
+      b.title = `R${r.id}  ${method} ${r.url}\n+${at} ms，耗时 ${ms} ms`;
+      const title = node("span", null, "name"),
+        text = node("span", r.name, "ellipsis");
+      if (query) text.append(node("span", "?" + query, "query"));
+      title.append(icon("braces"), text);
+      const graph = node("span", null, "water"),
+        bar = node("i", null);
+      bar.style.left = `${(100 * (at - begin)) / span}%`;
+      bar.style.width = `${(100 * ms) / span}%`;
+      graph.append(bar);
+      b.append(
+        title,
+        node("span", method, "method" + (method !== "GET" ? " post" : "")),
+        node("span", status, "status" + (status >= 300 && status < 400 ? " redirect" : "")),
+        node("span", ms + " ms", "dur"),
+        graph,
+      );
+      el.append(label, b);
+      return el;
+    }
+    function go(p, keepDetail = false) {
+      page = Math.max(1, Math.min(pages(), p));
+      const offset = (page - 1) * per;
+      visible = matches.slice(offset, offset + per);
+      if (current && !keepDetail) current = visible[0] || null;
+      const start = visible[0]?.raw.at || 0,
+        span =
+          Math.ceil(
+            Math.max(1, ...visible.map(({ raw }) => raw.at + raw.metrics.durationMs - start)) / 100,
+          ) * 100;
+      $("scale").textContent = span >= 1000 ? span / 1000 + " s" : span + " ms";
+      $("rows").style.setProperty("--per", per);
+      $("rows").replaceChildren(...visible.map((r) => buildRow(r, start, span)));
+      $("rows").scrollTop = 0;
+      if (!visible.length) {
+        const empty = node("div", "没有匹配的请求", "empty");
+        empty.append(
+          button(
+            "清除筛选",
+            () => {
+              $("search").value = $("method").value = $("status").value = "";
+              filter();
+            },
+            "link",
+          ),
+        );
+        $("rows").append(empty);
+      }
+      $("range").textContent = matches.length
+        ? `${offset + 1}–${offset + visible.length} / ${matches.length} 条`
+        : "0 条";
+      $("page").value = page;
+      $("page").disabled = pages() === 1;
+      $("pages").textContent = `/ ${pages()} 页`;
+      const nav = $("numbers");
+      nav.replaceChildren();
+      function arrow(d, label) {
+        const b = button("", () => go(page + d));
+        b.setAttribute("aria-label", label);
+        b.title = label;
+        b.append(icon(d < 0 ? "left" : "right"));
+        b.disabled = page + d < 1 || page + d > pages();
+        nav.append(b);
+      }
+      arrow(-1, "上一页");
+      for (let i = 1; i <= pages(); i++) {
+        if (pages() > 6 && i !== 1 && i !== pages() && Math.abs(page - i) > 1) {
+          if (i === 2 || i === pages() - 1) nav.append(node("span", "…"));
+          continue;
+        }
+        const b = button(i, () => go(i));
+        b.dataset.page = i;
+        b.setAttribute("aria-label", `第 ${i} 页`);
+        if (page === i) b.setAttribute("aria-current", "page");
+        nav.append(b);
+      }
+      arrow(1, "下一页");
+      renderDetail();
+    }
+    $("per").onchange = (e) => {
+      const idx = current ? matches.indexOf(current) : (page - 1) * per;
+      per = Number(e.target.value);
+      go(1 + Math.floor(idx / per), true);
+    };
+    $("page").onfocus = (e) => e.target.select();
+    function jump() {
+      const input = $("page"),
+        p = Number(input.value);
+      if (!Number.isInteger(p) || p < 1 || p > pages()) toast(`请输入 1 到 ${pages()} 之间的页码`);
+      else if (p !== page) go(p);
+      input.value = page;
+    }
+    $("page").onblur = jump;
+    $("page").onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        jump();
+        e.target.blur();
+      }
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        e.target.value = page;
+        e.target.blur();
+      }
+    };
+    function layout() {
+      const narrow = $("panel").clientWidth <= 450;
+      $("workspace").classList.toggle("split", !!current);
+      $("workspace").classList.toggle("full", !!current && (expanded || narrow));
+      $("expand").hidden = narrow;
+      $("expand").replaceChildren(icon(expanded ? "shrink" : "expand"));
+      $("expand").title = expanded ? "恢复分栏" : "展开详情";
+      $("expand").setAttribute("aria-label", $("expand").title);
+    }
+    new ResizeObserver(layout).observe($("panel"));
+    new ResizeObserver(() => {
+      $("list").style.setProperty(
+        "--scrollbar",
+        `${$("rows").offsetWidth - $("rows").clientWidth}px`,
+      );
+    }).observe($("rows"));
+    function openRow(r) {
+      current = r;
+      const p = Math.floor(matches.indexOf(r) / per) + 1;
+      if (page !== p) go(p, true);
+      else renderDetail();
+      $("r" + r.id).scrollIntoView({ block: "nearest" });
+      if ($("workspace").classList.contains("full")) $("close").focus();
+    }
+    function closeDetail() {
+      const id = current?.id;
+      current = null;
+      expanded = false;
+      renderDetail();
+      $("r" + id)
+        ?.querySelector("button")
+        .focus({ preventScroll: true });
+    }
+    function adjacent(d) {
+      const r = matches[matches.indexOf(current) + d];
+      if (r) openRow(r);
+    }
+    $("prevReq").onclick = () => adjacent(-1);
+    $("nextReq").onclick = () => adjacent(1);
+    $("close").onclick = closeDetail;
+    $("expand").onclick = () => {
+      expanded = !expanded;
+      layout();
+    };
+    Array.from($("tabs").children).forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          tab = i;
+          renderDetail();
+        }),
+    );
+    function fields(title, pairs) {
+      const group = node("details", null);
+      group.open = true;
+      group.append(node("summary", title));
+      const list = node("dl", null);
+      for (const [k, v] of pairs) list.append(node("dt", k), node("dd", v));
+      if (pairs.length) group.append(list);
+      else group.append(node("pre", "无", "muted"));
+      $("data").append(group);
+    }
+    function json(text) {
+      const pre = node("pre", null);
+      for (const token of text.split(/("(?:[^"\\]|\\.)*"\s*:?)/g))
+        pre.append(
+          node("span", token, token.endsWith(":") ? "key" : token.startsWith('"') ? "string" : ""),
+        );
+      $("data").append(pre);
+    }
+    function renderDetail() {
+      $("detail").hidden = !current;
+      layout();
+      updateSelection();
+      for (const r of visible) $("r" + r.id).classList.toggle("current", r === current);
+      if (!current) return;
+      const { raw, id, name, url } = current;
+      $("detailName").textContent = `R${id}  ${name}`;
+      $("detailName").title = url;
+      $("prevReq").disabled = matches[0] === current;
+      $("nextReq").disabled = matches.at(-1) === current;
+      Array.from($("tabs").children).forEach((b, i) =>
+        b.setAttribute("aria-pressed", String(i === tab)),
+      );
+      $("data").replaceChildren();
+      $("data").scrollTop = 0;
+      if (tab === 0) {
+        fields("常规信息", [
+          ["请求 URL", url],
+          ["请求方法", raw.method],
+          ["状态码", raw.status],
+          ["起始时间", `+${raw.at} ms`],
+          ["耗时", raw.metrics.durationMs + " ms"],
+          ["声明大小", raw.metrics.declaredBytes.toLocaleString() + " B"],
+        ]);
+      } else if (tab === 1) {
+        if (raw.query || !raw.body) fields("查询参数", [...new URLSearchParams(raw.query)]);
+        if (raw.body) {
+          $("data").append(node("summary", "请求体"));
+          json(JSON.stringify(JSON.parse(raw.body), null, 2));
+        } else fields("请求体", []);
+      } else if (tab === 2) {
+        fields("请求标头", raw.requestHeaders);
+        fields("响应标头", raw.responseHeaders);
+      } else json(JSON.stringify(raw, null, 2));
+    }
+    $("copy").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(current.line);
+        toast("已复制请求原文");
+      } catch {
+        toast("无法访问剪贴板，请在「原文」中手动复制");
+      }
+    };
+    let timer;
+    function toast(text) {
+      clearTimeout(timer);
+      $("notice").textContent = text;
+      $("notice").hidden = false;
+      timer = setTimeout(() => ($("notice").hidden = true), 2600);
+    }
+    let focusBefore;
+    function dialog(title, ...parts) {
+      if ($("shade").hidden) focusBefore = document.activeElement;
+      $("heading").textContent = title;
+      $("body").replaceChildren(...parts);
+      $("body").scrollTop = 0;
+      $("shade").hidden = false;
+      $("results").inert = $("chat").inert = $("review").inert = true;
+      $("dismiss").focus();
+    }
+    function dismiss() {
+      $("shade").hidden = true;
+      $("results").inert = $("chat").inert = $("review").inert = false;
+      focusBefore?.focus({ preventScroll: true });
+    }
+    $("dismiss").onclick = dismiss;
+    $("shade").onclick = (e) => {
+      if (e.target === $("shade")) dismiss();
+    };
+    const warning = "录制原文可能包含凭据或个人信息，请先检查。";
+    $("info").onclick = () =>
+      dialog(
+        "录制与隐私",
+        node("p", "起始来源：https://github.com"),
+        node(
+          "p",
+          "已停止录制，完整记录保存在本机。本次记录包含请求参数、请求体、标头和耗时，不包含响应正文。",
+        ),
+        node("p", "切换页面时，核验新页面期间可能漏掉初始化请求。"),
+        node("p", warning, "warn"),
+      );
+    $("export").onclick = () =>
+      dialog(
+        "导出整段录制？",
+        node("p", `导出全部 ${rows.length} 条请求，不受筛选或勾选影响。`),
+        node("p", warning, "warn"),
+        button(
+          "下载示例 JSON",
+          () => {
+            const url = URL.createObjectURL(
+              new Blob(
+                [
+                  JSON.stringify(
+                    { origin, rows: rows.map((r) => ({ format: 2, ...r.raw })) },
+                    null,
+                    2,
+                  ),
+                ],
+                { type: "application/json" },
+              ),
+            );
+            const a = node("a", "");
+            a.href = url;
+            a.download = "github.com-demo.json";
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            dismiss();
+          },
+          "primary",
+        ),
+      );
+    // 引用只改变草稿；在预览中按完整证据行计算上限，不截取原文。
+    let attachment = null;
+    function groups(items) {
+      const list = [];
+      let batch = [];
+      for (const r of items) {
+        if (batch.length === 20 || evidence([...batch, r]).length > 8192) {
+          list.push(batch);
+          batch = [];
+        }
+        batch.push(r);
+      }
+      if (batch.length) list.push(batch);
+      return list;
+    }
+    function cite(items) {
+      const batches = groups(items);
+      if (batches.length === 1) {
+        attach(items);
+        return;
+      }
+      const opts = [
+        node(
+          "p",
+          `${items.length} 条请求，分为 ${batches.length} 批。每次最多引用 20 条、8,192 字符。选择一批加入草稿，不会自动发送。`,
+        ),
+        ...batches.map((batch, i) => {
+          const b = button(
+            `第 ${i + 1} 批 · ${batch.length} 条`,
+            () => attach(batch),
+            "batch border",
+          );
+          b.append(
+            node("span", `R${batch[0].id} – R${batch.at(-1).id}`, "muted small"),
+            icon("right"),
+          );
+          return b;
+        }),
+      ];
+      if (!selected.size)
+        opts.push(button("仅关联本地录制，不附请求原文", () => attach([]), "batch link"));
+      dialog("引用到对话", ...opts);
+    }
+    $("cite").onclick = () => cite(selected.size ? selection() : current ? [current] : matches);
+    $("detailCheck").onchange = (e) => choose([current], e.target.checked);
+    function attach(items) {
+      const apply = () => {
+        if (!$("shade").hidden) dismiss();
+        attachment = items;
+        showChat();
+        $("draft").focus();
+      };
+      if (attachment?.length && evidence(attachment) !== evidence(items))
+        dialog(
+          "替换已有引用？",
+          node("p", `当前草稿已引用 ${attachment.length} 条请求。替换引用会保留已输入的文字。`),
+          button("替换引用", apply, "primary"),
+        );
+      else apply();
+    }
+    function showResults() {
+      $("chat").hidden = true;
+      $("results").hidden = false;
+      layout();
+      $("cite").focus();
+    }
+    function preview() {
+      if (!attachment?.length) {
+        showResults();
+        return;
+      }
+      const text = evidence(attachment);
+      dialog(
+        "引用原文",
+        node("p", `接收方：OpenAI / GPT-5（演示）`),
+        node("p", `${attachment.length} 条请求，${text.length.toLocaleString()} / 8,192 字符`),
+        node("p", warning, "warn"),
+        node("pre", text),
+        button(
+          "重新选择",
+          () => {
+            dismiss();
+            showResults();
+          },
+          "link",
+        ),
+      );
+    }
+    function showChat() {
+      $("results").hidden = true;
+      $("chat").hidden = false;
+      $("attachment").hidden = !attachment;
+      const n = attachment?.length || 0;
+      $("label").textContent = `github.com · ${n ? `${n} 条请求` : "本地录制"}`;
+      $("context").textContent = n
+        ? `已将 ${n} 条请求加入草稿，尚未发送。`
+        : "从录制中选择请求，加入对话草稿。";
+      $("recipient").replaceChildren();
+      if (n)
+        $("recipient").append(
+          node("span", "原文可能包含敏感信息。"),
+          button("查看将发给 OpenAI / GPT-5 的原文", preview, "link"),
+        );
+      else if (attachment)
+        $("recipient").append(node("span", "仅关联本地录制，不向模型发送请求原文。"));
+      $("prompts").replaceChildren(
+        ...(n ? ["帮我分析这些请求的用途", "找出可能导致失败的请求"] : []).map((q) =>
+          button(q, () => {
+            $("draft").value = q;
+            $("draft").focus();
+            updateSend();
+          }),
+        ),
+      );
+      updateSend();
+    }
+    function updateSend() {
+      $("send").disabled = !$("draft").value.trim();
+    }
+    $("draft").oninput = updateSend;
+    $("back").onclick = showChat;
+    $("return").onclick = $("record").onclick = $("edit").onclick = showResults;
+    $("inspect").onclick = preview;
+    $("remove").onclick = () => {
+      attachment = null;
+      showChat();
+    };
+    $("send").onclick = () => {
+      const n = attachment?.length || 0;
+      $("welcome").hidden = true;
+      $("conversation").append(
+        node("div", (n ? `github.com · ${n} 条请求\n` : "") + $("draft").value.trim(), "bubble"),
+        node("p", "模拟发送完成。交互稿未连接模型，也没有发送任何数据。", "small muted"),
+      );
+      $("draft").value = "";
+      attachment = null;
+      showChat();
+      $("conversation").scrollTop = $("conversation").scrollHeight;
+    };
+    for (const b of document.querySelectorAll("[data-width]"))
+      b.onclick = () => {
+        $("stage").style.setProperty("--width", b.dataset.width + "px");
+        for (const other of b.parentElement.children)
+          other.setAttribute("aria-pressed", String(other === b));
+      };
+    $("theme").onclick = () => {
+      const dark = document.documentElement.classList.toggle("dark");
+      $("theme").replaceChildren(icon(dark ? "sun" : "moon"));
+    };
+    $("reset").onclick = () => location.reload();
+    document.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (!$("shade").hidden) {
+        if (e.key === "Escape") dismiss();
+        return;
+      }
+      if ($("results").hidden) return;
+      if (e.key === "Escape" && !$("choices").hidden) {
+        menu(false);
+        $("choose").focus();
+        return;
+      }
+      if (e.target.matches("input:not([type=checkbox]),textarea,select")) return;
+      if (e.key === "/" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        $("search").focus();
+      }
+      if (!current) return;
+      if (e.key === "Escape") closeDetail();
+      if (["ArrowDown", "ArrowUp"].includes(e.key) && e.target !== $("data")) {
+        e.preventDefault();
+        adjacent(e.key === "ArrowDown" ? 1 : -1);
+      }
+    });
+    go(1);
+    </script>
+  </body>
+</html>
