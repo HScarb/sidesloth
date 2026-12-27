@@ -16,9 +16,11 @@ async function open(page: Page, helper: Page, triggerAction: (page: Page) => Pro
     document.documentElement.style.background = "#fff";
   });
   await page.bringToFront();
+  const fullWidth = await page.evaluate(() => innerWidth);
   await triggerAction(page);
   await expect.poll(() => panelValues(helper, "[data-access=granted]")).toHaveLength(1);
-  // The page narrows while the side panel slides in.
+  // The panel can render before its slide starts. Wait for the page to narrow before checking stability.
+  await page.waitForFunction((width) => innerWidth < width, fullWidth);
   await page.evaluate(async () => {
     for (let same = 0, width = 0; same < 20; same++) {
       if (innerWidth !== width) same = 0;
