@@ -1,12 +1,29 @@
-import { type Component, createSignal, onSettled, Show } from "solid-js";
+import { type Component, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { Chat } from "../../chat/chat";
 import type { RecordingDraft } from "../../chat/types";
-import { evidence, evidenceBatches, maxEvidenceRows } from "../../recording/share";
+import {
+  evidence,
+  evidenceBatches,
+  maxEvidenceRows,
+  networkBatches,
+  networkEvidence,
+  networkFields,
+  networkValue,
+} from "../../recording/share";
+import type { Field } from "../../recording/timeline";
 import { Icon } from "../Icon";
 import { msg } from "../i18n";
 import type { Result } from "./client";
+import type { NetworkSource } from "./Results";
 
-type Review = ReturnType<typeof evidenceBatches> & { replace?: boolean };
+type Source = Result | NetworkSource;
+type Review = ReturnType<typeof evidenceBatches> & { replace?: boolean; hidden?: number };
+
+function text(source: Source, indices: number[], fields: Field[]) {
+  return "network" in source
+    ? networkEvidence(source.rows, indices, fields)
+    : evidence(source.rows, indices, source.origin);
+}
 
 function replacesDraft(draft: RecordingDraft, id: string, indices: number[]) {
   if (!("id" in draft) || draft.id !== id) return true;
@@ -16,15 +33,33 @@ function replacesDraft(draft: RecordingDraft, id: string, indices: number[]) {
 }
 
 const Preview: Component<{
-  result: Result;
+  result: Source;
   label: string;
   review: Review;
+  indices: readonly number[];
+  busy: boolean;
   onClose: () => void;
-  onAdd: (indices: number[]) => void;
+  onAdd: (indices: number[], fields: Field[], preview: string) => void;
 }> = (props) => {
   const [page, setPage] = createSignal(0);
-  const total = () => props.review.batches.length;
-  const split = () => total() > 1 || props.review.oversized.length > 0;
+  const [fields, setFields] = createSignal<Field[]>([]);
+  const plan = createMemo(() =>
+    "network" in props.result && fields().length
+      ? networkBatches(props.result.rows, props.indices, fields())
+      : props.review,
+  );
+  const total = () => plan().batches.length;
+  const split = () => total() > 1 || plan().oversized.length > 0;
+  const choose = (field: Field, checked: boolean) => {
+    setFields((previous) =>
+      networkFields.filter((key) => (key === field ? checked : previous.includes(key))),
+    );
+    setPage(0);
+  };
+  const preview = createMemo(() => {
+    const indices = plan().batches[page()];
+    return indices && { indices, fields: fields(), value: text(props.result, indices, fields()) };
+  });
   let dialog!: HTMLDialogElement;
   onSettled(() => {
     dialog.showModal();
@@ -35,7 +70,10 @@ const Preview: Component<{
       ref={dialog}
       aria-label={msg("record_preview_text")}
       class="m-auto max-h-[90dvh] w-[min(36rem,94vw)] flex-col gap-3 rounded-xl border border-divider bg-surface p-3 text-xs text-ink wrap-anywhere shadow-xl backdrop:bg-black/25 open:flex"
-      onCancel={() => props.onClose()}
+      onCancel={(event) => {
+        if (props.busy) event.preventDefault();
+        else props.onClose();
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") event.stopPropagation();
       }}
@@ -48,14 +86,56 @@ const Preview: Component<{
           type="button"
           class="btn-ghost shrink-0"
           data-preview-close
+          disabled={props.busy}
           onClick={() => props.onClose()}
         >
           {msg(props.review.replace ? "cancel" : "options_close")}
         </button>
       </div>
-      <Show when={props.review.oversized.length}>
+      <Show when={"network" in props.result}>
+        <fieldset class="flex flex-wrap gap-x-3 gap-y-1" disabled={props.busy}>
+          <legend class="mb-1 text-muted">{msg("network_inspector_fields")}</legend>
+          <For each={networkFields}>
+            {(field) => {
+              const available = createMemo(() => {
+                const source = props.result;
+                return (
+                  "network" in source &&
+                  props.indices.some((i) => networkValue(source.rows[i], field) !== undefined)
+                );
+              });
+              return (
+                <label
+                  class="inline-flex items-center gap-1 has-disabled:text-muted"
+                  title={available() ? undefined : msg("network_inspector_unavailable")}
+                >
+                  <input
+                    type="checkbox"
+                    data-network-field={field}
+                    disabled={!available()}
+                    checked={fields().includes(field)}
+                    onChange={(event) => choose(field, event.currentTarget.checked)}
+                  />
+                  {msg(field === "metrics" ? "record_duration" : `record_${field}`)}
+                </label>
+              );
+            }}
+          </For>
+        </fieldset>
+        <Show when={props.review.hidden}>
+          <p role="alert" class="text-warn">
+            {msg("network_inspector_hidden", String(props.review.hidden))}
+          </p>
+        </Show>
+      </Show>
+      <Show when={plan().oversized.length}>
         <p role="alert" class="max-h-20 shrink-0 overflow-auto text-warn">
-          {msg("record_row_oversize", props.review.oversized.map((i) => `R${i + 1}`).join(", "))}
+          {msg(
+            "record_row_oversize",
+            plan()
+              .oversized.map((i) => `R${i + 1}`)
+              .join(", "),
+          )}
         </p>
       </Show>
       <Show when={split() && total()}>
@@ -67,7 +147,7 @@ const Preview: Component<{
             type="button"
             class="btn-ghost"
             data-batch-prev
-            disabled={!page()}
+            disabled={props.busy || !page()}
             onClick={() => setPage(page() - 1)}
           >
             {msg("record_previous")}
@@ -79,40 +159,50 @@ const Preview: Component<{
             type="button"
             class="btn-ghost"
             data-batch-next
-            disabled={page() + 1 >= total()}
+            disabled={props.busy || page() + 1 >= total()}
             onClick={() => setPage(page() + 1)}
           >
             {msg("record_next")}
           </button>
         </div>
       </Show>
-      <Show when={props.review.batches[page()]} keyed>
-        {(indices) => (
+      <Show when={preview()} keyed>
+        {(batch) => (
           <>
             <code
               class="min-h-20 overflow-auto rounded-lg bg-raised p-2 whitespace-pre-wrap"
               data-share-preview
             >
-              {evidence(props.result.rows, indices, props.result.origin)}
+              {batch.value}
             </code>
             <Show when={props.review.replace}>
-              <p role="alert">{msg("record_replace_confirm")}</p>
+              <p role="alert">
+                {msg(
+                  "network" in props.result
+                    ? "network_inspector_replace_confirm"
+                    : "record_replace_confirm",
+                )}
+              </p>
             </Show>
             <button
               type="button"
               class="btn-primary self-end"
+              data-preview-add
+              disabled={props.busy}
               data-confirm-replace={props.review.replace || undefined}
               data-share-batch={split() || undefined}
-              onClick={() => props.onAdd(indices)}
+              onClick={() => props.onAdd(batch.indices, batch.fields, batch.value)}
             >
               {msg(
                 props.review.replace
-                  ? "record_replace"
+                  ? "network" in props.result
+                    ? "network_inspector_replace"
+                    : "record_replace"
                   : split()
                     ? "record_cite_batch"
                     : "record_cite",
               )}{" "}
-              ({indices.length})
+              ({batch.indices.length})
             </button>
           </>
         )}
@@ -122,7 +212,7 @@ const Preview: Component<{
 };
 
 export const ShareFooter: Component<{
-  result: Result;
+  result: Source;
   chat: Chat;
   recipient: string;
   label: string;
@@ -134,7 +224,7 @@ export const ShareFooter: Component<{
 }> = (props) => {
   // Any change in the source, destination or selection invalidates an open review.
   const [state, setState] = createSignal(() => ({
-    id: props.result.savedId,
+    id: "network" in props.result ? undefined : props.result.savedId,
     recipient: props.recipient,
     draft: props.chat.state.recording,
     indices: props.selected.length
@@ -144,16 +234,29 @@ export const ShareFooter: Component<{
         : [props.current],
     review: null as Review | null,
     rejected: false,
+    pending: false,
   }));
+  const busy = () =>
+    state().pending || ("network" in props.result && props.result.network.refreshing);
   const open = (review: Review | null) => setState((s) => ({ ...s, review, rejected: false }));
-  const add = (indices: number[]) => {
+  const add = async (indices: number[], fields: Field[], preview: string) => {
+    if (busy()) return;
     const { id, recipient, draft, review } = state();
+    if ("network" in props.result) {
+      const request = { ...state(), pending: true, rejected: false };
+      setState(request);
+      const ok = await props.result.network
+        .onAdd(indices, fields, recipient, preview)
+        .catch(() => false);
+      // A destination or selection change has its own state and cannot receive a late rejection.
+      setState((s) => (s === request ? { ...s, pending: false, rejected: !ok, review: null } : s));
+      return;
+    }
     if (!id) return;
     if (draft && !review?.replace && replacesDraft(draft, id, indices)) {
       open({ batches: [indices], oversized: [], replace: true });
       return;
     }
-    const preview = evidence(props.result.rows, indices, props.result.origin);
     if (!props.chat.shareRecording({ id, recipient, indices }, preview)) {
       setState((s) => ({ ...s, review: null, rejected: true }));
       return;
@@ -163,11 +266,29 @@ export const ShareFooter: Component<{
   };
   // Compute the byte-heavy part only on explicit review or attachment, never on a checkbox change.
   const review = (preview: boolean) => {
-    const plan = evidenceBatches(props.result.rows, state().indices, props.result.origin);
+    const { indices, draft } = state();
+    const source = props.result;
+    const plan: Review =
+      "network" in source
+        ? networkBatches(source.rows, indices, [])
+        : evidenceBatches(source.rows, indices, source.origin);
+    if ("network" in source) {
+      const visible = new Set(props.matches);
+      plan.hidden = props.selected.filter((i) => !visible.has(i)).length;
+      plan.replace = !!draft;
+    }
     const first = plan.batches[0];
     const explicit = props.selected.length > 0 || props.current !== undefined;
-    if (explicit && !preview && first && plan.batches.length === 1 && !plan.oversized.length) {
-      add(first);
+    if (
+      explicit &&
+      !preview &&
+      !plan.replace &&
+      !plan.hidden &&
+      first &&
+      plan.batches.length === 1 &&
+      !plan.oversized.length
+    ) {
+      void add(first, [], text(source, first, []));
     } else open(plan);
   };
   const selectAll = () => {
@@ -214,7 +335,7 @@ export const ShareFooter: Component<{
           data-record-preview
           aria-label={`${msg("history_recording_preview")}: ${props.label}`}
           title={`${msg("history_recording_preview")}: ${props.label}`}
-          disabled={!state().indices.length}
+          disabled={busy() || !state().indices.length}
           onClick={() => review(true)}
         >
           <span class="truncate text-muted">{props.label}</span>
@@ -224,7 +345,7 @@ export const ShareFooter: Component<{
           type="button"
           class="btn-primary inline-flex shrink-0 items-center gap-1.5 text-[0.8125rem]"
           data-share-recording
-          disabled={!state().indices.length}
+          disabled={busy() || !state().indices.length}
           onClick={() => review(false)}
         >
           <Icon name="qa" size={16} />
@@ -242,6 +363,8 @@ export const ShareFooter: Component<{
             result={props.result}
             label={props.label}
             review={plan}
+            indices={state().indices}
+            busy={busy()}
             onClose={() => open(null)}
             onAdd={add}
           />

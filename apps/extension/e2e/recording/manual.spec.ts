@@ -60,6 +60,7 @@ async function recordAcrossPages(panel: Page, second: Page, site: Site, b: strin
   await page.goto(`${a}/start`);
   await page.bringToFront();
   await panel.locator("[data-record]").click();
+  await panel.locator("[data-record-new]").click();
   await panel.locator("[data-reload]").uncheck();
   await panel.locator("[data-record-start]").click();
   await record(a, 1);
@@ -171,6 +172,7 @@ test("first launch records and exports without a restart or a model", async () =
       await page.bringToFront();
       await panel.setViewportSize({ width: 320, height: 720 });
       await panel.locator("[data-record]").click();
+      await panel.locator("[data-record-new]").click();
       await expect(panel.locator("[data-record-start]")).toBeVisible();
       expect(
         await panel.evaluate(() => chrome.permissions.contains({ permissions: ["webRequest"] })),
@@ -220,6 +222,7 @@ test("first launch records and exports without a restart or a model", async () =
         }, page.url());
         await expect.poll(() => panelValues(panel, "[data-record]")).toHaveLength(1);
         await clickPanel(panel, "[data-record]");
+        await clickPanel(panel, "[data-record-new]");
         await expect.poll(() => panelValues(panel, "[data-record-start]")).toHaveLength(1);
       }
       await openNative();

@@ -780,7 +780,9 @@ export function createChat(deps: ChatDeps) {
         ...(held && to && { video: { ref: held.ref, recipient: to } }),
         id: destination,
         message,
-        ...(draft && ("id" in draft ? { share: draft.share } : { capture: draft.capture })),
+        ...(draft && "id" in draft && { share: draft.share }),
+        ...(draft && "capture" in draft && { capture: draft.capture }),
+        ...(draft && "network" in draft && { network: draft.network }),
       });
       // After "failed" the message may have been saved, and would need them.
       if (ids.length && !reply.ok && reply.reason !== "failed")
@@ -992,6 +994,7 @@ export function createChat(deps: ChatDeps) {
     recordingRecipient: recording.recordingRecipient,
     attachRecording: recording.attachRecording,
     shareRecording: recording.shareRecording,
+    shareNetwork: recording.shareNetwork,
     configureRecording: recording.configureRecording,
     removeRecording: recording.clear,
     expireRecording: recording.invalidate,

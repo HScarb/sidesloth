@@ -8,6 +8,8 @@ import {
   Show,
 } from "solid-js";
 import type { Chat } from "../../chat/chat";
+import type { NetworkRow, Snapshot } from "../../network/snapshot";
+import type { Field } from "../../recording/timeline";
 import { Icon } from "../Icon";
 import { msg } from "../i18n";
 import type { Result } from "./client";
@@ -121,6 +123,82 @@ const ResultHeader: Component<{ result: Result }> = (props) => {
 };
 
 type Props = { result: Result; chat?: Chat | undefined; onShared?: () => void };
+
+type NetworkProps = {
+  snapshot: Snapshot;
+  origin: string;
+  readAt: number;
+  chat: Chat;
+  refreshing: boolean;
+  onRefresh: (selected: boolean) => void;
+  onAdd: (
+    indices: number[],
+    fields: Field[],
+    recipient: string,
+    preview: string,
+  ) => Promise<boolean>;
+};
+
+export type NetworkSource = { rows: NetworkRow[]; origin: string; network: NetworkProps };
+
+const NetworkHeader: Component<{ source: NetworkProps; selected: boolean }> = (props) => (
+  <>
+    <div class="rec-origin flex items-center gap-2 px-3 pt-2 text-xs">
+      <strong class="min-w-0 truncate text-[0.8125rem]" title={props.source.origin}>
+        {props.source.origin}
+      </strong>
+      <span class="rec-count shrink-0 text-muted">
+        {msg("record_request_count", String(props.source.snapshot.rows.length))}
+      </span>
+      <button
+        type="button"
+        class="btn-secondary ml-auto inline-flex shrink-0 items-center gap-1.5 px-2 py-1"
+        aria-label={msg("network_refresh")}
+        title={msg("network_refresh")}
+        data-network-refresh
+        disabled={props.source.refreshing}
+        onClick={() => props.source.onRefresh(props.selected)}
+      >
+        <Icon name="refresh" size={15} />
+        <span>{msg("network_refresh")}</span>
+      </button>
+    </div>
+    <div class="mt-1 flex items-start gap-1 px-3 text-xs text-muted">
+      <span role="status">
+        {msg(
+          "network_inspector_read",
+          new Date(props.source.readAt).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        )}
+      </span>
+      <span class="ml-auto">{msg("network_inspector_temporary")}</span>
+      <details class="rec-info">
+        <summary
+          aria-label={msg("network_inspector_info")}
+          title={msg("network_inspector_info")}
+          class="cursor-pointer list-none rounded-full text-center"
+        >
+          i
+        </summary>
+        <div class="absolute inset-x-3 z-10 mt-1 max-h-[50dvh] overflow-auto rounded-lg border border-divider bg-surface p-3 shadow-lg">
+          <p>{msg("network_inspector_scope")}</p>
+          <p>{msg("network_inspector_expiry")}</p>
+          <p class="text-warn">{msg("network_inspector_privacy")}</p>
+        </div>
+      </details>
+    </div>
+    <Show when={props.source.snapshot.limited || props.source.snapshot.omitted}>
+      <p role="status" class="mt-1 px-3 text-xs text-warn">
+        <Show when={props.source.snapshot.limited}>
+          {msg("network_inspector_limited", String(props.source.snapshot.rows.length))}{" "}
+        </Show>
+        <Show when={props.source.snapshot.omitted}>{msg("network_inspector_omitted")}</Show>
+      </p>
+    </Show>
+  </>
+);
 
 // The manual panel can stay open while another window clears the archive.
 const Results: Component<Props> = (props) => {
@@ -252,17 +330,37 @@ const Pager: Component<{
 
 const emptyFilters = { search: "", method: "", status: "" };
 
-export const RecordingResults: Component<Props> = (props) => {
+export const RecordingResults: Component<Props> = (props) => <Inspector {...props} />;
+
+// A successful refresh replaces the snapshot and all selection, page and review state together.
+export const NetworkResults: Component<NetworkProps> = (props) => (
+  <Show when={props.snapshot} keyed>
+    {(snapshot) => (
+      <Inspector
+        result={{ rows: snapshot.rows, origin: props.origin, network: props }}
+        chat={props.chat}
+      />
+    )}
+  </Show>
+);
+
+const Inspector: Component<Omit<Props, "result"> & { result: Result | NetworkSource }> = (
+  props,
+) => {
   const rows = () => props.result.rows;
+  const recording = () => ("network" in props.result ? undefined : props.result);
+  const network = () => ("network" in props.result ? props.result.network : undefined);
   const target = createMemo(() =>
-    props.result.savedId && !props.result.detached ? props.chat?.recordingRecipient() : null,
+    network() || (recording()?.savedId && !recording()?.detached)
+      ? props.chat?.recordingRecipient()
+      : null,
   );
   const binding = createMemo(() => target()?.recipient);
   // Reopen the draft's exact selection. Never carry choices across a destination change.
   const [selection, setSelection] = createSignal(() => {
-    const id = props.result.savedId;
+    const id = recording()?.savedId;
     const recipient = binding();
-    const draft = props.chat?.state.recording;
+    const draft = id ? props.chat?.state.recording : undefined;
     const indices =
       recipient && draft && "id" in draft && draft.id === id && draft.label === target()?.label
         ? draft.indices
@@ -280,12 +378,14 @@ export const RecordingResults: Component<Props> = (props) => {
       return next;
     });
   const [filters, setFilters] = createSignal(emptyFilters);
-  const [size, setSize] = createSignal(20);
+  const [size, setSize] = createSignal<number>(() => (network() ? 12 : 20));
   const [page, setPage] = createSignal(1);
   const [current, setCurrent] = createSignal<number>();
   const [expanded, setExpanded] = createSignal(false);
   const split = () => current() !== undefined;
-  const origins = createMemo(() => rows().some((r) => r.origin !== undefined));
+  const origins = createMemo(() =>
+    rows().some((r) => r.origin !== undefined && (!network() || r.origin !== props.result.origin)),
+  );
   const methods = createMemo(() => {
     const counts = new Map([["", rows().length]]);
     for (const { method } of rows()) counts.set(method, (counts.get(method) ?? 0) + 1);
@@ -320,13 +420,16 @@ export const RecordingResults: Component<Props> = (props) => {
   const times = createMemo(() => {
     let from = Infinity,
       end = -Infinity;
+    let duration = false;
     for (const i of visible()) {
       const row = rows()[i];
-      if (!row) continue;
+      if (row?.metrics) duration = true;
+      if (row?.at === undefined) continue;
       from = Math.min(from, row.at);
       if (row.metrics) end = Math.max(end, row.at + row.metrics.durationMs);
     }
-    return Number.isFinite(end) ? { from, span: Math.max(1, Math.ceil(end - from)) } : null;
+    if (!duration) return null;
+    return { from, span: Number.isFinite(end) ? Math.max(1, Math.ceil(end - from)) : 0 };
   });
   let pageCheck: HTMLInputElement | undefined;
   createEffect(
@@ -376,16 +479,20 @@ export const RecordingResults: Component<Props> = (props) => {
   };
   return (
     <section
-      aria-label={msg("record_results")}
+      aria-label={msg(network() ? "network_title" : "record_results")}
       class="rec-results"
-      data-record-result={props.result.reason}
+      data-record-result={recording()?.reason}
+      data-network-results={network() ? true : undefined}
       onKeyDown={(e) => {
         if (e.isComposing || e.defaultPrevented || e.key !== "Escape" || !split()) return;
         e.stopPropagation();
         close();
       }}
     >
-      <ResultHeader result={props.result} />
+      <Show when={recording()}>{(result) => <ResultHeader result={result()} />}</Show>
+      <Show when={network()}>
+        {(source) => <NetworkHeader source={source()} selected={!!selected().length} />}
+      </Show>
       <Show when={rows().length} fallback={<p class="p-3 text-muted">{msg("record_empty")}</p>}>
         <div class="rec-filters">
           <label class="picker-search m-0 w-full">
@@ -460,7 +567,7 @@ export const RecordingResults: Component<Props> = (props) => {
                       <span class="text-end">{msg("record_duration")}</span>
                       <span class="rec-water flex justify-between gap-1">
                         <span class="truncate">{msg("record_waterfall")}</span>
-                        <span>{formatTime(t().span)}</span>
+                        <span>{t().span ? formatTime(t().span) : "—"}</span>
                       </span>
                     </>
                   )}
@@ -488,8 +595,23 @@ export const RecordingResults: Component<Props> = (props) => {
                       const end = path.endsWith("/") ? path.length - 1 : path.length;
                       return path.slice(path.lastIndexOf("/", end - 1) + 1, end) || "/";
                     };
-                    const title = () =>
-                      `R${i + 1} ${row().method} ${origin()}${row().path.slice(0, 256)} · +${row().at.toFixed(1)} ms`;
+                    const title = () => {
+                      const { method, path, at } = row();
+                      return `R${i + 1} ${method} ${origin()}${path.slice(0, 256)}${at === undefined ? "" : ` · +${at.toFixed(1)} ms`}`;
+                    };
+                    const step = () => {
+                      const r = row();
+                      return r.phase !== undefined &&
+                        (r.segment !== undefined || r.step !== undefined)
+                        ? operation(r)
+                        : undefined;
+                    };
+                    const bar = () => {
+                      const { at, metrics } = row();
+                      return at !== undefined && metrics
+                        ? { at, duration: metrics.durationMs }
+                        : null;
+                    };
                     const status = () => row().status;
                     return (
                       <div
@@ -535,13 +657,12 @@ export const RecordingResults: Component<Props> = (props) => {
                                   {origin()}
                                 </span>
                               </Show>
-                              <Show when={row().segment !== undefined || row().step !== undefined}>
-                                <span
-                                  class="block truncate text-xs text-muted"
-                                  title={operation(row())}
-                                >
-                                  {operation(row())}
-                                </span>
+                              <Show when={step()}>
+                                {(label) => (
+                                  <span class="block truncate text-xs text-muted" title={label()}>
+                                    {label()}
+                                  </span>
+                                )}
                               </Show>
                             </span>
                           </span>
@@ -562,12 +683,12 @@ export const RecordingResults: Component<Props> = (props) => {
                                   {row().metrics ? formatTime(row().metrics?.durationMs ?? 0) : "—"}
                                 </span>
                                 <span class="rec-water" data-waterfall>
-                                  <Show when={row().metrics}>
+                                  <Show when={bar()}>
                                     {(m) => (
                                       <i
                                         style={{
-                                          left: `${(100 * (row().at - t().from)) / t().span}%`,
-                                          width: `${(100 * m().durationMs) / t().span}%`,
+                                          left: `${(100 * (m().at - t().from)) / t().span}%`,
+                                          width: `${(100 * m().duration) / t().span}%`,
                                         }}
                                       />
                                     )}

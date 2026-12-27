@@ -25,9 +25,22 @@ export function pendingConsent(chat: Chat) {
   );
 }
 
-export const RecordingChip: Component<{ chat: Chat; review: (id: string) => void }> = (props) => {
-  const preview = (draft: RecordingDraft) => "id" in draft && draft.preview;
+export const RecordingChip: Component<{
+  chat: Chat;
+  review: (id: string) => void;
+  reselect: () => void;
+  live: boolean;
+}> = (props) => {
+  const preview = (draft: RecordingDraft) => "preview" in draft && draft.preview;
   const title = (draft: RecordingDraft) => {
+    if ("network" in draft) {
+      if (!draft.label || !draft.indices) return msg("network_expired");
+      return msg(
+        "network_draft",
+        draft.indices.map((index) => `R${index + 1}`).join(", "),
+        draft.label,
+      );
+    }
     if ("id" in draft) {
       if (!draft.indices || !draft.label) return msg("record_review");
       return msg(
@@ -52,23 +65,24 @@ export const RecordingChip: Component<{ chat: Chat; review: (id: string) => void
           data-record-draft
           class={[
             "flex max-h-[20dvh] items-start gap-1 overflow-auto rounded-lg p-1 text-xs wrap-anywhere",
-            "id" in draft() ? "bg-citation text-on-citation" : "bg-raised",
+            "origin" in draft() ? "bg-raised" : "bg-citation text-on-citation",
           ]}
         >
           <div class="min-w-0 flex-1 p-1">
             <p>{title(draft())}</p>
-            <Show when={"id" in draft()}>
+            <Show when={!("origin" in draft())}>
               <button
                 type="button"
                 data-record-review
                 class="text-link underline"
-                disabled={props.chat.state.sending}
+                disabled={props.chat.state.sending || (props.live && "network" in draft())}
                 onClick={() => {
                   const value = draft();
                   if ("id" in value) props.review(value.id);
+                  if ("network" in value) props.reselect();
                 }}
               >
-                {msg("record_preview")}
+                {msg("network" in draft() ? "network_reselect" : "record_preview")}
               </button>
               <Show when={preview(draft())}>
                 {(text) => (

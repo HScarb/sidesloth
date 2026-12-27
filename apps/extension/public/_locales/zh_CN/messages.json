@@ -1,4 +1,35 @@
 {
+  "network_inspector_read": {
+    "message": "本次读取 $TIME$",
+    "placeholders": { "time": { "content": "$1" } }
+  },
+  "network_inspector_temporary": { "message": "临时 · 未保存" },
+  "network_inspector_info": { "message": "Network 快照说明" },
+  "network_inspector_scope": {
+    "message": "此标签页日志中的 HTTP(S) 请求可能来自之前的页面、子框架或其他网站。仅显示本机过滤后的数据，不含响应正文。"
+  },
+  "network_inspector_expiry": {
+    "message": "清空 F12 日志不会删除这份快照。关闭开发者工具或切换文档会使未发送的引用失效。"
+  },
+  "network_inspector_privacy": { "message": "过滤后仍可能有私人信息。复制或引用前请核对内容。" },
+  "network_inspector_copy": { "message": "复制过滤后的请求原文，可能仍含私人信息" },
+  "network_inspector_limited": {
+    "message": "仅显示本次保留的 $COUNT$ 条。",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "network_inspector_omitted": { "message": "部分请求或字段已过滤或省略。" },
+  "network_inspector_unavailable": { "message": "日志未提供或已过滤" },
+  "network_inspector_fields": {
+    "message": "默认仅引用过滤后的来源、方法、路径和状态。可勾选额外字段，灰色项不可用。"
+  },
+  "network_inspector_hidden": {
+    "message": "已选请求中有 $COUNT$ 条被当前筛选隐藏，请核对引用范围。",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "network_inspector_replace_confirm": {
+    "message": "替换草稿中已有的请求引用或录制设置？已输入的文字会保留。"
+  },
+  "network_inspector_replace": { "message": "确认替换" },
   "app_name": { "message": "sidesloth" },
   "md_reader_title": {
     "message": "提取为 Markdown"
@@ -367,6 +398,39 @@
   "history_recording_unlinked": { "message": "未关联动作" },
   "history_recording_preview": { "message": "请求原文预览，接收方" },
   "history_recording_rejected": { "message": "无法加入草稿，请检查草稿和所选模型后重试。" },
+  "network_menu": { "message": "录制或引用 API 请求" },
+  "network_new_hint": { "message": "从现在开始，由你或 Agent 操作" },
+  "network_open": { "message": "引用 DevTools Network" },
+  "network_hint": { "message": "在本机查看此标签页的已有日志" },
+  "network_title": { "message": "DevTools Network" },
+  "network_read": { "message": "读取一次" },
+  "network_notice": {
+    "message": "浏览器会把此标签页现有的整份 Network 日志交给扩展在本机筛选。日志可能包含其他网站、内嵌页面、刷新前的请求和私人信息。点击发送前，不会交给模型。"
+  },
+  "network_snapshot": {
+    "message": "清空 Network 不会删除这份副本。关闭 F12 后，未发送的引用会失效。"
+  },
+  "network_offline": {
+    "message": "在此标签页打开 F12 → Network，再重新检测。打开前的请求可能未记录。"
+  },
+  "network_unsupported": { "message": "此浏览器不支持读取 DevTools Network。" },
+  "network_permission": { "message": "请允许扩展访问此标签页的网站，再重新检测。" },
+  "network_unavailable": { "message": "此页面无法读取 Network，请在普通窗口中打开网页。" },
+  "network_changed": { "message": "页面或开发者工具连接已变化，请重新核对目标。" },
+  "network_failed": { "message": "无法读取 Network 日志，请重试。" },
+  "network_retry": { "message": "重新检测" },
+  "network_manual": { "message": "改用 API 录制" },
+  "network_reading": { "message": "正在读取 Network 日志…" },
+  "network_empty": { "message": "还没有 HTTP 请求。在网页上操作后，刷新列表即可查看。" },
+  "network_omitted": { "message": "日志中没有可显示的 HTTP 请求，部分条目已略过。" },
+  "network_refresh": { "message": "刷新列表" },
+  "network_reset": { "message": "刷新会清除当前勾选，不影响已加入草稿的请求。" },
+  "network_reselect": { "message": "重新选择" },
+  "network_draft": {
+    "message": "Network · 临时 · $ROWS$ → $MODEL$。清空 Network 不会移除这批引用。",
+    "placeholders": { "rows": { "content": "$1" }, "model": { "content": "$2" } }
+  },
+  "network_expired": { "message": "Network 引用已失效。问题已保留，请重新选择或移除引用。" },
   "record_open": { "message": "录制 API 请求" },
   "record_stop": { "message": "停止录制" },
   "record_save_failed": { "message": "录制未能保存到本机。关闭前请先下载 JSON。" },

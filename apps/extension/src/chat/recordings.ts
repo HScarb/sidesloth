@@ -7,6 +7,7 @@ import { recipient } from "../recording/share";
 import type { ChatDeps, RecordingDraft } from "./types";
 
 type Draft =
+  | { network: string; recipient: string; release: () => void }
   | { id: string; share?: Share }
   | {
       origin: string;
@@ -34,11 +35,37 @@ export function createRecordingDraft(
   }
   function clear() {
     if (!draft) return;
-    if ("capture" in draft) draft.release();
+    const old = draft;
     draft = undefined;
+    if ("release" in old) old.release();
     show();
   }
+  function shareNetwork(
+    network: string,
+    recipient: string,
+    indices: number[],
+    preview: string,
+    release: () => void,
+  ) {
+    const target = recordingRecipient();
+    if (
+      busy() ||
+      !target ||
+      target.recipient !== recipient ||
+      !network ||
+      !indices.length ||
+      !preview
+    )
+      return false;
+    clear();
+    draft = { network, recipient, release };
+    include(false);
+    show({ network: true, label: target.label, indices, preview });
+    return true;
+  }
   function attachRecording(id: string) {
+    // Stopping a manual recording still archives it, but cannot replace a chosen batch.
+    if (draft && "network" in draft) return;
     clear();
     draft = { id };
     include(false);
@@ -87,8 +114,16 @@ export function createRecordingDraft(
     return true;
   }
   function invalidate(token?: string) {
-    if (!draft || (token !== undefined && (!("capture" in draft) || draft.capture.token !== token)))
+    if (!draft) return;
+    if ("network" in draft) {
+      if (!draft.network || (token !== undefined && token !== draft.network)) return;
+      const { release } = draft;
+      draft = { network: "", recipient: "", release: () => {} };
+      release();
+      show({ network: true });
       return;
+    }
+    if (token !== undefined && (!("capture" in draft) || draft.capture.token !== token)) return;
     if ("id" in draft) return attachRecording(draft.id);
     const { origin, tabId, capture } = draft;
     draft.release();
@@ -98,7 +133,9 @@ export function createRecordingDraft(
   createEffect(
     () => recordingRecipient()?.recipient,
     (current) => {
-      const to = draft && ("id" in draft ? draft.share : draft.capture)?.recipient;
+      const to =
+        draft &&
+        ("id" in draft ? draft.share : "capture" in draft ? draft.capture : draft)?.recipient;
       if (to && current !== to) invalidate();
     },
   );
@@ -106,6 +143,7 @@ export function createRecordingDraft(
     if (draft !== sent) return false;
     if (!sent) return true;
     const to = recordingRecipient()?.recipient;
+    if ("network" in sent) return !!sent.network && sent.recipient === to;
     if ("id" in sent) return !!sent.share && sent.share.recipient === to;
     return (
       !sent.expired &&
@@ -119,6 +157,7 @@ export function createRecordingDraft(
     recordingRecipient,
     attachRecording,
     shareRecording,
+    shareNetwork,
     configureRecording,
     current: () => draft,
     valid,

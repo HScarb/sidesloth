@@ -45,8 +45,12 @@ const RecordingPanel: Component<{
   const [fields, setFields] = createSignal<readonly Field[]>(() => previous() ?? standard);
   const [editing, setEditing] = createSignal<readonly Field[] | null>(null);
   let panel!: HTMLElement;
+  const replaces = () => agent() && !approval() && props.chat.state.recording;
+  const [replacement, approve] = createSignal<typeof props.chat.state.recording>();
   const blocked = () =>
-    (agent() && !destination()) || fields().length <= (previous()?.length ?? -1);
+    (agent() && !destination()) ||
+    (replaces() && replacement() !== replaces()) ||
+    fields().length <= (previous()?.length ?? -1);
   const startText = () => {
     if (previous()) return msg("record_add_fields");
     if (approval()) return msg(reload() ? "record_refresh_continue" : "record_continue");
@@ -230,6 +234,21 @@ const RecordingPanel: Component<{
                           )}
                         </Show>
                         <p class="text-xs text-muted">{msg("record_background")}</p>
+                      </Show>
+                      <Show when={replaces()} keyed>
+                        {(draft) => (
+                          <label class="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              data-record-replace
+                              checked={replacement() === draft}
+                              onChange={(event) =>
+                                approve(event.currentTarget.checked ? draft : undefined)
+                              }
+                            />
+                            {msg("record_replace_confirm")}
+                          </label>
+                        )}
                       </Show>
                       <button
                         type="button"

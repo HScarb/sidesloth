@@ -71,7 +71,7 @@
   background: var(--color-action);
 }
 .rec-results select,
-.rec-results [data-record-export] {
+.rec-results :is([data-record-export], [data-network-refresh]) {
   border: 1px solid var(--color-divider);
   border-radius: 7px;
   min-height: 28px;
@@ -81,7 +81,7 @@
   font-weight: 500;
   cursor: pointer;
 }
-.rec-results [data-record-export] svg {
+.rec-results :is([data-record-export], [data-network-refresh]) svg {
   color: var(--rec-blue);
 }
 .rec-results select {
@@ -91,7 +91,7 @@
   text-overflow: ellipsis;
 }
 .rec-results select:where(:hover),
-.rec-results [data-record-export]:hover {
+.rec-results :is([data-record-export], [data-network-refresh]):hover {
   border-color: var(--color-action-border);
   background: var(--color-hover);
 }
@@ -358,7 +358,7 @@
   }
 }
 @container recording (max-width: 21rem) {
-  [data-record-export] span,
+  :is([data-record-export], [data-network-refresh]) span,
   .rec-name::before,
   .rec-status::before {
     display: none;

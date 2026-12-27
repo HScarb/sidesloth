@@ -38,6 +38,7 @@ import { VideoContext } from "./VideoContext";
 const ACCEPT =
   "image/png,image/jpeg,image/webp,image/gif,application/pdf,text/*,.md,.csv,.tsv,.json,.jsonl,.xml,.yaml,.yml,.toml,.log,.sql,.ts,.tsx,.py,.go,.rs,.java";
 const HistoryView = lazy(() => import("./HistoryView"));
+const NetworkPanel = lazy(() => import("./recording/NetworkPanel"));
 const RecordingPanel = lazy(() => import("./recording/RecordingPanel"));
 const DocumentReader = lazy(() => import("./documents/Reader"));
 type Fallback = Exclude<CitationOutcome, "shown">;
@@ -54,16 +55,45 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
   let historyButton!: HTMLButtonElement;
   let plus!: HTMLButtonElement;
   let recordButton!: HTMLButtonElement;
+  let sources: MenuControls | undefined;
+  const [network, showNetwork] = createSignal(false);
+  const resetMenus = () => {
+    setPage(false);
+    setPicker(null);
+  };
   const recording = createRecording(() => props.chat);
   const isRecording = createMemo(() => !!recording.live());
-  const recordLabel = () => msg(isRecording() ? "record_stop" : "record_open");
+  const recordLabel = () => msg(isRecording() ? "record_stop" : "network_menu");
+  const RecordIcon: Component = () => (
+    <>
+      {" "}
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24">
+        <path
+          d="m6 5-5 7 5 7m12-14 5 7-5 7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <rect x="8" y="8" width="8" height="8" rx={isRecording() ? 1 : 4} fill="currentColor" />
+      </svg>
+      <span
+        aria-hidden="true"
+        class="pointer-events-none absolute bottom-full left-0 z-10 hidden rounded-md bg-action px-2 py-1 text-xs whitespace-nowrap text-on-action group-hover:block group-focus-visible:block"
+      >
+        {recordLabel()}
+      </span>
+    </>
+  );
   createEffect(isRecording, (live) => {
     if (live) recordButton.focus();
   });
   const closeRecording = () => {
     recording.close();
+    showNetwork(false);
     onSettled(() => {
-      recordButton.focus();
+      sources?.focus();
     });
   };
   let fileInput!: HTMLInputElement;
@@ -226,6 +256,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     state().addingFiles ||
     state().capturing ||
     !!state().recording ||
+    network() ||
     !!recording.panel();
   const hasMaterials = () => state().refs.length || state().excerpts.length || state().files.length;
   const enterVideo = (park: boolean) => {
@@ -503,7 +534,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
         setPage(false);
     };
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || recording.panel() || reading()) return;
+      if (event.key !== "Escape" || recording.panel() || network() || reading()) return;
       request++;
       setDocumentError(undefined);
       if (viewing()) {
@@ -528,7 +559,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
     <div class="relative h-dvh overflow-hidden text-sm leading-[1.65]">
       <div
         class="flex h-full min-h-0 flex-col"
-        inert={history() || !!viewing() || !!recording.panel() || !!reading()}
+        inert={history() || !!viewing() || !!recording.panel() || network() || !!reading()}
       >
         <Show when={recording.live()}>
           {(live) => (
@@ -770,7 +801,12 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                 />
               )}
             </Show>
-            <RecordingChip chat={props.chat} review={showHistory} />
+            <RecordingChip
+              chat={props.chat}
+              review={showHistory}
+              reselect={() => showNetwork(true)}
+              live={isRecording()}
+            />
             <Show when={state().video}>
               {(video) => (
                 <VideoContext
@@ -876,50 +912,73 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
                     event.currentTarget.value = "";
                   }}
                 />
-                <button
-                  ref={recordButton}
-                  type="button"
-                  data-record
-                  class={[
-                    "group relative icon-btn size-8 rounded-full",
-                    { "text-error": isRecording() },
-                  ]}
-                  aria-label={recordLabel()}
-                  aria-expanded={recording.panel() ? "true" : "false"}
-                  title={recordLabel()}
-                  disabled={(state().capturing || state().sending) && !isRecording()}
-                  onClick={() => {
-                    if (isRecording()) return recording.stop();
-                    setPage(false);
-                    setPicker(null);
-                    void recording.open();
-                  }}
+                <Show
+                  when={isRecording()}
+                  fallback={
+                    <Popup
+                      kind="record"
+                      label={recordLabel()}
+                      buttonLabel={recordLabel()}
+                      title={recordLabel()}
+                      controls={(controls) => {
+                        sources = controls;
+                      }}
+                      onOpen={resetMenus}
+                      disabled={state().capturing || state().sending || !!recording.panel()}
+                      trigger={<RecordIcon />}
+                      content={(close) => (
+                        <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            tabindex={-1}
+                            data-record-new
+                            class="menu-item gap-3 py-2"
+                            onClick={() => {
+                              close(false);
+                              void recording.open();
+                            }}
+                          >
+                            <Icon name="probe" size={18} />
+                            <span class="grid gap-1">
+                              {msg("record_open")}
+                              <span class="text-xs text-muted">{msg("network_new_hint")}</span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            tabindex={-1}
+                            data-network-open
+                            class="menu-item gap-3 py-2"
+                            onClick={() => {
+                              close(false);
+                              showNetwork(true);
+                            }}
+                          >
+                            <Icon name="list" size={18} />
+                            <span class="grid gap-1">
+                              {msg("network_open")}
+                              <span class="text-xs text-muted">{msg("network_hint")}</span>
+                            </span>
+                          </button>
+                        </>
+                      )}
+                    />
+                  }
                 >
-                  <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24">
-                    <path
-                      d="m6 5-5 7 5 7m12-14 5 7-5 7"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.7"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                    <rect
-                      x="8"
-                      y="8"
-                      width="8"
-                      height="8"
-                      rx={isRecording() ? 1 : 4}
-                      fill="currentColor"
-                    />
-                  </svg>
-                  <span
-                    aria-hidden="true"
-                    class="pointer-events-none absolute bottom-full left-0 z-10 hidden rounded-md bg-action px-2 py-1 text-xs whitespace-nowrap text-on-action group-hover:block group-focus-visible:block"
+                  <button
+                    type="button"
+                    ref={recordButton}
+                    data-record
+                    class="group relative icon-btn size-8 rounded-full text-error"
+                    aria-label={recordLabel()}
+                    title={recordLabel()}
+                    onClick={recording.stop}
                   >
-                    {recordLabel()}
-                  </span>
-                </button>
+                    <RecordIcon />
+                  </button>
+                </Show>
                 <ModeMenu
                   mode={mode()}
                   agentLocked={unsupported()}
@@ -1028,6 +1087,18 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
           </Switch>
         </div>
       </div>
+      <Show when={network()}>
+        <Loading>
+          <NetworkPanel
+            chat={props.chat}
+            onClose={closeRecording}
+            onManual={() => {
+              showNetwork(false);
+              void recording.open();
+            }}
+          />
+        </Loading>
+      </Show>
       <Show when={recording.panel()}>
         {(panel) => (
           <Loading>

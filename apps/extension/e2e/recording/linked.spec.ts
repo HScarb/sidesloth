@@ -130,6 +130,7 @@ test("inspect across widths, jump pages and review the selected batch from the d
   await page.goto(`${site.origin}/catalog`);
   await page.bringToFront();
   await panel.locator("[data-record]").click();
+  await panel.locator("[data-record-new]").click();
   await panel.locator("[data-reload]").uncheck();
   await panel.locator("[data-record-start]").click();
   await expect(panel.locator("[data-record-live]")).toBeVisible();
@@ -202,6 +203,7 @@ test("manual history exports the raw request and sends only its exact preview, o
   await page.goto(`${site.origin}/catalog`);
   await page.bringToFront();
   await panel.locator("[data-record]").click();
+  await panel.locator("[data-record-new]").click();
   await panel.locator("[data-preset=detailed]").click();
   await panel.locator("[data-reload]").uncheck();
   await panel.locator("[data-record-start]").click();
@@ -557,6 +559,7 @@ test("a preconfigured recording waits for send and cannot restart after worker t
   await panel.locator("[data-mode-menu]").click();
   await panel.locator("[data-mode=agent]").click();
   await panel.locator("[data-record]").click();
+  await panel.locator("[data-record-new]").click();
   await panel.locator("[data-record-agent]").click();
   await panel.locator("[data-record-start]").click();
   await expect(panel.locator("[data-record-draft]")).toBeVisible();
