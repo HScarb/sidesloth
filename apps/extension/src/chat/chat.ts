@@ -19,10 +19,11 @@ import {
 import { createEffect, createStore, onSettled } from "solid-js";
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
+import type { MarkdownDocument } from "../markdown/document";
 import { MAX_PAGES } from "../platform/chat-schema";
 import { EXCERPT_CHARS, MAX_EXCERPTS } from "../platform/excerpt-limits";
 import { openSetup } from "../platform/open-options";
-import { site } from "../platform/page-access";
+import { matchesPage, site } from "../platform/page-access";
 import {
   type CaptureRequest,
   type Command,
@@ -141,6 +142,10 @@ export function createChat(deps: ChatDeps) {
   let detach: (() => void) | undefined;
   let sending = false;
   let includePage = true;
+  let pageChoice = 0;
+  let restorePage = false;
+  // Bind opened versions to this selection without retaining their contents.
+  let documents = new WeakSet<MarkdownDocument>();
   let refs: AgentTab[] = [];
   let receivedAt = 0;
   let excerpts: Excerpt[] = [];
@@ -160,8 +165,51 @@ export function createChat(deps: ChatDeps) {
 
   function setIncludePage(include: boolean) {
     if (include && refs.length >= MAX_PAGES) return;
+    pageChoice++;
+    restorePage = false;
     includePage = include;
     update({ includePage });
+  }
+
+  async function loadMarkdown(key: string): Promise<MarkdownDocument | null> {
+    const { signal } = selection;
+    if (!id || signal.aborted) return null;
+    try {
+      const [blob, { loadDocument }] = await Promise.all([
+        deps.store.file(key, { conversationId: id, kind: "markdown" }),
+        import("../markdown/document"),
+      ]);
+      if (signal.aborted) return null;
+      const file = await loadDocument(blob, key);
+      if (!file || signal.aborted) return null;
+      documents.add(file);
+      return file;
+    } catch {
+      return null;
+    }
+  }
+
+  async function attachMarkdown(file: MarkdownDocument) {
+    const { signal } = selection;
+    if (sending || signal.aborted || !documents.has(file)) return false;
+    const { id: markdownId, name } = file.ref;
+    const attached = () => files.list().some((item) => item.markdownId === markdownId);
+    if (attached()) return true;
+    const choice = pageChoice;
+    await files.add([
+      {
+        name,
+        markdownId,
+        prepare: async (room) =>
+          (await import("./prepare-file")).prepareFile(new File([file.markdown], name), room),
+      },
+    ]);
+    if (signal.aborted || !attached()) return false;
+    if (choice === pageChoice && includePage) {
+      setIncludePage(false);
+      restorePage = true;
+    }
+    return true;
   }
 
   function setRefs(next: AgentTab[]) {
@@ -309,6 +357,8 @@ export function createChat(deps: ChatDeps) {
     limit = PAGE_SIZE;
     sending = false;
     includePage = true;
+    restorePage = false;
+    documents = new WeakSet();
     refs = [];
     excerpts = [];
     capture.stop();
@@ -497,8 +547,144 @@ export function createChat(deps: ChatDeps) {
     }
   }
 
+  // Lock before requesting permissions so two clicks cannot race the same draft or conversation.
+  async function withSend(action: () => Promise<boolean>) {
+    const { signal } = selection;
+    if (sending || signal.aborted) return false;
+    sending = true;
+    update({ sending, error: null });
+    try {
+      return await action();
+    } catch {
+      if (!signal.aborted) update({ error: "not-sent" });
+      return false;
+    } finally {
+      if (!signal.aborted) {
+        sending = false;
+        update({ sending });
+      }
+    }
+  }
+
+  function accepted(reply: Reply, destination: string) {
+    if (!reply.ok) {
+      update({ error: reply.reason === "failed" ? "not-sent" : reply.reason });
+      return false;
+    }
+    if (!id) {
+      id = destination;
+      update({ conversationId: id });
+      void remember();
+    }
+    return true;
+  }
+
+  // A document task shares the send lock and conversation, never the composer's payload or cleanup.
+  async function sendMarkdown(
+    task:
+      | { kind: "extract" }
+      | {
+          kind: "supplement" | "digest";
+          file: MarkdownDocument;
+          recipient: string;
+          sections?: string[];
+        },
+  ) {
+    const { signal } = selection;
+    if (signal.aborted || detach) return false;
+    const { kind } = task;
+    const original = id;
+    const target = kind === "digest" ? null : deps.page.current();
+    const source = target?.url
+      ? { tabId: target.tabId, url: target.url, title: target.title ?? "" }
+      : null;
+    const origin = source && site(source.url);
+    if (kind !== "digest" && !origin) {
+      update({ error: "tabs-unavailable" });
+      return false;
+    }
+    if (kind !== "extract") {
+      if (!documents.has(task.file) || task.recipient !== recording.recordingRecipient()?.recipient)
+        return false;
+      if (
+        kind === "supplement" &&
+        (source?.tabId !== task.file.page.tabId || source?.url !== task.file.page.url)
+      ) {
+        update({ error: "tabs-unavailable" });
+        return false;
+      }
+      if (kind === "digest" && !task.sections?.length) return false;
+    }
+    const markdown =
+      kind === "extract"
+        ? undefined
+        : {
+            id: task.file.ref.id,
+            recipient: task.recipient,
+            ...(kind === "digest" && task.sections && { sections: [...task.sections] }),
+          };
+    return withSend(async () => {
+      if (source) {
+        // The background additionally pins supplement to the saved documentId.
+        let revoked = false;
+        const off = deps.page.onAccessRevoked((removed) => {
+          if (removed === origin) revoked = true;
+        });
+        signal.addEventListener("abort", off);
+        try {
+          if (!(await page.grant()) || signal.aborted || revoked) return false;
+          await ready;
+          if (signal.aborted || revoked || id !== original || windowId === undefined) return false;
+          const tab = await browser.tabs.get(source.tabId);
+          const active = deps.page.current();
+          if (signal.aborted || revoked) return false;
+          if (
+            !tab.active ||
+            tab.pendingUrl ||
+            tab.url !== source.url ||
+            !matchesPage(tab, windowId, source) ||
+            active?.tabId !== source.tabId ||
+            active.url !== source.url
+          ) {
+            update({ error: "tabs-unavailable" });
+            return false;
+          }
+        } finally {
+          signal.removeEventListener("abort", off);
+          off();
+        }
+      } else await ready;
+      if (signal.aborted || id !== original || windowId === undefined || detach) return false;
+      if (markdown && markdown.recipient !== recording.recordingRecipient()?.recipient)
+        return false;
+      const text = msg(kind === "extract" ? "md_extract" : `md_reader_ask_${kind}`);
+      const parts: ChatPart[] = [{ type: "text", text }];
+      if (kind === "extract" && source) parts.push({ type: "data-page", data: source });
+      const destination = id ?? crypto.randomUUID();
+      const reply = await command({
+        type: "send",
+        id: destination,
+        message: {
+          id: crypto.randomUUID(),
+          role: "user",
+          parts,
+          metadata: {
+            mode: "qa",
+            windowId,
+            kind,
+            createdAt: Date.now(),
+            ...(markdown && { markdown }),
+          },
+        },
+      });
+      if (signal.aborted || !accepted(reply, destination)) return false;
+      await reload();
+      return !signal.aborted;
+    });
+  }
+
   async function send(text: string, kind: "summary" | "question", requested?: Mode) {
-    if (sending || !text.trim() || files.busy()) return false;
+    if (!text.trim() || files.busy()) return false;
     const mine = selection;
     const chosen = kind === "summary" || support === false ? "qa" : (requested ?? mode);
     const attached = kind === "summary" || includePage;
@@ -513,9 +699,7 @@ export function createChat(deps: ChatDeps) {
     const to = held && recording.recordingRecipient()?.recipient;
     const tab = attached ? active : null;
     if (kind === "summary" && refs.some((ref) => ref.tabId !== active?.tabId)) return false;
-    sending = true;
-    update({ sending, error: null });
-    try {
+    return withSend(async () => {
       // Agent requests access only if a tool actually needs to read the page.
       if (attached && chosen === "qa" && !(await page.grant())) return false;
       await ready;
@@ -595,15 +779,9 @@ export function createChat(deps: ChatDeps) {
       if (ids.length && !reply.ok && reply.reason !== "failed")
         await deps.store.removeFiles(ids).catch(() => undefined);
       if (mine.signal.aborted) return false;
-      if (!reply.ok) {
+      if (!accepted(reply, destination)) {
         if (draft && draft === recording.current()) recording.invalidate();
-        update({ error: reply.reason === "failed" ? "not-sent" : reply.reason });
         return false;
-      }
-      if (!id) {
-        id = destination;
-        update({ conversationId: id });
-        void remember();
       }
       if (draft === recording.current()) {
         recording.clear();
@@ -615,16 +793,7 @@ export function createChat(deps: ChatDeps) {
       if (ids.length) files.remove(ids);
       await reload();
       return !mine.signal.aborted;
-    } catch {
-      // The files could not be stored, such as on a full disk.
-      if (!mine.signal.aborted) update({ error: "not-sent" });
-      return false;
-    } finally {
-      if (!mine.signal.aborted) {
-        sending = false;
-        update({ sending });
-      }
-    }
+    });
   }
 
   async function act(request: Command) {
@@ -880,7 +1049,23 @@ export function createChat(deps: ChatDeps) {
       );
     },
     removeFiles(ids: readonly string[]) {
-      if (!sending) files.remove(ids);
+      if (sending) return;
+      files.remove(ids);
+      if (restorePage && !files.list().some((item) => item.markdownId)) {
+        restorePage = false;
+        setIncludePage(true);
+      }
+    },
+    loadMarkdown,
+    attachMarkdown,
+    extractMarkdown: () => sendMarkdown({ kind: "extract" }),
+    processMarkdown(
+      file: MarkdownDocument,
+      kind: "supplement" | "digest",
+      recipient: string,
+      sections?: string[],
+    ) {
+      return sendMarkdown({ kind, file, recipient, ...(sections && { sections }) });
     },
     capture: capture.start,
     captureAll: capture.whole,

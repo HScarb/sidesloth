@@ -1,9 +1,11 @@
 import "fake-indexeddb/auto";
 import type { ChatMessage, ChatPart, Source, TurnState } from "@sidesloth/core";
+import { estimateTokens } from "@sidesloth/core/budget";
 import { CHOICE_KEY } from "@sidesloth/llm";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { saveDocument } from "../markdown/document";
 import { type Conversation, createChatStore } from "../platform/chat-store";
 import * as options from "../platform/open-options";
 import * as protocol from "../platform/protocol";
@@ -242,6 +244,243 @@ test("deleting a recording retires its draft but a late lookup cannot clear a ne
   await vi.waitFor(() => {
     flush();
     expect(chat.state.recording).toBeUndefined();
+  });
+});
+
+async function sourceTab() {
+  const tab = await fakeBrowser.tabs.create({ url: A.url, windowId, active: true });
+  const source = { ...tab, id: A.tabId, active: true, windowId };
+  const get = vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async () => source);
+  return { source, get };
+}
+
+function article(id: string, text = "Original text") {
+  const header = `# A\n\n${A.url}`;
+  const blob = saveDocument({
+    ref: { id, name: "A.md", kind: "extract", chars: text.length, sections: 1, partial: "folded" },
+    page: A,
+    documentId: "doc-a",
+    snapshotId: "snap-a",
+    sections: [{ id: "c1", text, title: "A", anchor: { start: "Original", end: "text" } }],
+    header,
+  });
+  return { id, blob };
+}
+
+async function withArticle(...docs: ReturnType<typeof article>[]) {
+  const panel = await setup();
+  await store.put(conversation("a"));
+  await panel.chat.selectConversation("a");
+  const lookup = vi
+    .spyOn(store, "file")
+    .mockImplementation(async (id) => docs.find((doc) => doc.id === id)?.blob);
+  async function load(id: string) {
+    const doc = await panel.chat.loadMarkdown(id);
+    if (!doc) throw Error("Missing article");
+    return doc;
+  }
+  return { ...panel, lookup, load, recipient: panel.chat.recordingRecipient()?.recipient ?? "" };
+}
+
+test("Markdown extraction needs no model and sends the clicked page but none of the Agent draft", async () => {
+  const { chat, page } = await setup(modelsRead([]));
+  await sourceTab();
+  chat.setMode("agent");
+  chat.attachRecording("saved");
+  await chat.toggleRef(other);
+  page.selection()?.({ documentId: "doc-a", text: "Selection" });
+  chat.addSelection();
+  await chat.addFiles([new File(["Private"], "draft.txt")]);
+  expect(await chat.extractMarkdown()).toBe(true);
+  flush();
+  expect(handle).toHaveBeenCalledExactlyOnceWith({
+    type: "send",
+    id: chat.state.conversationId,
+    message: {
+      id: expect.any(String),
+      role: "user",
+      parts: [
+        { type: "text", text: "md_extract" },
+        { type: "data-page", data: A },
+      ],
+      metadata: { mode: "qa", kind: "extract", windowId, createdAt: expect.any(Number) },
+    },
+  });
+  expect(chat.state).toMatchObject({
+    mode: "agent",
+    includePage: false,
+    refs: [other],
+    recording: { id: "saved" },
+    files: [{ name: "draft.txt" }],
+    excerpts: [{ text: "Selection" }],
+  });
+});
+
+test("Markdown extraction requests permission in the click and rejects stale, moved or revoked targets", async () => {
+  const { chat, page } = await setup();
+  const { source, get } = await sourceTab();
+  page.revoke("https://a.test");
+  page.answerRequests("denied");
+  const denied = chat.extractMarkdown();
+  expect(page.calls.requestAccess).toEqual([A]);
+  expect(await denied).toBe(false);
+  page.answerRequests("granted");
+  const changed = chat.extractMarkdown();
+  page.switchTo(B.tabId);
+  expect(await changed).toBe(false);
+  page.switchTo(A.tabId);
+  await tick();
+  get.mockImplementationOnce(async () => ({ ...source, windowId: windowId + 1 }));
+  expect(await chat.extractMarkdown()).toBe(false);
+  const held = Promise.withResolvers<typeof source>();
+  get.mockClear().mockImplementationOnce(() => held.promise);
+  const pending = chat.extractMarkdown();
+  expect(await chat.extractMarkdown()).toBe(false);
+  expect(await chat.ask("blocked")).toBe(false);
+  await vi.waitFor(() => expect(get).toHaveBeenCalled());
+  page.revoke("https://a.test");
+  held.resolve(source);
+  expect(await pending).toBe(false);
+  const stale = chat.extractMarkdown();
+  await chat.newConversation();
+  expect(await stale).toBe(false);
+  expect(handle).not.toHaveBeenCalled();
+});
+
+test("Markdown processing pins the recipient and supplement source, but digest only needs the saved version", async () => {
+  const { chat, page, load, recipient, setModels } = await withArticle(article("v1"));
+  const file = await load("v1");
+  await sourceTab();
+  chat.setMode("agent");
+  await chat.addFiles([new File(["Private"], "draft.txt")]);
+  expect(await chat.processMarkdown(file, "supplement", "wrong")).toBe(false);
+  const stale = chat.processMarkdown(file, "supplement", recipient);
+  setModels(modelsRead([]));
+  flush();
+  expect(await stale).toBe(false);
+  setModels(modelsRead());
+  flush();
+  expect(await chat.processMarkdown(file, "supplement", recipient)).toBe(true);
+  page.switchTo(B.tabId);
+  expect(await chat.processMarkdown(file, "supplement", recipient)).toBe(false);
+  expect(await chat.processMarkdown(file, "digest", recipient, [])).toBe(false);
+  const ids = ["c1"];
+  const digest = chat.processMarkdown(file, "digest", recipient, ids);
+  ids.push("changed");
+  expect(await digest).toBe(true);
+  expect(handle).toHaveBeenCalledTimes(2);
+  for (const [index, kind] of ["supplement", "digest"].entries()) {
+    expect(handle.mock.calls[index]?.[0]).toEqual({
+      type: "send",
+      id: "a",
+      message: {
+        id: expect.any(String),
+        role: "user",
+        parts: [{ type: "text", text: `md_reader_ask_${kind}` }],
+        metadata: {
+          mode: "qa",
+          kind,
+          windowId,
+          createdAt: expect.any(Number),
+          markdown: { id: "v1", recipient, ...(index && { sections: ["c1"] }) },
+        },
+      },
+    });
+  }
+  flush();
+  expect(chat.state).toMatchObject({ mode: "agent", files: [{ name: "draft.txt" }] });
+});
+
+test("Markdown lookups stay scoped to the selected conversation and late results are discarded", async () => {
+  const { chat, lookup, load, recipient } = await withArticle(article("v1"));
+  const file = await load("v1");
+  expect(lookup).toHaveBeenCalledWith("v1", { conversationId: "a", kind: "markdown" });
+  expect(await chat.loadMarkdown("missing")).toBeNull();
+  lookup.mockRejectedValueOnce(Error("disk failed"));
+  expect(await chat.loadMarkdown("v1")).toBeNull();
+  const pending = chat.loadMarkdown("v1");
+  const preparing = chat.attachMarkdown(file);
+  await chat.newConversation();
+  expect(await pending).toBeNull();
+  expect(await preparing).toBe(false);
+  expect(await chat.attachMarkdown(file)).toBe(false);
+  expect(await chat.processMarkdown(file, "digest", recipient, ["c1"])).toBe(false);
+  flush();
+  expect(chat.state).toMatchObject({ files: [], includePage: true, error: null });
+  expect(handle).not.toHaveBeenCalled();
+});
+
+test("Markdown copies are unique by version and removing the last restores only an untouched page choice", async () => {
+  const { chat, load } = await withArticle(article("v1"), article("v2"));
+  const a = await load("v1");
+  const b = await load("v2");
+  await Promise.all([chat.attachMarkdown(a), chat.attachMarkdown(a), chat.attachMarkdown(b)]);
+  flush();
+  expect(chat.state.files.map((file) => file.markdownId)).toEqual(["v1", "v2"]);
+  expect(chat.state.includePage).toBe(false);
+  for (const expected of [false, true]) {
+    chat.removeFiles([chat.state.files[0]?.id ?? ""]);
+    flush();
+    expect(chat.state.includePage).toBe(expected);
+  }
+  expect(await chat.attachMarkdown(a)).toBe(true);
+  flush();
+  chat.setIncludePage(true);
+  chat.setIncludePage(false);
+  chat.removeFiles([chat.state.files[0]?.id ?? ""]);
+  flush();
+  expect(chat.state.includePage).toBe(false);
+  expect(handle).not.toHaveBeenCalled();
+});
+
+test("a rejected Markdown copy or a newer page choice during preparation keeps the page attached", async () => {
+  const { chat, load } = await withArticle(article("v1"));
+  const file = await load("v1");
+  await chat.addFiles(Array.from({ length: 5 }, (_, i) => new File(["data"], `${i}.txt`)));
+  expect(await chat.attachMarkdown(file)).toBe(false);
+  flush();
+  expect(chat.state.includePage).toBe(true);
+  expect(chat.state.fileNotes).toEqual([{ name: "A.md", problem: "count" }]);
+  chat.removeFiles([chat.state.files[0]?.id ?? ""]);
+  chat.setIncludePage(false);
+  const pending = chat.attachMarkdown(file);
+  chat.setIncludePage(true);
+  expect(await pending).toBe(true);
+  flush();
+  expect(chat.state.includePage).toBe(true);
+});
+
+test("Markdown uses the remaining text budget; only an explicit send stores its own truncated copy", async () => {
+  const { chat, load } = await withArticle(article("v1", "a".repeat(192_000)), article("v2"));
+  const original = await load("v1");
+  const add = vi.spyOn(store, "addFiles");
+  await chat.addFiles([new File(["a".repeat(48_000)], "draft.txt")]);
+  expect(await chat.attachMarkdown(original)).toBe(true);
+  expect(await chat.attachMarkdown(await load("v2"))).toBe(false);
+  flush();
+  expect(chat.state.fileNotes).toEqual([{ name: "A.md", problem: "text-full" }]);
+  const copy = chat.state.files[1];
+  expect(copy).toMatchObject({
+    name: "A.md",
+    markdownId: "v1",
+    kind: "text",
+    kept: expect.any(Number),
+  });
+  expect(copy?.id).not.toBe("v1");
+  expect(add).not.toHaveBeenCalled();
+  expect(handle).not.toHaveBeenCalled();
+  expect(await chat.ask("Explain")).toBe(true);
+  const kept = (await add.mock.lastCall?.[1][1]?.blob.text()) ?? "";
+  expect(estimateTokens(kept)).toBe(12_000);
+  expect(original.markdown.startsWith(kept)).toBe(true);
+  expect(handle.mock.lastCall?.[0]).toMatchObject({
+    message: {
+      parts: [
+        { type: "text", text: "Explain" },
+        { type: "data-file", data: { name: "draft.txt" } },
+        { type: "data-file", data: { id: copy?.id, markdownId: "v1" } },
+      ],
+    },
   });
 });
 
