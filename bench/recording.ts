@@ -89,7 +89,6 @@ async function cycles(panel: Page, page: Page, worker: Worker) {
     await clickPanel(panel, "[data-record]");
     await expect.poll(() => panelValues(panel, "[data-reload]:checked")).toHaveLength(1);
     await clickPanel(panel, "[data-preset=detailed]");
-    await clickPanel(panel, "[data-schema-consent]");
     await clickPanel(panel, "[data-reload]");
     await clickPanel(panel, "[data-record-start]");
     await expect.poll(() => panelValues(panel, "[data-record-live]")).toHaveLength(1);

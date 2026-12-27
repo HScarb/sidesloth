@@ -1,5 +1,5 @@
 import * as z from "zod/mini";
-import type { StopReason } from "./protocol";
+import { recordingFields, type StopReason } from "./protocol";
 import { detailed, type Field, maxRows, methods, parameters, type Row, routes } from "./timeline";
 
 export type Recording = {
@@ -37,11 +37,7 @@ function validators() {
     id,
     origin: z.string().check(z.refine(origin)),
     createdAt: integer,
-    fields: z
-      .array(z.enum(detailed))
-      .check(
-        z.refine((fields) => !fields.includes("schema") && new Set(fields).size === fields.length),
-      ),
+    fields: recordingFields,
     reason: z.enum(["stopped", "limit", "timeout", "changed", "revoked", "interrupted"]),
     conversationId: z.optional(id),
   };
@@ -95,10 +91,7 @@ function validators() {
       .strictObject({ ...common, rows: z.array(row) })
       .check(
         z.refine(({ rows, fields }) =>
-          detailed.every(
-            (field) =>
-              field === "schema" || fields.includes(field) || rows.every((r) => !(field in r)),
-          ),
+          detailed.every((field) => fields.includes(field) || rows.every((r) => !(field in r))),
         ),
       ),
     header: z.strictObject({

@@ -1,6 +1,11 @@
-import type { Field, Row } from "./timeline";
+import * as z from "zod/mini";
+import { detailed, type Field, type Row } from "./timeline";
 
 export const RECORDING_PORT = "sidesloth-recording";
+export const recordingFields = z.array(z.enum(detailed)).check(
+  z.maxLength(detailed.length),
+  z.refine((list) => new Set(list).size === list.length),
+);
 
 /** One panel connection owns one offer and, if confirmed, one recording. */
 export type Command =

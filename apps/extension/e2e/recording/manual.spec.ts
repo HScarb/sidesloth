@@ -114,8 +114,8 @@ test("first launch records and exports without a restart or a model", async () =
         .toBe(false);
       await openNative();
       await clickPanel(panel, "[data-preset=detailed]");
-      await expect.poll(() => panelValues(panel, "[data-record-start]:disabled")).toHaveLength(1);
-      await clickPanel(panel, "[data-schema-consent]");
+      await expect.poll(() => panelValues(panel, "[data-record-start]:enabled")).toHaveLength(1);
+      expect(await panelValues(panel, "[data-schema-consent]")).toEqual([]);
       await clickPanel(panel, "[data-reload]");
       await clickPanel(panel, "[data-record-start]");
       await expect.poll(() => panelValues(panel, "[data-record-live]")).toHaveLength(1);

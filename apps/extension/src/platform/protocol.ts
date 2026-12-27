@@ -1,7 +1,7 @@
 import type { ChatMetadata, ChatPart } from "@sidesloth/core";
 import { defineExtensionMessaging } from "@webext-core/messaging";
 import * as z from "zod/mini";
-import { detailed } from "../recording/timeline";
+import { recordingFields } from "../recording/protocol";
 import { messageSchema, metadataSchema, partSchema, turnSchema } from "./chat-schema";
 
 const id = z.string().check(z.minLength(1));
@@ -15,11 +15,12 @@ const share = z.strictObject({
     z.refine((list) => new Set(list).size === list.length),
   ),
 });
-const fields = z.array(z.enum(detailed)).check(
-  z.maxLength(5),
-  z.refine((list) => !list.includes("schema") && new Set(list).size === list.length),
-);
-const capture = z.strictObject({ token: id, fields, reload: z.boolean(), recipient: id });
+const capture = z.strictObject({
+  token: id,
+  fields: recordingFields,
+  reload: z.boolean(),
+  recipient: id,
+});
 export type Share = z.infer<typeof share>;
 export type CaptureRequest = z.infer<typeof capture>;
 const recording = z.object({
@@ -27,7 +28,7 @@ const recording = z.object({
   runId: id,
   origin: z.url(),
   tabId: z.int(),
-  fields,
+  fields: recordingFields,
   paused: z.boolean(),
 });
 export const commandSchema = z.discriminatedUnion("type", [

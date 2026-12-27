@@ -29,16 +29,15 @@ const headers = [
   { name: "Content-Length", value: "45" },
 ];
 
-it("projects only selected fields in all 64 combinations, keeping schema separate", () => {
+it("projects only selected fields in all 32 supported combinations", () => {
   expect(standard).toEqual(["query", "body", "metrics"]);
-  expect(detailed).toEqual([...standard, "requestHeaders", "responseHeaders", "schema"]);
-  for (let mask = 0; mask < 64; mask++) {
+  expect(detailed).toEqual([...standard, "requestHeaders", "responseHeaders"]);
+  for (let mask = 0; mask < 32; mask++) {
     const selected = detailed.filter((_, i) => mask & (1 << i));
     const run = timeline(scope, selected);
     run.start({ ...event, requestBody });
     run.sent({ ...event, requestHeaders: headers });
     run.finish({ ...event, timeStamp: 1025, statusCode: 200, responseHeaders: headers });
-    expect(run.enhance).toBe(!!(mask & 32));
     expect(run.stop()).toStrictEqual([
       {
         phase: "operation",

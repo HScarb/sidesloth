@@ -257,6 +257,7 @@ test("agent shares the run claim, reloads once, and resumes with upgraded fields
   await vi.advanceTimersByTimeAsync(35_000);
   expect(ping).not.toHaveBeenCalled();
   expect(capture.upgrade(["body"])).toBe(false);
+  // @ts-expect-error An unsupported field must also be rejected at runtime.
   expect(capture.upgrade(["query", "schema"])).toBe(false);
   expect(capture.upgrade(["query", "query"])).toBe(false);
   expect(capture.upgrade(["query", "body"])).toBe(true);
