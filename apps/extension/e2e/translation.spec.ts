@@ -323,6 +323,47 @@ test("a regular HTTP article also translates without relying on secure-context A
   await expect(page.locator(host)).toHaveCount(1);
 });
 
+test("hidden inline labels and clipped content never leave a visible paragraph", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<p>Read this paragraph.
+    <span style="position:absolute;left:-9999px">OffscreenTrap</span>
+    <span style="clip-path:inset(100%)">ClippedTrap</span>
+    <span style="overflow:hidden;display:inline-block;width:0;height:0">ZeroSizeTrap</span></p>`,
+  );
+  await toggle(worker, page);
+  const call = await provider.next();
+  expect(call.body).toContain("Read this paragraph.");
+  expect(call.body).not.toContain("Trap");
+  translate(call);
+  await expect(page.locator(host)).toHaveCount(1);
+});
+
+test("a hash route does not authorize reading another message", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const worker = await prepare(page, panelTab, "<p>The first message.</p>");
+  await page.evaluate(() => history.replaceState(null, "", "#inbox/thread1"));
+  await toggle(worker, page);
+  translate(await provider.next());
+  await expect(page.locator(host)).toHaveCount(1);
+  await page.evaluate(() => {
+    history.pushState(null, "", "#inbox/thread2");
+    const next = document.createElement("p");
+    next.textContent = "A different private message.";
+    document.body.append(next);
+  });
+  await expect(page.locator(host)).toHaveCount(0);
+  expect(provider.calls).toHaveLength(1);
+});
+
 test("an interrupted worker never repeats a paid translation", async ({
   page,
   context,

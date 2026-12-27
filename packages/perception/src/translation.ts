@@ -15,13 +15,37 @@ const skip = `${SKIPPED_SELECTOR},pre,form,fieldset,label,nav,menu,summary,detai
   [role=checkbox],[role=radio],[role=switch],[role=slider],[role=spinbutton]`;
 const code = "code,kbd,samp";
 const isBlock = (el: Element) => BLOCKS.has(el.localName) || el.localName === "caption";
-const rendered = (el: Element) =>
-  el.checkVisibility({
-    checkVisibilityCSS: true,
-    checkOpacity: true,
-    visibilityProperty: true,
-    opacityProperty: true,
-  });
+function rendered(el: Element, inline = false) {
+  if (
+    !el.checkVisibility({
+      checkVisibilityCSS: true,
+      checkOpacity: true,
+      visibilityProperty: true,
+      opacityProperty: true,
+    })
+  )
+    return false;
+  // checkVisibility does not see clipping. Inline text laid out independently
+  // of an intersecting paragraph cannot inherit its parent's viewport gate.
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+  if (
+    !style ||
+    (style.clip && style.clip !== "auto") ||
+    (style.clipPath && style.clipPath !== "none")
+  )
+    return false;
+  if (inline && (style.position === "absolute" || style.position === "fixed")) return false;
+  if (
+    style.overflowX === "hidden" ||
+    style.overflowX === "clip" ||
+    style.overflowY === "hidden" ||
+    style.overflowY === "clip"
+  ) {
+    const box = el.getBoundingClientRect();
+    if (box.width <= 1 || box.height <= 1) return false;
+  }
+  return true;
+}
 
 type Source = { text: string; values: string[]; after: Node | null; before: Node | null };
 
@@ -97,7 +121,7 @@ function readBlock(block: Element): Source[] {
       finish(el);
       return true;
     }
-    if (el.matches(skip) || !rendered(el)) return true;
+    if (el.matches(skip) || !rendered(el, true)) return true;
     if (el.localName === "br") plain += " ";
     const inlineCode = !literal && el.matches(code);
     if (inlineCode) flush();
@@ -162,12 +186,16 @@ export function observeTranslation(doc: Document, onChange: () => void) {
       source,
       unit: {
         text: source.text,
-        current: () =>
-          owned() &&
-          matches(
-            source,
-            readBlock(block).find((run) => run.before === source.before),
-          ),
+        current() {
+          if (!owned()) return false;
+          const now = readBlock(block).find((run) => run.before === source.before);
+          if (matches(source, now)) return true;
+          // CSS can hide part of a sentence without a new intersection or an
+          // observed mutation. Don't keep applying for a slot for stale text.
+          dirty.add(block);
+          schedule();
+          return false;
+        },
         show(translated) {
           if (!owned() || entry.answer || !translated.trim()) return;
           entry.answer = translated.replace(

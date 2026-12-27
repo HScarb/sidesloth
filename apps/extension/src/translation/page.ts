@@ -44,7 +44,21 @@ class Recent {
 
 function route() {
   const { pathname, search, hash } = location;
-  return pathname + search + (/^#!?\//.test(hash) ? hash : "");
+  const path = pathname + search;
+  if (!hash) return path;
+  // A fragment can be another message in a webmail app, not a heading.
+  // Keep translating only when it actually names a local scroll target.
+  try {
+    const id = decodeURIComponent(hash.slice(1));
+    if (
+      document.getElementById(id) ||
+      [...document.getElementsByName(id)].some((el) => el.localName === "a")
+    )
+      return path;
+  } catch {
+    // A malformed fragment is not a known anchor.
+  }
+  return path + hash;
 }
 
 async function sameLanguage(text: string, language: string) {

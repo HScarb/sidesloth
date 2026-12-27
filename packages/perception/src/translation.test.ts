@@ -236,6 +236,17 @@ test("independent inline runs stay available, without reading edited offscreen b
   expect(page.texts()).toEqual(["Edited while away."]);
 });
 
+test("a failed recheck retires the candidate even without a mutation record", async () => {
+  const page = start("<p>Visible <span>temporary</span> words.</p>");
+  await page.scroll("p");
+  const [original] = page.visible();
+  const label = page.doc.querySelector("span") as HTMLElement;
+  vi.spyOn(label, "checkVisibility").mockReturnValue(false);
+  expect(original?.current()).toBe(false);
+  expect(page.visible()).not.toContain(original);
+  await vi.waitFor(() => expect(page.texts()).toEqual(["Visible words."]));
+});
+
 test("moving a translated paragraph into an editor invalidates the result", async () => {
   const page = start("<p>Public post</p><section contenteditable></section>");
   await page.scroll("p");
