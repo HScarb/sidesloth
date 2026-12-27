@@ -5,7 +5,7 @@ export { ask } from "./ask";
 export { budgetFor, CONTEXT_TOKENS, estimateTokens } from "./budget";
 export type * from "./chat";
 export { type Files, filesOf, loadFiles } from "./files";
-export { excerptsOf, historyOf, stripProviderState } from "./projection";
+export { excerptsOf, historyOf, markdownTaskOf, stripProviderState } from "./projection";
 export { summaryRequest } from "./prompts";
 export { summarize } from "./summarize";
 export { isBank } from "./tools/banks";

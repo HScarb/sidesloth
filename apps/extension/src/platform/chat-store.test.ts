@@ -356,6 +356,60 @@ test("files go with their conversation: deleted, pushed out by newer ones, or al
   expect(await store.file("5")).toBeUndefined();
 });
 
+test("Markdown originals share the file budget but cannot be replaced or removed by upload retries", async () => {
+  const name = freshName();
+  const store = createChatStore(name);
+  await store.addFiles("c", []);
+  const db = await openDB(name);
+  await db.put("attachments", {
+    id: "old",
+    conversationId: "c",
+    createdAt: 1,
+    bytes: MAX_STORED_BYTES,
+    blob: blobOf("old"),
+  });
+  db.close();
+  const original = { id: "doc", blob: blobOf("secret"), signal: new AbortController().signal };
+  await store.put(conversation(), original);
+  expect(await store.file("old")).toBeUndefined();
+  await expect(store.addFiles("c", [{ id: "doc", blob: blobOf("copy") }])).rejects.toThrow();
+  await store.removeFiles(["doc"]);
+  expect(await store.file("doc", { conversationId: "other", kind: "markdown" })).toBeUndefined();
+  expect(await store.file("doc", { conversationId: "c", kind: "upload" })).toBeUndefined();
+  expect(await (await store.file("doc", { conversationId: "c", kind: "markdown" }))?.text()).toBe(
+    "secret",
+  );
+});
+
+test("a Markdown result evicted on arrival is not published, even if the clock moved back", async () => {
+  const name = freshName();
+  const store = createChatStore(name);
+  await store.put(conversation());
+  const db = await openDB(name);
+  await db.put("attachments", {
+    id: "future",
+    conversationId: "c",
+    createdAt: Number.MAX_SAFE_INTEGER,
+    bytes: MAX_STORED_BYTES,
+    blob: blobOf("old"),
+  });
+  db.close();
+  const original = { id: "new", blob: blobOf("secret"), signal: new AbortController().signal };
+  await expect(store.put(conversation({ title: "new" }), original)).rejects.toThrow();
+  expect(await store.file("new")).toBeUndefined();
+  expect((await store.get("c"))?.title).toBe(conversation().title);
+});
+
+test("a failed conversation write rolls back the new Markdown file", async () => {
+  const store = createChatStore(freshName());
+  await store.put(conversation());
+  const broken = { ...answer, uncloneable: () => undefined };
+  const original = { id: "new", blob: blobOf("secret"), signal: new AbortController().signal };
+  await expect(store.put(conversation({ messages: [broken] }), original)).rejects.toThrow();
+  expect(await store.file("new")).toBeUndefined();
+  expect(await store.get("c")).toEqual(conversation());
+});
+
 test("a sweep drops hour-old files without a conversation, never those of a message on its way", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   try {

@@ -17,6 +17,18 @@ export type Attachment = {
   bytes: number;
   /** Per cent of a text file that fits; absent when all of it does. */
   kept?: number;
+  /** A text copy sent by the user can reopen the original local document. */
+  markdownId?: string;
+};
+export type MarkdownTask = "extract" | "supplement" | "digest";
+export type MarkdownRef = {
+  id: string;
+  name: string;
+  chars: number;
+  sections: number;
+  kind: MarkdownTask;
+  partial?: "folded" | "login" | "truncated" | "fallback";
+  parentId?: string;
 };
 export type Source = Citation & PageRef & { documentId: string };
 export type AgentTab = PageRef & {
@@ -135,10 +147,12 @@ export type StateSource = { provider: string; model: string; protocol: string };
 export type ChatMetadata = { mode: Mode; createdAt: number } & (
   | {
       windowId: number;
-      kind?: "summary" | "question";
       video?: { key: string; start?: number | undefined };
+      kind?: "summary" | "question" | MarkdownTask;
+      markdown?: { id: string; recipient: string; sections?: string[] };
     }
   | {
+      markdownTask?: MarkdownTask;
       model: string;
       calls: CallRecord[];
       updatedAt: number;
@@ -154,6 +168,7 @@ export type ChatDataParts = {
   page: PageRef;
   excerpt: Excerpt;
   file: Attachment;
+  markdown: MarkdownRef;
   /** User message only. The summary never travels with the reference. */
   recording: { id: string };
   sources: Source[];

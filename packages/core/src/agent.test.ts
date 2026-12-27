@@ -14,6 +14,8 @@ import {
   toolFailed,
 } from "./index";
 
+import { typedAddresses } from "./projection";
+
 const source: StateSource = { provider: "p1", model: "script", protocol: "chat" };
 
 const tab = (id: number, url = shortDoc.url): AgentTab => ({
@@ -124,6 +126,28 @@ test("recording evidence is per step, never tool output, provider state or histo
   await s.run({ source });
   expect(s.requests[2]).not.toMatch(/first-only|second-only/);
   expect(s.requests.join("")).not.toContain("secret-local-id");
+});
+
+test("Markdown tasks add no QA history, Agent page tags, stop notices or trusted addresses", async () => {
+  const local: ChatMessage[] = [];
+  for (const kind of ["extract", "supplement", "digest"] as const) {
+    const question = user(`local-task https://local-only.test/${kind}`);
+    question.metadata = { mode: "qa", kind, windowId: 1, createdAt: 0 };
+    if (kind === "extract")
+      question.parts.push({ type: "data-page", data: tab(1, "https://private-page.test/") });
+    const answer = reply([], { status: kind === "digest" ? "stopped" : "done" });
+    if ("turn" in answer.metadata)
+      answer.metadata = { ...answer.metadata, mode: "qa", markdownTask: kind };
+    local.push(question, answer);
+  }
+  expect(historyOf(local, "en")).toEqual([]);
+  expect(typedAddresses(local)).toEqual(new Set());
+  const s = setup(["OK"]);
+  s.input.messages = [...local, user("Next"), reply()];
+  await s.run();
+  expect(JSON.parse(s.requests[0] ?? "{}").messages.slice(1)).toEqual([
+    { role: "user", content: "Next" },
+  ]);
 });
 
 test("only current references can be read directly, with escaped one-line page tags", async () => {

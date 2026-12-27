@@ -14,6 +14,13 @@ function plain(text: string) {
 
 const isSummary = ({ metadata }: ChatMessage) => "kind" in metadata && metadata.kind === "summary";
 
+/** A local command is neither a question nor permission to open an address. */
+export function markdownTaskOf({ metadata }: ChatMessage) {
+  if ("turn" in metadata) return metadata.markdownTask;
+  const { kind } = metadata;
+  return kind === "extract" || kind === "supplement" || kind === "digest" ? kind : undefined;
+}
+
 function messageText(message: ChatMessage) {
   if (isSummary(message)) return "总结此页";
   return message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
@@ -32,7 +39,9 @@ export function historyOf(messages: readonly ChatMessage[], lang: string): Turn[
       question?.role === "user" &&
       answer.role === "assistant" &&
       "turn" in answer.metadata &&
-      answer.metadata.turn.status === "done"
+      answer.metadata.turn.status === "done" &&
+      !markdownTaskOf(question) &&
+      !markdownTaskOf(answer)
     ) {
       const asked = isSummary(question) ? summaryRequest(lang) : messageText(question);
       history.push({
@@ -138,7 +147,7 @@ const ADDRESS =
 /** Addresses in the reader's own words. Titles, selections and files are not theirs. */
 export function typedAddresses(messages: readonly ChatMessage[]): Set<string> {
   const texts = messages.flatMap((m) =>
-    m.role === "user" && !isSummary(m) ? [messageText(m)] : [],
+    m.role === "user" && !isSummary(m) && !markdownTaskOf(m) ? [messageText(m)] : [],
   );
   return new Set(
     texts.flatMap((text) =>
@@ -196,6 +205,7 @@ function project(
   /** Reasoning or provider state of an earlier answer is in there: a provider may refuse it. */
   let replayed = false;
   for (const [index, message] of messages.entries()) {
+    if (markdownTaskOf(message)) continue;
     if (message.role === "user") {
       const tags = message.parts
         .filter((part) => part.type === "data-page")
