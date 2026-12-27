@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>提取为 Markdown · sidesloth 交互原型</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface:#fff; --raised:#f4f4f2; --hover:#ebebe8; --ink:#222221; --muted:#676663; --line:#e2e1de;
+    --action:#262625; --on-action:#fafaf8; --action-hover:#383836; --border:#a09f9a; --input:#fff;
+    --citation:#f3ecdd; --on-citation:#6b5527; --underline:#bfa06a; --run:#9c7b3e; --warn:#8a5a00;
+    --paper:#f8faf9; --ocean:#153d49; --sea-text:#2b4247; --sea-muted:#5c7176; --sea-rule:#d5dfdf; --mark:#fbe6a8;
+    --mono:Consolas, 'SFMono-Regular', 'Liberation Mono', monospace;
+    font-family:system-ui, 'Microsoft YaHei UI', sans-serif;
+  }
+  :root[data-theme=dark] {
+    color-scheme:dark;
+    --surface:#1e1e1d; --raised:#282827; --hover:#31312f; --ink:#e6e5e2; --muted:#a09f9a; --line:#3a3937;
+    --action:#eae9e5; --on-action:#1e1e1d; --action-hover:#f6f5f2; --border:#62615d; --input:#252524;
+    --citation:#363024; --on-citation:#dcc08c; --underline:#86714d; --run:#cdaa6c; --warn:#e8c37c;
+    --paper:#16292f; --ocean:#e5f3f7; --sea-text:#d0dfe1; --sea-muted:#a1b7ba; --sea-rule:#354b52; --mark:#5a4b29;
+  }
+  * { box-sizing:border-box }
+  body,h1,h2,h3,p,blockquote,figure,pre { margin:0 }
+  body { background:var(--surface); color:var(--ink); height:100vh; height:100dvh; display:flex; flex-direction:column; font-size:.875rem }
+  [hidden] { display:none!important }
+  button,select,textarea { font:inherit; color:inherit }
+  button { cursor:pointer; background:none; border:0; display:inline-flex; align-items:center; justify-content:center; gap:6px; border-radius:8px; min-height:32px; padding:5px 9px; line-height:1.4; white-space:nowrap }
+  button:disabled { cursor:default; opacity:.45 }
+  button:not(:disabled):hover { background:var(--hover); color:var(--ink) }
+  :focus-visible { outline:2px solid currentColor; outline-offset:2px }
+  svg { vertical-align:middle; flex-shrink:0 } .icon { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+  .icon-button { height:32px; width:32px; padding:0; flex:none; color:var(--muted) }
+  .row { display:flex; align-items:center; gap:8px; min-width:0 } .push { margin-left:auto }
+  .primary,.secondary { min-height:38px; padding:8px 12px; font-weight:500 }
+  .primary { color:var(--on-action); background:var(--action) }
+  button.primary:not(:disabled):hover { color:var(--on-action); background:var(--action-hover) }
+  .secondary { border:1px solid var(--border) }
+  .plain { text-decoration:underline; text-underline-offset:4px; text-decoration-color:var(--underline); min-height:28px; padding:2px 4px }
+  .seg { background:var(--raised); padding:3px; display:inline-flex; gap:2px; border-radius:9px; white-space:nowrap; color:var(--muted) }
+  .seg button { font-size:.8125rem; border-radius:6px; padding:4px 13px; min-height:28px }
+  .seg button[aria-pressed=true] { color:var(--ink); background:var(--surface); box-shadow:0 1px 3px #0002,0 0 0 1px #00000006; font-weight:550 }
+  /* The bar belongs to the prototype, not the extension. */
+  .demo { flex:none; padding:10px 22px; border-bottom:1px solid var(--line); justify-content:space-between; gap:16px; position:relative; z-index:2 }
+  .identity { gap:10px; white-space:nowrap } .identity strong { letter-spacing:-.5px; font-size:1.04rem }
+  .identity span { border-left:1px solid var(--line); padding-left:13px; margin-left:3px; font-size:.8125rem; color:var(--muted) }
+  .demo-actions { font-size:.8125rem; gap:6px } .demo-actions button { padding-inline:8px }
+  #chooser,#mobile-view { display:none }
+  #chooser { border:1px solid var(--line); border-radius:7px; background:var(--surface); height:33px; padding-inline:5px; font-size:.8125rem }
+  main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(360px,33vw,432px) }
+  /* An example web page, independently scrollable. */
+  .site { min-width:0; overflow-y:auto; background:var(--paper); color:var(--sea-text); container-type:inline-size; overscroll-behavior:contain }
+  .site-wrap { margin:0 auto; max-width:830px; padding:0 clamp(20px,6.8cqw,60px) 95px }
+  .mast { color:var(--ocean); height:76px; border-bottom:1px solid var(--sea-rule); gap:10px }
+  .mast strong { font-size:1.1rem; letter-spacing:.1em } .mast span { font-size:.8125rem; color:var(--sea-muted) }
+  .mast .waves { width:34px; height:34px }
+  .site article { font-size:1.0625rem; line-height:1.92; overflow-wrap:anywhere }
+  .site h1,.site h2,.mast strong { font-family:'Songti SC','STSong','SimSun',serif }
+  .site h1 { color:var(--ocean); font-size:clamp(1.75rem,5.1cqw,2.72rem); font-weight:700; letter-spacing:.035em; line-height:1.32; margin:clamp(22px,4.8cqw,46px) 0 12px }
+  .byline { color:var(--sea-muted); font-size:.85rem; gap:13px; margin-bottom:24px }
+  .byline span+span { padding-left:13px; border-left:1px solid var(--sea-rule); line-height:1 }
+  .site figure { margin:0 0 24px; overflow:hidden; border-radius:3px }
+  .print { display:block; width:100%; height:auto }
+  .site h2 { color:var(--ocean); margin:1.45em 0 .48em; font-size:1.5rem; line-height:1.45 }
+  .site p { margin:.9em 0 }
+  .site blockquote { margin:1.25em 0; font-size:1rem; padding:4px 0 4px 20px; border-left:3px solid var(--sea-muted) }
+  table { border-collapse:collapse; font-size:.93em; text-align:left; width:100%; margin:1em 0; line-height:1.65 }
+  td,th { border:1px solid var(--line); padding:7px 10px } th { background:var(--raised); font-weight:600 }
+  .site th,.site td { background:none; border:0; border-bottom:1px solid var(--sea-rule); padding:9px 0 }
+  code { font: .96em var(--mono); background:var(--raised); padding:2px 5px; border-radius:4px }
+  .site code { background:var(--sea-rule) }
+  ol { padding-left:1.5em; margin:.6em 0 } li+li { margin-top:.45em }
+  .site .no-select { user-select:none; -webkit-user-select:none }
+  .site .found { background:var(--mark); box-shadow:0 0 0 5px var(--mark); border-radius:2px }
+  .site-end { border-top:1px solid var(--sea-rule); margin-top:36px; padding:22px 0; color:var(--sea-muted); font-size:.84rem; text-align:center }
+  #reveal { color:var(--paper); background:var(--ocean); padding:10px 20px; margin:0 auto 8px; font-size:.92rem }
+  #reveal:hover { opacity:.85 }
+  @container (width < 510px) { .site-wrap { padding-inline:24px } .site article { font-size:1rem } .mast { height:61px } .site h2 { font-size:1.3rem } .print { height:178px; width:100%; object-fit:cover } }
+  /* The side panel follows the extension's Smoke palette. */
+  .panel { border-left:1px solid var(--line); position:relative; min-width:0; min-height:0; overflow:hidden; display:flex; flex-direction:column; container-type:inline-size }
+  .sheet { min-height:0; flex:1; display:flex; flex-direction:column; background:var(--surface) }
+  .toolbar { flex:none; padding:10px 14px 6px 10px; gap:5px }
+  .toolbar strong { font-size:.96rem; font-weight:600 }
+  .toolbar .icon-button:first-child { color:var(--ink) } .toolbar .icon { width:18px; height:18px }
+  .toolbar .textbtn { font-size:.8125rem; color:var(--muted); padding-inline:6px; gap:5px }
+  .viewbar { justify-content:space-between; padding:5px 18px 13px; flex:none; border-bottom:1px solid var(--line) }
+  .viewbar .seg button { padding-inline:12px; display:flex; gap:5px } .viewbar .icon { width:15px;height:15px }
+  #agent-action { font-size:.8125rem; padding:6px 5px } #agent-action .icon { width:17px;height:17px }
+  .scroll { overflow-y:auto; min-height:0; flex:1; padding:23px 21px 36px; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line) transparent; outline-offset:-3px }
+  .document { line-height:1.82; font-size:.9375rem; overflow-wrap:anywhere }
+  .document h1 { font-size:1.37rem; line-height:1.4; letter-spacing:-.025em; font-weight:650; text-wrap:pretty }
+  .source { flex-wrap:wrap; font-size:.779rem; gap:10px; line-height:1.6; color:var(--muted); margin:7px 0 19px }
+  .source button { padding:0; min-height:24px; color:var(--ink); gap:3px; border-radius:3px }
+  .source .icon,.foot .icon { width:14px; height:14px }
+  .document h2 { display:flex; align-items:center; justify-content:space-between; gap:3px; margin:1.48em 0 .5em; font-size:1.07rem; line-height:1.5; font-weight:650 }
+  .document p { margin:0 0 .91em } .document p:last-child { margin-bottom:0 }
+  .document blockquote { border-left:3px solid var(--line); padding:1px 0 1px 13px; margin:1.05em 0; color:var(--muted); font-size:.94em }
+  .document code { font-size:.93em } .document td,.document th { padding:6px 8px; font-size:.98em }
+  .document .locate { width:27px; height:27px; min-height:27px; margin-right:-4px; color:var(--muted) } .locate .icon { width:16px; height:16px }
+  .document .added h2::before { content:''; width:3px; border-radius:2px; height:1.03em; position:absolute; left:-11px; background:var(--underline) }
+  .added h2 { position:relative }
+  .document .cite { color:var(--on-citation); background:var(--citation); font-size:.72rem; padding:0 5px; min-height:19px; margin-left:3px; border-radius:4px; vertical-align:2px }
+  .source-code { font: .86rem/1.78 var(--mono); overflow-wrap:anywhere; white-space:pre-wrap; tab-size:2 }
+  .foot { flex:none; padding:10px 17px 16px; border-top:1px solid var(--line); background:var(--surface) }
+  .info { font-size:.765rem; color:var(--muted); gap:5px; min-height:23px; margin-bottom:8px; flex-wrap:wrap }
+  .info .push { font-variant-numeric:tabular-nums }
+  .actions { display:grid; grid-template-columns:1.1fr 1fr; gap:9px; font-size:.86rem }
+  .actions .icon { width:16px; height:16px }
+  .notice { flex:none; margin:12px 16px 0; padding:10px 12px; font-size:.802rem; line-height:1.65; background:var(--raised); border-radius:9px; max-height:33%; overflow:auto }
+  .notice strong { display:block; font-weight:600 } .notice .note { color:var(--muted); font-size:.78rem; margin-top:3px }
+  .notice .row { flex-wrap:wrap; gap:5px; margin-top:6px } .notice .row:first-child { margin-top:0 }
+  .notice .secondary { background:var(--surface); border-color:var(--line); min-height:30px; padding:5px 9px }
+  .notice.busy { display:flex; gap:8px; align-items:center }
+  .dot { width:8px; height:8px; background:var(--run); border-radius:50%; flex:none }
+  .gap { margin:24px 0 0; padding:13px 0; border-block:1px dashed var(--border); color:var(--warn); font-size:.81rem; line-height:1.75 }
+  .gap .icon { width:16px; height:16px; margin-right:6px }
+  .callout { border-left:3px solid var(--underline); padding-left:11px; margin:0 0 16px; font-size:.8125rem; line-height:1.7; color:var(--muted) }
+  .check-end { margin-top:22px; border-top:1px solid var(--line); padding-top:12px; font-size:.805rem; color:var(--muted) }
+  .check-end button { color:var(--ink); font-size:inherit }
+  .status { color:var(--warn) }
+  /* Scoped overlays leave the original web page visible. */
+  .overlay { position:absolute; inset:0; z-index:3; display:flex; background:#14141336; align-items:flex-end }
+  .dialog { width:100%; background:var(--surface); padding:14px 19px 20px; max-height:95%; overflow:auto; border-radius:16px 16px 0 0; box-shadow:0 -5px 26px #00000010 }
+  .dialog h2 { font-size:1rem; font-weight:630 }
+  .dialog .text { margin:10px 0 14px; line-height:1.75; color:var(--muted); font-size:.86rem }
+  .dialog .actions { grid-template-columns:auto minmax(130px,1fr); margin-top:18px }
+  .dialog .actions button { padding-inline:16px }
+  .detail { background:var(--raised); padding:12px; line-height:1.7; font-size:.8125rem; border-radius:9px; margin:14px 0 10px }
+  .detail .row { margin-bottom:5px } .detail p,.fine { color:var(--muted); font-size:.78rem; line-height:1.6 }
+  .checklist { border-block:1px solid var(--line); padding:7px 0 }
+  .checklist label { display:flex; align-items:center; cursor:pointer; gap:10px; min-height:36px }
+  input[type=checkbox] { width:16px; height:16px; margin:0; accent-color:var(--action) }
+  #outline { position:absolute; top:47px; right:16px; z-index:2; background:var(--surface); border:1px solid var(--line); padding:6px; min-width:215px; max-width:calc(100% - 32px); max-height:65%; overflow:auto; border-radius:11px; box-shadow:0 6px 22px #0002 }
+  #outline button { justify-content:flex-start; width:100%; display:flex; white-space:normal; text-align:left; font-size:.84rem; min-height:37px; gap:11px }
+  #outline span { color:var(--muted); font-size:.76rem }
+  #toast { position:absolute; bottom:111px; left:50%; transform:translateX(-50%); width:max-content; max-width:90%; font-size:.79rem; padding:9px 12px; line-height:1.55; color:var(--on-action); background:var(--action); border-radius:8px; z-index:4; pointer-events:none; box-shadow:0 6px 20px #0001 }
+  #home { overflow-y:auto; padding:18px 14px 15px }
+  .home-top { font-size:.78rem; color:var(--muted); margin-bottom:30px }
+  .welcome { margin:auto 4px 22px } .welcome h2 { margin:13px 0 7px; font-size:1.07rem } .welcome p { font-size:.82rem; color:var(--muted); line-height:1.7; margin:0 0 13px }
+  .suggest { padding:9px 8px; width:100%; justify-content:start; gap:10px; margin-left:-8px; font-size:.9rem; white-space:normal; text-align:left }
+  .suggest .icon { color:var(--muted) } .suggest .tag { font-size:.72rem; color:var(--muted); background:var(--raised); padding:2px 6px; border-radius:4px }
+  .tools { gap:4px; color:var(--muted); margin:0 0 5px } .tools button { border:1px solid var(--line); border-radius:20px; min-height:29px; font-size:.78rem; color:var(--ink); padding:4px 9px }
+  .tools .icon { width:15px;height:15px } .tools .push { display:flex; gap:13px; padding-right:6px }
+  .composer { padding:11px; border:1px solid var(--border); border-radius:15px; background:var(--input) }
+  .chip { display:flex; border:1px solid var(--line); font-size:.75rem; padding:4px 6px; width:fit-content; gap:5px; min-height:27px; max-width:100% }
+  .chip .icon { width:14px; height:14px } .chip span { text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+  .composer textarea { width:100%; height:63px; background:none; border:none; resize:none; padding:10px 2px; display:block }
+  .composer .bar { font-size:.78rem; color:var(--muted); gap:12px } .bar .send { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:var(--hover) }
+  @media (prefers-reduced-motion:no-preference) {
+    .slide { animation:slide .15s ease-out } @keyframes slide { from { opacity:.45; transform:translateX(14px) } }
+    .dialog { animation:rise .16s ease-out } @keyframes rise { from { transform:translateY(15px); opacity:.5 } }
+    .dot { animation:breathe 1.3s ease-in-out infinite alternate } @keyframes breathe { to { opacity:.32 } }
+  }
+  @container (width < 355px) {
+    .viewbar { padding-inline:13px } .viewbar .seg button { padding-inline:9px }
+    .scroll { padding:18px 16px 26px } .foot { padding:8px 12px 13px }
+    .actions { font-size:.81rem; gap:7px } .actions button { padding-inline:5px; gap:4px }
+    .toolbar { padding-inline:7px; gap:1px } .toolbar strong { font-size:.9rem }
+    .notice { margin:9px 12px 0 } .tools .push { gap:7px } .tools button { padding-inline:6px }
+  }
+  @media (max-width:1000px) { .identity span { display:none } .demo { padding-inline:14px; gap:8px } .demo .seg button { padding-inline:10px } }
+  @media (max-width:830px) { #scenes { display:none } #chooser { display:block } main { grid-template-columns:minmax(0,1fr) 350px } }
+  @media (max-width:690px) {
+    .demo { padding:7px 9px; gap:5px } .identity strong { display:none } .identity svg { width:24px }
+    #mobile-view { display:flex; font-size:.8rem; margin-left:auto } .demo-actions { gap:0 } .demo-actions button,#mobile-view { padding-inline:5px }
+    main { display:flex } .panel,.site { flex:1; border:0 } body:not(.read-site) .site,body.read-site .panel { display:none }
+    .scroll { padding-top:18px } .viewbar { padding-block:3px 10px }
+  }
+  @media (max-width:408px) { .identity { display:none } .demo #start svg { display:none } .demo #start { font-size:.775rem } #chooser { padding-inline:2px; font-size:.77rem } }
+  @media (max-height:550px) { .toolbar { padding-block:4px } .viewbar { padding-block:0 5px } .foot { padding-block:5px 8px } .info { margin-bottom:3px } .notice { max-height:29% } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="sloth" viewBox="0 0 256 256">
+      <path d="M248 83C248 38 232 22 188 22H129C57 22 8 70 8 137C8 200 54 234 128 234H188C232 234 248 218 248 174Z" fill="#827269" stroke="#2a282d" stroke-width="8"/>
+      <g transform="translate(117 134) rotate(-15) scale(1.17)">
+        <path fill="#bcbbbd" d="M-80 1C-80 17 -71 32 -56 42C-47 45 -26 24 -22 12C-15 -11 -30 -30 -52 -20Q-74 -11 -80 1ZM80 1C80 17 71 32 56 42C47 45 26 24 22 12C15 -11 30 -30 52 -20Q74 -11 80 1Z"/>
+        <path fill="#fffdf9" d="M0 -42C-38 -63 -80 -37 -80 1C-68 -5 -62 -16 -48 -18C-30 -21 -17 1 -29 15C-36 24 -49 31 -56 42C-41 52 -22 58 0 58C22 58 41 52 56 42C49 31 36 24 29 15C17 1 30 -21 48 -18C62 -16 68 -5 80 1C80 -37 38 -63 0 -42Z"/>
+        <g fill="#222027"><ellipse cx="-36" cy="5" rx="6.3" ry="7.1"/><ellipse cx="36" cy="5" rx="6.3" ry="7.1"/><path d="M-7.5 6C-7.5 1 7.5 1 7.5 6C7.5 10 3 12 0 12S-7.5 10 -7.5 6"/></g>
+        <path d="M-19 18Q-9 29 0 20Q10 29 19 18" fill="none" stroke="#222027" stroke-width="4.25" stroke-linecap="round"/>
+      </g>
+    </symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 10a8.5 8.5 0 1 0-1.1 7M20 4v6h-6"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h9M3 6h1M3 12h1M3 18h1"/></symbol>
+    <symbol id="doc" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></symbol>
+    <symbol id="md" viewBox="0 0 24 24"><rect x="1.5" y="4" width="21" height="16" rx="2"/><path d="M5 16V8l3.3 4L12 8v8m5-8v8m-2.5-3 2.5 3 2.5-3"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="1.6"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M7 17 18 6M7 6h11v11"/></symbol>
+    <symbol id="agent" viewBox="0 0 24 24"><path d="M10 4c1.2 6.8 2.3 8 9 9-6.7 1-7.8 2.2-9 9-1.2-6.8-2.3-8-9-9 6.7-1 7.8-2.2 9-9ZM19 2v6m-3-3h6"/></symbol>
+    <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 5v5h5m4-2v5l3 2"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+    <symbol id="world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18Z"/></symbol>
+  </defs>
+</svg>
+<header class="demo row" aria-label="交互原型控制栏">
+  <div class="identity row"><svg width="30" height="30" aria-hidden="true"><use href="#sloth"/></svg><strong>sidesloth</strong><span>Markdown 交互原型</span></div>
+  <div class="seg" id="scenes" role="group" aria-label="模拟网页场景">
+    <button data-scene="article">普通文章</button><button data-scene="disabled">禁止选中</button><button data-scene="folded">正文折叠</button><button data-scene="login">需要登录</button>
+  </div>
+  <select id="chooser" aria-label="切换模拟网页"></select>
+  <button id="mobile-view">查看网页</button>
+  <div class="demo-actions row"><button id="start"><svg class="icon"><use href="#side"/></svg>从入口体验</button><button class="icon-button" id="theme" aria-label="切换深色模式"></button></div>
+</header>
+<main>
+  <div id="website" class="site" tabindex="0" aria-label="模拟网页原文">
+    <div class="site-wrap">
+      <div class="mast row">
+        <svg class="waves" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M2 19c7 1 10-13 20-12-4 2-5 7 1 10 4 2 8 1 11 0M2 24c6 1 11-7 15-5 6 3 10 7 17 3M5 29c6 0 9-6 14-4 5 2 7 5 13 3"/></svg>
+        <strong>岸线手记</strong><span class="push" id="site-label">航海常识　／　第 17 期</span>
+      </div>
+      <article id="article">
+        <h1 id="title">如何读懂灯塔的闪光</h1>
+        <div class="byline row"><span>沈舟</span><span>2026 年 12 月 18 日</span></div>
+        <figure aria-label="题图：黄昏时分的岬角灯塔">
+          <svg class="print" viewBox="0 0 960 356" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="白色灯塔立在深蓝的礁石上，灯光越过海面和远航的小帆船">
+            <defs>
+              <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#39778a"/><stop offset=".56" stop-color="#8eb8ba"/><stop offset=".87" stop-color="#f8c99e"/><stop offset="1" stop-color="#ffdcaa"/></linearGradient>
+              <linearGradient id="water" x2="0" y2="1"><stop stop-color="#3f8190"/><stop offset="1" stop-color="#113949"/></linearGradient>
+              <linearGradient id="light"><stop stop-color="#ffe9b2" stop-opacity="0"/><stop offset=".98" stop-color="#fff4cb" stop-opacity=".9"/></linearGradient>
+              <filter id="grain"><feTurbulence baseFrequency=".54" numOctaves="3" stitchTiles="stitch" type="fractalNoise"/></filter>
+              <pattern id="ripples" width="213" height="48" patternUnits="userSpaceOnUse"><path d="M0 4h30m4 1h12m42 6h30m-16 3h63m7 8h16M68 26h34m10 1h10M8 30h26m22 9h54m20-3h38m13 4h32" fill="none" stroke="#accdca" stroke-width="1.8" opacity=".54"/><path d="M23 19h40m80-15h44M0 44h40m90-13h53m-139-2h27" stroke="#0e4255" stroke-width="2.2" opacity=".55"/></pattern>
+            </defs>
+            <path fill="url(#sky)" d="M0 0h960v260H0z"/>
+            <circle cx="243" cy="163" r="51" fill="#ffdf9c"/>
+            <g fill="#ffe6ba" opacity=".51"><path d="M0 140h79l31-7 44 2 33-8 53 3 12-1 48 7-94-1-24 3-63 2-54 4H0zM959 113l-107 2-42-8-52 1-53 6-75 3 42 2 288-1zM377 164l88-4 41-7 82 4 37 8-98-4-37 4z"/><path d="M23 154h208l84 6-112-2-109 2zm385-89 77-4 61-8 47 4 66 1-49 3-60-1-45 7z" opacity=".52"/></g>
+            <path fill="#71949a" d="M0 176l26-7 47 3 29 11 40 3 19 7 78 7 35 12 49 5 44 15H0zM420 227l80-22 24 1 58-19 29 3 44-21 52-1v66z"/>
+            <path fill="#466e7b" d="M0 191l44-1 24 9 29 3 46 17 71 10H0zm337 39 61-9 49 1 52-10 30 3 48-11 14-9 58 3v36z"/>
+            <path fill="url(#water)" d="M0 226h960v130H0z"/>
+            <path fill="url(#ripples)" d="M0 226h960v130H0z"/>
+            <path fill="#f5d495" d="M120 229h225l-131 3-8 2h66l-18 3h41l-36 2-100-2 71-1-34-5zm59 14h114l-42 2 28 3h-75l-5-2zm34 11h78l-29 2h-46zm8 8h30l-17 2-41-1zm18 9h42l-4 2h-49zm-31 6h33l-8 2zm30 10h55l-25 2zm-24 9h39l-23 2zm36 16h34l-19 2zm-54 7h28l-8 2z"/>
+            <path d="M0 55l692 33L0 201z" fill="url(#light)" opacity=".77"/>
+            <g fill="none" stroke="#173e50" stroke-width="3" stroke-linecap="round"><path d="M350 105q10-2 16 5 2-9 15-12m-81-21q7 0 11 4 2-6 10-7m58 9q7 0 9 5 2-6 10-7M102 108q9-2 14 4 3-8 14-9"/></g>
+            <g transform="translate(407 206)"><path d="M0 53h50l-9 7H9z" fill="#092f43"/><path d="M27 1v50H4z" fill="#fff0ce"/><path d="M30 15v36h15z" fill="#f2aa6b"/><path d="M28 0v54" stroke="#0e3b4d" stroke-width="2"/><path d="M-5 61h64m-37 5h13" stroke="#dae2d2" stroke-width="2"/></g>
+            <path d="M960 132l-36 14-4 11-22-2-22 17-41 7-16-14-19 12-28 3-10 9-56 12-68 2-38 20-9 16-41 2-29 28 439 41z" fill="#23576a"/>
+            <g fill="#143a4c"><path d="M960 104l-8 15-4-4-8 34-5-17-8 16-4-11-9 23-1-13-5 8-1-16-6 34-12-18-6 18-3-21-7 27-4-12-15 24 106 10zM815 188l-4-39-6 19-2-5-4 14-7-7-10 28z"/></g>
+            <g stroke="#193c4b" stroke-width="2"><path fill="#f9dea3" d="M733 177h67v38h-67z"/><path fill="#a34232" d="M721 179l14-22h49l19 22z"/><path fill="#42616a" d="M771 179l13-22 19 22v33h-32z"/><path fill="#163849" d="M743 188h7v11h-7zm16 0h7v11h-7zm22 0h9v24h-9z"/><path d="M751 161v-12h7v12" fill="#713d34"/></g>
+            <g transform="translate(693 0)">
+              <path d="M-22 110h44l12 100h-69z" fill="#fff0c9"/>
+              <path d="M5 110h17l12 100H7z" fill="#a4b5ac"/>
+              <path d="M-25 132h50l3 28h-56z" fill="#c64d37"/><path d="M6 132h19l3 28H6z" fill="#923e33"/>
+              <path d="M-4 120h6v9h-6zm1 22h5v9h-5zm-1 24h6v10h-6zm-5 25q0-9 8-9t8 9v20H-9zM-36 206h72v8h-72z" fill="#1a3946"/>
+              <path d="M-29 101h58v6l-8 6h-42l-8-6zM-21 79Q-17 65 0 62q17 3 21 17z" fill="#153646"/>
+              <path fill="#ffe8a3" stroke="#153646" stroke-width="3" d="M-16 79h32v22h-32z"/>
+              <path d="M0 53v11M-6 80v20M6 80v20m-35-10v13m58-13v13m-58-11h13m32 0h13M-23 91v12m46-12v12" stroke="#153646" stroke-width="2.4"/>
+              <circle r="3" cy="53" fill="#153646"/><circle r="6" cy="89" fill="#fffcd7"/>
+            </g>
+            <path d="M960 180l-44 11-43-3-54 13-22 9-59-9-44 12-26-8-26 5-4 10-33 11-12 14-42 7-26 29-37 1-36 23-64 9-26 17-24 4-31 21h653z" fill="#102e40"/>
+            <path d="M960 184l-49 12-41-4-51 13-11 9-72-8-26 12-31-2-33 13-38 7 32-18 5-12 27-5 63 1 68 4 51-18 48-6z" fill="#a79161"/>
+            <path d="M960 199l-58 7-16 28-16 6-14 44-56-6-31 10-30 36-60 32h281zM758 224l-51 30-15 0-2 30-32 14 54-9 40-25zM646 243l-53 19-22 34-42 7-26 26 66-13 41-49zM439 319l-41 7-46 30h76z" fill="#245061"/>
+            <path d="M960 231l-24-6-43 18-12 56-33 7-26 27-44 23h182zM767 299l-31 20-35 37h67l25-54zM574 268l-23 6-22 28 31-12zM811 233l49-29-12 27-29 14z" fill="#0a2637"/>
+            <g fill="#a9c8c5"><path d="M0 276l63 2 45-6-18 7-51 3zm0 39 49 2 27-5 41 2-62 9H0zm305-12 28-6 24 2 35-11 18 5-12 3-9-3-33 10zm-16 27 26-1 40-14 32 2-29 4-9 6-21 2-32 5zM428 285l29-7 6-5 12 1 24-12 10 7-21 0-15 9-14 2-6 7z"/></g>
+            <path filter="url(#grain)" opacity=".13" d="M0 0h960v356H0z"/>
+          </svg>
+        </figure>
+        <p id="lead">入夜后，白色的塔身先从海面上消失。几秒钟后，远处亮了三下，停了一会儿，又亮了三下。即使看不见塔身，我们也能凭这段节奏认出一座灯塔。</p>
+        <section id="period">
+          <h2>先找重复的节奏</h2>
+          <p>别急着按下秒表。先看几轮，找出每组闪光之间那段较长的黑暗。等下一组的第一闪出现，再开始计时。</p>
+          <blockquote>一个周期，从这一组的第一闪开始，到下一组的第一闪开始时结束。</blockquote>
+          <p>如果三次闪光只用了四秒，接着暗了八秒，那么周期是十二秒，不是四秒。</p>
+        </section>
+        <section id="chart">
+          <h2>读懂海图上的标注</h2>
+          <p>海图上，灯塔旁边常有一小串字母和数字。以 <code>Fl(3) W 12s</code> 为例，从左往右读，就能还原刚才看到的光。</p>
+          <table><thead><tr><th>标注</th><th>含义</th></tr></thead><tbody><tr><td>Fl(3)</td><td>每组闪三次</td></tr><tr><td>W</td><td>白光</td></tr><tr><td>12s</td><td>周期为十二秒</td></tr></tbody></table>
+          <p>这里的 12s 说的是整组信号重复一次的时间，并不是每隔十二秒闪一下。</p>
+        </section>
+        <section id="observe">
+          <h2>在岸边试一次</h2>
+          <ol><li>选定一处灯光，记下颜色和每组闪光的次数。</li><li>连续记录三个周期，用总时长除以三。</li><li>在海图上找到相应的方位，再核对灯质标注。</li></ol>
+          <p>雾气和海浪都可能遮住一次闪光。对不上时，换个视野开阔的位置再观察几轮。</p>
+        </section>
+      </article>
+      <div class="site-end" id="gate"><button id="reveal"></button><div id="gate-text"></div></div>
+    </div>
+  </div>
+  <aside class="panel" aria-label="sidesloth 侧边栏">
+    <section class="sheet" id="home" hidden>
+      <div class="home-top row"><svg class="icon"><use href="#side"/></svg>侧边栏入口演示</div>
+      <div class="welcome">
+        <svg width="44" height="44" aria-hidden="true"><use href="#sloth"/></svg>
+        <h2>想从这一页知道什么？</h2>
+        <p>点加号可以带上其他网页、截图或文件。问答只读附带的页面，Agent 还能读这个窗口里的其他标签页。</p>
+        <button class="suggest" data-summary><svg class="icon"><use href="#list"/></svg>总结此页</button>
+        <button class="suggest" data-extract><svg class="icon"><use href="#md"/></svg>提取为 Markdown<span class="tag push">本地</span></button>
+        <button class="suggest" disabled><svg class="icon"><use href="#world"/></svg>和其他标签页里的内容对比一下<span class="tag push">Agent</span></button>
+      </div>
+      <div class="row tools"><button data-summary><svg class="icon"><use href="#list"/></svg>总结此页</button><button data-extract><svg class="icon"><use href="#md"/></svg>提取正文</button><span class="push" aria-hidden="true"><svg class="icon"><use href="#history"/></svg><svg class="icon"><use href="#plus"/></svg></span></div>
+      <div class="composer">
+        <button class="chip" data-extract title="打开当前页的 Markdown 预览"><svg class="icon"><use href="#world"/></svg><span>如何读懂灯塔的闪光</span><span id="chip-state">可读取</span><svg class="icon"><use href="#down"/></svg></button>
+        <textarea aria-label="对话草稿" placeholder="问点什么…" spellcheck="false"></textarea>
+        <div aria-hidden="true" class="row bar"><svg class="icon"><use href="#plus"/></svg>问答 ﹀　GPT-4.1 ﹀<span class="push send"><svg class="icon"><use href="#up"/></svg></span></div>
+      </div>
+    </section>
+    <section id="reader" class="sheet" aria-label="提取为 Markdown">
+      <div class="row toolbar">
+        <button id="go-back" title="返回对话，保留草稿" aria-label="返回对话" class="icon-button"><svg class="icon"><use href="#back"/></svg></button>
+        <strong>提取为 Markdown</strong>
+        <button id="toc" class="textbtn push" aria-expanded="false" aria-controls="outline"><svg class="icon"><use href="#list"/></svg>目录</button>
+        <button id="again" class="icon-button" title="重新提取当前页" aria-label="重新提取当前页"><svg class="icon"><use href="#refresh"/></svg></button>
+      </div>
+      <div class="row viewbar">
+        <div class="seg" role="group" aria-label="显示方式"><button id="pretty" aria-pressed="true"><svg class="icon"><use href="#doc"/></svg>预览</button><button id="raw" aria-pressed="false"><svg class="icon"><use href="#code"/></svg>源码</button></div>
+        <button id="agent-action"></button>
+      </div>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div class="scroll" id="scroll" tabindex="0" aria-label="文稿内容">
+        <article class="document" id="preview"></article>
+        <pre class="source-code" id="markdown" hidden></pre>
+      </div>
+      <div class="foot">
+        <div id="info" class="row info"></div>
+        <div class="actions"><button class="secondary" id="copy"><svg class="icon"><use href="#copy-icon"/></svg>复制 Markdown</button><button class="primary" id="export"><svg class="icon"><use href="#download"/></svg>导出 .md</button></div>
+      </div>
+      <nav id="outline" aria-label="文稿目录" hidden></nav>
+    </section>
+    <div class="overlay" id="overlay" hidden>
+      <section role="dialog" aria-modal="true" aria-labelledby="dialog-title" class="dialog">
+        <div class="row"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon-button push" aria-label="关闭"><svg class="icon"><use href="#close"/></svg></button></div>
+        <div id="body"></div>
+        <div class="actions"><button id="cancel" class="secondary">取消</button><button id="confirm" class="primary"></button></div>
+      </section>
+    </div>
+    <div id="toast" role="status" hidden></div>
+  </aside>
+</main>
+<script>
+  // All source material and Agent responses are fixtures in this file. No model or network access.
+  const $ = selector => document.querySelector(selector);
+  const all = selector => Array.from(document.querySelectorAll(selector));
+  const node = (tag, text, cls) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  };
+  function icon(name) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.classList.add('icon');
+    svg.setAttribute('aria-hidden','true');
+    const use = document.createElementNS(ns, 'use');
+    use.setAttribute('href', '#' + name);
+    svg.append(use);
+    return svg;
+  }
+  function button(label, run, cls, symbol) {
+    const b = node('button', label, cls);
+    if (symbol) b.prepend(icon(symbol));
+    b.onclick = run;
+    return b;
+  }
+  const title = $('#title').textContent;
+  const address = 'https://shore.example/notes/lighthouse';
+  const sections = all('#article section');
+  const label = id => $('#' + id + ' h2').textContent;
+  const summaries = {
+    period:'从一组的第一闪计时，到下一组的第一闪结束计时。亮四秒、暗八秒，周期就是十二秒。',
+    chart:'Fl(3) W 12s 表示白光每组闪三次，每十二秒重复一组，而不是每十二秒闪一次。',
+    observe:'记下灯色和每组闪光次数，用三个周期的平均时长对照海图。若遇遮挡，换位置复测。'
+  };
+  const narrow = matchMedia('(max-width:690px)');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let scene, version, captured, sourceOpened, summary, isRaw, task, toastTimer, markTimer, lastFocus;
+  let md = '', filename = '';
+  const missing = () => captured.length !== sections.length;
+  const locked = () => scene === 'login' && missing();
+  const inSummary = () => version === 'summary';
+  const onScreen = () => inSummary() ? summary : captured;
+  const scroller = $('#scroll');
+  function toast(text) {
+    clearTimeout(toastTimer);
+    $('#toast').textContent = text;
+    $('#toast').hidden = false;
+    toastTimer = setTimeout(() => $('#toast').hidden = true, 2600);
+  }
+  function showSite(show) {
+    document.body.classList.toggle('read-site', show && narrow.matches);
+    $('#mobile-view').textContent = show && narrow.matches ? '回侧栏' : '查看网页';
+  }
+  narrow.onchange = () => showSite(false);
+  $('#mobile-view').onclick = () => showSite(!document.body.classList.contains('read-site'));
+  function highlight(id) {
+    showSite(true);
+    clearTimeout(markTimer);
+    $('.found')?.classList.remove('found');
+    const el = $('#' + id);
+    el.classList.add('found');
+    el.scrollIntoView({ block:'center', behavior:motion.matches ? 'instant' : 'smooth' });
+    markTimer = setTimeout(() => el.classList.remove('found'), 3500);
+  }
+  function setTheme(theme) {
+    const dark = theme === 'dark';
+    document.documentElement.dataset.theme = theme;
+    const toggle = $('#theme');
+    toggle.replaceChildren(icon(dark ? 'sun' : 'moon'));
+    toggle.title = dark ? '切换浅色模式' : '切换深色模式';
+    toggle.setAttribute('aria-label', toggle.title);
+  }
+  setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  $('#theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  function closeOutline() { $('#outline').hidden = true; $('#toc').setAttribute('aria-expanded','false'); }
+  function jump(id) {
+    closeOutline();
+    const target = $('#' + (isRaw ? 'md-' : 'preview-') + id);
+    if (!target) return;
+    scroller.focus({preventScroll:true});
+    if (id === 'title') scroller.scrollTop = 0;
+    else scroller.scrollBy({top:target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 14, behavior:motion.matches ? 'instant' : 'smooth'});
+  }
+  $('#toc').onclick = () => {
+    if (!$('#outline').hidden) return closeOutline();
+    const nav = $('#outline');
+    nav.replaceChildren();
+    ['title', ...onScreen()].forEach((id,i) => {
+      const item = button(i ? label(id) : '回到开头', () => jump(id));
+      item.prepend(node('span',i ? String(i) : '↑'));
+      nav.append(item);
+    });
+    nav.hidden = false;
+    $('#toc').setAttribute('aria-expanded','true');
+    nav.querySelector('button').focus();
+  };
+  document.addEventListener('click', e => { if (!e.target.closest('#toc,#outline')) closeOutline(); });
+  function display(raw, retain = true) {
+    const ratio = scroller.scrollTop / Math.max(1,scroller.scrollHeight - scroller.clientHeight);
+    isRaw = raw;
+    $('#pretty').setAttribute('aria-pressed', String(!raw));
+    $('#raw').setAttribute('aria-pressed', String(raw));
+    $('#preview').hidden = raw;
+    $('#markdown').hidden = !raw;
+    scroller.scrollTop = retain ? ratio * (scroller.scrollHeight - scroller.clientHeight) : 0;
+  }
+  $('#pretty').onclick = () => display(false);
+  $('#raw').onclick = () => display(true);
+  // Serialize only the handful of elements used by the sample article.
+  function serialize(block) {
+    switch (block.tagName) {
+      case 'H2': return '## ' + block.textContent;
+      case 'BLOCKQUOTE': return '> ' + block.textContent;
+      case 'OL': return Array.from(block.children, (li,i) => `${i+1}. ${li.textContent}`).join('\n');
+      case 'TABLE': {
+        const rows = Array.from(block.rows, row => '| ' + Array.from(row.cells, cell => cell.textContent).join(' | ') + ' |');
+        rows.splice(1,0,'| --- | --- |');
+        return rows.join('\n');
+      }
+      default: return Array.from(block.childNodes, x => x.nodeName === 'CODE' ? '`' + x.textContent + '`' : x.textContent).join('');
+    }
+  }
+  function documentView() {
+    const preview = $('#preview');
+    const raw = $('#markdown');
+    const digest = inSummary();
+    const suffix = (missing() ? '节选' : '') + (digest ? '汇总' : '');
+    const heading = title + (digest ? '：要点汇总' : '');
+    filename = title + (suffix ? '-' + suffix : '') + '.md';
+    const h1 = node('h1',heading);
+    h1.id = 'preview-title';
+    const byline = node('div','','source row');
+    const origin = button('岸线手记', () => highlight('title'), 'plain');
+    origin.append(icon('external'));
+    origin.title = '回到原网页';
+    byline.append(origin,node('span','沈舟'),node('span','2026-12-18'));
+    preview.replaceChildren(h1, byline);
+    raw.replaceChildren();
+    function appendRaw(id, text) {
+      const chunk = node('span',text + '\n\n');
+      chunk.id = 'md-' + id;
+      raw.append(chunk);
+    }
+    const first = ['# ' + heading, `来源：[岸线手记](${address})　沈舟　2026-12-18`];
+    if (digest) {
+      const line = `Agent 根据${missing() ? '已读取的部分内容' : '所选的 ' + summary.length + ' 节'}生成，非原文。`;
+      preview.append(node('div',line,'callout'));
+      first.push('> ' + line);
+    } else {
+      preview.append(node('p',$('#lead').textContent));
+      first.push($('#lead').textContent);
+    }
+    appendRaw('title',first.join('\n\n'));
+    onScreen().forEach((id,i) => {
+      const section = node('section');
+      section.id = 'preview-' + id;
+      const h = node('h2',label(id));
+      section.append(h);
+      if (digest) {
+        const p = node('p', summaries[id]);
+        const ref = button(String(i+1), () => highlight(id), 'cite');
+        ref.title = '定位原文：' + label(id);
+        ref.setAttribute('aria-label', ref.title);
+        p.append(ref);
+        section.append(p);
+        appendRaw(id,`## ${label(id)}\n\n${summaries[id]} [原文 ${i+1}](${address}#${id})`);
+      } else {
+        const aim = button('', () => highlight(id), 'icon-button locate','target');
+        aim.title = '定位原文：' + label(id);
+        aim.setAttribute('aria-label',aim.title);
+        h.append(aim);
+        const blocks = Array.from($('#'+id).children);
+        for (const block of blocks.slice(1)) section.append(block.cloneNode(true));
+        if (version === 'supplement' && i > 0) section.className = 'added';
+        appendRaw(id,blocks.map(serialize).join('\n\n'));
+      }
+      preview.append(section);
+    });
+    if (missing()) {
+      const text = locked() ? '仅含导语。登录后可见的正文未提取。' : '此处还有 2 节未提取，以下内容不在本次节选中：读懂海图上的标注、在岸边试一次。';
+      const gap = node('p',text,'gap');
+      gap.prepend(icon(locked() ? 'lock' : 'down'));
+      preview.append(gap);
+      appendRaw('gap','> 节选说明：' + text);
+    } else if (!digest) {
+      const check = node('div','没读全？','check-end row');
+      check.append(button('让 Agent 检查遗漏',askCheck,'plain','agent'));
+      preview.append(check);
+    }
+    md = raw.textContent.trimEnd() + '\n';
+    $('#export').title = filename;
+    const info = $('#info');
+    const method = digest ? 'Agent 汇总' : missing() ? '仅提取部分原文' : version === 'supplement' ? 'Agent 已补读 2 节' : '本地提取，未调用模型';
+    info.replaceChildren(icon(missing() ? 'doc' : 'check'),node('span',method,missing() ? 'status' : ''));
+    if (digest) info.append(button('重新汇总',askSummary,'plain'));
+    const count = Array.from(preview.querySelectorAll('section, :scope > p:not(.gap)'), el => el.textContent.replace(/\s/g,'').length).reduce((a,b) => a+b,0);
+    info.append(node('span',`${onScreen().length ? onScreen().length + ' 节，' : ''}${count} 字`,'push'));
+  }
+  function notice() {
+    const box = $('#notice');
+    box.className = 'notice';
+    box.replaceChildren();
+    box.hidden = false;
+    if (task) {
+      box.classList.add('busy');
+      box.append(node('i','','dot'),node('span',task.message),button('停止',stopTask,'plain push'));
+    } else if (inSummary()) {
+      box.hidden = true;
+    } else if (missing()) {
+      const actions = node('div','','row');
+      if (sourceOpened) {
+        box.append(node('strong','正文现在可读，预览仍是之前的节选。'));
+        actions.append(button('重新提取',extract,'secondary','refresh'));
+      } else if (locked()) {
+        box.append(node('strong','只读到导语，正文需要登录。'),node('p','请在原网页自行登录后再提取。Agent 不会代你登录。','note'));
+        actions.append(button('前往原网页',goToGate,'secondary','external'),button('重新提取',extract,'plain'));
+      } else {
+        box.append(node('strong','只读到第 1 节，网页上还有 2 节折叠。'));
+        actions.append(button('让 Agent 补读',askSupplement,'secondary','agent'),button('我来展开',goToGate,'plain'));
+      }
+      box.append(actions);
+    } else if (version === 'supplement') {
+      const row = node('div','','row');
+      row.append(node('strong','补回 2 节原文'),button('核对新增',() => {jump('chart'); highlight('chart');},'plain push'),button('撤销',undo,'plain'));
+      box.append(row);
+    } else if (scene === 'disabled') {
+      box.append(node('strong','网页不允许选中文字，但正文可读取。'),node('p','已在本地提取，无需复制或调用 Agent。','note'));
+    } else box.hidden = true;
+  }
+  function render() {
+    closeOutline();
+    const agent = $('#agent-action');
+    agent.disabled = Boolean(task) || !captured.length;
+    agent.replaceChildren(icon(inSummary() ? 'back' : 'agent'), inSummary() ? '返回原文' : summary ? '查看汇总' : 'Agent 汇总');
+    agent.title = !captured.length ? '读到正文后才可汇总' : inSummary() ? '查看未改写的原文' : '按章节汇总，保留原文';
+    agent.onclick = () => {
+      if (!summary) return askSummary();
+      version = inSummary() ? originalVersion : 'summary';
+      render();
+    };
+    $('#again').disabled = Boolean(task);
+    documentView();
+    notice();
+    display(false,false);
+  }
+  function goToGate() { highlight('gate'); $('#reveal').focus({preventScroll:true}); }
+  function updateSite() {
+    const fold = scene === 'folded' && !sourceOpened;
+    const login = scene === 'login' && !sourceOpened;
+    $('#article').classList.toggle('no-select',scene === 'disabled');
+    $('#site-label').textContent = scene === 'disabled' ? '此页不支持选中文字' : '航海常识　／　第 17 期';
+    sections.forEach((s,i) => s.hidden = login || (fold && i > 0));
+    $('#reveal').hidden = !fold && !login;
+    $('#reveal').replaceChildren(icon(fold ? 'down' : 'lock'),fold ? '展开剩余 2 节' : '模拟登录成功');
+    $('#gate-text').textContent = login ? '登录后继续阅读（演示不需要账号）' : fold ? '读懂海图上的标注　/　在岸边试一次' : '岸线手记　／　航海常识';
+  }
+  $('#reveal').onclick = () => {
+    const login = scene === 'login';
+    sourceOpened = true;
+    updateSite();
+    if (missing()) notice();
+    highlight(login ? 'period' : 'chart');
+    if (narrow.matches) $('#mobile-view').textContent = '回侧栏';
+  };
+  let originalVersion = 'local';
+  function extract() {
+    captured = sections.filter(s => !s.hidden).map(s => s.id);
+    summary = null;
+    version = originalVersion = 'local';
+    render();
+  }
+  function undo() {
+    captured = ['period'];
+    version = originalVersion = 'local';
+    summary = null;
+    render();
+    toast('已恢复补读前的节选，网页保持展开');
+  }
+  function showDialog(heading, text, action, confirm) {
+    lastFocus = document.activeElement;
+    $('#dialog-title').textContent = heading;
+    $('#body').replaceChildren(node('p',text,'text'));
+    $('#confirm').textContent = action;
+    $('#confirm').disabled = false;
+    $('#confirm').onclick = () => { closeDialog(); confirm(); };
+    $('#overlay').hidden = false;
+    $('#reader').inert = true;
+    $('.demo').inert = true;
+    $('#website').inert = true;
+    $('#close-dialog').focus();
+  }
+  function closeDialog() {
+    $('#overlay').hidden = true;
+    $('#reader').inert = false;
+    $('.demo').inert = false;
+    $('#website').inert = false;
+    lastFocus?.focus({preventScroll:true});
+  }
+  $('#close-dialog').onclick = $('#cancel').onclick = closeDialog;
+  $('#overlay').onclick = e => { if (e.target === $('#overlay')) closeDialog(); };
+  function explainModel(text) {
+    const detail = node('div','','detail');
+    const line = node('div','OpenAI / GPT-4.1','row');
+    line.prepend(icon('agent'));
+    detail.append(line,node('p',text));
+    $('#body').append(detail,node('p','交互演示使用预设结果，不会发送任何数据。','fine'));
+  }
+  function askCheck() {
+    showDialog('检查遗漏的正文？','只检查当前文章。Agent 会对照网页和已提取的章节，查找漏掉的段落或尚未展开的内容，不改写原文。','开始检查',() => {
+      runTask(['正在对照网页章节…','正在检查未展开的内容…'],() => {
+        toast('没有发现可补读的新段落，原稿未变');
+      }, true);
+    });
+    explainModel('将把本页的章节标题、相关文字和控件信息发给所选模型。不访问其他页面。');
+  }
+  function askSupplement() {
+    showDialog('让 Agent 补读原文？','只在「岸线手记」这一页展开剩下的 2 节，按原顺序拼回正文。不改写，不打开其他文章。','开始补读',() => {
+      runTask(['正在查找“展开剩余 2 节”…','正在核对新增段落…'],() => {
+        sourceOpened = true;
+        updateSite();
+        captured = sections.map(s => s.id);
+        version = originalVersion = 'supplement';
+        summary = null;
+      });
+    });
+    explainModel('将把本页相关文字和展开按钮的信息发给所选模型。需要登录或遇到不确定的操作时会停下。');
+  }
+  function askSummary() {
+    const initial = summary ?? captured;
+    const checked = () => all('#body input:checked').map(input => input.value);
+    showDialog('按章节汇总',missing() ? '仅汇总已读取的章节。缺失部分不会由模型补写。' : '选择要汇总的章节。要点会附上原文出处，另存为一份汇总，不改动原文。','生成汇总',() => {
+      const chosen = checked();
+      runTask([`正在整理所选的 ${chosen.length} 节…`,'正在对应原文出处…'],() => { summary = chosen; version = 'summary'; });
+    });
+    const list = node('div','','checklist');
+    for (const id of captured) {
+      const line = node('label',label(id));
+      const input = node('input');
+      input.type = 'checkbox'; input.value = id; input.checked = initial.includes(id);
+      input.onchange = () => $('#confirm').disabled = !checked().length;
+      line.prepend(input);
+      list.append(line);
+    }
+    $('#body').append(list);
+    explainModel('将把文章标题和勾选章节的正文发给所选模型。');
+  }
+  function taskState(active) {
+    task = active;
+    for (const b of all('#agent-action, #again, .check-end button, #info button')) b.disabled = Boolean(active);
+    $('#chip-state').textContent = active ? '处理中' : '已读取';
+    notice();
+  }
+  function runTask(messages, done, keepDraft = false) {
+    const active = {message:messages[0]};
+    taskState(active);
+    active.next = setTimeout(() => {
+      if (task !== active) return;
+      active.message = messages[1];
+      $('#notice span').textContent = active.message;
+    },1100);
+    active.finish = setTimeout(() => {
+      if (task !== active) return;
+      taskState(null);
+      done();
+      if (!keepDraft) render();
+    },2450);
+  }
+  function stopTask() {
+    if (!task) return;
+    clearTimeout(task.next); clearTimeout(task.finish);
+    taskState(null);
+    toast('已停止，保留原来的文稿');
+  }
+  $('#again').onclick = () => {
+    if (summary || version === 'supplement') {
+      showDialog('重新提取当前页？','将按网页现在的内容重新生成本地预览，替换这次提取和相关汇总。','重新提取',extract);
+    } else { extract(); toast(missing() ? '已重新读取，仍有内容不可见' : '已从当前页重新提取'); }
+  };
+  $('#copy').onclick = async () => {
+    const text = md;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (text === md) toast('已复制 Markdown');
+    } catch {
+      if (text !== md) return;
+      display(true,false);
+      const selection = window.getSelection();
+      selection.selectAllChildren($('#markdown'));
+      toast('已选中源码，请按 Ctrl+C 或 ⌘C 复制');
+    }
+  };
+  $('#export').onclick = () => {
+    const a = node('a');
+    const url = URL.createObjectURL(new Blob([md],{type:'text/markdown;charset=utf-8'}));
+    a.href = url; a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url),3000);
+    toast('已请求下载：' + filename);
+  };
+  function setHome(home) {
+    closeOutline();
+    showSite(false);
+    $('#home').hidden = !home; $('#reader').hidden = home;
+    $('#start').replaceChildren(icon('side'), home ? '返回预览' : '从入口体验');
+  }
+  function goHome() {
+    setHome(true);
+    $('#chip-state').textContent = task ? '处理中' : '已读取';
+    $('#home [data-extract]').focus({preventScroll:true});
+  }
+  function openReader() {
+    setHome(false);
+    $('#reader').classList.add('slide');
+    $('#go-back').focus({preventScroll:true});
+  }
+  $('#go-back').onclick = goHome;
+  $('#start').onclick = () => { if ($('#home').hidden) goHome(); else openReader(); };
+  all('[data-extract]').forEach(b => b.onclick = () => {
+    openReader();
+    if (task) return;
+    if (sourceOpened && missing()) extract();
+    else { version = originalVersion; render(); }
+  });
+  all('[data-summary]').forEach(b => b.onclick = () => toast('“总结此页”会在对话中回答。试试下方的“提取为 Markdown”。'));
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('#overlay').hidden) closeDialog();
+    else if (!$('#outline').hidden) { closeOutline(); $('#toc').focus(); }
+    else if (document.body.classList.contains('read-site')) showSite(false);
+    else if (!$('#reader').hidden) goHome();
+  });
+  function changeScene(value) {
+    stopTask();
+    $('.found')?.classList.remove('found');
+    $('#toast').hidden = true;
+    scene = value;
+    sourceOpened = false;
+    all('[data-scene]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.scene === value)));
+    $('#chooser').value = value;
+    updateSite();
+    setHome(false);
+    $('#website').scrollTop = 0;
+    extract();
+  }
+  all('[data-scene]').forEach(b => {
+    $('#chooser').add(new Option(b.textContent,b.dataset.scene));
+    b.onclick = () => changeScene(b.dataset.scene);
+  });
+  $('#chooser').onchange = e => changeScene(e.target.value);
+  changeScene('article');
+</script>
+</body>
+</html>
