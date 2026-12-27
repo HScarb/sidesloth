@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import type { NetworkRow } from "../network/snapshot";
 import { changes } from "./report";
 import type { Row } from "./timeline";
 
@@ -44,6 +45,60 @@ it("compares only known values in the same source of the immediately preceding c
 it("never infers a parameter change between indistinguishable masked paths", () => {
   const masked = rows.map((row) => ({ ...row, path: "/items/:redacted/details" }));
   expect(changes(masked, 3)).toEqual([]);
+});
+
+it("excludes Network masks on either side without shifting repeated query or form positions", () => {
+  const row: NetworkRow = {
+    format: 2,
+    origin: "https://gallery.test",
+    method: "POST",
+    path: "/gallery",
+    status: 200,
+    query: "?tag=%5Bredacted%5D&tag=a&page=1&[redacted]=3",
+    body: '{"id":"[redacted]","sort":"asc","[redacted]":{"x":2}}',
+  };
+  const next = {
+    ...row,
+    query: "?tag=old&tag=b&page=[redacted]&[redacted]=4",
+    body: '{"id":2,"sort":"desc","[redacted]":{"x":3}}',
+  };
+  expect(changes([row, next], 1)).toEqual([
+    { source: "body", key: "sort", before: "asc", after: "desc" },
+    { source: "query", key: "tag[1]", before: "a", after: "b" },
+  ]);
+  for (const path of ["/gallery/[redacted]", "/gallery/%5Bredacted%5D"]) {
+    expect(
+      changes(
+        [
+          { ...row, path },
+          { ...next, path },
+        ],
+        1,
+      ),
+    ).toEqual([]);
+  }
+  const form: NetworkRow = {
+    ...row,
+    body: [
+      ["name", "a"],
+      ["name", "b"],
+    ],
+  };
+  expect(
+    changes(
+      [
+        form,
+        {
+          ...form,
+          body: [
+            ["name", "[redacted]"],
+            ["name", "c"],
+          ],
+        },
+      ],
+      1,
+    ),
+  ).toEqual([{ source: "body", key: "name[1]", before: "b", after: "c" }]);
 });
 
 const raw = {
