@@ -1,4 +1,8 @@
+import type { NetworkRow } from "../network/snapshot";
 import type { Row } from "./timeline";
+
+const masked = (value: Value) =>
+  typeof value === "string" && /\[redacted\]|%5bredacted%5d/i.test(value);
 
 type Value = string | number | boolean | null;
 type Change = { source: "body" | "query"; key: string; before: Value; after: Value };
@@ -9,7 +13,7 @@ function property(key: string, parent = "") {
 }
 
 // Parse only the two visible calls for comparison. Never rewrite the stored values.
-function parameters(row: Row, source: Change["source"]) {
+function parameters(row: Row | NetworkRow, source: Change["source"]) {
   const values = new Map<string, Value[]>();
   if (row.format === undefined) {
     for (const [key, value] of Object.entries(row[source] ?? {})) values.set(key, [value]);
@@ -49,10 +53,12 @@ function parameters(row: Row, source: Change["source"]) {
   return values;
 }
 
-export function changes(rows: readonly Row[], index: number): Change[] {
+export function changes(rows: readonly (Row | NetworkRow)[], index: number): Change[] {
   const result: Change[] = [];
   const row = rows[index];
   if (!row || (row.format === undefined && row.path.includes(":redacted"))) return result;
+  const network = !("phase" in row);
+  if (network && (masked(row.origin) || masked(row.path))) return result;
   for (let i = index - 1; i >= 0; i--) {
     const previous = rows[i];
     if (
@@ -72,6 +78,8 @@ export function changes(rows: readonly Row[], index: number): Change[] {
         for (const [n, after] of group.entries()) {
           const before = old[n];
           if (before === undefined || before === after) continue;
+          // Keep the occurrence index of masked entries, but never compare them.
+          if (network && (masked(name) || masked(before) || masked(after))) continue;
           const key = old.length > 1 || group.length > 1 ? `${name}[${n}]` : name;
           result.push({ source, key, before, after });
         }

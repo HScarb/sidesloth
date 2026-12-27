@@ -18,11 +18,12 @@ export async function target(
   windowId: number,
   signal: AbortSignal,
   expected?: Target,
-  mode: "start" | "resume" | "navigate" = "start",
+  mode: "start" | "resume" | "navigate" | "network" = "start",
 ): Promise<Target | Failure> {
+  const active = mode === "start" || mode === "network";
   const [win, tab] = await Promise.all([
     browser.windows.get(windowId),
-    expected && mode !== "start"
+    expected && !active
       ? browser.tabs.get(expected.tabId)
       : browser.tabs.query({ windowId, active: true }).then(([active]) => active),
   ]);
@@ -32,7 +33,7 @@ export async function target(
     win.type !== "normal" ||
     win.incognito ||
     !tab?.id ||
-    (mode === "start" && !tab.active) ||
+    (active && !tab.active) ||
     tab.windowId !== windowId ||
     tab.incognito ||
     tab.discarded ||
@@ -55,7 +56,7 @@ export async function target(
   const pattern = `${protocol}//${hostname}/*`;
   const granted = await browser.permissions.contains({
     origins: [pattern],
-    permissions: ["webRequest"],
+    ...(mode !== "network" && { permissions: ["webRequest"] }),
   });
   if (!granted) return "permission";
   signal.throwIfAborted();
@@ -66,7 +67,11 @@ export async function target(
   });
   signal.throwIfAborted();
   if (frame?.frameId !== 0 || !frame.documentId || frame.result !== "ready") return "changed";
-  if (mode === "resume" && frame.documentId !== expected?.documentId) return "changed";
+  if (
+    (mode === "resume" || (mode === "network" && expected)) &&
+    frame.documentId !== expected?.documentId
+  )
+    return "changed";
   return {
     tabId: tab.id,
     windowId,
