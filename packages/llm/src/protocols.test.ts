@@ -310,7 +310,11 @@ describe("reasoning effort and output limits", () => {
 
   test("a Gemini tool probe recognizes a completed ping and sends no thinking level", async () => {
     const provider = replay({ body: fixture("gemini-tool.sse") });
-    const t = target({ protocol: "gemini", model: model("gemini-3-flash-preview"), effort: "high" });
+    const t = target({
+      protocol: "gemini",
+      model: model("gemini-3-flash-preview"),
+      effort: "high",
+    });
     expect(await testModel(t, provider)).toMatchObject({ ok: true, toolCalls: true });
     expect(provider.requests).toHaveLength(1);
     expect(provider.requests[0]?.body.generationConfig).toMatchObject({ maxOutputTokens: 16 });

@@ -1,5 +1,6 @@
 import type { Provider } from "@sidesloth/llm";
-import { type Component, createSignal, Show, useContext } from "solid-js";
+import { type Component, createMemo, createSignal, Show, useContext } from "solid-js";
+import { withProviderFacts } from "../platform/model-facts";
 import { Icon } from "../ui/Icon";
 import { msg } from "../ui/i18n";
 import { Advanced } from "./Advanced";
@@ -42,6 +43,7 @@ const DeleteConfirm: Component<{ provider: Provider; onCancel: () => void }> = (
 const Detail: Component<{ provider: Provider }> = (props) => {
   const options = useContext(OptionsContext);
   const [confirming, setConfirming] = createSignal(false);
+  const catalog = createMemo(() => withProviderFacts(props.provider));
   const isNew = () => !options.state.saved.providers.some((p) => p.id === props.provider.id);
   return (
     <section class="detail" aria-label={props.provider.name || msg("options_unnamed_provider")}>
@@ -101,7 +103,7 @@ const Detail: Component<{ provider: Provider }> = (props) => {
       </Show>
       <Connection provider={props.provider} />
       <Keys provider={props.provider} />
-      <ModelsSection provider={props.provider} />
+      <ModelsSection provider={catalog()} />
       <Advanced provider={props.provider} />
     </section>
   );

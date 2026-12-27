@@ -49,7 +49,7 @@ export type Merged = { models: Model[]; added: string[]; dropped: number };
 /**
  * A fresh list against the saved models: new ones are added (not enabled),
  * listed ones take the list's info, missing ones that are enabled stay with
- * listed false, missing ones that are not enabled go. Manual models are left alone.
+ * listed false, missing ones that are not enabled go. Manual models are never removed.
  */
 export function mergeListed(models: readonly Model[], listed: readonly ListedModel[]): Merged {
   const byId = new Map(listed.map((m) => [m.id, m]));
@@ -57,11 +57,11 @@ export function mergeListed(models: readonly Model[], listed: readonly ListedMod
   let dropped = 0;
   const kept: Model[] = [];
   for (const model of models) {
+    const entry = byId.get(model.id);
     if (model.source === "manual") {
-      kept.push(model);
+      kept.push(entry ? { ...model, info: infoOf(entry) } : model);
       continue;
     }
-    const entry = byId.get(model.id);
     if (entry) {
       kept.push({ ...model, listed: true, info: infoOf(entry) });
       continue;
