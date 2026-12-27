@@ -121,7 +121,9 @@ export const HistoryRecordings: Component<{
                 setActive(entry().id);
               }}
             >
-              <strong>{entry().origin}</strong>
+              <strong>
+                {msg("record_start_origin")}: {entry().origin}
+              </strong>
               <span class="text-xs text-muted">
                 {date.format(entry().createdAt)} · {msg("record_timeline")} ({entry().count})
               </span>

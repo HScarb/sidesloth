@@ -138,6 +138,44 @@ test.each(["qa", "agent"] as const)(
   },
 );
 
+test("a saved multi-site selection numbers only the chosen sites and sends the same preview", async () => {
+  const { command, store, jobs } = setup();
+  const visits = [
+    ...rows.map((row) => ({ ...row, origin: "https://unselected.test" })),
+    ...rows.map((row) => ({ ...row, origin: "https://second.test" })),
+    ...rows,
+  ];
+  const indices = [2, 3, 4];
+  const preview = evidence(visits, indices);
+  expect(preview).not.toMatch(/\.test|origin|R[12] /);
+  expect(preview.match(/"site":\d+/g)).toEqual(['"site":1', '"site":1', '"site":2']);
+  expect(evidence(visits, [2, 3])).not.toContain('"site"');
+  try {
+    await store.saveRecording({ ...recording, rows: visits });
+    expect(await store.recording(id)).toEqual({ ...recording, rows: visits });
+    expect(await store.recordingRow(id)).toMatchObject({ origin: recording.origin, count: 6 });
+    const grant = { id, recipient: recipient(testTarget()), indices };
+    expect(await command({ ...send, share: grant })).toMatchObject({ ok: true });
+    expect(jobs[0]?.evidence?.()).toBe(preview);
+  } finally {
+    await command({ type: "clear" });
+  }
+});
+
+test("Agent site numbers survive later increments, status updates and return visits", () => {
+  const next = increments();
+  const second = rows.map((row) => ({ ...row, origin: "https://second.test" }));
+  const third = rows.map((row) => ({ ...row, origin: "https://third.test" }));
+  const first = next(second.map((row) => ({ ...row, status: "incomplete" })));
+  expect(first).not.toContain("second.test");
+  expect(first?.match(/"site":\d+/g)).toEqual(['"site":1', '"site":1']);
+  const update = next([...second, ...third]);
+  expect(update).not.toMatch(/\.test|origin/);
+  expect(update?.match(/"site":\d+/g)).toEqual(['"site":1', '"site":1', '"site":2', '"site":2']);
+  const back = next([...second, ...third, ...rows, ...second]);
+  expect(back?.match(/"site":\d+/g)).toEqual(['"site":1', '"site":1']);
+});
+
 test("incremental reports identify pending requests and never reorder the displayed evidence", () => {
   const next = increments();
   expect(next(rows.map((row) => ({ ...row, status: "incomplete" })))).toContain("R2 ");

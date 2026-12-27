@@ -48,6 +48,22 @@ test("only bounded, canonical, selected evidence can cross the archive boundary"
     expect(() => parseRecording({ ...record, ...invalid })).toThrow();
 });
 
+test("only non-starting canonical HTTP(S) origins belong on individual rows", () => {
+  const other = { ...row, origin: "http://127.0.0.1:3001" };
+  const mixed = { ...record, rows: [row, other, row] };
+  expect(parseRecording(mixed)).toStrictEqual(mixed);
+  for (const origin of [
+    record.origin,
+    "https://example.test/",
+    "https://example.test:443",
+    "https://example.test?key=secret",
+    "https://user:password@example.test",
+    "file:///tmp",
+    `https://${"a".repeat(505)}`,
+  ])
+    expect(() => parseRecording({ ...record, rows: [{ ...row, origin }] })).toThrow();
+});
+
 test("a corrupted timeline never exposes raw values, unknown routes or credentials", () => {
   for (const invalid of [
     { method: "CONNECT" },

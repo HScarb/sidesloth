@@ -137,6 +137,9 @@ test("history starts with chats; the recording tab pages only headers and opens 
   click("[data-history-recordings]");
   await visible("[data-open-recording]");
   expect(root.querySelectorAll("[data-open-recording]")).toHaveLength(50);
+  expect(root.querySelector("[data-open-recording]")?.textContent).toContain(
+    `record_start_origin: ${header.origin}`,
+  );
   click("[data-recordings-older]");
   await visible('[data-open-recording="r50"]');
   expect(root.querySelectorAll("[data-open-recording]")).toHaveLength(1);
@@ -291,6 +294,45 @@ function preview(requests = rows) {
   flush();
   return { shareRecording, setRecipient, done };
 }
+
+test("endpoints, requests, checkboxes and details identify the site, but the preview does not", () => {
+  const other = "https://second.gallery.test:8443";
+  const visits = rows.slice(0, 3).map((row, i) => (i === 1 ? { ...row, origin: other } : row));
+  preview(visits);
+  expect(root.textContent).toContain("record_coverage");
+  const endpoints = root.querySelectorAll("[data-endpoint]");
+  expect(endpoints).toHaveLength(2);
+  for (const [i, origin] of [header.origin, other].entries()) {
+    expect(endpoints[i]?.textContent).toContain(`${origin} · POST /api/list`);
+    expect(root.querySelector(`[data-request="${i}"]`)?.textContent).toContain(origin);
+    expect(root.querySelector(`[data-share-request="${i}"]`)?.getAttribute("aria-label")).toContain(
+      origin,
+    );
+    click(`[data-request="${i}"]`);
+    expect(root.querySelector("[data-request-detail]")?.textContent).toContain(origin);
+    click(`[data-share-request="${i}"]`);
+  }
+  const text = root.querySelector("[data-share-preview]")?.textContent;
+  expect(text).toBe(evidence(visits, [0, 1]));
+  expect(text).not.toContain("gallery.test");
+});
+
+test("when only the second site made requests, export and details distinguish it from the start", async () => {
+  const origin = "https://other.test";
+  const requests = rows.slice(0, 1).map((row) => ({ ...row, origin }));
+  preview(requests);
+  expect(root.textContent).toContain(`record_start_origin: ${header.origin}`);
+  for (const selector of ["[data-endpoint]", "[data-request]", "[data-request-detail]"])
+    expect(root.querySelector(selector)?.textContent).toContain(origin);
+  const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  click("[data-record-export]");
+  const download = create.mock.calls[0]?.[0] as Blob;
+  expect(JSON.parse(await download.text())).toMatchObject({
+    origin: header.origin,
+    rows: requests,
+  });
+});
 
 test("preview only selected requests for this provider, and reset the selection on a model change", () => {
   const { shareRecording, setRecipient, done } = preview();
