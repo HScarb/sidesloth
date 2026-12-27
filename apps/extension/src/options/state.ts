@@ -37,7 +37,7 @@ export type Detection = {
   lanes: Lane[];
   /** The model the lanes were probed with, when one model was used for all. */
   model: string | null;
-  adopted: boolean;
+  suggested?: Protocol;
 };
 export type Filter = "on" | "all" | "new";
 
@@ -55,7 +55,6 @@ export type OptionsState = {
   /** The one URL field's text per provider, while it differs from the saved endpoint. */
   urls: Record<string, string>;
   probe: Record<string, string>;
-  manual: Record<string, boolean>;
   detect: Record<string, Detection>;
   /** Per provider: "k:<key id>" and "m:<model id>" being tested. */
   running: Record<string, Record<string, true>>;
@@ -98,7 +97,6 @@ export function createOptionsState() {
     view: "list",
     urls: {},
     probe: {},
-    manual: {},
     detect: {},
     running: {},
     fetching: {},
@@ -141,6 +139,8 @@ export function createOptionsState() {
         return;
       }
       s.draft = structuredClone(settings);
+      s.urls = {};
+      s.detect = {};
       s.external = false;
       if (!s.selected || !settings.providers.some((p) => p.id === s.selected))
         s.selected = settings.providers[0]?.id ?? null;

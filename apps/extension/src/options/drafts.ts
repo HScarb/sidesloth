@@ -87,13 +87,49 @@ export function createDrafts(store: OptionsStore) {
     });
   };
 
-  /** "Fill in each protocol's address": saved as typed. */
+  const urlOf = (provider: Provider) =>
+    state.urls[provider.id] ?? provider.endpoints[provider.protocol] ?? "";
+
+  /** Both detection and direct selection use a configured address verbatim. */
+  const endpointFor = (provider: Provider, protocol: Protocol) => {
+    const url = urlOf(provider).trim();
+    return provider.endpoints[protocol] ?? (isHttpUrl(url) ? deriveEndpoint(url, protocol) : "");
+  };
+
+  const selectProtocol = (id: string, protocol: Protocol) => {
+    const provider = find(state.draft, id);
+    if (!provider) return;
+    const lane = state.detect[id]?.lanes.find((l) => l.protocol === protocol && l.state === "ok");
+    // Even clicking the checked radio can pick up a successful /v1 retry.
+    const endpoint = lane?.endpoint ?? endpointFor(provider, protocol);
+    const url = urlOf(provider);
+    setState((s) => {
+      const p = find(s.draft, id);
+      if (!p) return;
+      p.protocol = protocol;
+      if (endpoint) {
+        p.endpoints[protocol] = endpoint;
+        // Keep the original base for further switches, unless this API has a different address.
+        if (deriveEndpoint(url, protocol) === endpoint) s.urls[id] = url;
+        else {
+          delete s.urls[id];
+          delete s.detect[id];
+        }
+      }
+      s.saveError = null;
+    });
+  };
+
+  /** Manual addresses are saved as typed and invalidate even an in-flight probe. */
   const setEndpoint = (id: string, protocol: Protocol, text: string) =>
-    edit(id, (p) => {
-      const endpoints = { ...p.endpoints };
-      if (text.trim()) endpoints[protocol] = text.trim();
-      else delete endpoints[protocol];
-      p.endpoints = endpoints;
+    setState((s) => {
+      const p = find(s.draft, id);
+      if (!p) return;
+      if (text.trim()) p.endpoints[protocol] = text.trim();
+      else delete p.endpoints[protocol];
+      if (p.protocol === protocol) delete s.urls[id];
+      delete s.detect[id];
+      s.saveError = null;
     });
 
   const setPrefs = (id: string, model: string, change: (prefs: ModelPrefs) => ModelPrefs) =>
@@ -183,7 +219,6 @@ export function createDrafts(store: OptionsStore) {
     }
     store.adoptSaved(next, false);
     setState((s) => {
-      s.urls = {};
       s.saveError = null;
       s.external = false;
     });
@@ -202,7 +237,6 @@ export function createDrafts(store: OptionsStore) {
       s.draft = saved;
       s.urls = {};
       s.detect = {};
-      s.manual = {};
       s.saveError = null;
       s.external = false;
       s.drawer = null;
@@ -221,6 +255,9 @@ export function createDrafts(store: OptionsStore) {
     addProvider,
     deleteProvider,
     setUrl,
+    urlOf,
+    endpointFor,
+    selectProtocol,
     setEndpoint,
     setPrefs,
     addModel,

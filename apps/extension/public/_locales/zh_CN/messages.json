@@ -529,13 +529,12 @@
     "placeholders": { "name": { "content": "$1" } }
   },
   "options_connection": { "message": "连接" },
-  "options_manual": { "message": "手动填写各协议地址" },
-  "options_manual_done": { "message": "完成编辑" },
+  "options_connection_advanced": { "message": "高级：试探模型与各协议地址" },
   "options_url": { "message": "接口地址" },
-  "options_detect": { "message": "检测协议" },
+  "options_detect": { "message": "检测 API" },
   "options_detecting": { "message": "检测中" },
   "options_url_hint": {
-    "message": "填服务商文档里的接口地址（base URL）。检测会按四种协议各发一个最小请求（会产生很少的费用），看哪些有回应。请求跟随浏览器的代理设置。"
+    "message": "填写服务商的接口地址（Base URL），直接选择 API 类型。也可检测可用类型，检测会发送简短请求，可能产生少量费用。"
   },
   "options_probe": { "message": "试探用的模型" },
   "options_probe_placeholder": { "message": "试探用的模型 ID（可选，留空自动挑一个）" },
@@ -548,7 +547,7 @@
     "message": "没有获得 $HOSTS$ 的访问权限，请求没有发出。",
     "placeholders": { "hosts": { "content": "$1" } }
   },
-  "options_protocols": { "message": "协议" },
+  "options_protocols": { "message": "API 类型" },
   "options_protocol_chat": { "message": "Chat Completions" },
   "options_protocol_chat_sub": { "message": "OpenAI 兼容" },
   "options_protocol_responses": { "message": "Responses" },
@@ -561,23 +560,18 @@
     "message": "$PROTOCOL$ 地址",
     "placeholders": { "protocol": { "content": "$1" } }
   },
-  "options_not_configured": { "message": "未配置" },
   "options_probing": { "message": "正在探测" },
-  "options_default": { "message": "默认" },
-  "options_set_default": { "message": "设为默认" },
+  "options_detect_retry": { "message": "点选以使用验证通过的 /v1 地址" },
   "options_detect_ok": {
-    "message": "$COUNT$ 种协议有回应。采用后，有回应的填入地址，没回应的清空。",
-    "placeholders": { "count": { "content": "$1" } }
+    "message": "建议选择 $PROTOCOL$。检测不会更改你的选择。",
+    "placeholders": { "protocol": { "content": "$1" } }
   },
   "options_detect_model": {
     "message": "用 $MODEL$ 试探。",
     "placeholders": { "model": { "content": "$1" } }
   },
-  "options_dismiss": { "message": "不采用" },
-  "options_adopt": { "message": "采用检测结果" },
-  "options_adopted": { "message": "已采用，保存后生效" },
   "options_detect_none": {
-    "message": "没有协议回应。检查接口地址和 key，或在“试探用的模型”里填一个服务商肯定有的模型再检测。"
+    "message": "没有 API 回应。检查地址和 API Key，或在“高级”里填入服务商支持的模型再检测。"
   },
   "options_detect_no_key": {
     "message": "没有协议回应，也还没有 API Key：先在下面添加 API Key，再检测。"

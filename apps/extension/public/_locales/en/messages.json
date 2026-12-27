@@ -583,13 +583,12 @@
     "placeholders": { "name": { "content": "$1" } }
   },
   "options_connection": { "message": "Connection" },
-  "options_manual": { "message": "Fill in each protocol's address" },
-  "options_manual_done": { "message": "Done editing" },
+  "options_connection_advanced": { "message": "Advanced: probe model and API addresses" },
   "options_url": { "message": "API address" },
-  "options_detect": { "message": "Detect protocols" },
+  "options_detect": { "message": "Detect APIs" },
   "options_detecting": { "message": "Detecting" },
   "options_url_hint": {
-    "message": "Use the API address (base URL) from the provider's documentation. Detection sends one tiny request per protocol (it costs a little) to see which answer. Requests follow the browser's proxy settings."
+    "message": "Enter the provider’s base URL and choose an API type. Optional detection sends short requests that may incur a small charge."
   },
   "options_probe": { "message": "Model to probe with" },
   "options_probe_placeholder": {
@@ -604,7 +603,7 @@
     "message": "Access to $HOSTS$ was not granted, so nothing was sent.",
     "placeholders": { "hosts": { "content": "$1" } }
   },
-  "options_protocols": { "message": "Protocols" },
+  "options_protocols": { "message": "API type" },
   "options_protocol_chat": { "message": "Chat Completions" },
   "options_protocol_chat_sub": { "message": "OpenAI-compatible" },
   "options_protocol_responses": { "message": "Responses" },
@@ -617,23 +616,18 @@
     "message": "$PROTOCOL$ address",
     "placeholders": { "protocol": { "content": "$1" } }
   },
-  "options_not_configured": { "message": "Not configured" },
   "options_probing": { "message": "Probing" },
-  "options_default": { "message": "Default" },
-  "options_set_default": { "message": "Make default" },
+  "options_detect_retry": { "message": "Select to use the working /v1 address" },
   "options_detect_ok": {
-    "message": "$COUNT$ protocols answered. Adopting fills in the addresses that answered and clears the others.",
-    "placeholders": { "count": { "content": "$1" } }
+    "message": "Suggested API: $PROTOCOL$. Detection doesn’t change your selection.",
+    "placeholders": { "protocol": { "content": "$1" } }
   },
   "options_detect_model": {
     "message": "Probed with $MODEL$.",
     "placeholders": { "model": { "content": "$1" } }
   },
-  "options_dismiss": { "message": "Do not adopt" },
-  "options_adopt": { "message": "Adopt detection results" },
-  "options_adopted": { "message": "Adopted; takes effect when saved" },
   "options_detect_none": {
-    "message": "No protocol answered. Check the address and key, or enter a model the provider surely has under “Model to probe with” and detect again."
+    "message": "No API responded. Check the address and key, or enter a known model under Advanced and try again."
   },
   "options_detect_no_key": {
     "message": "No protocol answered, and there is no API key yet: add one below, then detect again."

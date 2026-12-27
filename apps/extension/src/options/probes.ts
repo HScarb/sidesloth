@@ -2,14 +2,12 @@
 // is the permission request for the draft provider's origins (unsaved
 // providers can be tested), and runs in this page through the guarded fetch.
 // Test results go to provider-status through its queue; detection results
-// stay on the page until the user adopts them.
+// stay on the page and never edit the draft.
 import {
   type ApiKey,
-  deriveEndpoint,
   isHttpUrl,
   type ModelStatus,
   PROTOCOLS,
-  type Protocol,
   type Provider,
   type ProviderStatus,
   protocolOf,
@@ -49,9 +47,6 @@ export function createProbes(store: OptionsStore, drafts: Drafts) {
     const provider = drafts.find(state.draft, id);
     return provider ? plain(provider) : null;
   };
-  /** The URL field: typed text, else the default protocol's endpoint. */
-  const urlOf = (id: string, provider: Provider) =>
-    state.urls[id] ?? provider.endpoints[provider.protocol] ?? "";
 
   const originsFor = (provider: Provider, url?: string) => {
     const origins = new Set(providerOrigins(provider));
@@ -87,28 +82,31 @@ export function createProbes(store: OptionsStore, drafts: Drafts) {
   const grant = async (id: string) => {
     const provider = current(id);
     if (!provider) return;
-    const origins = originsFor(provider, urlOf(id, provider).trim());
+    const origins = originsFor(provider, drafts.urlOf(provider).trim());
     await allowed(requestOrigins(origins), origins);
   };
 
   const detect = async (id: string) => {
     const provider = current(id);
     if (!provider) return;
-    const manual = !!state.manual[id];
-    const url = manual ? undefined : urlOf(id, provider).trim();
-    if (!manual && !isHttpUrl(url ?? "")) return toast(msg("options_url_first"));
+    const url = drafts.urlOf(provider).trim();
+    if (url && !isHttpUrl(url)) return toast(msg("options_url_first"));
     const origins = originsFor(provider, url);
     if (!origins.length) return toast(msg("options_url_first"));
     const access = requestOrigins(origins);
     const run = (detectRuns[id] ?? 0) + 1;
     detectRuns[id] = run;
     const probe = state.probe[id]?.trim() || undefined;
-    const lanes: Lane[] = PROTOCOLS.flatMap((protocol) => {
-      const endpoint = url ? deriveEndpoint(url, protocol) : provider.endpoints[protocol];
-      return endpoint ? [{ protocol, endpoint, state: "run" as const }] : [];
-    });
+    const endpoints: Provider["endpoints"] = {};
+    const lanes: Lane[] = [];
+    for (const protocol of PROTOCOLS) {
+      const endpoint = drafts.endpointFor(provider, protocol);
+      if (!endpoint) continue;
+      endpoints[protocol] = endpoint;
+      lanes.push({ protocol, endpoint, state: "run" });
+    }
     setState((s) => {
-      s.detect[id] = { running: true, lanes, model: probe ?? null, adopted: false };
+      s.detect[id] = { running: true, lanes, model: probe ?? null };
     });
     const stale = () => store.isClosed() || detectRuns[id] !== run || !state.detect[id];
     if (!(await allowed(access, origins))) {
@@ -121,19 +119,25 @@ export function createProbes(store: OptionsStore, drafts: Drafts) {
     const enabled = provider.models.filter((m) => m.enabled).map((m) => m.id);
     const rest = provider.models.filter((m) => !m.enabled).map((m) => m.id);
     const net = await loadNet();
+    if (stale()) return;
     const results = await net.detect({
-      provider,
-      url,
+      provider: { ...provider, endpoints },
       model: probe,
       candidates: [...enabled, ...rest],
       fetch: createGuardedFetch(() => origins),
     });
     if (stale()) return;
     const secrets = secretsOf(provider);
+    const ok = results.filter((d) => d.error === undefined);
+    // OpenAI reasoning models reject Chat Completions' max_tokens.
+    const suggested =
+      ok.find((d) => d.protocol === "responses" && hostOf(d.endpoint) === "api.openai.com") ??
+      ok.find((d) => d.protocol === provider.protocol) ??
+      ok[0];
     setState((s) => {
       s.detect[id] = {
         running: false,
-        adopted: false,
+        suggested: suggested?.protocol,
         model: probe ?? null,
         lanes: results.map((d): Lane => {
           const base = { protocol: d.protocol, endpoint: d.endpoint };
@@ -146,35 +150,6 @@ export function createProbes(store: OptionsStore, drafts: Drafts) {
           };
         }),
       };
-    });
-  };
-
-  /** Writes the answering protocols' endpoints and the default protocol into the draft. */
-  const adopt = (id: string) => {
-    const found = state.detect[id];
-    const provider = drafts.find(state.draft, id);
-    if (!found || !provider) return;
-    const ok = found.lanes.filter((l) => l.state === "ok");
-    if (!ok.length) return;
-    const endpoints: Partial<Record<Protocol, string>> = {};
-    for (const lane of ok) endpoints[lane.protocol] = lane.endpoint;
-    const answered = (p: Protocol) => endpoints[p] !== undefined;
-    const openai = ok.some((l) => new URL(l.endpoint).hostname === "api.openai.com");
-    // openai-compatible sends max_tokens, which OpenAI's reasoning models refuse.
-    const protocol: Protocol =
-      openai && answered("responses")
-        ? "responses"
-        : answered(provider.protocol)
-          ? provider.protocol
-          : (PROTOCOLS.find(answered) ?? provider.protocol);
-    drafts.edit(id, (p) => {
-      p.endpoints = endpoints;
-      p.protocol = protocol;
-    });
-    setState((s) => {
-      delete s.urls[id];
-      const d = s.detect[id];
-      if (d) d.adopted = true;
     });
   };
 
@@ -362,7 +337,6 @@ export function createProbes(store: OptionsStore, drafts: Drafts) {
     selectedOrigins,
     grant,
     detect,
-    adopt,
     fetchModels,
     testModels,
     addModel,
