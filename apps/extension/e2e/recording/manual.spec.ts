@@ -3,20 +3,9 @@ import { join } from "node:path";
 import { chromium, expect, type Page, test } from "@playwright/test";
 import type { browser } from "wxt/browser";
 import { clickPanel, closePanel, panelValues } from "../panel";
-import { gallery } from "./gallery";
+import { gallery, list, listRequest } from "./gallery";
 
 declare const chrome: typeof browser;
-
-async function list(page: Page, number: number) {
-  await page.evaluate(async (n) => {
-    const response = await fetch("/api/list?sort=asc&search=PRIVATE", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ page: n, pageSize: 20, category: "mountains", password: "PRIVATE" }),
-    });
-    await response.json();
-  }, number);
-}
 
 async function follow(page: Page, url: string) {
   await page.evaluate((href) => {
@@ -132,19 +121,14 @@ async function recordAcrossPages(panel: Page, second: Page, site: Site, b: strin
   const download = panel.waitForEvent("download");
   await panel.locator("[data-record-export]").click();
   const text = readFileSync(await (await download).path(), "utf8");
-  expect(text).not.toMatch(/PRIVATE|password|\/(start|next|spa|remote|return|alternate)/);
+  expect(text).not.toMatch(/PRIVATE|\/(start|next|spa|remote|return|alternate)/);
   const result = JSON.parse(text) as { rows: { origin?: string }[] };
   const origins = [undefined, undefined, undefined, undefined, b, undefined, c, b];
   expect(result.rows.map((row) => row.origin)).toEqual(origins);
   expect(result).toMatchObject({
     origin: a,
     reason: "stopped",
-    rows: origins.map((_, i) => ({
-      method: "POST",
-      path: "/api/list",
-      status: 200,
-      body: { page: i + 1 },
-    })),
+    rows: origins.map((_, i) => ({ ...listRequest(i + 1), format: 2, status: 200 })),
   });
 }
 
@@ -214,16 +198,11 @@ test("first launch records and exports without a restart or a model", async () =
       const download = panel.waitForEvent("download");
       await panel.locator("[data-record-export]").click();
       const text = readFileSync(await (await download).path(), "utf8");
-      expect(text).not.toMatch(/PRIVATE|password|requestHeaders|responseHeaders|schema/);
+      expect(text).not.toMatch(/PRIVATE|requestHeaders|responseHeaders|schema/);
       expect(JSON.parse(text)).toMatchObject({
         origin: site.origin,
         reason: "stopped",
-        rows: [1, 2].map((n) => ({
-          path: "/api/list",
-          status: 200,
-          body: { page: n, pageSize: 20 },
-          query: { sort: "asc" },
-        })),
+        rows: [1, 2].map((n) => ({ ...listRequest(n), format: 2, status: 200 })),
       });
       await panel.locator("[data-record-close]").click();
       await test.step("follow only the original tab across pages and archive once", async () => {

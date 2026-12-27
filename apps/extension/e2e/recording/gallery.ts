@@ -2,8 +2,28 @@ import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { test as base, chromium, type Worker } from "@playwright/test";
+import { test as base, chromium, type Page, type Worker } from "@playwright/test";
 import { build } from "vite";
+
+export function listRequest(page: number) {
+  return {
+    path: "/api/list",
+    query: "?sort=asc&search=alpine-lake",
+    method: "POST",
+    body: JSON.stringify({ page, pageSize: 20, category: "mountains", collection: "Icefields" }),
+  };
+}
+
+export async function list(page: Page, number: number) {
+  await page.evaluate(async ({ path, query, method, body }) => {
+    const response = await fetch(path + query, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body,
+    });
+    await response.json();
+  }, listRequest(number));
+}
 
 export async function gallery() {
   const hits: string[] = [];
@@ -12,7 +32,9 @@ export async function gallery() {
     if (url === "/favicon.ico") return response.writeHead(204).end();
     hits.push(url);
     response.setHeader("Cache-Control", "no-store");
-    if (url.startsWith("/api/")) {
+    if (url.startsWith("/api/") || url.startsWith("/_graphql/")) {
+      if (request.headers["x-gallery-operation"])
+        response.setHeader("X-Gallery-Trace", "frost-reply");
       response.setHeader("Content-Type", "application/json");
       response.setHeader("Access-Control-Allow-Origin", "*");
       if (url.endsWith("?malformed")) return response.end("{");
