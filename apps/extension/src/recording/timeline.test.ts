@@ -194,8 +194,36 @@ it("does not turn ambiguous headers into values or empty objects", () => {
   expect(row).not.toHaveProperty("responseHeaders");
 });
 
+it("isolates reused request IDs and late events across top documents", () => {
+  const run = timeline(scope, detailed, 1);
+  run.step(1);
+  run.start(event);
+  const origin = "https://other.test";
+  run.resume(detailed, { ...scope, documentId: "next", origin });
+  const next = {
+    ...event,
+    documentId: "next",
+    initiator: origin,
+    url: `${origin}/api/list`,
+    timeStamp: 1020,
+  };
+  run.start(next);
+  run.sent({ ...event, requestHeaders: headers });
+  run.finish({ ...event, statusCode: 404, timeStamp: 1030 });
+  run.start(event);
+  run.finish({ ...next, statusCode: 200 });
+  const rows = run.stop();
+  expect(rows).toMatchObject([
+    { segment: 1, at: 0, status: "incomplete" },
+    { segment: 2, at: 20, status: 200, origin },
+  ]);
+  expect(rows.every((r) => !r.requestHeaders && !r.step)).toBe(true);
+});
+
 it("signals full on the 500th start, with room for every selected field under 5 MiB", () => {
   const run = timeline(scope, detailed);
+  const origin = `https://${"a".repeat(500)}.org`;
+  run.resume(detailed, { ...scope, origin, documentId: "next" });
   const params = {
     page: 99999,
     pageSize: 99999,
@@ -204,7 +232,7 @@ it("signals full on the 500th start, with room for every selected field under 5 
     category: "mountains",
     sort: "desc",
   };
-  const url = `${scope.origin}${"/12345".repeat(16)}?page=99999&pageSize=99999&offset=99999&limit=99999&category=mountains&sort=desc`;
+  const url = `${origin}${"/12345".repeat(16)}?page=99999&pageSize=99999&offset=99999&limit=99999&category=mountains&sort=desc`;
   const responseHeaders = [
     { name: "Cache-Control", value: "public,".repeat(36) },
     { name: "Content-Length", value: "9".repeat(15) },
@@ -213,7 +241,7 @@ it("signals full on the 500th start, with room for every selected field under 5 
   for (let i = 0; i < 500; i++) {
     expect(run.count).toBe(i);
     expect(run.full).toBe(false);
-    const e = { ...event, requestId: String(i), url };
+    const e = { ...event, documentId: "next", initiator: origin, requestId: String(i), url };
     run.start({ ...e, requestBody: { raw: raw(JSON.stringify(params)) } });
     if (i < 499) {
       run.sent({ ...e, requestHeaders: headers });

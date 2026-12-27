@@ -8,7 +8,7 @@ import {
   Show,
 } from "solid-js";
 import type { Chat } from "../../chat/chat";
-import { changes, summarize } from "../../recording/report";
+import { changes, type Endpoint, summarize } from "../../recording/report";
 import { evidence } from "../../recording/share";
 import type { Field, Row } from "../../recording/timeline";
 import { msg } from "../i18n";
@@ -154,6 +154,11 @@ export const RecordingResults: Component<Props> = (props) => {
     props.onShared?.();
   };
   const groups = createMemo(() => summarize(rows()));
+  const showOrigins = createMemo(() => groups().some((group) => group.origin !== undefined));
+  const endpoint = ({ origin, method, path }: Endpoint) => {
+    const label = `${method} ${path}`;
+    return showOrigins() ? `${origin ?? props.result.origin} · ${label}` : label;
+  };
   const [groupStart, setGroupStart] = createSignal(0);
   const [index, setIndex] = createSignal(0);
   const start = () => index() - (index() % pageSize);
@@ -171,10 +176,13 @@ export const RecordingResults: Component<Props> = (props) => {
       data-record-result={props.result.reason}
     >
       <div>
-        <strong>{props.result.origin}</strong>
+        <strong>
+          {msg("record_start_origin")}: {props.result.origin}
+        </strong>
         <p role="status">
           {msg(`record_end_${props.result.reason}`)} · {rows().length}
         </p>
+        <p class="text-xs text-muted">{msg("record_coverage")}</p>
         <Show when={props.result.savedId}>
           <p class="text-xs text-muted">{msg("history_recording_saved")}</p>
         </Show>
@@ -198,9 +206,7 @@ export const RecordingResults: Component<Props> = (props) => {
                 class="menu-item justify-between"
                 onClick={() => select(group.first)}
               >
-                <span>
-                  {group.method} {group.path}
-                </span>
+                <span>{endpoint(group)}</span>
                 <span class="shrink-0 text-muted">× {group.count}</span>
               </button>
             )}
@@ -223,7 +229,7 @@ export const RecordingResults: Component<Props> = (props) => {
                       type="checkbox"
                       class="mx-1 size-4 shrink-0"
                       data-share-request={at()}
-                      aria-label={`R${at() + 1} ${row.method} ${row.path}`}
+                      aria-label={`R${at() + 1} ${endpoint(row)}`}
                       checked={checked()}
                       disabled={!checked() && selection().indices.length >= 20}
                       onChange={(event) => toggle(at(), event.currentTarget.checked)}
@@ -243,7 +249,7 @@ export const RecordingResults: Component<Props> = (props) => {
                         · {operation(row)}
                       </Show>
                     </span>
-                    {row.method} {row.path}
+                    {endpoint(row)}
                   </button>
                 </div>
               );
@@ -295,7 +301,7 @@ export const RecordingResults: Component<Props> = (props) => {
             >
               <div>
                 <h3 class="font-semibold">
-                  #{index() + 1} {row().method} {row().path}
+                  #{index() + 1} {endpoint(row())}
                 </h3>
                 <p>
                   {operation(row())} · +{row().at.toFixed(1)} ms · {status(row())}

@@ -263,6 +263,9 @@
   "record_preparing": {
     "message": "Preparing to record. Wait for recording to start before using the page."
   },
+  "record_switching": { "message": "Switching pages" },
+  "record_start_origin": { "message": "Starting origin" },
+  "record_coverage": { "message": "Early requests may be missed while a new page is verified." },
   "record_live": { "message": "Recording" },
   "record_discard": { "message": "Discard" },
   "record_stopping": { "message": "Stopping recording…" },
@@ -290,7 +293,7 @@
   "record_delete": { "message": "Close and discard" },
   "record_export": { "message": "Download redacted JSON" },
   "record_empty": {
-    "message": "No matching requests were observed. Early or cached requests may be missing."
+    "message": "No matching requests were observed. Cached requests may be missing."
   },
   "record_endpoints": { "message": "Endpoints" },
   "record_timeline": { "message": "Request timeline" },

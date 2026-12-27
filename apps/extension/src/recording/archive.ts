@@ -49,6 +49,7 @@ function validators() {
   );
   const contentType = z.optional(z.enum(["application/json", "application/x-www-form-urlencoded"]));
   const row = z.strictObject({
+    origin: z.optional(common.origin),
     phase: z.literal("operation"),
     method: z.string().check(z.refine((method) => methods.has(method))),
     path: z.string().check(z.refine(path)),
@@ -87,13 +88,12 @@ function validators() {
     ),
   });
   return {
-    recording: z
-      .strictObject({ ...common, rows: z.array(row) })
-      .check(
-        z.refine(({ rows, fields }) =>
-          detailed.every((field) => fields.includes(field) || rows.every((r) => !(field in r))),
-        ),
+    recording: z.strictObject({ ...common, rows: z.array(row) }).check(
+      z.refine(({ rows, origin }) => rows.every((row) => row.origin !== origin)),
+      z.refine(({ rows, fields }) =>
+        detailed.every((field) => fields.includes(field) || rows.every((r) => !(field in r))),
       ),
+    ),
     header: z.strictObject({
       ...common,
       // An empty string keeps detached recordings in the compound list index.

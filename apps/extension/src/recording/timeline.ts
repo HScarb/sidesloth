@@ -9,6 +9,8 @@ type Headers = Browser.webRequest.HttpHeader[];
 type Params = Record<string, string | number>;
 
 export type Row = {
+  /** Omitted for requests from the recording’s starting origin. */
+  origin?: string;
   phase: "operation";
   method: string;
   path: string;
@@ -132,7 +134,7 @@ function projectHeaders(headers: Headers, request: boolean) {
 }
 
 // ASCII JSON per row: path ≤16 × 11, two 6-key parameter sets ≤256, projected headers
-// ≤640, fixed fields and metrics ≤512 bytes. Even 500 × 2 KiB stays below 5 MiB.
+// ≤640, origin ≤512, fixed fields and metrics ≤512 bytes. Even 500 × 3 KiB stays below 5 MiB.
 export const maxRows = 500;
 
 // The browser requestId identifies a request. This additional check rejects changed
@@ -147,10 +149,11 @@ type Action = { step: number } | undefined;
 type Pending = { row: Row; start: number; tag: number; sent: boolean; action: Action };
 
 export function timeline(scope: Scope, fields: readonly Field[], segment?: number) {
+  const initialOrigin = scope.origin;
   let selected = new Set(fields);
   let action: Action;
   const rows: Row[] = [];
-  // null cuts off a reused ID until stop. Only accepted starts can allocate entries.
+  // null cuts off a reused ID in this document. Only accepted starts can allocate entries.
   const pending = new Map<string, Pending | null>();
   let first: number | undefined;
   let stopped = false;
@@ -176,6 +179,7 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
   }
 
   function current(e: Request) {
+    if (e.documentId !== scope.documentId) return;
     const entry = pending.get(e.requestId);
     if (!entry) return;
     if (
@@ -197,8 +201,10 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
       // Identity, not the number: even a repeated step may have an unobserved gap.
       action = n !== undefined && Number.isSafeInteger(n) && n >= 0 ? { step: n } : undefined;
     },
-    resume(fields: readonly Field[]) {
-      for (const id of pending.keys()) pending.set(id, null);
+    resume(fields: readonly Field[], next = scope) {
+      if (scope.documentId !== next.documentId) pending.clear();
+      else for (const id of pending.keys()) pending.set(id, null);
+      scope = next;
       action = undefined;
       selected = new Set(fields);
       if (segment !== undefined) segment++;
@@ -210,7 +216,7 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
       return rows.length >= maxRows;
     },
     start(e: Request) {
-      if (rows.length >= maxRows) return;
+      if (rows.length >= maxRows || e.documentId !== scope.documentId) return;
       if (pending.has(e.requestId)) {
         pending.set(e.requestId, null);
         return;
@@ -225,6 +231,7 @@ export function timeline(scope: Scope, fields: readonly Field[], segment?: numbe
         at: e.timeStamp - first,
         status: "incomplete",
       };
+      if (scope.origin !== initialOrigin) row.origin = scope.origin;
       if (segment !== undefined) row.segment = segment;
       if (selected.has("query")) {
         const query = parameters((key) => {
