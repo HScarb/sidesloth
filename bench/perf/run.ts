@@ -31,7 +31,7 @@ type Chrome = {
     executeScript(o: {
       target: { tabId: number };
       files: string[];
-    }): Promise<{ documentId?: string }[]>;
+    }): Promise<{ documentId?: string; result?: { ok?: boolean } }[]>;
   };
 };
 
@@ -102,7 +102,7 @@ async function typing(
 async function inject(
   x: Launched,
   fixture: string,
-  file: "/reader.js" | "/highlight.js" | "/translate.js",
+  file: "/reader.js" | "/article.js" | "/highlight.js" | "/translate.js",
 ) {
   const panel = await x.context.newPage();
   await panel.goto(x.panelUrl);
@@ -125,6 +125,8 @@ async function inject(
           files: [file],
         });
         if (!main?.documentId) throw new Error(`missing injection target for ${file}`);
+        if (file === "/article.js" && !main.result?.ok)
+          throw new Error("article extraction failed");
         return performance.now() - start;
       },
       { url: target.url(), file },
@@ -201,6 +203,7 @@ async function measure(build: string) {
     const read = [
       await inject(x, "zh-long-article", "/reader.js"),
       await inject(x, "en-mdn-array", "/reader.js"),
+      await inject(x, "zh-long-article", "/article.js"),
     ];
     const highlight = await inject(x, "zh-long-article", "/highlight.js");
     const translate = await inject(x, "en-mdn-array", "/translate.js");
@@ -230,7 +233,8 @@ type Result = Awaited<ReturnType<typeof measure>>;
 function verdicts(r: Result) {
   const inputP95 = Math.max(...r.input.map((s) => s.p95Ms));
   const panelTasks = r.cold.longTasks + r.input.reduce((n, s) => n + s.longTasks, 0);
-  const zh = r.read.find((s) => s.fixture === "zh-long-article");
+  const zh = r.read.find((s) => s.fixture === "zh-long-article" && s.file === "/reader.js");
+  const article = r.read.find((s) => s.file === "/article.js");
   return [
     {
       gate: "cold start P95",
@@ -303,6 +307,12 @@ function verdicts(r: Result) {
       value: zh?.p95Ms ?? Number.NaN,
       limit: GATES.readMs,
       ok: (zh?.p95Ms ?? Infinity) <= GATES.readMs,
+    },
+    {
+      gate: "article export P95 (zh-long-article)",
+      value: article?.p95Ms ?? Number.NaN,
+      limit: GATES.readMs,
+      ok: (article?.p95Ms ?? Infinity) <= GATES.readMs,
     },
     { gate: "no outside requests", value: r.outside.length, limit: 0, ok: r.outside.length === 0 },
   ];
