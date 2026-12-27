@@ -58,6 +58,8 @@ export type StreamRequest = {
   maxOutputTokens?: number;
   /** An answer the reader sees: the user's reasoning effort applies to it. */
   reasoning?: boolean;
+  /** Temporary evidence: one HTTP attempt, no error text or private reasoning. */
+  oneShot?: boolean;
   signal: AbortSignal;
 };
 
@@ -68,6 +70,8 @@ export type StepRequest = {
   tools: ToolSet;
   /** Mends arguments that do not fit the schema; null leaves them as they are. */
   repairInput?: (toolName: string, input: string) => string | null;
+  /** Temporary evidence: one HTTP attempt, no error text or private reasoning. */
+  oneShot?: boolean;
   signal: AbortSignal;
 };
 

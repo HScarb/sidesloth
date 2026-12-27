@@ -1,5 +1,6 @@
 import { parseUrl } from "@sidesloth/actions/url";
 import type { ToolSet, ToolUIPart } from "ai";
+import { toJSONSchema } from "zod/mini";
 import { estimateTokens } from "./budget";
 import type {
   ActRecord,
@@ -119,6 +120,20 @@ const WITH_RECORDING: ToolSet = {
     inputSchema: TOOLS.request_recording,
   },
 };
+
+/** Charge the actual descriptions and parameter schemas, not the Zod implementation. */
+export function toolTokens(recording: boolean) {
+  const tools = recording ? WITH_RECORDING : TOOL_SET;
+  const definitions = Object.entries(tools).map(([name, tool]) => ({
+    type: "function",
+    function: {
+      name,
+      description: tool.description,
+      parameters: toJSONSchema(TOOLS[name as keyof typeof TOOLS]),
+    },
+  }));
+  return estimateTokens(JSON.stringify(definitions));
+}
 
 export function toolFailed(part: ChatPart) {
   if (!isCall(part)) return false;

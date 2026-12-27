@@ -330,12 +330,16 @@ export function contextFor(
   videoSummary?: string,
 ) {
   const context = project(messages, parts, source, files, videoSummary);
+  return { ...context, size: messageTokens(system, context.messages) };
+}
+
+/** Count the projected text and attached media, not the bytes of base64. */
+export function messageTokens(system: string, messages: readonly ModelMessage[]) {
   let media = 0;
-  const text = JSON.stringify(context.messages, (_, value) => {
+  const text = JSON.stringify(messages, (_, value) => {
     if (value?.type !== "file") return value;
     media++;
     return undefined;
   });
-  const size = estimateTokens(system) + estimateTokens(text) + media * MEDIA_TOKENS;
-  return { ...context, size };
+  return estimateTokens(system) + estimateTokens(text) + media * MEDIA_TOKENS;
 }

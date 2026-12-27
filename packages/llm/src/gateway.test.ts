@@ -95,6 +95,48 @@ describe("failures end with a typed record and never leak the key", () => {
     expect(JSON.stringify(result.events)).not.toContain("UNIQUEkey9f3b2");
   });
 
+  test.each([401, 429, 503])(
+    "one-shot HTTP %i never rotates keys, retries or echoes input",
+    async (status) => {
+      const cfg = target({
+        provider: {
+          keys: [
+            ...config.provider.keys,
+            { id: "second", label: "fallback", key: "second", enabled: true },
+          ],
+        },
+      });
+      const secret = "PRIVATE_NETWORK_SENTINEL";
+      const body = JSON.stringify({ error: { message: secret, type: "invalid_request_error" } });
+      const service = replay({ status, body, headers: fast });
+      const result = await run(
+        service.fetch,
+        { oneShot: true, messages: [{ role: "user", content: secret }] },
+        cfg,
+      );
+      expect(service.requests).toHaveLength(1);
+      expect(JSON.stringify(service.requests[0]?.body)).toContain(secret);
+      expect(result.call.error).toMatchObject({ status, message: "" });
+      expect(JSON.stringify(result.events)).not.toContain(secret);
+    },
+  );
+
+  test("one-shot calls never return private reasoning or let extraBody replace the input or model", async () => {
+    const service = replay({ body: fixture("deepseek-reasoning-tool.sse") });
+    const response = await run(service.fetch, { oneShot: true, reasoning: true });
+    expect(response.events.some((event) => event.type === "reasoning")).toBe(false);
+    for (const extra of [{ model: "other" }, { messages: [] }, { store: true }]) {
+      const unsafe = target({
+        model: {
+          ...config.model,
+          prefs: { ...config.model.prefs, extraBody: JSON.stringify(extra) },
+        },
+      });
+      expect((await run(service.fetch, { oneShot: true }, unsafe)).call.outcome).toBe("failed");
+    }
+    expect(service.requests).toHaveLength(1);
+  });
+
   test("429 is retried once, then rate-limit with the server's retry delay", async () => {
     const replayed = replay({
       status: 429,

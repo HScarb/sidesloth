@@ -34,17 +34,31 @@ const recording = z.object({
   switching: z.optional(z.boolean()),
 });
 export const commandSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("send"),
-    id,
-    message: messageSchema,
-    markdownRecipient: z.optional(id),
-    share: z.optional(share),
-    video: z.optional(z.strictObject({ ref: videoHandoffSchema, recipient: id })),
-    capture: z.optional(capture),
-  }),
-  z.object({ type: z.literal("stop"), ...answer, runId: id }),
-  z.object({
+  z
+    .strictObject({
+      type: z.literal("send"),
+      id,
+      message: messageSchema,
+      markdownRecipient: z.optional(id),
+      share: z.optional(share),
+      video: z.optional(z.strictObject({ ref: videoHandoffSchema, recipient: id })),
+      capture: z.optional(capture),
+      network: z.optional(z.uuid()),
+    })
+    .check(
+      z.refine(
+        ({ network, share, capture, message }) =>
+          !network ||
+          (!share &&
+            !capture &&
+            message.role === "user" &&
+            "windowId" in message.metadata &&
+            (!message.metadata.kind || message.metadata.kind === "question") &&
+            !message.parts.some((part) => part.type === "data-recording")),
+      ),
+    ),
+  z.strictObject({ type: z.literal("stop"), ...answer, runId: id }),
+  z.strictObject({
     type: z.literal("decide"),
     ...answer,
     approvalId: id,
@@ -53,12 +67,12 @@ export const commandSchema = z.discriminatedUnion("type", [
     /** Not approved, because the reader has done it by hand. */
     self: z.optional(z.boolean()),
   }),
-  z.object({ type: z.literal("resume"), ...answer, windowId: z.int() }),
-  z.object({ type: z.literal("delete"), id }),
-  z.object({ type: z.literal("clear") }),
-  z.object({ type: z.literal("clear-recordings") }),
-  z.object({ type: z.literal("delete-recording"), id }),
-  z.object({ type: z.literal("running") }),
+  z.strictObject({ type: z.literal("resume"), ...answer, windowId: z.int() }),
+  z.strictObject({ type: z.literal("delete"), id }),
+  z.strictObject({ type: z.literal("clear") }),
+  z.strictObject({ type: z.literal("clear-recordings") }),
+  z.strictObject({ type: z.literal("delete-recording"), id }),
+  z.strictObject({ type: z.literal("running") }),
 ]);
 export const replySchema = z.union([
   z.object({

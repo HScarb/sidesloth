@@ -39,6 +39,7 @@
   3. POST 的 JSON 体与模型的 `extraBody` 在顶层合并，冲突时以 `extraBody` 为准。
   4. 响应是 401、403、429 且还有没试过的启用的 key：取消正文，用下一把 key 发同一个请求。成功的 key 按服务商记在内存里，
      下次从它开始。每次尝试单独计 25 秒。全部失败时以最后一次的响应分类；SDK 的 `maxRetries: 1` 仍在外层。
+- [临时 Network 证据](agent-runtime.md#临时-network-引用)所在的 `stream` 或 `step` 单次调用带 `oneShot`。该次 `maxRetries: 0`，`shapeFetch` 不轮换 Key、也不接受第二次发送；不允许 `extraBody` 替换模型、消息、系统提示或工具，也不能开启 `store`。网关不转发推理，错误分类后清空消息正文，防止服务商回显写入调用记录；Agent 仍剔除服务商状态。网络失败不代表服务商没收到。普通录制、后续不带证据的步骤及其他请求沿用原策略。
 - 图片和 PDF 作为 `file` part 以 base64 放在用户消息里，由 provider 包换成各协议的字段，不用服务商的文件接口。上传时间算在 25 秒响应头超时之内，
   实测 10 MB 在 6 Mbps 上行时 19 秒完成，4 Mbps 时超时。
 - 参数：`temperature`、`topP` 不为空才发送。推理强度只在读者看到的回答上发送（问答回答、总结的最后一步、Agent 每一步，

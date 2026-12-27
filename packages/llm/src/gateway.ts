@@ -199,6 +199,24 @@ function finishOf(reason: string): CallRecord["finish"] {
 
 export const callName = (target: Target) => `${target.provider.name} / ${target.model.id}`;
 
+/** A custom request body cannot substitute a different recipient, prompt or fallback. */
+export function allowsOneShot({ model }: Target) {
+  const extra = parseExtraBody(model.prefs.extraBody);
+  if (!extra) return extra === undefined;
+  if ("store" in extra && extra.store !== false) return false;
+  return ![
+    "model",
+    "models",
+    "messages",
+    "contents",
+    "input",
+    "system",
+    "systemInstruction",
+    "instructions",
+    "tools",
+  ].some((key) => key in extra);
+}
+
 type Probe = "required" | "auto" | "text";
 
 function invoke(target: Target, send: typeof fetch, req: StreamRequest): AsyncIterable<LlmEvent>;
@@ -230,9 +248,11 @@ async function* invoke(
   const limit = probe ? 16 : outputLimit(target, steps ? undefined : req.maxOutputTokens);
   if (!req.signal.aborted) {
     try {
+      if (req.oneShot && !allowsOneShot(target)) throw Error("Conflicting request body");
       const sdk = await loadSdk();
       const options = reasoningOptions(target, reasoning);
       const fetch = shapeFetch({
+        oneShot: req.oneShot,
         provider,
         protocol,
         endpoint: endpointOf(target),
@@ -251,7 +271,7 @@ async function* invoke(
         topP: model.prefs.topP ?? undefined,
         reasoning: options.effort,
         providerOptions: providerOptions(target, options.effort),
-        maxRetries: 1,
+        maxRetries: req.oneShot ? 0 : 1,
         abortSignal: req.signal,
         stopWhen: sdk.isStepCount(1),
         tools: steps && probe !== "text" ? req.tools : undefined,
@@ -273,7 +293,7 @@ async function* invoke(
       if (steps) {
         const stream = result.toUIMessageStream({
           // Reasoning and its provider metadata go back to the same model next step.
-          sendReasoning: true,
+          sendReasoning: !req.oneShot,
           sendStart: false,
           // HTTP errors may arrive only as stream parts. Capture them before
           // the SDK replaces them with a generic UI error string.
@@ -293,7 +313,7 @@ async function* invoke(
         for await (const part of result.stream) {
           if (req.signal.aborted) break;
           if (part.type === "text-delta" && part.text) yield { type: "text", text: part.text };
-          if (reasoning && part.type === "reasoning-delta" && part.text)
+          if (!req.oneShot && reasoning && part.type === "reasoning-delta" && part.text)
             yield { type: "reasoning", text: part.text };
           if (part.type === "error") noteError(part.error);
         }
@@ -317,7 +337,8 @@ async function* invoke(
     usage,
     firstTokenMs,
     totalMs: performance.now() - started,
-    error,
+    // A provider can quote any part of its input, not just known secrets.
+    error: error && req.oneShot ? { ...error, message: "" } : error,
   };
   yield { type: "end", call };
 }

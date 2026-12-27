@@ -8,6 +8,7 @@ import { budgetFor, estimateTokens, OUTPUT_TOKENS, room } from "./budget";
 import type { Attachment, Excerpt } from "./chat";
 import { createCitationRewriter, type Numbered, numberChunks, toCitation } from "./citations";
 import { type Files, withFiles } from "./files";
+import { messageTokens } from "./projection";
 import {
   askSystem,
   generalSystem,
@@ -91,35 +92,55 @@ function conversation(pages: string, turns: readonly Turn[], files: Files): Chat
   });
 }
 
-export async function* ask(
-  input: {
-    question: string;
-    /** Authorized recording summary, not part of the question or its history. */
-    evidence?: string;
-    videoSummary?: string;
-    excerpts?: readonly Excerpt[];
-    docs: readonly PageDoc[];
-    history: readonly Turn[];
-    attachments?: readonly Attachment[];
-    /** What is in the attachments, of the history as well. */
-    files?: Files;
-  },
-  llm: Llm,
-  opts: FlowOptions,
-): AsyncGenerator<AnswerEvent> {
+type Question = {
+  question: string;
+  /** Authorized recording summary, not part of the question or its history. */
+  evidence?: string;
+  oneShot?: boolean;
+  videoSummary?: string;
+  excerpts?: readonly Excerpt[];
+  history: readonly Turn[];
+  attachments?: readonly Attachment[];
+  /** What is in the attachments, of the history as well. */
+  files?: Files;
+};
+
+/** Reserve everything except the passages, which are selected to fit what is left. */
+function plan(input: Question, opts: Omit<FlowOptions, "signal">, pages: boolean) {
   const budget = budgetFor(opts.contextTokens);
   const history = keepHistory(input.history, budget);
   const { excerpts, attachments, videoSummary } = input;
   const question = videoQuestion(input.question, videoSummary);
   const turns = [...history, { question, excerpts, attachments, answer: "" }];
   const system = withInstructions(
-    (input.docs.length ? askSystem : generalSystem)(opts.outputLang) +
-      (videoSummary ? VIDEO_CONTEXT_RULE : ""),
+    (pages ? askSystem : generalSystem)(opts.outputLang) + (videoSummary ? VIDEO_CONTEXT_RULE : ""),
     opts.instructions,
   );
-  const fixed = [system, ...turns.flatMap((t) => [withExcerpts(t.question, t.excerpts), t.answer])];
-  const available = room(fixed, OUTPUT_TOKENS, budget);
-  if (videoSummary && available < 0) {
+  const available = input.oneShot
+    ? budget -
+      OUTPUT_TOKENS -
+      messageTokens(system, conversation("", turns, input.files ?? new Map()))
+    : room(
+        [system, ...turns.flatMap((t) => [withExcerpts(t.question, t.excerpts), t.answer])],
+        OUTPUT_TOKENS,
+        budget,
+      );
+  const evidence = recordingEvidence(input.evidence, available, input.oneShot);
+  if ((input.oneShot && !evidence) || (videoSummary && available < 0)) return;
+  return { system, history, turns, evidence, limit: available - (evidence?.tokens ?? 0) };
+}
+
+export function fitsQuestion(input: Question, opts: Omit<FlowOptions, "signal">, pages: boolean) {
+  return !!plan({ ...input, oneShot: true }, opts, pages);
+}
+
+export async function* ask(
+  input: Question & { docs: readonly PageDoc[] },
+  llm: Llm,
+  opts: FlowOptions,
+): AsyncGenerator<AnswerEvent> {
+  const prepared = plan(input, opts, input.docs.length > 0);
+  if (!prepared) {
     yield { type: "sources", sources: [] };
     yield {
       type: "end",
@@ -131,8 +152,7 @@ export async function* ask(
     };
     return;
   }
-  const evidence = recordingEvidence(input.evidence, available);
-  const limit = available - (evidence?.tokens ?? 0);
+  const { system, history, turns, evidence, limit } = prepared;
   const all = numberChunks(input.docs);
   let chosen = all;
   if (estimateTokens(renderPassages(all)) > limit) {
@@ -160,6 +180,7 @@ export async function* ask(
     llm,
     {
       reasoning: true,
+      oneShot: input.oneShot,
       system,
       messages,
       maxOutputTokens: OUTPUT_TOKENS,

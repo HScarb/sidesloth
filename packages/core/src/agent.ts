@@ -1,6 +1,12 @@
 import type { CallRecord, Llm } from "@sidesloth/llm";
 import type { ToolSet, ToolUIPart, UIMessage } from "ai";
-import { agentTools, isolateRecording, type Recording, usageError } from "./agent-tools";
+import {
+  agentTools,
+  isolateRecording,
+  type Recording,
+  toolTokens,
+  usageError,
+} from "./agent-tools";
 import { agentBudget } from "./budget";
 import type { AgentTabs, ChatMessage, ChatPart, Source, StateSource, TurnState } from "./chat";
 import { createCitationRewriter } from "./citations";
@@ -28,6 +34,8 @@ type AgentRequest = {
   files?: Files;
   /** Returns newly authorized recording data once per model step. */
   evidence?: () => string | undefined;
+  /** A complete frozen batch for step zero only, with no retry. */
+  oneShot?: boolean;
   videoSummary?: string;
   recording?: Recording;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
@@ -159,28 +167,52 @@ export async function runAgent(req: AgentRequest): Promise<TurnState> {
   }
 }
 
-async function run({
+type AgentInput = Omit<AgentRequest, "llm" | "tabs" | "signal" | "update" | "evidence">;
+
+function projection({
   messages,
-  llm,
-  tabs,
-  signal,
   outputLang,
   instructions,
   contextTokens,
   source,
   files,
-  evidence,
   videoSummary,
+  oneShot,
   recording,
-  update,
-}: AgentRequest): Promise<TurnState> {
-  const answer = messages.at(-1);
-  if (answer?.role !== "assistant" || !("calls" in answer.metadata))
-    throw new Error("Missing running answer");
+}: AgentInput) {
   const system = withInstructions(
     agentSystem(outputLang) + (videoSummary ? VIDEO_CONTEXT_RULE : ""),
     instructions,
   );
+  const view = (parts: ChatPart[]) =>
+    contextFor(messages, parts, system, source, files, videoSummary);
+  const budget = agentBudget(contextTokens);
+  const firstBudget = oneShot ? budget - toolTokens(!!recording?.available) : budget;
+  // Clearing changes the cached prefix. Do it only when it helps, before answering or on refusal.
+  function trim(parts: ChatPart[], refused = false) {
+    const size = view(parts).size;
+    if (refused || size > (parts.some(isCall) ? firstBudget : (firstBudget * 2) / 3)) {
+      const marked: ChatPart[] = [...parts, { type: "data-trimmed", data: null }];
+      const smaller = view(marked).size;
+      if (smaller < size) return { parts: marked, size: smaller };
+    }
+    return { parts, size };
+  }
+  return { system, view, trim, budget, firstBudget };
+}
+
+/** Preflight a fresh answer with exactly the same history trimming and output reserve. */
+export function fitsAgent(input: AgentInput, evidence: string) {
+  const { firstBudget, trim } = projection({ ...input, oneShot: true });
+  return !!recordingEvidence(evidence, firstBudget - trim([]).size, true);
+}
+
+async function run(req: AgentRequest): Promise<TurnState> {
+  const { messages, llm, tabs, signal, evidence, oneShot, videoSummary, recording, update } = req;
+  const answer = messages.at(-1);
+  if (answer?.role !== "assistant" || !("calls" in answer.metadata))
+    throw new Error("Missing running answer");
+  const { system, view, trim, budget, firstBudget } = projection(req);
   const runtime = agentTools({ tabs, messages, signal, recording });
   let calls = answer.metadata.calls;
   let parts = completedParts(isolateRecording(answer.parts), true);
@@ -201,36 +233,31 @@ async function run({
   await settle();
   if (signal.aborted) return stopped;
   if (waiting()) return { status: "waiting" };
-  const view = (shown = parts) => contextFor(messages, shown, system, source, files, videoSummary);
-  /** Clears all that was read so far for good; false when that frees nothing. */
-  const clear = async () => {
-    const marked: ChatPart[] = [...parts, { type: "data-trimmed", data: null }];
-    if (view(marked).size >= view().size) return false;
-    parts = marked;
+  const first = trim(parts);
+  if (first.parts !== parts) {
+    parts = first.parts;
     await update(parts, calls, true);
-    return true;
-  };
-  // Clearing changes what the provider has cached, so it is done once, before
-  // a new answer starts, and leaves room for what that answer will read.
-  const budget = agentBudget(contextTokens);
-  const isNew = !parts.some(isCall);
-  if (view().size > (isNew ? (budget * 2) / 3 : budget)) await clear();
-  if (view().size > budget) return failed("full");
+  }
+  if (first.size > firstBudget) return failed("full");
   let summary: { step: number; text?: string } | undefined;
   for (let step = 0; step < MAX_STEPS; ) {
     if (signal.aborted) return stopped;
-    const context = view();
-    // Retrying this step after clearing context must not consume the next delta.
-    if (evidence && summary?.step !== step) summary = { step, text: evidence() };
-    const data = recordingEvidence(summary?.text, budget - context.size);
+    const context = view(parts);
+    const once = oneShot && step === 0;
+    const available = (once ? firstBudget : budget) - context.size;
+    // Only live recording deltas may be repeated on a context retry.
+    if (evidence && !oneShot && summary?.step !== step) summary = { step, text: evidence() };
+    const data = recordingEvidence(once ? evidence?.() : summary?.text, available, once);
+    if (once && !data) return failed("full");
     if (data) context.messages.push(data.message);
-    runtime.setRoom(budget - context.size - (data?.tokens ?? 0));
+    runtime.setRoom(available - (data?.tokens ?? 0));
     const tools = runtime.tools();
     const read = stepReader(runtime.sources, tools);
     const base = parts;
     let written: ChatPart[] = [];
     let call: CallRecord | undefined;
     for await (const event of llm.step({
+      oneShot: once,
       system,
       messages: context.messages,
       signal,
@@ -259,7 +286,14 @@ async function run({
     await update(parts, calls, true);
     // Claude refuses thinking whose earlier messages or system prompt have changed since.
     const refused = call.error?.kind === "bad-request" && context.replayed;
-    if ((overflow || refused) && (await clear())) continue;
+    if (!once && (overflow || refused)) {
+      const next = trim(parts, true);
+      if (next.parts !== parts) {
+        parts = next.parts;
+        await update(parts, calls, true);
+        continue;
+      }
+    }
     if (overflow) return failed("full", call);
     if (call.outcome === "failed") {
       const unsupported =
