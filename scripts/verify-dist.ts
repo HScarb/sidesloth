@@ -58,6 +58,11 @@ export function verifyDist(
   allowed: readonly KnownHit[] = [],
 ) {
   const expected: Record<string, string[]> = snapshot;
+  if (
+    Object.hasOwn(files, "manifest.json") &&
+    (manifest.devtools_page !== "devtools.html" || !files["devtools.html"])
+  )
+    throw new Error("manifest.json must register the bundled devtools.html");
   for (const field of ["content_scripts", "web_accessible_resources"]) {
     if (Object.hasOwn(manifest, field)) throw new Error(`manifest.json forbids ${field}`);
   }
