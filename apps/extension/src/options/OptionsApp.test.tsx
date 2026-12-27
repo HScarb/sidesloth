@@ -151,21 +151,20 @@ test("the model in use and reasoning effort apply at once without the save bar",
   await seed([provider(P1, "One", [model("vendor/a"), model("b")])]);
   await mount();
 
-  const select = $<HTMLSelectElement>("#model-choice");
-  select.value = `${P1}/vendor/a`;
-  select.dispatchEvent(new Event("change", { bubbles: true }));
-  await settle();
+  const select = $("#model-choice");
+  await click(select);
+  await click($('[role=option][data-model="vendor/a"]'));
+  expect(document.activeElement).toBe(select);
+  expect(select.textContent).toContain("One / vendor/a");
   expect((await stored<ModelChoice>(CHOICE_KEY)).selected).toEqual({
     provider: P1,
     model: "vendor/a",
   });
 
   await click($('[data-model="vendor/a"] [aria-label="options_params_named vendor/a"]'));
-  await click(byText("options_effort_high", "[data-effort] button"));
+  await click(byText("effort_high", "[data-effort] button"));
   expect((await stored<ModelChoice>(CHOICE_KEY)).effort).toEqual({ [`${P1}/vendor/a`]: "high" });
-  expect(byText("options_effort_high", "[data-effort] button").getAttribute("aria-pressed")).toBe(
-    "true",
-  );
+  expect(byText("effort_high", "[data-effort] button").getAttribute("aria-pressed")).toBe("true");
   expect(savebar()).toBeNull();
 });
 
@@ -514,11 +513,26 @@ test("preferences are saved as they are changed, the system prompt also when the
   const dark = $("[data-pref=theme] [value=dark]");
   await click(dark);
   expect(dark.getAttribute("aria-pressed")).toBe("true");
-  const select = $<HTMLSelectElement>("#answer-language");
-  expect(select.value).toBe("question");
-  select.value = "ja";
-  select.dispatchEvent(new Event("change", { bubbles: true }));
+  const select = $("#answer-language");
+  expect(select.textContent).toContain("prefs_answer_question");
+  await click(select);
+  const press = async (key: string) => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    await settle();
+  };
+  expect(document.activeElement).toBe($("[role=menuitemradio][value=question]"));
+  await press("ArrowDown");
+  expect(document.activeElement).toBe($("[role=menuitemradio][value=interface]"));
+  await press("Escape");
+  expect(document.activeElement).toBe(select);
+  await press("ArrowUp");
+  prompt.dispatchEvent(new Event("pointerdown", { bubbles: true }));
   await settle();
+  expect(select.getAttribute("aria-expanded")).toBe("false");
+  await click(select);
+  await click($("[role=menuitemradio][value=ja]"));
+  expect(select.textContent).toContain("日本語");
+  expect(document.activeElement).toBe(select);
   await type(prompt, "Conclusion first.");
   await click($("[data-pref=textSize] [value=large]"));
   expect(prompt.value).toBe("Conclusion first.");

@@ -1,71 +1,13 @@
-import type { Model, Provider } from "@sidesloth/llm";
-import {
-  type Component,
-  createMemo,
-  createSignal,
-  For,
-  onSettled,
-  Show,
-  useContext,
-} from "solid-js";
+import type { Provider } from "@sidesloth/llm/settings";
+import { type Component, createMemo, createSignal, Show, useContext } from "solid-js";
 import { Icon } from "../ui/Icon";
 import { msg } from "../ui/i18n";
+import { ModelWindow } from "../ui/ModelWindow";
+import { matchModels, modelEntries } from "../ui/model-list";
 import { OptionsContext } from "./controller";
 import { flag } from "./format";
 import { ModelRow } from "./ModelRow";
 import type { Filter } from "./state";
-
-/** Every row has this height, so a list of hundreds renders only the rows in view. */
-export const ROW_HEIGHT = 56;
-const VIEW_ROWS = 8;
-const OVERSCAN = 4;
-
-const ModelList: Component<{ provider: Provider; models: readonly Model[]; fresh: Set<string> }> = (
-  props,
-) => {
-  const [top, setTop] = createSignal(0);
-  let frame = 0;
-  let pending = 0;
-  onSettled(() => () => cancelAnimationFrame(frame));
-  const onScroll = (event: Event) => {
-    pending = (event.currentTarget as HTMLElement).scrollTop;
-    if (!frame)
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        setTop(pending);
-      });
-  };
-  const range = createMemo(() => {
-    const count = props.models.length;
-    const shown = VIEW_ROWS + OVERSCAN * 2;
-    const first = Math.floor(top() / ROW_HEIGHT) - OVERSCAN;
-    const start = Math.max(0, Math.min(first, count - shown));
-    const end = Math.min(count, start + shown);
-    return { start, end, count };
-  });
-  const rows = () => props.models.slice(range().start, range().end);
-  return (
-    <div
-      class="mscroll"
-      style={{ "max-height": `${ROW_HEIGHT * VIEW_ROWS}px` }}
-      onScroll={onScroll}
-      data-model-list
-    >
-      <div
-        style={{
-          "padding-top": `${range().start * ROW_HEIGHT}px`,
-          "padding-bottom": `${(range().count - range().end) * ROW_HEIGHT}px`,
-        }}
-      >
-        <For each={rows()}>
-          {(model) => (
-            <ModelRow provider={props.provider} model={model} fresh={props.fresh.has(model.id)} />
-          )}
-        </For>
-      </div>
-    </div>
-  );
-};
 
 const AddModel: Component<{ provider: Provider; onClose: () => void }> = (props) => {
   const options = useContext(OptionsContext);
@@ -111,19 +53,15 @@ export const ModelsSection: Component<{ provider: Provider }> = (props) => {
   const pid = () => props.provider.id;
   const fresh = createMemo(() => new Set(options.state.fresh[pid()] ?? []));
   const all = () => props.provider.models;
-  const enabled = () => all().filter((m) => m.enabled);
-  const filtered = createMemo(() => {
+  const enabled = createMemo(() => all().filter((m) => m.enabled));
+  const entries = createMemo(() => modelEntries([props.provider], false));
+  const subset = createMemo(() => {
     const filter = options.state.filter;
-    const query = options.state.query.trim().toLowerCase();
+    if (filter === "all") return entries();
     const set = fresh();
-    return all().filter(
-      (m) =>
-        (filter === "on" ? m.enabled : filter === "new" ? set.has(m.id) : true) &&
-        (!query ||
-          m.id.toLowerCase().includes(query) ||
-          m.prefs.displayName.toLowerCase().includes(query)),
-    );
+    return entries().filter(({ model }) => (filter === "on" ? model.enabled : set.has(model.id)));
   });
+  const filtered = createMemo(() => matchModels(subset(), options.state.query));
   const fetching = () => !!options.state.fetching[pid()];
   const diff = () => options.state.diff[pid()];
   const listed = () => all().filter((m) => m.source === "list" && m.listed).length;
@@ -211,8 +149,8 @@ export const ModelsSection: Component<{ provider: Provider }> = (props) => {
               class="inp sm"
               type="search"
               value={options.state.query}
-              placeholder={msg("options_search")}
-              aria-label={msg("options_search")}
+              placeholder={msg("model_search")}
+              aria-label={msg("model_search")}
               onInput={(e) => {
                 const query = e.currentTarget.value;
                 options.setState((s) => {
@@ -272,7 +210,17 @@ export const ModelsSection: Component<{ provider: Provider }> = (props) => {
               </div>
             }
           >
-            <ModelList provider={props.provider} models={filtered()} fresh={fresh()} />
+            <ModelWindow
+              entries={filtered()}
+              filter={`${pid()}/${options.state.filter}/${options.state.query}`}
+              render={(row) => (
+                <ModelRow
+                  provider={row.provider}
+                  model={row.model}
+                  fresh={fresh().has(row.model.id)}
+                />
+              )}
+            />
           </Show>
         </Show>
         <Show when={adding()}>

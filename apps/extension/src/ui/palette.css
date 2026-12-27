@@ -34,6 +34,7 @@
   --color-input: #fff;
   --color-input-border: #8f8e8a;
   --color-focus: #222221;
+  --color-success: #2e6b3d;
   --color-error: #b3261e;
   --color-warn: #8a5a00;
 }
@@ -68,6 +69,7 @@
   --color-input: #252524;
   --color-input-border: #767571;
   --color-focus: #e6e5e2;
+  --color-success: #93cf9f;
   --color-error: #ef9a86;
   --color-warn: #e8c37c;
 }

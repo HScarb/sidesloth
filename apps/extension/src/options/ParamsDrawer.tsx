@@ -1,16 +1,19 @@
 import {
   defaultPrefs,
-  type Effort,
-  effortKey,
+  effectiveEffort,
+  effortOptions,
   type Model,
   type ModelPrefs,
+  modelInfo,
   PROTOCOLS,
   type Provider,
   parseExtraBody,
   reasoningSupport,
   type Tri,
+  testedTools,
 } from "@sidesloth/llm";
-import { type Component, For, onSettled, Show, useContext } from "solid-js";
+import { type Component, createMemo, For, onSettled, Show, useContext } from "solid-js";
+import { withFacts } from "../platform/model-facts";
 import { Icon } from "../ui/Icon";
 import { type MessageKey, msg } from "../ui/i18n";
 import { OptionsContext } from "./controller";
@@ -21,12 +24,6 @@ const TRI: readonly [Tri, MessageKey][] = [
   ["auto", "options_tri_auto"],
   ["yes", "options_tri_yes"],
   ["no", "options_tri_no"],
-];
-const EFFORTS: readonly [Effort | null, MessageKey][] = [
-  [null, "options_effort_default"],
-  ["low", "options_effort_low"],
-  ["medium", "options_effort_medium"],
-  ["high", "options_effort_high"],
 ];
 
 /** The reason extraBody cannot be saved, or "" when it can. */
@@ -60,9 +57,25 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
     options.setState((s) => {
       s.drawer = null;
     });
-  const effort = () => options.state.choice.effort[effortKey(pid(), props.model.id)] ?? null;
-  const canReason = () => reasoningSupport(props.model) !== false;
-  const toolsDetected = () => options.state.status[pid()]?.models[props.model.id]?.toolCalls;
+  const model = createMemo(() => withFacts(props.provider, props.model));
+  const info = createMemo(() => modelInfo(model()));
+  const effort = () => effectiveEffort(model(), props.provider, options.state.choice);
+  const levels = createMemo(() => effortOptions(model(), props.provider));
+  const auto = (key: "tools" | "reasoning" | "images" | "pdf") => {
+    const test =
+      key === "tools"
+        ? testedTools(model(), options.state.status[pid()]?.models[props.model.id], props.provider)
+        : undefined;
+    const value = test ?? info()[key];
+    if (value === undefined) return msg("options_unknown");
+    const source =
+      test !== undefined
+        ? "options_from_test"
+        : props.model.info[key] !== undefined
+          ? "options_from_list"
+          : "options_from_catalog";
+    return msg(source, detected(value));
+  };
   const configured = () => PROTOCOLS.filter((p) => props.provider.endpoints[p]);
   const extraError = () => extraBodyError(prefs().extraBody);
   let closeButton: HTMLButtonElement | undefined;
@@ -76,7 +89,7 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const tri = (key: "tools" | "reasoning" | "images" | "pdf", label: MessageKey, auto: string) => (
+  const tri = (key: "tools" | "reasoning" | "images" | "pdf", label: MessageKey) => (
     <div class="cap">
       <span class="lb">{msg(label)}</span>
       <fieldset class="seg">
@@ -93,7 +106,7 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
           )}
         </For>
       </fieldset>
-      <span class="sub">{auto}</span>
+      <span class="sub">{auto(key)}</span>
     </div>
   );
 
@@ -180,7 +193,7 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
                 class="inp"
                 id="p-display"
                 value={prefs().displayName}
-                placeholder={props.model.id}
+                placeholder={info().name ?? props.model.id}
                 onInput={(e) => set("displayName", e.currentTarget.value)}
               />
               <span class="sub">{msg("options_display_name_hint")}</span>
@@ -215,22 +228,10 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
           </div>
           <div class="dr-grp">
             <h3>{msg("options_capabilities")}</h3>
-            {tri("tools", "options_tools", msg("options_tools_auto", detected(toolsDetected())))}
-            {tri(
-              "reasoning",
-              "options_reasoning",
-              msg("options_reasoning_auto", detected(props.model.info.reasoning)),
-            )}
-            {tri(
-              "images",
-              "options_images",
-              msg("options_reasoning_auto", detected(props.model.info.images)),
-            )}
-            {tri(
-              "pdf",
-              "options_pdf",
-              msg("options_reasoning_auto", detected(props.model.info.pdf)),
-            )}
+            {tri("tools", "options_tools")}
+            {tri("reasoning", "options_reasoning")}
+            {tri("images", "options_images")}
+            {tri("pdf", "options_pdf")}
           </div>
           <div class="dr-grp">
             <h3>{msg("options_length")}</h3>
@@ -242,9 +243,7 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
                 inputmode="numeric"
                 value={prefs().contextWindow ?? ""}
                 placeholder={
-                  props.model.info.contextWindow
-                    ? String(props.model.info.contextWindow)
-                    : msg("options_unknown")
+                  info().contextWindow ? String(info().contextWindow) : msg("options_unknown")
                 }
                 onInput={(e) => set("contextWindow", digits(e.currentTarget))}
               />
@@ -271,7 +270,11 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
                 id="p-output"
                 inputmode="numeric"
                 value={prefs().maxOutput ?? ""}
-                placeholder={msg("options_max_output_placeholder")}
+                placeholder={
+                  info().maxOutput
+                    ? String(info().maxOutput)
+                    : msg("options_max_output_placeholder")
+                }
                 onInput={(e) => set("maxOutput", digits(e.currentTarget))}
               />
               <span class="sub">{msg("options_max_output_hint")}</span>
@@ -285,21 +288,28 @@ const Drawer: Component<{ provider: Provider; model: Model }> = (props) => {
               <span class="lb">{msg("options_effort")}</span>
               <fieldset class="seg" data-effort>
                 <legend class="sr-only">{msg("options_effort")}</legend>
-                <For each={EFFORTS}>
-                  {([value, name]) => (
+                <For each={[null, ...levels()]}>
+                  {(value) => (
                     <button
                       type="button"
                       aria-pressed={flag(effort() === value)}
-                      disabled={value !== null && !canReason()}
                       onClick={() => void options.setEffort(pid(), props.model.id, value)}
                     >
-                      {msg(name)}
+                      {msg(value ? `effort_${value}` : "effort_default")}
                     </button>
                   )}
                 </For>
               </fieldset>
               <span class="sub">
-                {msg(canReason() ? "options_effort_hint" : "options_effort_off")}
+                {msg(
+                  reasoningSupport(model()) === false
+                    ? "options_effort_off"
+                    : !levels().length
+                      ? "options_effort_levelless"
+                      : info().efforts === undefined
+                        ? "options_effort_unknown"
+                        : "options_effort_hint",
+                )}
               </span>
             </div>
           </div>

@@ -10,10 +10,24 @@ import {
   updatePreferences,
   watchPreferences,
 } from "../platform/preferences";
+import { Icon } from "../ui/Icon";
 import { type MessageKey, msg } from "../ui/i18n";
+import { Popup } from "../ui/Popup";
 import { OptionsContext } from "./controller";
 
 const TYPING_MS = 400;
+type AnswerLanguage = Preferences["answerLanguage"];
+const answerValues: AnswerLanguage[] = [
+  "question",
+  "interface",
+  ...(Object.keys(ANSWER_LANGUAGES) as (keyof typeof ANSWER_LANGUAGES)[]),
+];
+const answerLabel = (value: AnswerLanguage) =>
+  value === "question"
+    ? msg("prefs_answer_question")
+    : value === "interface"
+      ? msg("prefs_answer_interface")
+      : ANSWER_LANGUAGES[value];
 const themeLabel: Record<Preferences["theme"], MessageKey> = {
   system: "prefs_theme_system",
   light: "prefs_theme_light",
@@ -155,23 +169,36 @@ export const PreferencesPage: Component = () => {
           </div>
           <div class="pref">
             <label for="answer-language">{msg("prefs_answer_language")}</label>
-            <select
-              class="inp"
+            <Popup
+              kind="language"
               id="answer-language"
               disabled={!preferences()}
-              value={preferences()?.answerLanguage ?? "question"}
-              onChange={(event) =>
-                update({
-                  answerLanguage: event.currentTarget.value as Preferences["answerLanguage"],
-                })
-              }
-            >
-              <option value="question">{msg("prefs_answer_question")}</option>
-              <option value="interface">{msg("prefs_answer_interface")}</option>
-              <For each={Object.entries(ANSWER_LANGUAGES)}>
-                {([tag, name]) => <option value={tag}>{name}</option>}
-              </For>
-            </select>
+              label={msg("prefs_answer_language")}
+              trigger={<span>{answerLabel(preferences()?.answerLanguage ?? "question")}</span>}
+              content={(close) => (
+                <For each={answerValues}>
+                  {(value) => (
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      class="menu-item"
+                      tabindex={-1}
+                      value={value}
+                      aria-checked={preferences()?.answerLanguage === value ? "true" : "false"}
+                      onClick={() => {
+                        close();
+                        update({ answerLanguage: value });
+                      }}
+                    >
+                      <span class="menu-check">
+                        <Icon name="check" size={15} />
+                      </span>
+                      {answerLabel(value)}
+                    </button>
+                  )}
+                </For>
+              )}
+            />
           </div>
           <p class="hint">{msg("prefs_answer_hint")}</p>
           <div class="pref">

@@ -165,24 +165,156 @@
     @apply shrink-0 rounded-[5px] bg-tag px-1 text-[0.6875rem] leading-4 text-on-tag;
   }
 
+  .toolbar-popup {
+    @apply flex min-w-0;
+  }
+  .toolbar-popup[data-popup="mode"] {
+    @apply shrink-0;
+  }
+  .field-popup {
+    @apply min-w-0 max-w-full;
+  }
+  .field-trigger {
+    @apply flex w-full items-center justify-between gap-2 text-start;
+  }
+  .field-trigger:is(:hover, [aria-expanded="true"]):enabled {
+    border-color: var(--color-focus);
+  }
   .model-menu {
-    @apply absolute bottom-[calc(100%+6px)] left-0 z-20 grid w-64 max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-divider bg-input p-1 text-[0.8125rem] shadow-lg;
+    @apply fixed z-40 flex flex-col overflow-y-auto overscroll-contain rounded-xl border border-divider bg-input p-1 text-start text-[0.8125rem] leading-snug text-ink shadow-lg;
   }
-}
-
-/* Anchor both menus to the whole toolbar when the trigger is too far right. */
-@media (width < 36rem) {
-  span:has(> :is([data-mode-menu], [data-model-menu])) {
-    position: static;
+  .model-menu .menu-item {
+    @apply shrink-0 enabled:hover:bg-hover focus-visible:-outline-offset-2;
   }
-
-  .model-menu {
-    max-width: 100%;
+  .model-menu .menu-item:disabled {
+    background: transparent;
   }
-
-  [data-model-list] {
-    right: 0;
-    left: auto;
+  .model-menu [role="menuitemradio"][aria-checked="true"],
+  .model-option[aria-selected="true"] {
+    background: var(--color-raised);
+  }
+  .picker {
+    @apply flex min-h-0 flex-col;
+  }
+  .picker-search {
+    @apply relative m-1 mb-2 shrink-0;
+  }
+  .picker-search svg {
+    @apply pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted;
+  }
+  .picker-search input {
+    @apply w-full min-w-0 rounded-lg border-divider bg-raised py-1.5 pr-2 pl-8 text-[0.8125rem] focus:border-input-border focus:-outline-offset-1;
+  }
+  .picker-empty {
+    @apply px-3 py-5 text-center text-muted wrap-anywhere;
+  }
+  .picker-footer,
+  .effort-controls {
+    @apply mt-1 shrink-0 border-t border-divider pt-1;
+  }
+  .effort-controls {
+    @apply grid gap-1.5 px-1.5 py-2;
+  }
+  .model-window {
+    --model-slot: 4.75rem;
+    --maker-slot: 1.75rem;
+    position: relative;
+    min-height: 0;
+    max-height: 25rem;
+    overflow-y: auto;
+    overflow-anchor: none;
+    overscroll-behavior: contain;
+  }
+  .picker .model-window {
+    min-height: min(calc(var(--model-slot) + var(--maker-slot)), 24vh);
+  }
+  .model-measure {
+    position: absolute;
+    visibility: hidden;
+    width: var(--maker-slot);
+    height: var(--model-slot);
+  }
+  .maker-label {
+    @apply flex items-center gap-2 overflow-hidden px-2.5 text-xs font-semibold whitespace-nowrap text-muted;
+    height: var(--maker-slot);
+  }
+  .maker-label::after {
+    content: "";
+    @apply h-px flex-1 bg-divider;
+  }
+  .menu-item.model-option {
+    height: var(--model-slot);
+    padding-block: 0;
+  }
+  .model-option .menu-check {
+    align-self: flex-start;
+    margin-top: 0.5rem;
+  }
+  .option-body {
+    @apply grid min-w-0 flex-1 gap-0.5;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .option-name {
+    @apply line-clamp-2 text-[0.84375rem] font-semibold leading-tight wrap-anywhere;
+  }
+  .option-id {
+    @apply block truncate text-xs leading-snug text-muted;
+  }
+  .option-info {
+    @apply flex min-w-0 items-center justify-between gap-1.5 text-[0.71875rem] leading-5 text-muted;
+  }
+  .option-result {
+    @apply truncate tabular-nums;
+  }
+  .option-result.passed {
+    @apply text-success;
+  }
+  .option-result.failed {
+    @apply text-error;
+  }
+  .model-facts {
+    @apply inline-flex shrink-0 items-center gap-1.5 text-[0.71875rem] leading-[1.125rem] whitespace-nowrap text-on-tag;
+  }
+  .context-length {
+    @apply rounded-[5px] bg-tag px-1.5 font-medium tabular-nums;
+  }
+  .cap-icon {
+    @apply relative inline-flex items-center font-semibold;
+  }
+  .cap-icon:is(.unknown, .unsupported),
+  .qa-only {
+    @apply text-muted;
+  }
+  .cap-icon.unsupported::after {
+    content: "";
+    @apply absolute left-1/2 h-[18px] w-[1.5px] rotate-[-45deg] bg-current;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .model-menu {
+      animation: rise 120ms ease-out;
+    }
+    :is(
+      .btn-primary,
+      .btn-secondary,
+      .btn-ghost,
+      .icon-btn,
+      .menu-item,
+      .model-trigger,
+      .inp,
+      .effort-seg button,
+      .seg button
+    ) {
+      transition:
+        background-color 120ms,
+        color 120ms,
+        border-color 120ms;
+    }
+    :is(.field-trigger, .model-trigger) > svg:last-child {
+      transition: transform 140ms ease-out;
+    }
+    :is(.field-trigger, .model-trigger)[aria-expanded="true"] > svg:last-child {
+      transform: rotate(180deg);
+    }
   }
 }
 
@@ -210,6 +342,7 @@
     @apply invisible grid size-4 shrink-0 place-items-center text-link;
   }
 
+  .model-option[aria-selected="true"] .menu-check,
   .menu-item[aria-checked="true"] .menu-check {
     @apply visible;
   }
@@ -268,10 +401,10 @@
   }
 
   .effort-seg {
-    @apply grid grid-cols-4 rounded-[9px] border border-divider bg-raised p-0.5;
+    @apply flex min-w-0 flex-wrap gap-0.5 rounded-[9px] border border-divider bg-raised p-0.5;
   }
 
   .effort-seg button {
-    @apply rounded-[7px] px-1 py-0.5 text-xs text-muted hover:text-ink aria-checked:bg-input aria-checked:text-ink aria-checked:shadow-xs aria-checked:ring-1 aria-checked:ring-divider;
+    @apply grow basis-[3.75rem] rounded-[7px] px-1 py-1 text-xs text-muted hover:text-ink aria-checked:bg-input aria-checked:text-ink aria-checked:shadow-xs aria-checked:ring-1 aria-checked:ring-divider;
   }
 }

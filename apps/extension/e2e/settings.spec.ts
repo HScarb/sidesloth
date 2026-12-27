@@ -144,7 +144,8 @@ providerTest(
       })
       .toMatchObject({ "main-model": { ok: true } });
 
-    await options.locator("#model-choice").selectOption({ label: "Local / main-model" });
+    await options.locator("#model-choice").click();
+    await options.getByRole("option").filter({ hasText: "Local / main-model" }).click();
     await expect
       .poll(() => options.evaluate(() => chrome.storage.local.get("model-choice")))
       .toMatchObject({

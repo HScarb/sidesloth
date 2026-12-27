@@ -1,13 +1,8 @@
-import {
-  displayName,
-  effortKey,
-  findModel,
-  type Provider,
-  parseEffortKey,
-  toolSupport,
-} from "@sidesloth/llm";
-import { type Component, For, Show, useContext } from "solid-js";
+import { displayName, findModel, toolSupport } from "@sidesloth/llm/settings";
+import { type Component, createMemo, Show, useContext } from "solid-js";
+import { withModelFacts } from "../platform/model-facts";
 import { msg } from "../ui/i18n";
+import { ModelPicker } from "../ui/ModelPicker";
 import { OptionsContext } from "./controller";
 import { ParamsDrawer } from "./ParamsDrawer";
 import { ProviderDetail } from "./ProviderDetail";
@@ -17,54 +12,41 @@ import { SaveBar } from "./SaveBar";
 /** "Model in use": saved providers only, since that is what the background answers with. */
 const ModelChoice: Component = () => {
   const options = useContext(OptionsContext);
-  const groups = () =>
-    options.state.saved.providers
-      .filter((p) => p.enabled)
-      .map((p) => ({ provider: p, models: p.models.filter((m) => m.enabled) }))
-      .filter((g) => g.models.length > 0);
-  const found = () => findModel(options.state.saved, options.state.choice.selected);
-  const value = () => {
+  const saved = createMemo(() => withModelFacts(options.state.saved));
+  const found = createMemo(() => findModel(saved(), options.state.choice.selected));
+  const noTools = createMemo(() => {
     const f = found();
-    return f ? effortKey(f.provider.id, f.model.id) : "";
-  };
-  const noTools = () => {
-    const f = found();
-    if (!f) return false;
-    return toolSupport(f.model, options.state.status[f.provider.id]?.models[f.model.id]) === false;
-  };
-  const label = (p: Provider, name: string) => `${p.name} / ${name}`;
+    return (
+      !!f &&
+      toolSupport(f.model, options.state.status[f.provider.id]?.models[f.model.id], f.provider) ===
+        false
+    );
+  });
+  const channel = () =>
+    `${found()?.provider.name || msg("options_unnamed_provider")} / ${found()?.model.id}`;
 
   return (
     <section class="defaults" aria-label={msg("options_choice")}>
       <div class="def">
         <label for="model-choice">{msg("options_choice")}</label>
-        <select
-          class="inp"
+        <ModelPicker
           id="model-choice"
-          onChange={(e) => void options.choose(parseEffortKey(e.currentTarget.value))}
-        >
-          <Show when={!value()}>
-            <option value="" selected>
-              {msg("options_choice_none")}
-            </option>
-          </Show>
-          <For each={groups()}>
-            {(group) => (
-              <optgroup label={group.provider.name}>
-                <For each={group.models}>
-                  {(model) => (
-                    <option
-                      value={effortKey(group.provider.id, model.id)}
-                      selected={value() === effortKey(group.provider.id, model.id)}
-                    >
-                      {label(group.provider, displayName(model))}
-                    </option>
-                  )}
-                </For>
-              </optgroup>
-            )}
-          </For>
-        </select>
+          providers={saved().providers}
+          selected={options.state.choice.selected}
+          results={options.state.status}
+          onPick={(ref) => void options.choose(ref)}
+          title={found() ? channel() : undefined}
+          trigger={
+            <Show when={found()} fallback={<span>{msg("options_choice_none")}</span>}>
+              {(now) => (
+                <span class="option-body">
+                  <span class="option-name">{displayName(now().model)}</span>
+                  <span class="option-id">{channel()}</span>
+                </span>
+              )}
+            </Show>
+          }
+        />
         <p class={["say", { warn: noTools() }]}>
           {msg(noTools() ? "options_choice_no_tools" : "options_choice_hint")}
         </p>

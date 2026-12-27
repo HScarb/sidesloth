@@ -444,6 +444,9 @@
   "skip_tab": { "message": "跳过这个页面" },
   "menu_choose": { "message": "选择模型" },
   "menu_label": { "message": "模型" },
+  "model_other": { "message": "其他模型" },
+  "model_search": { "message": "搜索模型、ID、厂商或服务商" },
+  "model_passed": { "message": "测试通过" },
   "menu_trigger": { "message": "模型：$NAME$", "placeholders": { "name": { "content": "$1" } } },
   "menu_trigger_effort": {
     "message": "模型：$NAME$，推理强度 $EFFORT$",
@@ -457,9 +460,13 @@
   "menu_effort": { "message": "推理强度" },
   "effort_default": { "message": "默认" },
   "effort_default_hint": { "message": "不发送，由服务商决定" },
-  "effort_low": { "message": "Low" },
-  "effort_medium": { "message": "Medium" },
-  "effort_high": { "message": "High" },
+  "effort_none": { "message": "关闭" },
+  "effort_minimal": { "message": "极低" },
+  "effort_low": { "message": "低" },
+  "effort_medium": { "message": "中" },
+  "effort_high": { "message": "高" },
+  "effort_xhigh": { "message": "极高" },
+  "effort_max": { "message": "最高" },
   "no_model": { "message": "还没有可用的模型。" },
   "no_model_open": { "message": "打开设置添加服务商" },
   "no_tools_named": {
@@ -717,7 +724,9 @@
   "options_copy_id": { "message": "复制模型 ID" },
   "options_copied": { "message": "已复制模型 ID" },
   "options_display_name": { "message": "显示名称" },
-  "options_display_name_hint": { "message": "侧边栏的模型选择里显示这个名字。留空用模型 ID。" },
+  "options_display_name_hint": {
+    "message": "侧边栏的模型选择里显示这个名字。留空使用识别出的名称。"
+  },
   "options_protocol": { "message": "协议" },
   "options_protocol_auto": { "message": "跟随服务商" },
   "options_protocol_hint": {
@@ -733,17 +742,21 @@
   "options_tri_yes": { "message": "支持" },
   "options_tri_no": { "message": "不支持" },
   "options_unknown": { "message": "未知" },
-  "options_tools_auto": {
-    "message": "自动：以测试时的工具调用检测为准，结果是“$VALUE$”。",
+  "options_from_test": {
+    "message": "测试：$VALUE$",
     "placeholders": { "value": { "content": "$1" } }
   },
-  "options_reasoning_auto": {
-    "message": "自动：以服务商列表的说明为准，结果是“$VALUE$”。",
+  "options_from_list": {
+    "message": "服务商：$VALUE$",
+    "placeholders": { "value": { "content": "$1" } }
+  },
+  "options_from_catalog": {
+    "message": "内置目录：$VALUE$",
     "placeholders": { "value": { "content": "$1" } }
   },
   "options_length": { "message": "长度" },
   "options_context_window": { "message": "上下文窗口" },
-  "options_context_hint": { "message": "读长网页时按它切分内容。留空用列表的值。" },
+  "options_context_hint": { "message": "读长网页时按它切分内容。留空使用识别出的值。" },
   "options_max_output": { "message": "最大输出" },
   "options_max_output_placeholder": { "message": "由服务商决定" },
   "options_max_output_hint": { "message": "作为输出 token 上限发送。留空时不发送。" },
@@ -753,14 +766,12 @@
   "options_send": { "message": "发送" },
   "options_not_sent": { "message": "不发送" },
   "options_effort": { "message": "推理强度" },
-  "options_effort_default": { "message": "默认" },
-  "options_effort_low": { "message": "Low" },
-  "options_effort_medium": { "message": "Medium" },
-  "options_effort_high": { "message": "High" },
+  "options_effort_unknown": { "message": "服务商未声明档位。可手动尝试，默认不发送。" },
+  "options_effort_levelless": { "message": "此模型没有可选的推理档位。" },
   "options_effort_hint": {
     "message": "立即生效，和侧边栏的模型菜单是同一个设置。默认：不发送，由服务商决定。"
   },
-  "options_effort_off": { "message": "上面把推理设成了不支持。" },
+  "options_effort_off": { "message": "此模型已禁用推理或不支持推理。" },
   "options_extra_body": { "message": "额外请求体" },
   "options_extra_hint": { "message": "合并进这个模型的每个请求。和上面的设置冲突时，以这里为准。" },
   "options_extra_not_object": { "message": "要写成一个 JSON 对象，例如 {\"top_k\": 20}" },
