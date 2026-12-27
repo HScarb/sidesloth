@@ -143,6 +143,59 @@ test("page translation has a searchable model choice and accepts typed batch lim
   });
 });
 
+test("translation language remains independent and the numeric field fits both themes", async ({
+  context,
+  extensionId,
+  panelTab,
+}) => {
+  await storeModels(
+    panelTab,
+    providerSettings({
+      endpoints: { chat: "https://one.provider.test/v1" },
+      models: [{ id: "main-model" }, { id: "vendor/fast-translator" }],
+    }),
+  );
+  await panelTab.evaluate(() =>
+    chrome.storage.local.set({
+      preferences: { uiLanguage: "zh-CN", textSize: "larger", answerLanguage: "en" },
+    }),
+  );
+  const options = await context.newPage();
+  await options.setViewportSize({ width: 1160, height: 880 });
+  await options.goto(`chrome-extension://${extensionId}/options.html#/models`);
+  const summary = options.locator(".translation summary");
+  await expect(summary).toContainText("English");
+  await summary.click();
+  await options.locator("#translation-language").click();
+  await options.getByRole("menuitemradio", { name: "简体中文", exact: true }).click();
+  await expect(summary).toContainText("简体中文");
+  const input = options.locator("#translation-concurrency");
+  await input.fill("8");
+  await input.press("Tab");
+  await expect(summary).toContainText("8");
+  for (const [width, theme] of [
+    [1160, "light"],
+    [320, "dark"],
+  ] as const) {
+    await options.setViewportSize({ width, height: 880 });
+    await options.emulateMedia({ colorScheme: theme });
+    await expect(options.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(input).toBeVisible();
+    const defaults = options.locator(".defaults");
+    expect(await defaults.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await test.info().attach(`translation-${theme}`, {
+      body: await defaults.screenshot({ animations: "disabled" }),
+      contentType: "image/png",
+    });
+  }
+  expect(
+    await options.evaluate(() => chrome.storage.local.get(["preferences", "translation-settings"])),
+  ).toMatchObject({
+    preferences: { answerLanguage: "en" },
+    "translation-settings": { language: "zh-CN", concurrency: 8 },
+  });
+});
+
 test("the gear opens the options page once and switches to it after that", async ({
   context,
   panelTab,
