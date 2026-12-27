@@ -286,7 +286,11 @@ export const RecordingResults: Component<Props> = (props) => {
   const [expanded, setExpanded] = createSignal(false);
   const split = () => current() !== undefined;
   const origins = createMemo(() => rows().some((r) => r.origin !== undefined));
-  const methods = createMemo(() => [...new Set(rows().map((row) => row.method))]);
+  const methods = createMemo(() => {
+    const counts = new Map([["", rows().length]]);
+    for (const { method } of rows()) counts.set(method, (counts.get(method) ?? 0) + 1);
+    return [...counts];
+  });
   const matches = createMemo(() => {
     const { search, method, status } = filters();
     const term = search.trim().toLowerCase();
@@ -384,7 +388,7 @@ export const RecordingResults: Component<Props> = (props) => {
       <ResultHeader result={props.result} />
       <Show when={rows().length} fallback={<p class="p-3 text-muted">{msg("record_empty")}</p>}>
         <div class="rec-filters">
-          <label class="picker-search m-0 min-w-0 flex-1">
+          <label class="picker-search m-0 w-full">
             <Icon name="search" size={15} />
             <input
               type="search"
@@ -395,15 +399,20 @@ export const RecordingResults: Component<Props> = (props) => {
               onInput={(e) => filter({ search: e.currentTarget.value })}
             />
           </label>
-          <select
-            aria-label={msg("record_method")}
-            data-record-method
-            value={filters().method}
-            onChange={(e) => filter({ method: e.currentTarget.value })}
-          >
-            <option value="">{msg("record_method")}</option>
-            <For each={methods()}>{(m) => <option value={m}>{m}</option>}</For>
-          </select>
+          <fieldset class="rec-methods" aria-label={msg("record_method")}>
+            <For each={methods()}>
+              {([method, count]) => (
+                <button
+                  type="button"
+                  data-record-method={method}
+                  aria-pressed={filters().method === method ? "true" : "false"}
+                  onClick={() => filter({ method })}
+                >
+                  {method || msg("options_filter_all")} <span>{count}</span>
+                </button>
+              )}
+            </For>
+          </fieldset>
           <select
             aria-label={msg("record_status")}
             data-record-status
