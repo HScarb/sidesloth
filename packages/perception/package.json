@@ -13,6 +13,7 @@
     "./highlight": "./src/highlight.ts",
     "./selection": "./src/selection.ts",
     "./text": "./src/text.ts",
+    "./translation": "./src/translation.ts",
     "./yield": "./src/yield.ts"
   },
   "scripts": {

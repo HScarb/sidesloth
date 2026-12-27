@@ -2,6 +2,7 @@
   { "name": "sidepanel", "path": "sidepanel.html", "gzip": true, "limit": "199999 B" },
   { "name": "background", "path": "background.js", "gzip": true, "limit": "360 kB" },
   { "name": "highlight", "path": "highlight.js", "gzip": true, "limit": "29999 B" },
+  { "name": "translation", "path": "translate.js", "gzip": true, "limit": "15 kB" },
   { "name": "selection", "path": "selection.js", "gzip": true, "limit": "1 kB" },
   { "name": "capture", "path": "capture.js", "gzip": true, "limit": "4 kB" },
   { "name": "actor", "path": "actor.js", "gzip": true, "limit": "20 kB" },

@@ -1,4 +1,5 @@
 import { createActor, useShadowRoots } from "@sidesloth/actions";
+import { isTranslationHost } from "@sidesloth/perception/translation";
 import { browser } from "wxt/browser";
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
@@ -13,6 +14,7 @@ export default defineUnlistedScript(() => {
   };
   if (dom)
     useShadowRoots((element) => {
+      if (isTranslationHost(element)) return null;
       try {
         return dom.openOrClosedShadowRoot(element);
       } catch {

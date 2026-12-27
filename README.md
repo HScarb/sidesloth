@@ -18,6 +18,12 @@ M0 is code complete; store listing is pending. The side panel reads the current 
 sections and highlights them, and, with your own model providers (OpenAI-compatible Chat Completions,
 OpenAI Responses, Anthropic Messages or Gemini, set up on the options page), summarizes the page or
 answers questions with citations that jump back to the page.
+
+Right-click an empty area of a page and choose **Translate page (bilingual) / Show original**. Visible
+passages go to your chosen model as you scroll, without opening the panel. Choose the same item to stop
+and remove translations. In **Settings → Model services**, you can pick a separate translation model
+and expand the translation settings to choose a language and limit concurrent batches (default: 2).
+
 [In progress](docs/plans/2026-12-21-background-agent-runtime.md): local conversation history across
 pages, replies that continue when the panel closes, and an Agent mode that compares tabs and can fill in
 forms and operate pages in the same window.

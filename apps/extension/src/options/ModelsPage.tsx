@@ -1,13 +1,29 @@
 import {
   displayName,
   findModel,
+  type ModelRef,
   type ModelStatus,
+  type ProviderSettings,
   protocolOf,
   testEndpoint,
   toolSupport,
 } from "@sidesloth/llm/settings";
-import { type Component, createEffect, createMemo, createSignal, Show, useContext } from "solid-js";
+import {
+  type Component,
+  createEffect,
+  createMemo,
+  createSignal,
+  onSettled,
+  Show,
+  useContext,
+} from "solid-js";
 import { withModelFacts, withProviderFacts } from "../platform/model-facts";
+import {
+  loadTranslationSettings,
+  type TranslationSettings,
+  updateTranslationSettings,
+  watchTranslationSettings,
+} from "../platform/translation-settings";
 import { msg } from "../ui/i18n";
 import { ModelPicker } from "../ui/ModelPicker";
 import { OptionsContext } from "./controller";
@@ -17,6 +33,7 @@ import { ProviderList } from "./ProviderList";
 import { normalize } from "./rules";
 import { SaveBar } from "./SaveBar";
 import { plain, stable } from "./state";
+import { TranslationOptions } from "./TranslationOptions";
 
 /** A draft choice never reaches the panel until the reader saves a fresh successful test. */
 const ConnectBar: Component<{
@@ -152,48 +169,126 @@ const ConnectBar: Component<{
   );
 };
 
-/** "Model in use": saved providers only, since that is what the background answers with. */
-const ModelChoice: Component = () => {
+/** Both pickers list saved providers only, never the draft being edited below. */
+const ModelField: Component<{
+  saved: ProviderSettings;
+  selected: ModelRef | null;
+  onPick: (ref: ModelRef) => void;
+  onFollow?: () => void;
+}> = (props) => {
   const options = useContext(OptionsContext);
-  const saved = createMemo(() => withModelFacts(options.state.saved));
-  const found = createMemo(() => findModel(saved(), options.state.choice.selected));
+  const id = () => (props.onFollow ? "translation-model" : "model-choice");
+  const following = () => !!props.onFollow && !props.selected;
+  const found = createMemo(() =>
+    findModel(props.saved, following() ? options.state.choice.selected : props.selected),
+  );
+  const unavailable = () => !!props.onFollow && !!props.selected && !found();
   const noTools = createMemo(() => {
     const f = found();
     return (
+      !props.onFollow &&
       !!f &&
       toolSupport(f.model, options.state.status[f.provider.id]?.models[f.model.id], f.provider) ===
         false
     );
   });
+  const name = () => {
+    if (following()) return msg("options_translation_follow");
+    const selected = found();
+    return selected
+      ? displayName(selected.model)
+      : msg(unavailable() ? "options_translation_unavailable" : "options_choice_none");
+  };
   const channel = () =>
     `${found()?.provider.name || msg("options_unnamed_provider")} / ${found()?.model.id}`;
+  const hint = () =>
+    props.onFollow
+      ? msg(unavailable() ? "options_translation_reselect" : "options_translation_hint")
+      : msg(noTools() ? "options_choice_no_tools" : "options_choice_hint");
 
   return (
-    <section class="defaults" aria-label={msg("options_choice")}>
-      <div class="def">
-        <label for="model-choice">{msg("options_choice")}</label>
-        <ModelPicker
-          id="model-choice"
-          providers={saved().providers}
-          selected={options.state.choice.selected}
-          results={options.state.status}
-          onPick={(ref) => void options.choose(ref)}
-          title={found() ? channel() : undefined}
-          trigger={
-            <Show when={found()} fallback={<span>{msg("options_choice_none")}</span>}>
-              {(now) => (
-                <span class="option-body">
-                  <span class="option-name">{displayName(now().model)}</span>
-                  <span class="option-id">{channel()}</span>
-                </span>
-              )}
+    <div class="def">
+      <label for={id()}>
+        {msg(props.onFollow ? "options_translation_model" : "options_choice")}
+      </label>
+      <ModelPicker
+        id={id()}
+        providers={props.saved.providers}
+        selected={props.selected}
+        results={options.state.status}
+        onPick={props.onPick}
+        follow={
+          props.onFollow
+            ? { label: msg("options_translation_follow"), onPick: props.onFollow }
+            : undefined
+        }
+        title={found() ? channel() : undefined}
+        trigger={
+          <span class="option-body">
+            <span class="option-name">{name()}</span>
+            <Show when={found()}>
+              <span class="option-id">{channel()}</span>
             </Show>
-          }
-        />
-        <p class={["say", { warn: noTools() }]}>
-          {msg(noTools() ? "options_choice_no_tools" : "options_choice_hint")}
+          </span>
+        }
+      />
+      <p class={["say", { warn: noTools() || unavailable() }]}>{hint()}</p>
+    </div>
+  );
+};
+
+const ModelChoice: Component = () => {
+  const options = useContext(OptionsContext);
+  const saved = createMemo(() => withModelFacts(options.state.saved));
+  const [translation, setTranslation] = createSignal<TranslationSettings | null>();
+  onSettled(() => {
+    let pending = true;
+    const stop = watchTranslationSettings((next) => {
+      pending = false;
+      setTranslation(next);
+    });
+    void loadTranslationSettings().then((settings) => {
+      if (pending) setTranslation(settings);
+    });
+    return () => {
+      pending = false;
+      stop();
+    };
+  });
+  const update = async (change: Partial<TranslationSettings>) => {
+    if (!(await updateTranslationSettings(change)) && !options.isClosed())
+      options.toast(msg("options_save_failed"));
+  };
+  const fixed = () => {
+    const model = translation()?.model;
+    return model && model !== "follow" ? model : null;
+  };
+
+  return (
+    <section class="defaults" aria-label={msg("options_nav_models")}>
+      <ModelField
+        saved={saved()}
+        selected={options.state.choice.selected}
+        onPick={(ref) => void options.choose(ref)}
+      />
+      <Show when={translation() === null}>
+        <p class="notice bad" role="alert">
+          {msg("options_translation_unreadable")}
         </p>
-      </div>
+      </Show>
+      <Show when={translation()}>
+        {(settings) => (
+          <>
+            <ModelField
+              saved={saved()}
+              selected={fixed()}
+              onPick={(model) => void update({ model })}
+              onFollow={() => void update({ model: "follow" })}
+            />
+            <TranslationOptions settings={settings()} onUpdate={update} />
+          </>
+        )}
+      </Show>
     </section>
   );
 };

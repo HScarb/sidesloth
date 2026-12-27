@@ -1,6 +1,21 @@
 {
   "app_name": { "message": "sidesloth" },
   "current_tab": { "message": "Current page" },
+  "translate_menu": { "message": "Translate page (bilingual) / Show original" },
+  "translate_wait": { "message": "Translating visible paragraphs…" },
+  "translate_empty": { "message": "No text to translate in view. Scroll to keep translating." },
+  "translate_skipped": {
+    "message": "Some passages could not be translated. Their original text is unchanged."
+  },
+  "translate_unavailable": {
+    "message": "Translation model unavailable. Choose a model in Settings → Model services."
+  },
+  "translate_failed": {
+    "message": "Translation interrupted. Right-click to restore the original or try again."
+  },
+  "translate_limit": {
+    "message": "Translation paused at the page limit. To continue, show the original and translate again."
+  },
   "checking": { "message": "Checking page access…" },
   "granted": { "message": "sidesloth can read this page." },
   "needs_grant": { "message": "sidesloth needs permission to read this page." },
@@ -591,10 +606,46 @@
   "options_unreadable": {
     "message": "The saved model settings could not be read. Nothing has been changed; reload the page to try again."
   },
-  "options_choice": { "message": "Model in use" },
+  "options_choice": { "message": "Default model" },
   "options_choice_none": { "message": "Not chosen yet" },
   "options_choice_hint": {
-    "message": "Questions, summaries and Agent mode all use it, and a change applies at once. The side panel's model menu changes the same setting."
+    "message": "Used for questions, summaries and Agent mode. You can also change it in the side panel."
+  },
+  "options_translation_model": { "message": "Translation model" },
+  "options_translation_follow": { "message": "Follow the default model" },
+  "options_translation_hint": {
+    "message": "Only for bilingual translation from the page’s right-click menu."
+  },
+  "options_translation_unavailable": { "message": "Model unavailable" },
+  "options_translation_reselect": {
+    "message": "Choose a translation model again. Pages won’t be sent to another provider automatically."
+  },
+  "options_translation_unreadable": {
+    "message": "Couldn’t read page translation settings. Reload this page to try again."
+  },
+  "options_translation_settings": { "message": "Page translation settings" },
+  "options_translation_language": { "message": "Target language" },
+  "options_translation_answer": {
+    "message": "Follow answer language ($LANGUAGE$)",
+    "placeholders": { "language": { "content": "$1" } }
+  },
+  "options_translation_concurrency": { "message": "Maximum concurrency" },
+  "options_translation_batches": { "message": "batches" },
+  "options_translation_limit": {
+    "message": "Concurrent batches: $COUNT$",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "options_translation_invalid": {
+    "message": "Enter a whole number from 1 to 32. The saved limit hasn’t changed."
+  },
+  "options_translation_limit_hint": {
+    "message": "How many batches can be in progress across all tabs (1–32). This isn’t a rate or spending limit."
+  },
+  "options_translation_disclosure": {
+    "message": "Right-click a page to start or stop translation. As you scroll, newly visible text is sent to the selected provider, which may charge for it."
+  },
+  "options_translation_changes": {
+    "message": "Model and language changes apply next time you start translation. The new limit applies to upcoming batches."
   },
   "options_choice_no_tools": {
     "message": "This model does not support tool calls: it can answer about the current page, but Agent mode cannot read other tabs."
