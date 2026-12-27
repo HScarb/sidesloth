@@ -583,7 +583,8 @@ export function createRuntime(options: Options) {
       target = settings.target;
     }
     if (markdown) {
-      if (!target || markdown.recipient !== recipient(target)) return failure;
+      if (!target || markdown.recipient !== recipient(target))
+        return { ok: false, reason: "markdown-recipient" };
       // The comparison includes the provider's address. Keep it out of durable history.
       chat.messages[chat.messages.length - 1] = {
         ...user,
@@ -593,6 +594,9 @@ export function createRuntime(options: Options) {
     let summary: string | undefined;
     let video: { ref: VideoHandoff; origin: string } | undefined;
     if (cmd.type === "send" && target) {
+      const attached = user.parts.some((p) => p.type === "data-file" && p.data.markdownId);
+      if (attached && cmd.markdownRecipient !== recipient(target))
+        return { ok: false, reason: "markdown-recipient" };
       if (user.metadata.video) return failure;
       if (cmd.video) {
         const { ref, recipient: to } = cmd.video;

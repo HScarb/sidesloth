@@ -177,7 +177,12 @@ test("Markdown jobs and blobs stay out of ordinary executions, even via forged a
       data: { id, kind: "text", bytes: 10, mediaType: "text/plain", name: "A.md", ...link },
     });
   }
-  await h.command(request);
+  expect(await h.command(request)).toMatchObject({ ok: false });
+  expect(
+    await h.command(commandSchema.parse({ ...request, markdownRecipient: "another" })),
+  ).toMatchObject({ ok: false });
+  expect(h.jobs).toHaveLength(0);
+  await h.command(commandSchema.parse({ ...request, markdownRecipient: recipient(testTarget()) }));
   const execution = h.jobs[0];
   expect(execution?.messages).toHaveLength(2);
   expect(await execution?.file(ref.id)).toBeUndefined();

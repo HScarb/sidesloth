@@ -202,6 +202,7 @@
   "md_result_unchanged": {
     "message": "没有读到新内容，原文稿未变。"
   },
+  "md_recipient_changed": { "message": "模型或服务商已更改。文稿未发送，请核对后再发送。" },
   "current_tab": { "message": "当前页" },
   "translate_menu": { "message": "双语翻译此页 / 显示原文" },
   "translate_wait": { "message": "正在翻译当前可见的段落…" },

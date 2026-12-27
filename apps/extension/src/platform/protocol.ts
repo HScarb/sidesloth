@@ -38,6 +38,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     type: z.literal("send"),
     id,
     message: messageSchema,
+    markdownRecipient: z.optional(id),
     share: z.optional(share),
     video: z.optional(z.strictObject({ ref: videoHandoffSchema, recipient: id })),
     capture: z.optional(capture),
@@ -68,7 +69,14 @@ export const replySchema = z.union([
   }),
   z.object({
     ok: z.literal(false),
-    reason: z.enum(["busy", "failed", "no-provider", "settings-unreadable", "video-changed"]),
+    reason: z.enum([
+      "busy",
+      "failed",
+      "no-provider",
+      "settings-unreadable",
+      "video-changed",
+      "markdown-recipient",
+    ]),
   }),
 ]);
 export type Command = z.infer<typeof commandSchema>;

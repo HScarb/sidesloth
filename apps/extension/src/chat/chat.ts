@@ -696,7 +696,8 @@ export function createChat(deps: ChatDeps) {
       update({ error: "video-changed" });
       return false;
     }
-    const to = held && recording.recordingRecipient()?.recipient;
+    const hasDocument = kind === "question" && files.list().some((file) => file.markdownId);
+    const to = held || hasDocument ? recording.recordingRecipient()?.recipient : undefined;
     const tab = attached ? active : null;
     if (kind === "summary" && refs.some((ref) => ref.tabId !== active?.tabId)) return false;
     return withSend(async () => {
@@ -768,8 +769,14 @@ export function createChat(deps: ChatDeps) {
         if (ids.length) await deps.store.removeFiles(ids).catch(() => undefined);
         return false;
       }
+      if (hasDocument && (!to || to !== recording.recordingRecipient()?.recipient)) {
+        update({ error: "markdown-recipient" });
+        await deps.store.removeFiles(ids).catch(() => undefined);
+        return false;
+      }
       const reply = await command({
         type: "send",
+        ...(hasDocument && { markdownRecipient: to }),
         ...(held && to && { video: { ref: held.ref, recipient: to } }),
         id: destination,
         message,

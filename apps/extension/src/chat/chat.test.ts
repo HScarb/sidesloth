@@ -450,6 +450,27 @@ test("a rejected Markdown copy or a newer page choice during preparation keeps t
   expect(chat.state.includePage).toBe(true);
 });
 
+test("changing the model endpoint while a Markdown copy is stored leaves it in the draft", async () => {
+  const { chat, load, setModels } = await withArticle(article("v1"));
+  await chat.attachMarkdown(await load("v1"));
+  const saved = Promise.withResolvers<void>();
+  const writing = Promise.withResolvers<void>();
+  vi.spyOn(store, "addFiles").mockImplementationOnce(async () => {
+    writing.resolve();
+    await saved.promise;
+  });
+  const remove = vi.spyOn(store, "removeFiles");
+  const sent = chat.ask("Use this version");
+  await writing.promise;
+  setModels(modelsRead([testProvider({ endpoints: { chat: "https://another.test" } })]));
+  flush();
+  saved.resolve();
+  expect(await sent).toBe(false);
+  expect(handle).not.toHaveBeenCalled();
+  expect(remove).toHaveBeenCalledWith([chat.state.files[0]?.id]);
+  expect(chat.state.files[0]?.markdownId).toBe("v1");
+});
+
 test("Markdown uses the remaining text budget; only an explicit send stores its own truncated copy", async () => {
   const { chat, load } = await withArticle(article("v1", "a".repeat(192_000)), article("v2"));
   const original = await load("v1");
