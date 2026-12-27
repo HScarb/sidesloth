@@ -1213,24 +1213,24 @@
       </defs>
     </svg>
     <div id="stage">
-      <header id="review" class="flex" aria-label="设计稿预览工具">
-        <svg class="mark"><use href="#sloth" /></svg>
+      <header id="review" class="flex" role="toolbar" aria-label="设计稿预览工具">
+        <svg aria-hidden="true" class="mark"><use href="#sloth" /></svg>
         <strong>sidesloth</strong>
         <span class="caption">交互稿</span>
         <div class="space"></div>
-        <div class="sizes flex" aria-label="预览宽度">
-          <button data-width="360" title="窄侧栏 · 360 px" aria-pressed="false">360</button>
-          <button data-width="530" title="截图宽度 · 530 px" aria-pressed="true">530</button>
-          <button data-width="760" title="宽侧栏 · 760 px" aria-pressed="false">760</button>
+        <div class="sizes flex" title="预览宽度（像素）">
+          <button type="button" data-width="360" title="窄侧栏 · 360 px" aria-pressed="false">360</button>
+          <button type="button" data-width="530" title="截图宽度 · 530 px" aria-pressed="true">530</button>
+          <button type="button" data-width="760" title="宽侧栏 · 760 px" aria-pressed="false">760</button>
         </div>
-        <button
+        <button type="button"
           id="theme"
           class="iconBtn"
           title="切换明暗主题"
           aria-label="切换明暗主题"
           data-icon="moon"
         ></button>
-        <button
+        <button type="button"
           id="reset"
           class="iconBtn"
           title="重置演示"
@@ -1242,7 +1242,7 @@
         <section class="view" id="results" aria-label="录制结果">
           <div class="top">
             <div class="title flex">
-              <button
+              <button type="button"
                 id="back"
                 class="iconBtn"
                 title="返回对话"
@@ -1251,7 +1251,7 @@
               ></button>
               <h1>录制结果</h1>
               <div class="space"></div>
-              <button class="border" id="export" data-icon="download">导出 JSON</button>
+              <button type="button" class="border" id="export" data-icon="download">导出 JSON</button>
             </div>
             <div class="meta flex">
               <span class="site flex" title="起始来源：https://github.com" data-icon="globe">
@@ -1261,7 +1261,7 @@
               <span id="total"></span>
               <div class="space"></div>
               <span class="saved flex" data-icon="check"><span>已保存到本机</span></span>
-              <button
+              <button type="button"
                 class="iconBtn"
                 id="info"
                 aria-label="录制与隐私信息"
@@ -1304,7 +1304,7 @@
               <div class="head">
                 <div class="check">
                   <input id="all" type="checkbox" aria-label="全选本页" title="全选本页">
-                  <button
+                  <button type="button"
                     id="choose"
                     title="选择范围"
                     aria-label="选择范围"
@@ -1312,9 +1312,9 @@
                     data-icon="down"
                   ></button>
                   <div id="choices" hidden>
-                    <button id="selectPage"></button>
-                    <button id="selectAll"></button>
-                    <button id="clear">清空选择</button>
+                    <button type="button" id="selectPage"></button>
+                    <button type="button" id="selectAll"></button>
+                    <button type="button" id="clear">清空选择</button>
                   </div>
                 </div>
                 <div class="cells">
@@ -1328,11 +1328,11 @@
                   </span>
                 </div>
               </div>
-              <div id="rows" aria-label="请求时间线"></div>
+              <section id="rows" aria-label="请求时间线"></section>
             </div>
             <aside id="detail" hidden aria-label="请求详情">
               <div class="detailTop flex">
-                <button
+                <button type="button"
                   id="close"
                   title="关闭详情 (Esc)"
                   aria-label="关闭详情"
@@ -1340,19 +1340,19 @@
                 ></button>
                 <input type="checkbox" id="detailCheck" aria-label="选择当前请求">
                 <span class="space ellipsis" id="detailName"></span>
-                <button
+                <button type="button"
                   id="prevReq"
                   title="上一条 (↑)"
                   aria-label="上一条请求"
                   data-icon="up"
                 ></button>
-                <button
+                <button type="button"
                   id="nextReq"
                   title="下一条 (↓)"
                   aria-label="下一条请求"
                   data-icon="down"
                 ></button>
-                <button
+                <button type="button"
                   id="expand"
                   title="展开详情"
                   aria-label="展开详情"
@@ -1361,12 +1361,12 @@
               </div>
               <div class="flex" style="border-bottom: 1px solid var(--line); padding-right: 6px;">
                 <div id="tabs" class="flex" style="border: 0;">
-                  <button>常规</button>
-                  <button>载荷</button>
-                  <button>标头</button>
-                  <button>原文</button>
+                  <button type="button">常规</button>
+                  <button type="button">载荷</button>
+                  <button type="button">标头</button>
+                  <button type="button">原文</button>
                 </div>
-                <button
+                <button type="button"
                   id="copy"
                   class="iconBtn"
                   aria-label="复制请求原文"
@@ -1374,7 +1374,7 @@
                   data-icon="copy"
                 ></button>
               </div>
-              <div id="data" tabindex="0"></div>
+              <div id="data"></div>
             </aside>
           </div>
           <nav class="flex" id="pager" aria-label="请求分页">
@@ -1401,23 +1401,23 @@
             <div class="space">
               <div class="flex">
                 <span id="count" aria-live="polite"></span>
-                <button id="bulk" class="link"></button>
+                <button type="button" id="bulk" class="link"></button>
               </div>
               <div id="limit" hidden></div>
             </div>
-            <button id="cite" class="primary" data-icon="cite">引用到对话</button>
+            <button type="button" id="cite" class="primary" data-icon="cite">引用到对话</button>
           </footer>
         </section>
         <section class="view" id="chat" hidden>
           <div class="top title flex">
-            <button class="iconBtn" aria-label="返回录制结果" id="return" data-icon="back"></button>
+            <button type="button" class="iconBtn" aria-label="返回录制结果" id="return" data-icon="back"></button>
             <h1>对话</h1>
             <div class="space"></div>
-            <button class="border small" id="record" data-icon="activity">录制结果</button>
+            <button type="button" class="border small" id="record" data-icon="activity">录制结果</button>
           </div>
           <div id="conversation">
             <div id="welcome">
-              <svg class="mark"><use href="#sloth" /></svg>
+              <svg aria-hidden="true" class="mark"><use href="#sloth" /></svg>
               <h2>想了解哪些请求？</h2>
               <p id="context"></p>
               <div id="prompts"></div>
@@ -1426,10 +1426,10 @@
           <div id="recipient" class="flex"></div>
           <div id="composer">
             <div id="attachment" class="flex" hidden>
-              <button id="inspect" data-icon="cite">
+              <button type="button" id="inspect" data-icon="cite">
                 <span id="label" class="ellipsis"></span>
               </button>
-              <button
+              <button type="button"
                 id="remove"
                 class="iconBtn"
                 title="移除引用"
@@ -1439,10 +1439,10 @@
             </div>
             <textarea id="draft" rows="2" placeholder="输入消息…" aria-label="对话草稿"></textarea>
             <div class="flex small">
-              <button id="edit" data-icon="activity">选择请求</button>
+              <button type="button" id="edit" data-icon="activity">选择请求</button>
               <span class="space"></span>
               <span class="muted">OpenAI / GPT-5</span>
-              <button
+              <button type="button"
                 id="send"
                 class="primary iconBtn"
                 aria-label="模拟发送"
@@ -1455,8 +1455,8 @@
         <div id="shade" hidden>
           <section id="dialog" role="dialog" aria-modal="true" aria-labelledby="heading">
             <header class="flex">
-              <h2 class="space" id="heading"></h2>
-              <button class="iconBtn" id="dismiss" data-icon="x" aria-label="关闭弹窗"></button>
+              <h2 class="space" id="heading">录制信息</h2>
+              <button type="button" class="iconBtn" id="dismiss" data-icon="x" aria-label="关闭弹窗"></button>
             </header>
             <div id="body"></div>
           </section>
@@ -1502,7 +1502,7 @@
       svg.append(path);
       return svg;
     }
-    document.querySelectorAll("[data-icon]").forEach((el) => el.prepend(icon(el.dataset.icon)));
+    document.querySelectorAll("[data-icon]").forEach((el) => { el.prepend(icon(el.dataset.icon)); });
     function node(tag, text, cls) {
       const el = document.createElement(tag);
       if (text !== null) el.textContent = text;
@@ -1855,11 +1855,7 @@
       layout();
     };
     Array.from($("tabs").children).forEach(
-      (b, i) =>
-        (b.onclick = () => {
-          tab = i;
-          renderDetail();
-        }),
+      (b, i) => { b.onclick = () => { tab = i; renderDetail(); }; },
     );
     function fields(title, pairs) {
       const group = node("details", null);
@@ -1890,8 +1886,7 @@
       $("detailName").title = url;
       $("prevReq").disabled = matches[0] === current;
       $("nextReq").disabled = matches.at(-1) === current;
-      Array.from($("tabs").children).forEach((b, i) =>
-        b.setAttribute("aria-pressed", String(i === tab)),
+      Array.from($("tabs").children).forEach((b, i) => { b.setAttribute("aria-pressed", String(i === tab)); },
       );
       $("data").replaceChildren();
       $("data").scrollTop = 0;
