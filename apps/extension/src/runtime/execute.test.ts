@@ -192,3 +192,57 @@ test.each(["closed", "navigated", "moved"])("regeneration never reads a %s tab",
   expect(inject).not.toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();
 });
+
+test.each([true, false])(
+  "only fixed summaries read a video introduction (summary: %s)",
+  async (summary) => {
+    const job = question();
+    const url = "https://www.bilibili.com/video/BV1234567890?p=2";
+    const user = job.messages[0];
+    if (!user || !("windowId" in user.metadata)) throw Error("Missing user");
+    if (summary) user.metadata.kind = "summary";
+    user.parts[1] = { type: "data-page", data: { ...page, url } };
+    const tab = {
+      ...(await fakeBrowser.tabs.create({ url })),
+      id: 1,
+      windowId: 2,
+      discarded: false,
+      status: "complete" as const,
+    };
+    vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async () => tab);
+    vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("en");
+    vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(async () => true);
+    await fakeBrowser.storage.local.set({
+      providers: { version: 2, providers: [job.target.provider] },
+    });
+    const captions = {
+      title: "Cold rooms",
+      lang: "en",
+      isPrivate: false,
+      cues: [{ start: 0, end: 61, text: "Check the door" }],
+    };
+    const inject = vi
+      .spyOn(fakeBrowser.scripting, "executeScript")
+      .mockImplementation(async (options) => {
+        const file = "files" in options && options.files?.[0];
+        const result =
+          file === "/captions.js"
+            ? { ok: true, captions }
+            : { key: "bilibili:BV1234567890:2", text: "Workshop intro" };
+        return [{ frameId: 0, documentId: "doc", result }];
+      });
+    const request = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(
+          'data: {"id":"test","object":"chat.completion.chunk","created":1,"model":"test","choices":[{"index":0,"delta":{"content":"Text"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
+    expect(await execute(job)).toEqual({ status: "done" });
+    const sent = String(request.mock.calls[0]?.[1]?.body);
+    expect(sent).toContain("Check the door");
+    expect(sent.includes("Workshop intro")).toBe(summary);
+    expect(inject).toHaveBeenCalledTimes(summary ? 2 : 1);
+  },
+);

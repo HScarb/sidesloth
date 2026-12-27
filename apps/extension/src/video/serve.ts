@@ -9,6 +9,7 @@ import * as z from "zod/mini";
 import type { readCaptions } from "../platform/captions";
 import { loadPreferences, outputLang } from "../platform/preferences";
 import type { TargetRead } from "../platform/settings";
+import { readVideoIntro } from "../platform/video-intro";
 import { errorDetail, finishDetail } from "../ui/errors";
 import { loadMessages } from "../ui/i18n";
 import { type VideoHandoff, videoInboxKey, videoSelectionSchema } from "./handoff";
@@ -82,18 +83,33 @@ async function start(job: Job, services: Services) {
   if (read.status !== "ok") return post({ type: "failed", reason: "settings-unreadable" });
   if (!read.target) return post({ type: "failed", reason: "no-provider" });
 
-  const { result } = await services.captions(job.tabId);
+  const { result, documentId } = await services.captions(job.tabId);
   if (signal.aborted) return;
   if (!result.ok) return post({ type: "failed", reason: result.reason });
-  const now = await playing(job.tabId);
-  if (!now || videoKey(now.video) !== key) return post({ type: "failed", reason: "changed" });
+  const current = await playing(job.tabId);
+  if (signal.aborted) return;
+  if (!documentId || !current || videoKey(current.video) !== key)
+    return post({ type: "failed", reason: "changed" });
   const { captions } = result;
   if (mode === "auto") {
     if (captions.isPrivate) return post({ type: "manual", reason: "private" });
     if ((captions.cues.at(-1)?.end ?? 0) > LONG_SECONDS)
       return post({ type: "manual", reason: "long" });
   }
-  await write(job, toVideoDoc(captions, job.url), lang, read.target, services.llm(read.target));
+  const intro = await readVideoIntro(job.tabId, documentId, job.url, signal);
+  if (signal.aborted) return;
+  const now = await playing(job.tabId);
+  if (signal.aborted) return;
+  if (intro === null || !now || videoKey(now.video) !== key)
+    return post({ type: "failed", reason: "changed" });
+  await write(
+    job,
+    toVideoDoc(captions, job.url),
+    lang,
+    read.target,
+    services.llm(read.target),
+    intro,
+  );
 }
 
 async function write(
@@ -102,15 +118,21 @@ async function write(
   lang: OutputLang,
   target: Target,
   llm: Llm,
+  intro: string,
 ) {
   const starts = doc.chunks.map((chunk) => chunk.time?.start);
   const model = displayName(target.model);
   let text = "";
-  const flow = summarize(doc, llm, {
-    signal,
-    outputLang: lang,
-    contextTokens: contextWindowOf(target.model) ?? undefined,
-  });
+  const flow = summarize(
+    doc,
+    llm,
+    {
+      signal,
+      outputLang: lang,
+      contextTokens: contextWindowOf(target.model) ?? undefined,
+    },
+    intro,
+  );
   for await (const event of flow) {
     if (signal.aborted) return;
     if (event.type === "progress") post({ type: "progress", done: event.done, total: event.total });

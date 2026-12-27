@@ -29,6 +29,9 @@ test("a video is summarized by itself in a box that keeps its height, seeks and 
   // Stacked rows retain the original viewport limit.
   await page.addStyleTag({ content: "#columns { display: block }" });
   expect(call.body).toContain("Sentence 12 about cold rooms.");
+  expect(call.body).toContain("Lin's workshop");
+  expect(call.body).toContain("About this video: frame insulation.");
+  expect(call.body).not.toMatch(/Unrelated comment|Up next|Subscribed/);
   expect(call.body).toContain("[2] (0:40)");
   await expect(box(page).getByRole("status")).toHaveText("Reading captions");
   call.write(ANSWER[0]);
@@ -63,6 +66,37 @@ test("a video is summarized by itself in a box that keeps its height, seeks and 
   await expect(box(page).getByText("Saved summary · main-model")).toBeVisible();
   await expect(box(page).getByText("Most cold comes from leaks.")).toBeVisible();
   expect(provider.calls).toHaveLength(1);
+});
+
+test("the panel separates the video overview from takeaways, not chapters", async ({
+  page,
+  provider,
+  panelTab,
+  triggerAction,
+}) => {
+  await settings(panelTab, { auto: false, youtube: true, bilibili: true });
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  await triggerAction(page);
+  await expect.poll(() => panelValues(panelTab, "[data-access=granted]")).toHaveLength(1);
+  await clickPanel(panelTab, "[data-summarize]");
+  const call = await provider.next();
+  expect(call.body).toContain("About this video: frame insulation.");
+  call.finish(ANSWER.join(""));
+  await expect.poll(() => panelValues(panelTab, "[data-message=done]")).toHaveLength(1);
+  await expect
+    .poll(() =>
+      panelTab.evaluate(() => {
+        const view = chrome.extension.getViews().find((item) => item !== window) as
+          | Window
+          | undefined;
+        if (!view) return [];
+        return [...view.document.querySelectorAll(".summary-body > ul")].map(
+          (list) => view.getComputedStyle(list).borderTopWidth,
+        );
+      }),
+    )
+    .toEqual(["1px", "0px", "0px"]);
 });
 
 test("the YouTube box fits the player across streaming, tab changes and narrow windows", async ({

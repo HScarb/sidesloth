@@ -27,6 +27,7 @@ import { createGuardedFetch } from "../platform/guarded-fetch";
 import { loadTab, matchesPage, read, type Snapshot, site } from "../platform/page-access";
 import { loadPreferences, outputLang } from "../platform/preferences";
 import { loadProviders } from "../platform/settings";
+import { readVideoIntro } from "../platform/video-intro";
 import { resolveVideoHandoff } from "../video/handoff";
 import { type Execution, sourceOf } from "./runtime";
 
@@ -157,10 +158,20 @@ export async function execute(job: Execution): Promise<TurnState> {
     skippedPages[0]
   )
     return { status: "failed", kind: "error", pageError: skippedPages[0].error };
+  let intro: string | undefined;
+  const origin = origins[0];
+  if (kind === "summary" && docs[0]?.chunks[0]?.time && origin) {
+    const text = await readVideoIntro(origin.tabId, origin.documentId, origin.url, signal);
+    const current = await browser.tabs.get(origin.tabId).catch(() => undefined);
+    if (signal.aborted) return { status: "stopped" };
+    if (text === null || !matchesPage(current, windowId, origin))
+      return { status: "failed", kind: "error", pageError: "changed" };
+    intro = text;
+  }
   const partial = skippedPages.length ? { skippedPages } : {};
   const flow =
     kind === "summary" && docs[0]
-      ? summarize(docs[0], llm, opts)
+      ? summarize(docs[0], llm, opts, intro)
       : ask(
           {
             question,

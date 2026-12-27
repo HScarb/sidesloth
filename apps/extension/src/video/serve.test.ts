@@ -20,6 +20,7 @@ function setup() {
   let turn: FakeTurn = {};
   const llm = createFakeLlm(() => ({ text: [answer], gate: () => gate, ...turn }));
   const captions = vi.fn(async () => ({
+    documentId: "doc",
     result: {
       ok: true as const,
       captions: {
@@ -42,6 +43,14 @@ function setup() {
   };
   vi.spyOn(fakeBrowser.i18n, "getUILanguage").mockReturnValue("zh-CN");
   vi.spyOn(fakeBrowser.tabs, "get").mockImplementation(async () => ({ url }) as Browser.tabs.Tab);
+
+  const intro = vi.spyOn(fakeBrowser.scripting, "executeScript").mockImplementation(async () => [
+    {
+      frameId: 0,
+      documentId: "doc",
+      result: { key: `youtube:${new URL(url).searchParams.get("v")}:1`, text: "Lin's workshop" },
+    },
+  ]);
 
   const connect = (sender: object = {}) => {
     const events: VideoEvent[] = [];
@@ -72,6 +81,7 @@ function setup() {
     connect,
     llm,
     captions,
+    intro,
     services,
     hold: (until: Promise<void>) => {
       gate = until;
@@ -94,7 +104,7 @@ afterEach(() => {
 });
 
 test("an opened video is summarized with real times, and shown again without another request", async () => {
-  const { run, llm, captions } = setup();
+  const { run, llm, captions, intro } = setup();
   const text = "概述。\n\n- **要点**：说明\n\n### 开头 [0:00](time:0)\n- 第二段 [0:50](time:50)";
   const events = await run();
   expect(events[0]).toEqual({ type: "ready", auto: true });
@@ -114,6 +124,13 @@ test("an opened video is summarized with real times, and shown again without ano
   ]);
   expect(llm.calls).toHaveLength(1);
   expect(captions).toHaveBeenCalledTimes(1);
+  expect(intro).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      target: { tabId: 5, documentIds: ["doc"] },
+    }),
+  );
+  expect(llm.calls[0]?.messages[0]?.content).toContain("Lin's workshop");
+  expect(JSON.stringify(await fakeBrowser.storage.local.get())).not.toContain("Lin's workshop");
   const fresh = (await run("fresh")).at(-1);
   expect(fresh).toMatchObject({ type: "done", revision: expect.any(String) });
   expect(fresh).not.toMatchObject({ revision });
@@ -145,10 +162,11 @@ test.each([
   ["private", { isPrivate: true }],
   ["long", { end: 7201 }],
 ] as const)("%s: the model is asked only after a click", async (reason, over) => {
-  const { run, set, llm } = setup();
+  const { run, set, llm, intro } = setup();
   if (reason === "off") await updateVideoSettings({ auto: false });
   set(over);
   expect((await run()).at(-1)).toEqual({ type: "manual", reason });
+  expect(intro).not.toHaveBeenCalled();
   expect(llm.calls).toHaveLength(0);
   expect((await run("user")).at(-1)).toMatchObject({ type: "done" });
 });
@@ -271,4 +289,18 @@ test("a trusted source opens the panel immediately and leaves only the selected 
     },
   });
   expect(llm.calls).toHaveLength(1);
+});
+
+test("a different video or document during introduction reading cancels the summary", async () => {
+  const { run, llm, intro } = setup();
+  for (const [documentId, key] of [
+    ["other", KEY_A],
+    ["doc", "youtube:other-video:1"],
+  ] as const) {
+    intro.mockImplementationOnce(async () => [
+      { frameId: 0, documentId, result: { key, text: "Wrong video" } },
+    ]);
+    expect((await run()).at(-1)).toEqual({ type: "failed", reason: "changed" });
+  }
+  expect(llm.calls).toHaveLength(0);
 });
