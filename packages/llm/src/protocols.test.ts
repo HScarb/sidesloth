@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import * as z from "zod/mini";
 import { fixture, replay } from "../test/replay";
 import { KEY, model, target } from "../test/targets";
-import { createLlm } from "./index";
+import { createLlm, testModel } from "./index";
 import type { Protocol, Target } from "./settings";
 import type { LlmEvent, StepEvent, StepRequest, StreamRequest } from "./types";
 
@@ -258,6 +258,85 @@ describe("reasoning effort and output limits", () => {
     expect(await sent(target())).not.toHaveProperty("thinking");
     const own = flash({ extraBody: '{"thinking":{"type":"enabled"}}' });
     expect(await sent(target({ model: own }))).toMatchObject({ thinking: { type: "enabled" } });
+  });
+
+  test.each(["chat", "responses", "anthropic"] as const)(
+    "%s: DeepSeek Flash default, off and each explicit level stay distinct on the wire",
+    async (protocol) => {
+      for (const id of ["deepseek-flash", "relay/deepseek/DeepSeek-V4.1-Flash-1214"]) {
+        const t = target({ protocol, model: model(id) });
+        if (id === "deepseek-flash") {
+          t.provider.endpoints[protocol] =
+            protocol === "anthropic"
+              ? "https://api.deepseek.com/anthropic/v1"
+              : "https://api.deepseek.com/v1";
+        }
+        for (const effort of [null, "none", "low", "high", "max"] as const) {
+          const body = await sent({ ...t, effort }, { reasoning: true });
+          expect(body.model).toBe(id);
+          const level = effort && effort !== "none" ? effort : undefined;
+          expect(body.reasoning_effort).toBe(protocol === "chat" ? level : undefined);
+          if (protocol === "responses" && effort) expect(body.reasoning).toMatchObject({ effort });
+          else expect(body.reasoning).toBeUndefined();
+          expect(body.output_config).toEqual(
+            protocol === "anthropic" && level ? { effort } : undefined,
+          );
+          expect(body.thinking).toEqual(
+            protocol === "responses" || !effort
+              ? undefined
+              : { type: level ? "enabled" : "disabled" },
+          );
+        }
+      }
+    },
+  );
+
+  test.each([
+    ["chat", "deepseek-reasoning-tool.sse"],
+    ["anthropic", "anthropic-thinking-tool.sse"],
+    ["responses", "responses-tool.sse"],
+  ] as const)("%s: DeepSeek probes turn thinking off", async (protocol, file) => {
+    const t = target({ protocol, model: model("deepseek-flash"), effort: "max" });
+    const provider = replay({ body: fixture(file) });
+    expect(await testModel(t, provider)).toMatchObject({ ok: true, toolCalls: true });
+    expect(provider.requests).toHaveLength(1);
+    const body = provider.requests[0]?.body;
+    expect(body).toMatchObject(
+      protocol === "responses"
+        ? { reasoning: { effort: "none" }, max_output_tokens: 16 }
+        : { thinking: { type: "disabled" }, max_tokens: 16 },
+    );
+  });
+
+  test("a Gemini tool probe recognizes a completed ping and sends no thinking level", async () => {
+    const provider = replay({ body: fixture("gemini-tool.sse") });
+    const t = target({ protocol: "gemini", model: model("gemini-3-flash-preview"), effort: "high" });
+    expect(await testModel(t, provider)).toMatchObject({ ok: true, toolCalls: true });
+    expect(provider.requests).toHaveLength(1);
+    expect(provider.requests[0]?.body.generationConfig).toMatchObject({ maxOutputTokens: 16 });
+    expect(provider.requests[0]?.body.generationConfig).not.toHaveProperty("thinkingConfig");
+  });
+
+  test("effort survives relay IDs, and off is not a substitute for default", async () => {
+    const body = (protocol: Protocol, id: string, effort: Target["effort"]) =>
+      sent(target({ protocol, model: model(id), effort }), { reasoning: true });
+    expect(await body("chat", "openai/gpt-5.4", "none")).toMatchObject({
+      reasoning_effort: "none",
+    });
+    expect(await body("responses", "openai/gpt-5.4", "xhigh")).toMatchObject({
+      reasoning: { effort: "xhigh" },
+      store: false,
+    });
+    expect(await body("anthropic", "anthropic/claude-opus-4-6", "max")).toMatchObject({
+      thinking: { type: "adaptive" },
+      output_config: { effort: "max" },
+    });
+    expect(await body("gemini", "google/gemini-3-flash-preview", "minimal")).toMatchObject({
+      generationConfig: { thinkingConfig: { thinkingLevel: "minimal" } },
+    });
+    expect(await body("gemini", "gemini-2.5-flash", "none")).toMatchObject({
+      generationConfig: { thinkingConfig: { thinkingBudget: 0 } },
+    });
   });
 
   test("Anthropic keeps the limit: the SDK adds the thinking budget on top", async () => {

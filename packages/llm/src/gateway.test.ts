@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import * as z from "zod/mini";
 import { errorBody, fixture, replay } from "../test/replay";
-import { KEY, target } from "../test/targets";
+import { KEY, model, target } from "../test/targets";
 import { createLlm, FetchBlockedError, testModel } from "./index";
 import type { Target } from "./settings";
 import type { LlmEvent, StepEvent, StepRequest, StreamRequest } from "./types";
@@ -366,7 +366,12 @@ test("testModel tries exactly one harmless required tool and falls back to auto 
   expect(await testModel(config, noTools)).toMatchObject({ ok: true, toolCalls: false });
   expect(noTools.requests).toHaveLength(2);
   const textOnly = replay(unsupported, { body: fixture("ollama-stream.sse") });
-  expect(await testModel(config, textOnly)).toMatchObject({ ok: true, toolCalls: false });
+  expect(await testModel(config, textOnly)).toEqual({
+    ok: true,
+    ms: expect.any(Number),
+    protocol: "chat",
+  });
+  expect(textOnly.requests).toHaveLength(2);
   const badModel = replay({ status: 400, body: '{"error":{"message":"no such model"}}' });
   expect(await testModel(config, badModel)).toMatchObject({
     ok: false,
@@ -377,6 +382,83 @@ test("testModel tries exactly one harmless required tool and falls back to auto 
   expect(failed).toMatchObject({ ok: false, error: { kind: "auth" } });
   expect(auth.requests).toHaveLength(1);
   expect(JSON.stringify(failed)).not.toContain("UNIQUEkey9f3b2");
+});
+
+test.each([
+  ["text that looks like a tool", fixture("ollama-stream.sse").replace("Local", "ping({})")],
+  ["length finish", fixture("deepseek-stream.sse")],
+  [
+    "only thinking before the token limit",
+    fixture("deepseek-reasoning-tool.sse")
+      .replace(/^data: .*"delta":\{"tool_calls".*$/m, "")
+      .replace('"finish_reason":"tool_calls"', '"finish_reason":"length"'),
+  ],
+  ["incomplete ping", toolStream.replace('"arguments":"}"', '"arguments":""')],
+  [
+    "token limit before any arguments",
+    toolStream
+      .replace(/"arguments":"[{}]"/g, '"arguments":""')
+      .replace('"finish_reason":"tool_calls"', '"finish_reason":"length"'),
+  ],
+  ["another tool", toolStream.replace('"ping"', '"pong"')],
+])("testModel: %s leaves support unknown without retrying", async (_, body) => {
+  const provider = replay({ body });
+  expect(await testModel(config, provider)).toEqual({
+    ok: true,
+    ms: expect.any(Number),
+    protocol: "chat",
+  });
+  expect(provider.requests).toHaveLength(1);
+  expect(provider.requests[0]?.body.max_tokens).toBe(16);
+});
+
+test.each([
+  "tool_choice is not supported",
+  "Invalid schema for tool 'ping'",
+  "Unsupported parameter: tools[0].function.strict",
+  "This model does not support tools with thinking enabled",
+])("testModel: a 400 for %s is not evidence against tool support", async (message) => {
+  const provider = replay({ status: 400, body: JSON.stringify({ error: { message } }) });
+  expect(await testModel(config, provider)).toMatchObject({
+    ok: false,
+    error: { kind: "bad-request", status: 400 },
+  });
+  expect(provider.requests).toHaveLength(2);
+});
+
+test.each(["This model does not support tool calling", "Function calling is not supported"])(
+  "testModel: an explicit 400 for %s confirms lack of tool support",
+  async (message) => {
+    const provider = replay({ status: 400, body: JSON.stringify({ error: { message } }) });
+    expect(await testModel(config, provider)).toMatchObject({ ok: true, toolCalls: false });
+  },
+);
+
+test("testModel disables DeepSeek thinking without overriding the model's own body", async () => {
+  for (const type of ["disabled", "enabled"]) {
+    const extraBody = type === "enabled" ? '{"thinking":{"type":"enabled"}}' : "";
+    const t = target({
+      model: model("deepseek/deepseek-v4.1-flash", { extraBody }),
+      effort: "max",
+    });
+    const provider = replay({ body: toolStream });
+    expect(await testModel(t, provider)).toMatchObject({ ok: true, toolCalls: true });
+    expect(provider.requests[0]?.body).toMatchObject({ thinking: { type }, max_tokens: 16 });
+    expect(provider.requests[0]?.body).not.toHaveProperty("reasoning_effort");
+    expect(provider.requests).toHaveLength(1);
+  }
+});
+
+test("DeepSeek aliases use model facts; a model that always thinks gets no off switch", async () => {
+  for (const alwaysThinks of [false, true]) {
+    const alias = model("relay-alias");
+    alias.info = { family: "deepseek-flash", reasoning: true, alwaysThinks };
+    const provider = replay({ body: toolStream });
+    await testModel(target({ model: alias }), provider);
+    expect(provider.requests[0]?.body.thinking).toEqual(
+      alwaysThinks ? undefined : { type: "disabled" },
+    );
+  }
 });
 
 test("testModel sends the model's extra body and the provider's headers like a real call", async () => {
