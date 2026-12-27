@@ -45,6 +45,8 @@
 
 [streaming](../../bench/perf/stream.ts) 只在本机随机端口提供 OpenAI 兼容 SSE，持续分片发送长 Markdown；开始前写入 `providers` 与 `model-choice`，否则面板读到"还没有选择模型"，场景会空过。点击发送后由后台请求，面板接收快照和补丁。重载后等工具正文与原文逐字相符再打字；两次打字前后都检查回答确实增长，且只有一次模型请求。测完点停止、关闭浏览器、关闭本机服务并撤销发送定时器。
 
+[DevTools Network 归属实验](../../bench/perf/devtools-network.ts)：有桌面时依次跑 `node bench/perf/devtools-network.ts chrome` 和 `node bench/perf/devtools-network.ts msedge`。只在临时配置加载独立测试扩展，不加载生产包。用同源顶层、重载前的文档与 iframe 请求相同地址，检查 `getHAR` 的字段和分组，并分别采样大日志读取和合成数据的端口传递。`BLOCKED` 表示复现了无法区分的样本，不是功能验收通过；不计入 `pnpm bench`。
+
 [录制专项](../../bench/recording.ts)：生产构建后另跑 `node bench/recording.ts`。用临时配置直接启动，开关真实侧栏 20 次，检查网络监听和意外归档；分别对未录制、手动、关栏后的 Agent 测大响应、慢读取和并发，记录整个浏览器的采样峰值和长任务。采样值是峰值下界，不代替 `pnpm bench` 的性能门槛。
 
 [翻译专项](../../bench/perf/translation.ts)：`pnpm build:e2e` 后另跑 `node bench/perf/translation.ts`。并发 2 和 32 各用一份临时配置，向后台派发右键菜单事件，在同一页开关 20 轮。首轮用本机 SSE 服务商将视口内 192 段英文译为简体中文；其后须全部命中页内缓存。每次关闭核对原文和页面结构、隔离世界中尚未断开的观察器和端口；结束时检查无宿主、在途请求或网页长任务。输出首轮耗时、缓存开启与还原 P95、峰值端口和服务商并发数（HTTP/1.1 连接数可能低于设定并发）。不计入生产注入时间。
