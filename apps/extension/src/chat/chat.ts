@@ -774,7 +774,7 @@ export function createChat(deps: ChatDeps) {
         await deps.store.removeFiles(ids).catch(() => undefined);
         return false;
       }
-      const reply = await command({
+      let reply = await command({
         type: "send",
         ...(hasDocument && { markdownRecipient: to }),
         ...(held && to && { video: { ref: held.ref, recipient: to } }),
@@ -784,6 +784,17 @@ export function createChat(deps: ChatDeps) {
         ...(draft && "capture" in draft && { capture: draft.capture }),
         ...(draft && "network" in draft && { network: draft.network }),
       });
+      // The worker can commit the turn and disappear before the receipt arrives. Never replay a token.
+      if (
+        !reply.ok &&
+        reply.reason === "failed" &&
+        draft &&
+        "network" in draft &&
+        !mine.signal.aborted
+      ) {
+        const saved = await deps.store.get(destination, 2).catch(() => undefined);
+        if (saved?.messages.at(-2)?.id === message.id) reply = { ok: true };
+      }
       // After "failed" the message may have been saved, and would need them.
       if (ids.length && !reply.ok && reply.reason !== "failed")
         await deps.store.removeFiles(ids).catch(() => undefined);
