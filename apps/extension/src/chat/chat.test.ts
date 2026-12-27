@@ -10,6 +10,7 @@ import * as protocol from "../platform/protocol";
 import type { ModelsRead } from "../platform/settings";
 import { createFakePageAccess, fakeDoc } from "../testing/fake-page-access";
 import { modelsRead, PROVIDER_ID, testModel, testProvider } from "../testing/models";
+import * as video from "../video/handoff";
 import { createChat } from "./chat";
 import type { Frames } from "./stream-text";
 
@@ -1177,4 +1178,92 @@ test("a page that cannot be captured says so; switching the conversation calls a
   await waiting;
   flush();
   expect(chat.state).toMatchObject({ error: null, capturing: false });
+});
+
+test("expired video handoffs are retired without replacing a draft or sending anything", async () => {
+  const { chat } = await setup();
+  const key = `panel:video:${windowId}`;
+  await fakeBrowser.storage.session.set({
+    [key]: {
+      at: Date.now() - 61000,
+      tabId: 1,
+      documentId: "doc-a",
+      key: "youtube:aaaaaaaaaaa:1",
+      revision: crypto.randomUUID(),
+    },
+  });
+  await tick();
+  expect(chat.state.error).toBe("video-changed");
+  expect(await fakeBrowser.storage.session.get(key)).toEqual({});
+  expect(handle).not.toHaveBeenCalled();
+});
+
+const videoTab = {
+  tabId: 9,
+  title: "Test video",
+  url: "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+};
+const videoRef = () => ({
+  at: Date.now(),
+  tabId: 9,
+  documentId: "doc-9",
+  key: "youtube:aaaaaaaaaaa:1",
+  revision: "r1",
+});
+const videoPreview = { text: "Only this chapter", start: 0, origin: "https://www.youtube.com" };
+
+test("video handoff takes only the chosen reference, preserves a parked draft and never sends on arrival", async () => {
+  const { chat, page } = await setup();
+  vi.spyOn(video, "resolveVideoHandoff").mockResolvedValue(videoPreview);
+  page.selection()?.({ text: "Original selection", documentId: "doc-a" });
+  chat.addSelection();
+  await chat.addFiles([new File(["file words"], "before.txt", { type: "text/plain" })]);
+  page.add({ tab: videoTab, access: "granted", doc: fakeDoc(videoTab.url), documentId: "doc-9" });
+  page.switchTo(9);
+  const ref = { ...videoRef(), chapterIndex: 0 };
+  await fakeBrowser.storage.session.set({ [video.videoInboxKey(windowId)]: ref });
+  await tick();
+  flush();
+  expect(chat.state.videoOffer?.text).toBe(videoPreview.text);
+  expect(chat.state.excerpts).toHaveLength(1);
+  expect(chat.state.files).toHaveLength(1);
+  expect(handle).not.toHaveBeenCalled();
+  expect(chat.takeVideo("Old draft", true)).toBe(true);
+  flush();
+  expect(chat.state.files).toHaveLength(0);
+  expect(chat.state.excerpts).toHaveLength(0);
+  page.switchTo(1);
+  expect(await chat.ask("Should not leave")).toBe(false);
+  expect(handle).not.toHaveBeenCalled();
+  page.switchTo(9);
+  chat.setIncludePage(false);
+  expect(await chat.ask("Why?")).toBe(true);
+  const cmd = handle.mock.calls[0]?.[0];
+  expect(cmd).toMatchObject({
+    type: "send",
+    video: { ref },
+    message: { parts: [{ type: "text", text: "Why?" }] },
+  });
+  expect(JSON.stringify(cmd)).not.toContain(videoPreview.text);
+  flush();
+  expect(chat.state.video).toBeUndefined();
+  expect(chat.returnToDraft()).toBe("Old draft");
+  flush();
+  expect(chat.state.excerpts[0]?.text).toBe("Original selection");
+  expect(chat.state.files[0]?.name).toBe("before.txt");
+  expect(chat.state.video).toBeUndefined();
+});
+
+test("changing conversations cancels an in-flight video preview", async () => {
+  const { chat } = await setup();
+  const pending = Promise.withResolvers<typeof videoPreview>();
+  const lookup = vi.spyOn(video, "resolveVideoHandoff").mockReturnValue(pending.promise);
+  await fakeBrowser.storage.session.set({ [video.videoInboxKey(windowId)]: videoRef() });
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
+  await chat.newConversation();
+  pending.resolve(videoPreview);
+  await tick();
+  flush();
+  expect(chat.state.videoOffer).toBeUndefined();
+  expect(chat.state.video).toBeUndefined();
 });

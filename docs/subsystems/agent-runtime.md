@@ -48,6 +48,10 @@
   [运行时](../../apps/extension/src/runtime/runtime.ts) 先用 `stripProviderState` 去掉已有的这些内容，再记下新的 `source`。
   压缩不改本机原文。读过的正文与列出的标签页信息随对话留在本机，详见[隐私说明](../privacy.md)。
 
+### 视频交接
+
+`send.video` 仅携带视频绑定和目标服务商标识。[运行时](../../apps/extension/src/runtime/runtime.ts)核验目标与同一文档的缓存版本后才接受，来源加入撤权中止范围。读取附件和网页后，[执行前](../../apps/extension/src/runtime/execute.ts)再次解析原绑定。失效不改用其他总结；持久的用户消息只加 `metadata.video`（视频键、可选章节起点），旧消息无需迁移。后续问题或中断恢复没有本次发送绑定，不重放摘要。
+
 ### 录制与逐轮授权
 
 - v4 新增 `recordings`（元数据、来源和列表索引）、`recordingRows`（请求明细）和 `recordingLinks`（会话与所引用录制）。`origin` 为起始来源；非起始来源的行另存规范化 `origin`，旧行缺省沿用起始来源。新行标记 `format: 2`，保留已选原文；无格式标记的旧行只读已有字段。不改列表索引、旧会话格式或附件。完成时一次写入有界的结果；按完成时间淘汰，按紧凑 JSON 的 UTF-8 字节计量，独立预算 100 MiB。删除、淘汰或清空会话只解除关联。`clear-recordings` 先停止录制与相关运行，再清元数据和明细，保留会话文字和引用占位。[存档校验](../../apps/extension/src/recording/archive.ts)对写入、读回的字段和值再次检查。

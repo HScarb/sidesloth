@@ -926,6 +926,17 @@
   "options_clear_all": { "message": "Delete all" },
   "options_cleared": { "message": "All conversations deleted" },
   "options_clear_failed": { "message": "The conversations could not be deleted. Try again." },
+  "video_remove_context": { "message": "Remove the video context" },
+  "video_park_draft": {
+    "message": "Ask about the video in a new chat? Your current draft stays in this panel until you close it."
+  },
+  "video_wait_draft": {
+    "message": "Finish the current operation or return to your earlier draft first."
+  },
+  "video_stay": { "message": "Stay here" },
+  "video_fork": { "message": "New chat" },
+  "video_return": { "message": "Return to previous draft" },
+  "video_finish_draft": { "message": "Send or clear the current draft first." },
   "video_handoff_changed": {
     "message": "The video, summary or model changed. Choose the video context again or remove it."
   },
