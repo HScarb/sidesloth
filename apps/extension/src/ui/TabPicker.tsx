@@ -15,7 +15,7 @@ import { Icon } from "./Icon";
 import { msg } from "./i18n";
 
 /** start is -1 for the + menu, which has its own search and stays open for several tabs. */
-export type Picker = { start: number; query: string };
+export type Picker = { start: number; query: string; compare?: (tab: AgentTab) => void };
 export type PickerAction = {
   id: string;
   icon: ComponentProps<typeof Icon>["name"];
@@ -67,7 +67,7 @@ export const TabPicker: Component<{
   const [top, setTop] = createSignal(0);
   const multi = () => props.picker.start < 0;
   const row = () => (multi() ? 38 : 48);
-  const actions = () => (multi() ? props.actions : []);
+  const actions = () => (multi() && !props.picker.compare ? props.actions : []);
   const query = () => (multi() ? filter() : props.picker.query).toLowerCase();
   const current = (tab: AgentTab) => tab.tabId === props.chat.state.target?.tabId;
   const checked = (tab: AgentTab) =>
@@ -75,7 +75,8 @@ export const TabPicker: Component<{
       ? props.chat.state.includePage
       : props.chat.state.refs.some((ref) => ref.tabId === tab.tabId);
   const full = () => props.count >= MAX_PAGES;
-  const disabled = (tab: AgentTab) => tab.access === "unsupported" || (full() && !checked(tab));
+  const disabled = (tab: AgentTab) =>
+    tab.access === "unsupported" || (checked(tab) ? !!props.picker.compare : full());
   const searchable = createMemo(
     () =>
       new Map((tabs() ?? []).map((tab) => [tab, `${tab.title.toLowerCase()} ${host(tab.url)}`])),
@@ -98,6 +99,7 @@ export const TabPicker: Component<{
   const pick = (tab: AgentTab) => {
     if (disabled(tab)) return;
     setIndex(rows().indexOf(tab));
+    if (props.picker.compare) return props.picker.compare(tab);
     void props.chat.toggleRef(tab);
     if (!multi()) props.close(true);
     else search?.focus();
@@ -269,7 +271,9 @@ export const TabPicker: Component<{
           </div>
         }
       >
-        <div class="menu-sep mx-2" />
+        <Show when={actions().length}>
+          <div class="menu-sep mx-2" />
+        </Show>
         <For each={actions()} keyed={(action) => action.id}>
           {(action, offset) => (
             <button
