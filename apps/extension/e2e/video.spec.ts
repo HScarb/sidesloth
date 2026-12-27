@@ -51,7 +51,10 @@ test("a video is summarized by itself in a box that keeps its height, seeks and 
   await page.evaluate(() =>
     document.querySelector("video")?.dispatchEvent(new Event("timeupdate")),
   );
-  await expect(box(page).locator(".now")).toHaveText("2:00What to fix");
+  const active = box(page).locator(".now");
+  await expect(active.locator("[data-seek]")).toHaveText("2:00");
+  await expect(active.locator("h3")).toHaveText("What to fix");
+  await expect(active.getByRole("button", { name: "Ask about this chapter" })).toBeVisible();
 
   await page.reload();
   await expect(box(page).getByText("Saved summary · main-model")).toBeVisible();
@@ -320,6 +323,7 @@ test("Ask more opens the side panel, which answers from the captions and cites m
   await expect
     .poll(() => panelValues(panelTab, "[data-video-context] p"))
     .toEqual([expect.stringContaining("seal them first")]);
+  await expect(panelTab.locator("[data-video-context]")).toHaveCount(0);
   await clickPanel(panelTab, "[data-suggestion=detail]");
   expect(provider.calls).toHaveLength(1);
   await clickPanel(panelTab, "[data-send]");
