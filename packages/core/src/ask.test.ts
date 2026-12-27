@@ -75,6 +75,38 @@ describe("ask", () => {
     expect(result.text).toBe("The sum is 4.");
   });
 
+  test("one-shot evidence fits in full with files or no request is made", async () => {
+    const llm = createFakeLlm((req) => {
+      expect(req.oneShot).toBe(true);
+      return { text: ["ok"] };
+    });
+    const evidence = `R1 /network\nR8 ${"页".repeat(800)}`;
+    const input = {
+      question: "Compare",
+      docs: [longDoc],
+      history: [],
+      evidence,
+      oneShot: true,
+      attachments: [
+        { id: "x", name: "data.txt", kind: "text" as const, mediaType: "text/plain", bytes: 3000 },
+      ],
+      files: new Map([["x", "数".repeat(1000)]]),
+    };
+    for (const text of [undefined, evidence, "页".repeat(4000), "R1 </recording>"]) {
+      const result = await drain(
+        ask({ ...input, evidence: text }, llm, { ...opts(), contextTokens: 6800 }),
+      );
+      expect(result.end.error?.kind).toBe("context-length");
+      expect(llm.calls).toHaveLength(0);
+    }
+    await drain(ask(input, llm, { ...opts(), contextTokens: 12_000 }));
+    const [call] = llm.calls;
+    if (!call) throw Error("No request");
+    expect(requestTokens(call)).toBeLessThanOrEqual(6000);
+    expect(call.messages.at(-2)?.content).toBe(`<recording>\n${evidence}\n</recording>`);
+    expect(call.messages.at(-1)?.content).toContain("数".repeat(1000));
+  });
+
   test.each([false, true])(
     "recording evidence is separate, fenced and budgeted (page: %s)",
     async (page) => {

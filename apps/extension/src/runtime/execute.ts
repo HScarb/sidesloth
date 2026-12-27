@@ -1,9 +1,12 @@
 import {
   type Attachment,
   ask,
+  type ChatMessage,
   type ChatPart,
   excerptsOf,
   filesOf,
+  fitsAgent,
+  fitsQuestion,
   historyOf,
   loadFiles,
   type PageError,
@@ -29,7 +32,13 @@ import { loadPreferences, outputLang } from "../platform/preferences";
 import { loadProviders } from "../platform/settings";
 import { readVideoIntro } from "../platform/video-intro";
 import { resolveVideoHandoff } from "../video/handoff";
-import { type Execution, sourceOf } from "./runtime";
+import type { Execution } from "./runtime";
+
+export const sourceOf = (target: Target) => ({
+  provider: target.provider.id,
+  model: target.model.id,
+  protocol: target.protocol,
+});
 
 /** The provider's saved addresses at the moment of each request: edits and removals apply at once. */
 async function savedOrigins(providerId: string) {
@@ -72,7 +81,7 @@ const base64 = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-async function readFile(file: Attachment, job: Execution): Promise<string | null> {
+async function readFile(file: Attachment, job: Pick<Execution, "file">): Promise<string | null> {
   const blob = await job.file(file.id);
   if (!blob) return null;
   return file.kind === "text" ? blob.text() : base64(blob);
@@ -82,6 +91,62 @@ const readableBy =
   ({ model }: Target) =>
   ({ kind }: Attachment) =>
     kind === "text" || (kind === "image" ? imageSupport : pdfSupport)(model) !== false;
+
+/** Freeze the same attachments and instructions used by the preflight and the actual call. */
+export async function prepareInput(job: Pick<Execution, "messages" | "target" | "file">) {
+  const preferences = await loadPreferences();
+  const files = await loadFiles(
+    job.messages,
+    (file) => readFile(file, job),
+    readableBy(job.target),
+  );
+  return {
+    files,
+    outputLang: outputLang(preferences),
+    instructions: preferences.systemPrompt,
+    contextTokens: contextWindowOf(job.target.model) ?? undefined,
+  };
+}
+
+export type Prepared = Awaited<ReturnType<typeof prepareInput>>;
+
+function questionInput(messages: ChatMessage[], user: ChatMessage, input: Prepared) {
+  return {
+    question: user.parts.find((part) => part.type === "text")?.text ?? "",
+    excerpts: excerptsOf(user),
+    attachments: filesOf(user),
+    files: input.files,
+    history: historyOf(messages.slice(0, -2), input.outputLang.tag),
+  };
+}
+
+export function fitsNetwork(
+  messages: ChatMessage[],
+  target: Target,
+  input: Prepared,
+  evidence: string,
+  videoSummary?: string,
+) {
+  const user = messages.at(-2);
+  if (!user) return false;
+  const available = user.parts.some((p) => p.type === "data-page");
+  return user.metadata.mode === "agent"
+    ? fitsAgent(
+        {
+          ...input,
+          messages,
+          source: sourceOf(target),
+          recording: { active: false, available },
+          videoSummary,
+        },
+        evidence,
+      )
+    : fitsQuestion(
+        { ...questionInput(messages, user, input), evidence, videoSummary },
+        input,
+        available,
+      );
+}
 
 /** A model gateway that can only reach the provider's saved addresses. */
 export const guardedLlm = (target: Target) =>
@@ -93,14 +158,9 @@ export async function execute(job: Execution): Promise<TurnState> {
   if (!user || !("windowId" in user.metadata)) throw Error("Missing question");
   const { windowId, mode, kind } = user.metadata;
   const llm = guardedLlm(target);
-  const preferences = await loadPreferences();
-  const opts = {
-    signal,
-    outputLang: outputLang(preferences),
-    instructions: preferences.systemPrompt,
-    contextTokens: contextWindowOf(target.model) ?? undefined,
-  };
-  const files = await loadFiles(messages, (file) => readFile(file, job), readableBy(target));
+  const input = job.oneShot ?? (await prepareInput(job));
+  const { files, ...preferences } = input;
+  const opts = { ...preferences, signal };
   const pages = user.parts.flatMap((part) => (part.type === "data-page" ? [part.data] : []));
   const results =
     mode === "agent"
@@ -111,7 +171,7 @@ export async function execute(job: Execution): Promise<TurnState> {
   const video = job.video && (await resolveVideoHandoff(job.video, windowId));
   if (job.video && !video) return { status: "failed", kind: "error", pageError: "changed" };
   if (signal.aborted) return { status: "stopped" };
-  const context = video ? { videoSummary: video.text } : {};
+  const context = { videoSummary: video?.text, oneShot: !!job.oneShot };
   if (mode === "agent") {
     const tabs = createAgentTabs(windowId, signal, onRead, job.beforeAction);
     return runAgent({
@@ -131,7 +191,6 @@ export async function execute(job: Execution): Promise<TurnState> {
     });
   }
 
-  const question = user.parts.find((part) => part.type === "text")?.text ?? "";
   const skippedPages: SkippedPage[] = [];
   const docs = [];
   const origins: (PageRef & { documentId: string })[] = [];
@@ -146,13 +205,10 @@ export async function execute(job: Execution): Promise<TurnState> {
       for (const _chunk of result.doc.chunks) origins.push(origin);
     }
   }
-  const excerpts = excerptsOf(user);
-  const attachments = filesOf(user);
   const evidence = job.evidence?.();
   if (
     !docs.length &&
-    !excerpts.length &&
-    !attachments.length &&
+    !user.parts.some((part) => part.type === "data-excerpt" || part.type === "data-file") &&
     !evidence &&
     !video &&
     skippedPages[0]
@@ -172,20 +228,7 @@ export async function execute(job: Execution): Promise<TurnState> {
   const flow =
     kind === "summary" && docs[0]
       ? summarize(docs[0], llm, opts, intro)
-      : ask(
-          {
-            question,
-            ...context,
-            evidence,
-            excerpts,
-            attachments,
-            files,
-            docs,
-            history: historyOf(messages.slice(0, -2), opts.outputLang.tag),
-          },
-          llm,
-          opts,
-        );
+      : ask({ ...questionInput(messages, user, input), ...context, evidence, docs }, llm, opts);
   let sources: ChatPart[] = [];
   let thought: Extract<ChatPart, { type: "reasoning" }> | undefined;
   let text = "";

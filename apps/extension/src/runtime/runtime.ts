@@ -4,17 +4,30 @@ import {
   type ChatPart,
   type MarkdownRef,
   markdownTaskOf,
-  type StateSource,
   stripProviderState,
   type TurnState,
 } from "@sidesloth/core";
-import { type CallRecord, displayName, endpointOf, type Target } from "@sidesloth/llm";
+import {
+  allowsOneShot,
+  type CallRecord,
+  displayName,
+  endpointOf,
+  type Target,
+} from "@sidesloth/llm";
 import type { ChatStore, Conversation } from "../platform/chat-store";
-import type { ChangeNotice, ChatEvent, Command, Progress, Reply } from "../platform/protocol";
+import {
+  type ChangeNotice,
+  type ChatEvent,
+  type Command,
+  commandSchema,
+  type Progress,
+  type Reply,
+} from "../platform/protocol";
 import type { TargetRead } from "../platform/settings";
 import { discardManual } from "../recording/serve";
 import { evidence, recipient } from "../recording/share";
 import { resolveVideoHandoff, type VideoHandoff } from "../video/handoff";
+import { fitsNetwork, type Prepared, prepareInput, sourceOf } from "./execute";
 import {
   actionNumber,
   archive,
@@ -25,12 +38,6 @@ import {
 } from "./recordings";
 import { subscription } from "./subscription";
 
-export const sourceOf = (target: Target): StateSource => ({
-  provider: target.provider.id,
-  model: target.model.id,
-  protocol: target.protocol,
-});
-
 export type Execution = {
   messages: ChatMessage[];
   target: Target;
@@ -40,6 +47,8 @@ export type Execution = {
   file(id: string): Promise<Blob | undefined>;
   video?: VideoHandoff;
   evidence?(): string | undefined;
+  /** Present only for the first execution with temporary Network evidence. */
+  oneShot?: Prepared;
   beforeAction?(tabId?: number): Promise<void>;
   progress(value: Progress): void;
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
@@ -56,6 +65,14 @@ export type MarkdownOutcome =
 
 type Options = {
   store: ChatStore;
+  consumeNetwork?(
+    token: string,
+    panelId: string,
+    conversationId: string,
+    recipient: string,
+    windowId: number,
+    newConversation: boolean,
+  ): Promise<string | undefined>;
   executeMarkdown?(job: MarkdownJob): Promise<MarkdownOutcome>;
   target(): Promise<TargetRead>;
   execute(job: Execution): Promise<TurnState>;
@@ -70,6 +87,7 @@ type Work =
   | {
       target: Target;
       summary?: string;
+      oneShot?: Prepared;
       session?: Session;
       video?: { ref: VideoHandoff; origin: string };
     }
@@ -368,6 +386,7 @@ export function createRuntime(options: Options) {
       : undefined;
     const job: Execution = {
       beforeAction,
+      oneShot: work.oneShot,
       ...(video && { video: video.ref }),
       target: work.target,
       messages: chat.messages.filter((message) => !markdownTaskOf(message)),
@@ -441,9 +460,11 @@ export function createRuntime(options: Options) {
     return ok(answer.metadata.turn);
   }
 
-  async function handle(cmd: Extract<Command, { id: string }>): Promise<Reply> {
+  async function handle(cmd: Extract<Command, { id: string }>, panelId?: string): Promise<Reply> {
     const { id } = cmd;
     const active = runs.get(id);
+    const network = cmd.type === "send" ? cmd.network : undefined;
+    if (network && (active || runs.size >= 3)) return { ok: false, reason: "busy" };
     if (cmd.type === "delete-recording") {
       await store.deleteRecording(id);
       notify({ recordings: true });
@@ -466,7 +487,9 @@ export function createRuntime(options: Options) {
       if (stop) return ok(stopped);
     }
     let chat = await store.get(id);
+    const newConversation = !chat;
     const last = lastAnswer(chat);
+    if (network && last?.metadata.turn.status === "waiting") return { ok: false, reason: "busy" };
     let parts: ChatPart[] = [];
     let calls: CallRecord[] = [];
     const now = Date.now();
@@ -595,6 +618,7 @@ export function createRuntime(options: Options) {
     }
     let summary: string | undefined;
     let video: { ref: VideoHandoff; origin: string } | undefined;
+    let videoSummary: string | undefined;
     if (cmd.type === "send" && target) {
       const attached = user.parts.some((p) => p.type === "data-file" && p.data.markdownId);
       if (attached && cmd.markdownRecipient !== recipient(target))
@@ -608,6 +632,7 @@ export function createRuntime(options: Options) {
           (await resolveVideoHandoff(ref, user.metadata.windowId));
         if (!resolved) return { ok: false, reason: "video-changed" };
         video = { ref, origin: resolved.origin };
+        videoSummary = resolved.text;
         // Only the source label is durable. Never save the cache handle or its contents.
         chat.messages[chat.messages.length - 1] = {
           ...user,
@@ -668,6 +693,30 @@ export function createRuntime(options: Options) {
       return start(chat, answer, { user, target, executeMarkdown: options.executeMarkdown });
     }
     if (!target) return failure;
+    if (network) {
+      if (!panelId || !options.consumeNetwork || !allowsOneShot(target)) return failure;
+      const to = recipient(target);
+      const messages = [...chat.messages.filter((message) => !markdownTaskOf(message)), answer];
+      const oneShot = await prepareInput({
+        target,
+        messages,
+        file: (key) => store.file(key, { conversationId: id, kind: "upload" }),
+      });
+      const text = await options.consumeNetwork(
+        network,
+        panelId,
+        id,
+        to,
+        user.metadata.windowId,
+        newConversation,
+      );
+      if (!text || !fitsNetwork(messages, target, oneShot, text, videoSummary)) return failure;
+      // Page verification and loading attachments can outlive the model selection.
+      const current = await options.target();
+      if (current.status !== "ok" || !current.target || recipient(current.target) !== to)
+        return failure;
+      return start(chat, answer, { target, summary: text, oneShot, video });
+    }
     let session = sessions.get(id);
     if (session && (session.answerId !== answer.id || session.recipient !== recipient(target)))
       return failure;
@@ -695,8 +744,14 @@ export function createRuntime(options: Options) {
     return start(chat, answer, { target, summary, session, video });
   }
 
-  async function command(cmd: Command): Promise<Reply> {
+  async function command(cmd: Command, senderDocumentId?: string): Promise<Reply> {
     try {
+      if (
+        "network" in cmd &&
+        cmd.network !== undefined &&
+        (!senderDocumentId || !commandSchema.safeParse(cmd).success)
+      )
+        return failure;
       barrier ??= recover();
       if (cmd.type === "running") {
         await barrier;
@@ -704,7 +759,7 @@ export function createRuntime(options: Options) {
         return { ok: true, running: [...runs.keys()], ...(recordings.length && { recordings }) };
       }
       if (cmd.type !== "clear" && cmd.type !== "clear-recordings")
-        return await serial(cmd.id, () => handle(cmd));
+        return await serial(cmd.id, () => handle(cmd, senderDocumentId));
       const clearing = Promise.all([barrier, ...queues.values()]).then(async () => {
         if (cmd.type === "clear-recordings") {
           discardManual();

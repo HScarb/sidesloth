@@ -18,7 +18,7 @@
 ## 运行路径
 
 [后台入口](../../apps/extension/entrypoints/background.ts) 只接受本扩展 `sidepanel.html` 的[命令与订阅](../../apps/extension/src/platform/protocol.ts)。
-设置页仅可发 `clear` 和 `clear-recordings`。同一会话的命令和检查点排在同一条 Promise 链，模型请求本身不占队列。`send` 先停旧运行，保存用户消息与空回答才回执。
+设置页仅可发 `clear` 和 `clear-recordings`。同一会话的命令和检查点排在同一条 Promise 链，模型请求本身不占队列。普通 `send` 先停旧运行，保存用户消息与空回答才回执。临时 Network 引用则拒绝占用中的会话。
 `stop` 核对回答和运行号；`decide` 核对回答和仍在等待的审批号；`resume` 只能继续中断或步数、时长耗尽的末条回答。
 过期操作不改变对话。`delete` 先终止运行，`clear` 等待各会话已排队的写入，再终止全部运行、清库和各窗口的选择。
 每次写入完成后通过 `sidesloth-chats` 广播变更，不在广播里传正文。
@@ -59,6 +59,12 @@
 - [finishMarkdown](../../apps/extension/src/runtime/runtime.ts) 在同一 IndexedDB 事务中写入文稿和 `data-markdown` 结果，成功后才发布链接。原件与上传副本在 `attachments` 中分开标识，共用额度和删除规则，无需新表。终止或重启不自动重放。普通执行排除文稿任务回合，仅读本会话的上传副本；用户引用后发送的副本按普通文本附件处理，`markdownId` 用于重开原件。发起这次发送时的接收方只随命令传递，不入库。
 - [浏览器测试](../../apps/extension/e2e/markdown.spec.ts)覆盖无模型提取与实际下载、历史重开和删除、旧版引用，以及模拟服务商的补读与按章汇总。
 
+### 临时 Network 引用
+
+- `send.network` 只接受一次性凭据，不接受证据原文。只允许问答和 Agent 新问题，可并用显式附件和视频交接；与 `share`、`capture`、`data-recording`、总结或文稿任务互斥。不能借审批、继续或重试复用。发送者文档 ID 来自浏览器，不取消息自报值。
+- [运行时](../../apps/extension/src/runtime/runtime.ts)在会话队列内拒绝正在执行或等待审批的会话，不停止已有回答。用本轮设置和已加载附件预备输入；[消费凭据](../../apps/extension/src/network/serve.ts)核对面板文档、窗口、会话（区分新草稿和已有会话）、页面与接收方。按[固定流程](fixed-flows.md)预检整批预算，再复核服务商、模型、协议和端点。任何一步失败都不写本轮历史，不自动重发。
+- 通过后只在执行期间提供一次证据，凭据、证据和端点都不作为消息或附件存档。首个模型调用不重试、不落原始错误和隐藏推理，见[模型网关](model-gateway.md)。之后失败按未完成的回答处理。模型写出的可见回答可能复述请求内容，照常进入历史。
+
 ### 录制与逐轮授权
 
 - v4 新增 `recordings`（元数据、来源和列表索引）、`recordingRows`（请求明细）和 `recordingLinks`（会话与所引用录制）。`origin` 为起始来源；非起始来源的行另存规范化 `origin`，旧行缺省沿用起始来源。新行标记 `format: 2`，保留已选原文；无格式标记的旧行只读已有字段。不改列表索引、旧会话格式或附件。完成时一次写入有界的结果；按完成时间淘汰，按紧凑 JSON 的 UTF-8 字节计量，独立预算 100 MiB。删除、淘汰或清空会话只解除关联。`clear-recordings` 先停止录制与相关运行，再清元数据和明细，保留会话文字和引用占位。[存档校验](../../apps/extension/src/recording/archive.ts)对写入、读回的字段和值再次检查。
@@ -93,6 +99,6 @@
 
 ## 验证
 
-`pnpm test` 覆盖[后台队列和订阅](../../apps/extension/src/runtime/runtime.test.ts)、[库升级与校验](../../apps/extension/src/platform/chat-store.test.ts)、
+`pnpm test` 覆盖[后台队列和订阅](../../apps/extension/src/runtime/runtime.test.ts)、[临时凭据、整批预算与错误回显](../../apps/extension/src/runtime/recording.test.ts)、[库升级与校验](../../apps/extension/src/platform/chat-store.test.ts)、
 [Agent 投影与审批](../../packages/core/src/agent.test.ts)、[动作的暂停与恢复](../../packages/core/src/act.test.ts)。`pnpm build` 后运行 `pnpm test:e2e`，
 [运行时场景](../../apps/extension/e2e/runtime.spec.ts) 用独立的本地假服务商构建。`pnpm eval --replay` 包含跨标签页和无页面的问题。

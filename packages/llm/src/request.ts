@@ -55,6 +55,8 @@ export type ShapeOptions = {
   send: typeof fetch;
   /** Merged into JSON POST bodies; wins on conflicts. */
   extraBody?: Record<string, unknown>;
+  /** One authorization covers at most one actual HTTP attempt. */
+  oneShot?: boolean;
   /** Use only these keys, in this order (testing one key). */
   keys?: ApiKey[];
   /** Send the key as a Bearer token even where the protocol wants its own header. */
@@ -64,7 +66,12 @@ export type ShapeOptions = {
 export function shapeFetch(opts: ShapeOptions): typeof fetch {
   const timed = withHeaderTimeout(opts.send);
   const { provider } = opts;
+  let sent = false;
   return async (input, init = {}) => {
+    if (opts.oneShot) {
+      if (sent) throw Error("Authorization already used");
+      sent = true;
+    }
     const keys = opts.keys ?? usableKeys(provider);
     const remembered = opts.keys ? -1 : keys.findIndex((k) => k.id === lastGood.get(provider.id));
     const order = remembered > 0 ? [...keys.slice(remembered), ...keys.slice(0, remembered)] : keys;
@@ -80,7 +87,7 @@ export function shapeFetch(opts: ShapeOptions): typeof fetch {
         if (!(name.toLowerCase() in auth)) headers.set(name, value);
       }
       const response = await timed(input, { ...init, headers, body });
-      if (!ROTATE.has(response.status) || index === attempts.length - 1) {
+      if (opts.oneShot || !ROTATE.has(response.status) || index === attempts.length - 1) {
         if (response.ok && key && !opts.keys) lastGood.set(provider.id, key.id);
         return response;
       }

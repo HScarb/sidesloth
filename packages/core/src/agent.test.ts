@@ -590,6 +590,37 @@ describe("a conversation that fills the model's context", () => {
     expect(nothing.requests).toHaveLength(1);
   });
 
+  test("one-shot evidence cannot be retried after a context error or appear in the error record", async () => {
+    const error = { ...overflow, message: `${overflow.message} PRIVATE_NETWORK` };
+    const s = setup([error, "unexpected"]);
+    s.input.messages = [user(), reply(passage(1, 3000), { status: "done" }), user(), reply()];
+    const turn = await s.run({ oneShot: true, evidence: () => "R1 PRIVATE_NETWORK" });
+    expect(s.requests).toHaveLength(1);
+    expect(s.requests[0]).toContain("R1 PRIVATE_NETWORK");
+    expect(turn).toMatchObject({ status: "failed", kind: "full" });
+    expect(JSON.stringify([turn, s.updates])).not.toContain("PRIVATE_NETWORK");
+  });
+
+  test("one-shot authorization covers only the first step, not later steps or private reasoning", async () => {
+    const s = setup([{ think: "PRIVATE_NETWORK", say: [list] }, overflow, "ok"]);
+    const evidence = vi.fn(() => "R1 PRIVATE_NETWORK");
+    expect(await s.run({ oneShot: true, evidence })).toEqual({ status: "done" });
+    expect(evidence).toHaveBeenCalledTimes(1);
+    expect(s.requests).toHaveLength(3);
+    expect(s.requests[0]).toContain("R1 PRIVATE_NETWORK");
+    expect(JSON.stringify([s.requests.slice(1), s.updates])).not.toContain("PRIVATE_NETWORK");
+  });
+
+  test("one-shot evidence cannot be truncated to make room for tool definitions", async () => {
+    const s = setup(["unexpected"]);
+    const evidence = () => `R1 ${"页".repeat(2100)}`;
+    expect(await s.run({ contextTokens: 4000, oneShot: true, evidence })).toMatchObject({
+      status: "failed",
+      kind: "full",
+    });
+    expect(s.requests).toHaveLength(0);
+  });
+
   test("a context retry does not consume the next recording delta", async () => {
     const s = setup([overflow, [list], "Answer"]);
     s.input.messages = [user(), reply(passage(1, 3000))];
