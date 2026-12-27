@@ -32,7 +32,9 @@
 - 面板的“读取此页”和后台读页都通过 `read` 注入 [reader](../../apps/extension/entrypoints/reader.ts)，结果经
   `executeScript` 带回，在调用端用 [readResultSchema](../../packages/perception/src/schema.ts) 校验，连同 `documentId` 组成快照。
   读取期间该标签页导航、结果里的 URL 与目标不同（忽略 hash），都作废为 `navigated`；注入失败时重做轻量检查，区分 `no-access` 与 `injection-failed`。
-- YouTube 与 B 站的视频页先读字幕，见[视频总结框](video-summary.md)；没有字幕时才注入 `reader.js`。
+- 总结和问答在 YouTube 与 B 站的视频页先读字幕，见[视频总结框](video-summary.md)；没有字幕时才注入 `reader.js`。
+- “提取正文”和补读则通过 `read` 的 `article` 选项按需注入 [article.js](../../apps/extension/entrypoints/article.ts)，直接提取网页而不取字幕。与 `reader.js` 分别受 16 kB gzip 门槛限制。文章克隆与大页纯文本降级都排除未展开的原生 `details`、`hidden`、`inert` 和 `aria-hidden=true` 区域。正文范围的密码框或折叠标记只作为节选线索，不能识别所有登录墙或 CSS 隐藏区域。
+- [supplementDocument](../../apps/extension/src/runtime/markdown-model.ts) 在确认后独占原标签页，只向模型提供至多 20 个章节标题和 20 个候选标签。仅接受无重复、在范围内的编号，核对窗口、地址、原 `documentId` 和完整候选列表后设置原生 `details.open`。不点击网页按钮，不采信模型返回的正文。银行类站点、登录限制及不能验证的目标不自动操作。重新读取的快照没有变化就不创建新版本。
 - [readPage](../../packages/perception/src/read.ts) 先用元素数和 `body.textContent` 长度限定范围
   （[scope](../../packages/perception/src/scope.ts)，1.5 万元素或 30 万字符）：页面不大时整页交给提取器（`full`）；
   超过时有 `main`、`[role=main]` 或 `article` 且这棵子树不超限，就只把它导入一份分离的文档再提取（`main-subtree`）；
