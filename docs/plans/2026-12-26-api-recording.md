@@ -239,6 +239,15 @@ superseded-by: none
 - `pnpm size` 通过，侧栏 103.69、后台 352.56 kB gzip。**本次 `pnpm bench` 通过**，生产冷启动 P95 53.1 ms、输入到绘制 P95 32 ms，侧栏和网页长任务、外部请求均为 0；故障自检按预期捕获三项故障。未调整门槛，不能据此确定变基前波动的原因。
 - `pnpm bench:memory` 三轮整浏览器峰值增量 206.3、213.9、214.3 MB；`node bench/recording.ts` 开关 20 次，残留网络监听和意外写入均为 0。仍未人工验收正式 Chrome、真实站点和真实模型。
 
+### 原文录制与发送预览 · 2026-12-27
+
+`extension/recording-raw` 基于 `83ab928`，实测 `a69c7bf`（tree `07beec8b83730f92d020313b13c524d7b4f178e1`）。Windows，Node 24.14.1、pnpm 10.33.2，验收前后工作树干净。完整输出在工作树 `.logs/final-*.log`。
+
+- 改动前，普通路径变成占位符，编码路径整条丢失，Agent 自动增量包含请求内容，手选预览不含来源。见 `.logs/timeline-red.log`、`.logs/share-red.log`。修正测试文件编码和新旧行类型后，录制相关单测 154 项通过。覆盖 32 种字段选择、分片 UTF-8、多值表单、重复标头、旧历史和字节上限。
+- `pnpm check`（109 个 warning）、`pnpm test`（765 项）、`pnpm build`（权限核对、扫描 44 个文件）、`pnpm test:e2e`（Chromium 100 项）、Edge 录制专项（5 项）和 `pnpm eval:actions`（脚本回放 23 项）通过。[联动测试](../../apps/extension/e2e/recording/linked.spec.ts)用本机站点的编码路径、重复查询、嵌套 GraphQL 请求体和双向标头，核对历史、下载、预览和模拟服务商实收内容；Agent 运行期间只报告基本信息。
+- `pnpm size` 通过：侧栏 110.32、后台 354.78 kB gzip。`pnpm bench` 通过，生产冷启动 P95 49.6 ms，输入到绘制 P95 32 ms，侧栏长任务 1，网页长任务和外部请求 0；故障自检捕获三项注入故障。`node bench/recording.ts` 开关 20 次无残留网络监听或意外写入，9 组负载均无网页长任务。`pnpm bench:memory` 三轮整浏览器峰值增量 220.9、198、200.2 MB（报告值）。
+- 没有使用日常登录配置、真实 GitHub 流量或真实模型；未手动验收正式 Chrome。旧录制不能恢复已丢弃的字段；正式版仍不采集响应正文。
+
 ## 参考
 
 - [v1 设计](2026-12-16-v1-design.md) §1、§2、§9；[后台执行](2026-12-21-background-agent-runtime.md)；[附件](2026-12-22-composer-attachments.md)；[后台对话与 Agent](../subsystems/agent-runtime.md)。
