@@ -694,18 +694,44 @@ test("a model chosen in settings updates the menu button", () => {
 });
 
 test("without a usable model the button asks to choose one, sending is off and settings are one click away", () => {
-  const { el, click, type } = panel({}, modelsRead([]));
+  const { el, click, type, chat } = panel({}, modelsRead([]));
   expect(el.querySelector("[data-suggestion],[data-summarize]")).toBeNull();
   expect(el.querySelector("[data-model-menu]")?.textContent).toContain("menu_choose");
   type("question");
   expect(el.querySelector<HTMLButtonElement>("[data-send]")?.disabled).toBe(true);
   click("[data-no-model] button");
-  expect(openOptions).toHaveBeenCalledOnce();
+  expect(chat.connectModel).toHaveBeenCalledOnce();
   click("[data-toggle-settings]");
   click("[data-model-menu]");
   click("[data-manage-models]");
-  expect(openOptions).toHaveBeenCalledTimes(3);
+  expect(openOptions).toHaveBeenCalledTimes(2);
 });
+
+test.each(["returned", "changed", "edited"])(
+  "first connection preserves the draft and never sends it: %s",
+  async (result) => {
+    const { el, click, type, input, chat, updateModels } = panel(
+      { excerpts: [excerpt] },
+      modelsRead([]),
+    );
+    const pending = Promise.withResolvers<boolean>();
+    chat.connectModel.mockReturnValueOnce(pending.promise);
+    type("private question");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    click("[data-no-model] button");
+    if (result === "edited") type("new question");
+    input.blur();
+    updateModels(modelsRead());
+    pending.resolve(result !== "changed");
+    await pending.promise;
+    flush();
+    expect(chat.connectModel.mock.calls[0]?.[0].aborted).toBe(result === "edited");
+    expect(document.activeElement === input).toBe(result === "returned");
+    expect(input.value).toBe(result === "edited" ? "new question" : "private question");
+    expect(el.querySelector("[data-excerpt]")).not.toBeNull();
+    expect(chat.ask).not.toHaveBeenCalled();
+  },
+);
 
 test("history groups by local date and deletion of an active conversation warns before stopping it", async () => {
   const now = new Date();

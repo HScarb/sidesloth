@@ -553,8 +553,28 @@
   "effort_high": { "message": "High" },
   "effort_xhigh": { "message": "Extra high" },
   "effort_max": { "message": "Max" },
-  "no_model": { "message": "No model is available yet." },
-  "no_model_open": { "message": "Open settings to add a provider" },
+  "no_model": {
+    "message": "Test and save a model in Settings. Keep this panel open to keep your draft. It won’t be sent automatically."
+  },
+  "no_model_open": { "message": "Connect a model" },
+  "connect_intro": {
+    "message": "Add or select a provider. Choose an API, enter its address and an optional key, then enable a model. Tests send short requests to the provider and may cost money. Your question stays in the side panel."
+  },
+  "connect_steps": {
+    "message": "Choose an enabled provider, enter its address and add or enable a model to test."
+  },
+  "connect_destination": {
+    "message": "Test sends a short request to $URL$. Your provider may charge for it.",
+    "placeholders": { "url": { "content": "$1" } }
+  },
+  "connect_passed": {
+    "message": "Connection verified. Image and PDF support were not tested. Saving will select this model for all windows."
+  },
+  "connect_retry": { "message": "Retry test" },
+  "connect_save": { "message": "Save and return to page" },
+  "connect_page_changed": {
+    "message": "The original page is no longer available or has changed. Select a page again with +."
+  },
   "no_tools_named": {
     "message": "$NAME$ does not support tool calls, so Agent mode is unavailable.",
     "placeholders": { "name": { "content": "$1" } }

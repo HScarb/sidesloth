@@ -13,10 +13,11 @@ const pageOf = (hash: string): Page =>
 
 /** The options page: hash routes #/models, #/preferences and #/data, no router library. */
 export const OptionsApp: Component = () => {
-  const options = createOptions();
-  const [page, setPage] = createSignal<Page>(pageOf(location.hash));
+  const [hash, setHash] = createSignal(location.hash);
+  const page = () => pageOf(hash());
+  const options = createOptions(() => /^#\/models\/connect\/([a-f0-9-]{36})$/.exec(hash())?.[1]);
   onSettled(() => {
-    const follow = () => setPage(pageOf(location.hash));
+    const follow = () => setHash(location.hash);
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   });

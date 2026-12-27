@@ -52,6 +52,7 @@ export function panel(initial: Partial<ChatState> = {}, initialModels: ModelsRea
   });
   const chat = {
     state,
+    connectModel: vi.fn(async (_signal: AbortSignal) => true),
     models,
     selectModel: vi.fn<Anything>(),
     setEffort: vi.fn<Anything>(),

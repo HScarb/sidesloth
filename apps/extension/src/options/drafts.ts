@@ -9,6 +9,7 @@ import {
   type Model,
   type ModelPrefs,
   type ModelRef,
+  type ModelStatus,
   type Protocol,
   type Provider,
   providerOrigins,
@@ -16,6 +17,7 @@ import {
 } from "@sidesloth/llm";
 import { requestOrigins, saveProviders, updateChoice, updateStatus } from "../platform/settings";
 import { msg } from "../ui/i18n";
+import { withEntry } from "./probes";
 import { cleanChoice, cleanStatus, newModel, newProvider, normalize, saveProblem } from "./rules";
 import { type OptionsStore, plain } from "./state";
 
@@ -190,7 +192,7 @@ export function createDrafts(store: OptionsStore) {
   };
 
   /** Save: origins are requested first, in the click, then the list is written as a whole. */
-  const save = async () => {
+  const save = async (use?: { ref: ModelRef; result: ModelStatus }) => {
     const next = normalize(plain(state.draft));
     const problem = saveProblem(next);
     if (problem) {
@@ -207,6 +209,10 @@ export function createDrafts(store: OptionsStore) {
       return false;
     }
     const access = requestOrigins(next.providers.flatMap((p) => providerOrigins(p)));
+    if (use && !(await access)) {
+      toast(msg("options_access_denied", next.providers.flatMap(providerOrigins).join(", ")));
+      return false;
+    }
     store.markSaved(next);
     try {
       await saveProviders(next);
@@ -222,11 +228,20 @@ export function createDrafts(store: OptionsStore) {
       s.saveError = null;
       s.external = false;
     });
-    await Promise.all([
-      updateChoice((c) => cleanChoice(c, next)),
-      updateStatus((st) => cleanStatus(st, next)).catch(() => undefined),
+    const [chosen] = await Promise.all([
+      updateChoice((c) => cleanChoice(use ? { ...c, selected: use.ref } : c, next)),
+      updateStatus((st) =>
+        cleanStatus(
+          use ? withEntry(st, use.ref.provider, "models", use.ref.model, use.result) : st,
+          next,
+        ),
+      ).catch(() => undefined),
     ]);
     await Promise.all([store.refreshChoice(), store.refreshStatus(), access]);
+    if (use && !chosen) {
+      toast(msg("options_choice_failed"));
+      return false;
+    }
     toast(msg("options_saved"));
     return true;
   };
