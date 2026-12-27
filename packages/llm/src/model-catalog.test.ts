@@ -168,6 +168,8 @@ describe("offline model facts", () => {
     "free",
     "default",
     "claude-auto",
+    "claude-e2e",
+    "channel-e2e",
     "deepseek-v4.1-flash[fast]",
     "deepseek-v4.1-flash-pro-max",
     "deepseek-v4-pro-max",
