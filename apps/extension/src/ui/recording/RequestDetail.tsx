@@ -15,6 +15,8 @@ import type { Field, Row } from "../../recording/timeline";
 import { Icon } from "../Icon";
 import { msg } from "../i18n";
 import type { Result } from "./client";
+import { DetailList } from "./DetailList";
+import { isJsonContainer, JsonTree } from "./JsonTree";
 import "./detail.css";
 
 type Props = {
@@ -32,84 +34,6 @@ type Props = {
 
 const tabs = ["general", "payload", "headers", "raw"] as const;
 type Tab = (typeof tabs)[number];
-const chunkSize = 4096;
-const pairCount = 8;
-
-const Pager: Component<{
-  start: number;
-  count: number;
-  size: number;
-  move: (start: number) => void;
-}> = (props) => (
-  <Show when={props.count > props.size}>
-    <div class="flex flex-wrap items-center justify-between gap-1 text-muted">
-      <button
-        type="button"
-        class="btn-ghost"
-        disabled={!props.start}
-        onClick={() => props.move(props.start - props.size)}
-      >
-        {msg("record_previous")}
-      </button>
-      <span>
-        {props.start / props.size + 1} / {Math.ceil(props.count / props.size)}
-      </span>
-      <button
-        type="button"
-        class="btn-ghost"
-        disabled={props.start + props.size >= props.count}
-        onClick={() => props.move(props.start + props.size)}
-      >
-        {msg("record_next")}
-      </button>
-    </div>
-  </Show>
-);
-
-// Color the serialized text without parsing or rewriting values across page boundaries.
-function jsonParts(text: string, start: number, end: number) {
-  const parts = [];
-  let offset = start;
-  for (const match of text.matchAll(
-    /"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null/g,
-  )) {
-    const from = match.index;
-    if (from >= end) break;
-    const to = from + match[0].length;
-    if (to <= start) continue;
-    if (from > offset) parts.push({ text: text.slice(offset, from), kind: "" });
-    const kind = match[0][0] === '"' ? (text[to] === ":" ? "key" : "string") : "literal";
-    parts.push({ text: text.slice(Math.max(start, from), Math.min(end, to)), kind });
-    offset = to;
-  }
-  if (offset < end) parts.push({ text: text.slice(offset, end), kind: "" });
-  return parts;
-}
-
-const PagedText: Component<{ text: string; json?: boolean }> = (props) => {
-  const [start, move] = createSignal(0);
-  // Serializing a large header must not run again on every page turn.
-  const text = createMemo(() => props.text);
-  const cut = (n: number) => {
-    const code = text().charCodeAt(n);
-    return n > 0 && code >= 0xdc00 && code <= 0xdfff ? n - 1 : n;
-  };
-  return (
-    <>
-      <code>
-        <Show when={props.json} fallback={text().slice(cut(start()), cut(start() + chunkSize))}>
-          <For each={jsonParts(text(), cut(start()), cut(start() + chunkSize))}>
-            {(part) =>
-              part.kind ? <span class={`rec-json-${part.kind}`}>{part.text}</span> : part.text
-            }
-          </For>
-        </Show>
-      </code>
-      <Pager start={start()} count={text().length} size={chunkSize} move={move} />
-    </>
-  );
-};
-
 type DataField = Exclude<Field, "metrics">;
 type Pair = [string, string | number | number[]];
 
@@ -119,7 +43,6 @@ function fieldData(row: Row, field: DataField, selected: boolean): string | Pair
   const value = row[field];
   if (typeof value === "string") {
     if (!value) return msg("record_field_empty");
-    // Keep the actual body intact, including whitespace, duplicate keys and large JSON numbers.
     return field === "query" ? [...new URLSearchParams(value)] : value;
   }
   if (Array.isArray(value)) return value;
@@ -130,7 +53,6 @@ const FieldGroup: Component<{ row: Row; field: DataField; fields: Field[] }> = (
   const data = createMemo(() =>
     fieldData(props.row, props.field, props.fields.includes(props.field)),
   );
-  const [start, move] = createSignal(0);
   const headers = () => props.field === "requestHeaders" || props.field === "responseHeaders";
   return (
     <details open data-field-value={props.field}>
@@ -139,11 +61,15 @@ const FieldGroup: Component<{ row: Row; field: DataField; fields: Field[] }> = (
         <Show when={data()} keyed>
           {(value) =>
             typeof value === "string" ? (
-              <PagedText text={value} />
+              props.field === "body" && isJsonContainer(value) ? (
+                <JsonTree text={value} />
+              ) : (
+                <code>{value}</code>
+              )
             ) : (
               <Show when={value.length} fallback={<code>{msg("record_field_empty")}</code>}>
                 <dl class={headers() ? "rec-headers" : "rec-pairs"}>
-                  <For each={headers() ? value : value.slice(start(), start() + pairCount)}>
+                  <DetailList each={value}>
                     {([name, item]) => {
                       const key = name || msg("record_field_empty");
                       const text =
@@ -152,18 +78,13 @@ const FieldGroup: Component<{ row: Row; field: DataField; fields: Field[] }> = (
                           : JSON.stringify(item);
                       return (
                         <div>
-                          <dt title={headers() ? key : undefined}>
-                            {headers() ? key : <PagedText text={key} />}
-                          </dt>
-                          <dd>{headers() ? text : <PagedText text={text} />}</dd>
+                          <dt title={headers() ? key : undefined}>{key}</dt>
+                          <dd>{text}</dd>
                         </div>
                       );
                     }}
-                  </For>
+                  </DetailList>
                 </dl>
-                <Show when={!headers()}>
-                  <Pager start={start()} count={value.length} size={pairCount} move={move} />
-                </Show>
               </Show>
             )
           }
@@ -172,13 +93,6 @@ const FieldGroup: Component<{ row: Row; field: DataField; fields: Field[] }> = (
     </details>
   );
 };
-
-function rawText(row: Row, startOrigin: string) {
-  const data = { ...row, origin: row.origin ?? startOrigin };
-  // Indenting every byte of a large binary header can multiply its size many times over.
-  const compact = JSON.stringify(data);
-  return compact.length > chunkSize ? compact : JSON.stringify(data, null, 2);
-}
 
 export function operation(row: Row) {
   const step =
@@ -209,7 +123,7 @@ const General: Component<{ row: Row; url: string; result: Result; index: number 
           <dl>
             <dt class="rec-url">{msg("record_url")}</dt>
             <dd class="rec-url" dir="ltr">
-              <PagedText text={props.url} />
+              <code>{props.url}</code>
             </dd>
             <dt>{msg("record_method")}</dt>
             <dd>{props.row.method}</dd>
@@ -244,7 +158,7 @@ const General: Component<{ row: Row; url: string; result: Result; index: number 
             when={differences()}
             fallback={<p class="text-muted">{msg("record_no_changes")}</p>}
           >
-            <PagedText text={differences()} />
+            <code>{differences()}</code>
           </Show>
         </div>
       </details>
@@ -273,7 +187,10 @@ export const RequestDetail: Component<Props> = (props) => {
         if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
           return;
         if (event.key === "Escape") props.onClose();
-        else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && event.target !== content)
+        else if (
+          (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+          !(event.target instanceof Node && content.contains(event.target))
+        )
           select(event.key === "ArrowUp" ? props.prev : props.next);
         else return;
         event.preventDefault();
@@ -472,7 +389,9 @@ export const RequestDetail: Component<Props> = (props) => {
                   </Match>
                   <Match when={tab() === "raw"}>
                     <div class="rec-values">
-                      <PagedText json text={rawText(row, props.result.origin)} />
+                      <JsonTree
+                        text={JSON.stringify({ ...row, origin: row.origin ?? props.result.origin })}
+                      />
                     </div>
                   </Match>
                 </Switch>
