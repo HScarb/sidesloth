@@ -19,6 +19,9 @@
   视频变了就断开上一个端口、移除框，再等标签页可见、右栏出现（最多 15 秒），然后请求。
 - **框**：[createBox](../../apps/extension/src/video/box.ts) 是 Shadow DOM 里一组固定元素；[render](../../apps/extension/src/video/render.ts) 复用侧边栏的
   Markdown 解析器，只生成文字和几种固定元素，流式时只替换变了的块。
+- **高度**：[followColumn](../../apps/extension/src/video/site.ts) 在并排时用画面底边减去框顶（B 站从 UP 主块下方开始，不含弹幕发送条）。整框上限通常为 280–680 px；视口扣除框顶距文档起点的距离和底部 16 px 后空间不足时，最低可缩到 220 px。移到视频下方、全屏或画面不可测时取 420 px 和 55vh 中的较小值。
+  播放器、右栏宽度、UP 主块或窗口变化合并到下一帧测量，不跟随滚动和播放进度。隐藏本站或离开视频时撤销监听和待测帧，撤销隐藏后重新跟随。
+  [卡片](../../apps/extension/src/video/box.css)从第一段文字开始占满上限，写完按较长标签的内容收缩；只有正文滚动，切标签保留各自位置，折叠只留标题。
 - **文案**：建框前先向后台要一次所选界面语言的文案，拿不到就用浏览器的语言。
 - **请求**：一个端口一次请求（[协议](../../apps/extension/src/video/protocol.ts)）。[serveVideo](../../apps/extension/src/video/serve.ts) 核对发送者和网址，
   先查缓存（记有语言，与当前[回答语言](settings-page.md#偏好设置)不同就重新生成；没有语言记录的旧结果照用），再读字幕、调用 [summarize](fixed-flows.md)，把引用编号换成 `[2:15](time:135)` 发回。[splitVideo](../../packages/core/src/video.ts) 以第一个带时间的标题分成两块。
@@ -53,6 +56,6 @@
 
 [adapters 单测](../../packages/adapters/src)覆盖凭证顺序、恢复字幕、广告、预览播放器、分 P、错视频和时限；
 [video 单测](../../apps/extension/src/video)覆盖后台流程、缓存、注册和插入时机。[video.spec.ts](../../apps/extension/e2e/video.spec.ts)
-在本地 YouTube 替身页上跑整条流程。`pnpm bench` 检查框出现时没有长任务。
+在本地 YouTube 替身页上跑整条流程，另用 B 站替身页检查 UP 主块变化与画面底边。`pnpm bench` 检查框出现时没有长任务。
 
 改动选择器、取字幕或插入时机后，在真实的两站各看一遍：字幕能取到、换视频后更新、B 站合集列表仍可点击、窄窗口下框仍可见。

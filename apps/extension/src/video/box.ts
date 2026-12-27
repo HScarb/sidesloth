@@ -63,6 +63,7 @@ function createParts() {
   more.setAttribute("aria-haspopup", "menu");
   const head = el("div", { class: "head" }, mark(), name, dot, status, stop, again, more, fold);
   const tabs = el("div", { class: "tabs", role: "tablist" }, parts.summaryTab, parts.chaptersTab);
+  const panels = el("div", { class: "panels" }, parts.summary, parts.chapters);
   const foot = el("div", { class: "foot" }, parts.source, parts.copy, parts.ask);
   const words = el("div", { class: "words" }, parts.noteText, parts.noteDetail);
   const note = el("div", { class: "note" }, words, parts.noteAction);
@@ -70,9 +71,9 @@ function createParts() {
   const card = el(
     "section",
     { class: "card", "aria-label": msg("video_title") },
-    ...[head, note, tabs, parts.summary, parts.chapters, foot, menu],
+    ...[head, note, tabs, panels, foot, menu],
   );
-  return { ...parts, card, tabs, foot, note, menu };
+  return { ...parts, card, tabs, panels, foot, note, menu };
 }
 type Parts = ReturnType<typeof createParts>;
 
@@ -105,11 +106,11 @@ function paint(ui: Parts, { state, tab, isFolded, auto }: View, isMenuOpen: bool
     ui.noteAction.textContent = state.action?.label ?? "";
     ui.noteAction.classList.toggle("main", state.action?.name === "start");
   }
-  ui.tabs.hidden = !isOpen;
+  ui.tabs.hidden = ui.panels.hidden = !isOpen;
   ui.summaryTab.setAttribute("aria-selected", String(tab === "summary"));
   ui.chaptersTab.setAttribute("aria-selected", String(tab === "chapters"));
-  ui.summary.hidden = !isOpen || tab !== "summary";
-  ui.chapters.hidden = !isOpen || tab !== "chapters";
+  ui.summary.inert = tab !== "summary";
+  ui.chapters.inert = tab !== "chapters";
   ui.foot.hidden = !isOpen || state.at !== "done";
   ui.source.textContent = state.at === "done" ? state.label : "";
   ui.auto.setAttribute("aria-checked", String(auto));

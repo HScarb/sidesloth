@@ -46,7 +46,7 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  max-height: min(420px, 55vh);
+  max-height: var(--summary-limit, min(420px, 55vh));
   border: 1px solid var(--divider);
   border-radius: 12px;
   background: var(--surface);
@@ -83,7 +83,7 @@ button {
 }
 /* The full height is taken as soon as writing starts, so nothing below moves. */
 .card.writing {
-  height: min(420px, 55vh);
+  height: var(--summary-limit, min(420px, 55vh));
 }
 .head {
   display: flex;
@@ -167,8 +167,18 @@ b {
   color: var(--ink);
   font-weight: 600;
 }
+/* One grid cell sizes to the longer tab. Each tab keeps its own scroll position. */
+.panels {
+  display: grid;
+  flex: auto;
+  min-height: 0;
+}
+.scroll[inert] {
+  visibility: hidden;
+}
 .scroll {
-  flex: 1;
+  grid-area: 1 / 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;

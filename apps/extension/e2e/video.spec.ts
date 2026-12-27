@@ -26,6 +26,8 @@ test("a video is summarized by itself in a box that keeps its height, seeks and 
   await page.goto(VIDEO_A);
   await page.bringToFront();
   const call = await provider.next();
+  // Stacked rows retain the original viewport limit.
+  await page.addStyleTag({ content: "#columns { display: block }" });
   expect(call.body).toContain("Sentence 12 about cold rooms.");
   expect(call.body).toContain("[2] (0:40)");
   await expect(box(page).getByRole("status")).toHaveText("Reading captions");
@@ -55,6 +57,75 @@ test("a video is summarized by itself in a box that keeps its height, seeks and 
   await expect(box(page).getByText("Saved summary · main-model")).toBeVisible();
   await expect(box(page).getByText("Most cold comes from leaks.")).toBeVisible();
   expect(provider.calls).toHaveLength(1);
+});
+
+test("the YouTube box fits the player across streaming, tab changes and narrow windows", async ({
+  page,
+  provider,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(VIDEO_A);
+  await page.bringToFront();
+  await page.addStyleTag({
+    content: "#top { height: 78px } #movie_player, video { height: 536px }",
+  });
+  const call = await provider.next();
+  call.write(ANSWER[0]);
+  await expect(box(page).getByText("seal them first")).toBeVisible();
+  await expect.poll(() => height(page)).toBe(536);
+  call.write("More about leaks. ".repeat(200));
+  await expect(box(page).getByText("More about leaks.")).toBeVisible();
+  expect(await height(page)).toBe(536);
+  call.finish(`\n\n${ANSWER[1]}`);
+  const ask = box(page).getByRole("button", { name: "Ask more" });
+  await expect(ask).toBeInViewport();
+  const panel = box(page).getByRole("tabpanel");
+  await panel.evaluate((node) => node.scrollTo(0, 90));
+  await box(page).getByRole("tab", { name: "Chapters" }).click();
+  await expect(box(page).getByRole("button", { name: "2:00" })).toBeVisible();
+  expect(await height(page)).toBe(536);
+  await box(page).getByRole("tab", { name: "Summary" }).click();
+  expect(await panel.evaluate((node) => node.scrollTop)).toBe(90);
+  await page.addStyleTag({ content: "#movie_player, video { height: 362px }" });
+  await expect.poll(() => height(page)).toBe(362);
+  await page.setViewportSize({ width: 800, height: 720 });
+  await expect(page.locator("ytd-watch-metadata + [data-sidesloth-video]")).toBeVisible();
+  await expect.poll(() => height(page)).toBe(396);
+  await page.setViewportSize({ width: 1440, height: 400 });
+  await expect.poll(() => height(page)).toBe(306);
+  await expect(ask).toBeInViewport();
+});
+
+test("Bilibili fits below the uploader and excludes the comment bar", async ({
+  page,
+  panelTab,
+}) => {
+  await panelTab.evaluate(() =>
+    chrome.storage.local.set({
+      "video-summaries": [
+        { key: "bilibili:av123:1", model: "local", text: "Keep warm. ".repeat(400) },
+      ],
+    }),
+  );
+  await page.route("https://www.bilibili.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><style>
+      body { display:flex; margin:78px 0 } video { display:block; width:900px; height:579px }
+      .right-container-inner { width:350px } .up-panel-container { height:95px }
+    </style><div id="bilibili-player"><video></video><div style="height:50px">Comments</div></div>
+    <div class="right-container-inner"><div class="up-panel-container"></div></div>`,
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("https://www.bilibili.com/video/av123/");
+  await page.bringToFront();
+  await expect(box(page).getByText("Keep warm.")).toBeVisible();
+  await expect.poll(() => height(page)).toBe(484);
+  await page.addStyleTag({ content: ".up-panel-container { height: 135px }" });
+  await expect.poll(() => height(page)).toBe(444);
+  await page.addStyleTag({ content: "video { display:none }" });
+  await expect.poll(() => height(page)).toBe(420);
 });
 
 test("moving to another video drops the old answer and starts the new one", async ({
