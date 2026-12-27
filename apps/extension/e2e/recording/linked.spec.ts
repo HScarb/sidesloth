@@ -222,6 +222,90 @@ test("Agent records one approved action across panel close and approval pause", 
   ]);
 });
 
+test("Agent follows its link, upgrades on the destination and still asks before acting there", async ({
+  site,
+  panelTab: panel,
+  provider,
+  page,
+  context,
+}) => {
+  const other = await gallery();
+  try {
+    await context.route(`${other.origin}/**`, (route) => route.continue());
+    await page.goto(`${site.origin}/catalog`);
+    await page.evaluate((origin) => {
+      const link = document.createElement("a");
+      link.href = `${origin}/details`;
+      link.textContent = "Visit gallery";
+      document.body.append(link);
+    }, other.origin);
+    await page.bringToFront();
+    await expect(panel.locator("[data-access=granted]")).toBeVisible();
+    await panel.locator("[data-suggestion=agent]").click();
+    (await provider.next()).tool("request_recording", {});
+    await panel.locator("[data-allow=recording]").click();
+    await panel.locator("[data-reload]").uncheck();
+    await panel.locator("[data-record-start]").click();
+    const ready = await provider.next();
+    const live = panel.locator("[data-record-agent-live]");
+    await expect(live).toContainText(site.origin);
+    await page.evaluate(async () => (await fetch("/api/list?page=1")).json());
+    ready.tool("snapshot", {});
+    const seen = await provider.next();
+    expect(evidence(seen.body)).toEqual([expect.stringMatching(/^R1 /)]);
+    seen.tool("act", { steps: [{ do: "click", ref: refIn(seen.body, "Visit gallery") }] });
+    const arrived = await provider.next();
+    await expect(page).toHaveURL(`${other.origin}/details`);
+    await expect(live).toContainText(other.origin);
+    arrived.tool("request_recording", {});
+    const review = panel.locator("[data-allow=recording]");
+    await expect(panel.locator("fieldset").filter({ has: review })).toContainText(other.origin);
+    await review.click();
+    await expect(panel.locator("[data-reload]")).toHaveCount(0);
+    await panel.locator("[data-preset=custom]").click();
+    await panel.locator("[data-field=requestHeaders]").check();
+    await panel.locator("[data-apply-fields]").click();
+    await panel.locator("[data-record-start]").click();
+    const upgraded = await provider.next();
+    expect(evidence(upgraded.body)).toEqual([]);
+    await page.evaluate(() => {
+      const button = document.createElement("button");
+      button.textContent = "Filters";
+      button.onclick = () => {
+        const request = new XMLHttpRequest();
+        request.open("GET", "/api/list?page=2", false);
+        request.setRequestHeader("Accept", "application/json");
+        request.send();
+      };
+      document.body.append(button);
+    });
+    upgraded.tool("snapshot", {});
+    const details = await provider.next();
+    details.tool("act", { steps: [{ do: "click", ref: refIn(details.body, "Filters") }] });
+    await expect(panel.locator("[data-site]")).toHaveText(new URL(other.origin).host);
+    expect(other.hits).toEqual(["/details"]);
+    await panel.locator("[data-allow=site]").click();
+    const result = await provider.next();
+    const rows = evidence(result.body);
+    expect(rows).toEqual([expect.stringMatching(/^R2 /)]);
+    expect(rows[0]).not.toContain(other.origin);
+    expect(JSON.parse(rows[0]?.slice(3) ?? "")).toMatchObject({
+      site: expect.any(Number),
+      path: "/api/list",
+      query: { page: 2 },
+      requestHeaders: { accept: "application/json" },
+    });
+    result.finish("Done.");
+    await expect(panel.locator("[data-message=done]")).toHaveCount(1);
+    await openSaved(panel);
+    await expect(panel.locator("[data-request]")).toContainText([site.origin, other.origin]);
+    expect(site.hits).toEqual(["/catalog", "/api/list?page=1"]);
+    expect(other.hits).toEqual(["/details", "/api/list?page=2"]);
+  } finally {
+    await other.close();
+  }
+});
+
 test("a preconfigured recording waits for send and cannot restart after worker termination", async ({
   site,
   page,
