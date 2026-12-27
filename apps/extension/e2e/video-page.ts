@@ -17,7 +17,11 @@ export const html = `<!doctype html><title>Video</title>
 <ytd-watch-flexy><div id="columns">
   <div id="primary">
     <div id="movie_player" class="html5-video-player"><video></video></div>
-    <div id="below"><ytd-watch-metadata>About this video</ytd-watch-metadata><div id="related"></div></div>
+    <div id="below"><ytd-watch-metadata>
+      <div id="title"><h1>Cold rooms</h1></div>
+      <div id="channel-name"><a>Lin's workshop</a></div><button>Subscribed</button>
+      <div id="description-inline-expander">About this video: frame insulation.</div>
+    </ytd-watch-metadata><div id="comments">Unrelated comment</div><div id="related"></div></div>
   </div>
   <div id="secondary"><div id="list">Up next</div></div>
 </div></ytd-watch-flexy>

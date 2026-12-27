@@ -1011,12 +1011,14 @@
   "video_hidden": { "message": "Hidden. You can bring it back in settings." },
   "video_undo": { "message": "Undo" },
   "video_start": { "message": "Summarize" },
-  "video_manual_off": { "message": "Read the captions and summarize this video." },
+  "video_manual_off": {
+    "message": "Send captions and the video introduction, if available, to the model for a summary."
+  },
   "video_manual_private": {
-    "message": "This video is private. Its captions go to the model only after you click."
+    "message": "This video is private. Captions and the video introduction, if available, go to the model only after you click."
   },
   "video_manual_long": {
-    "message": "This video is over 2 hours long, so a summary takes several model requests."
+    "message": "This video is over 2 hours long. Sending captions and the available video introduction for a summary may take several model requests."
   },
   "video_chapters_later": { "message": "Chapters follow once the summary is written." },
   "video_chapters_none": {
@@ -1042,7 +1044,7 @@
   "video_updated": { "message": "The extension was updated. Reload the page to use it." },
   "options_video_title": { "message": "Video summaries" },
   "options_video_hint": {
-    "message": "Shows a summary box on YouTube and Bilibili video pages. Captions go to the model provider you selected, at your key's cost."
+    "message": "Shows a summary box on YouTube and Bilibili video pages. Summaries send captions and the available video introduction (including creator information) to your selected model provider, at your key's cost."
   },
   "options_video_auto": { "message": "Summarize when a video opens" },
   "options_video_youtube": { "message": "Show on YouTube" },

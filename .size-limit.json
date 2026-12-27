@@ -8,5 +8,6 @@
   { "name": "actor", "path": "actor.js", "gzip": true, "limit": "20 kB" },
   { "name": "reader", "path": "reader.js", "gzip": true, "limit": "16 kB" },
   { "name": "video box", "path": "video-box.js", "gzip": true, "limit": "15 kB" },
+  { "name": "video introduction", "path": "video-intro.js", "gzip": true, "limit": "5 kB" },
   { "name": "captions", "path": "captions.js", "gzip": true, "limit": "5 kB" }
 ]

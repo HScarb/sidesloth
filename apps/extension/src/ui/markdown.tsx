@@ -141,7 +141,7 @@ const BlockView: Component<{ block: Block; ctx: Ctx }> = (props) => (
   <Switch>
     <Match when={props.block.type === "paragraph" && props.block}>
       {(b) => (
-        <p class="my-2">
+        <p class="md-paragraph my-2">
           <Inlines nodes={b().inline} ctx={props.ctx} />
         </p>
       )}

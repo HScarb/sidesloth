@@ -915,6 +915,37 @@ test("a long tool result paints in slices, exposes every character and cancels w
   }
 });
 
+test("only a fixed summary marks the opening paragraph for a following list", async () => {
+  const user: ChatMessage = {
+    id: "request",
+    role: "user",
+    parts: [{ type: "text", text: "Summarize" }],
+    metadata: { mode: "qa", kind: "summary", windowId: 1, createdAt: 0 },
+  };
+  const reply = (text: string, mode: Mode = "qa") =>
+    answer({ status: "done" }, mode, [{ type: "text", text }]);
+  const text = "Overview\n\n- Point";
+  const { el, set } = panel({ messages: [reply(text)] });
+  await vi.waitFor(() => expect(el.querySelector("ul li")?.textContent).toBe("Point"));
+  expect(el.querySelector(".summary-body")).toBeNull();
+  set((draft) => {
+    draft.messages = [user, reply(text)];
+  });
+  flush();
+  expect(el.querySelector(".summary-body > .md-paragraph:first-child + ul")).not.toBeNull();
+  set((draft) => {
+    draft.messages = [user, reply("# Heading\n\n1. Point")];
+  });
+  flush();
+  expect(el.querySelector(".summary-body > p + ol")).not.toBeNull();
+  expect(el.querySelector(".summary-body > .md-paragraph")).toBeNull();
+  set((draft) => {
+    draft.messages = [user, reply(text, "agent")];
+  });
+  flush();
+  expect(el.querySelector(".summary-body")).toBeNull();
+});
+
 test("the last Markdown stays mounted when work collapses; copy excludes intermediate text", () => {
   const parts: ChatMessage["parts"] = [
     { type: "text", text: "plan" },

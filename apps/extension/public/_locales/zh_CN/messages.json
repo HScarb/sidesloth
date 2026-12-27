@@ -911,9 +911,11 @@
   "video_hidden": { "message": "已隐藏，可以在设置页恢复。" },
   "video_undo": { "message": "撤销" },
   "video_start": { "message": "总结" },
-  "video_manual_off": { "message": "读取字幕，总结这个视频。" },
-  "video_manual_private": { "message": "这是私享视频，点了才会把字幕发给模型。" },
-  "video_manual_long": { "message": "视频超过 2 小时，总结会多次请求模型。" },
+  "video_manual_off": { "message": "将字幕和可用的视频介绍发给模型进行总结。" },
+  "video_manual_private": { "message": "这是私享视频，点击后才会把字幕和可用的视频介绍发给模型。" },
+  "video_manual_long": {
+    "message": "视频超过 2 小时，总结可能多次请求模型，并发送字幕和可用的视频介绍。"
+  },
   "video_chapters_later": { "message": "整体总结写完后开始写章节。" },
   "video_chapters_none": { "message": "这次没有生成章节，可以重新生成。" },
   "video_seek": { "message": "跳到 $TIME$", "placeholders": { "time": { "content": "$1" } } },
@@ -936,7 +938,7 @@
   "video_updated": { "message": "扩展已更新，刷新页面后可用。" },
   "options_video_title": { "message": "视频总结" },
   "options_video_hint": {
-    "message": "在 YouTube 和 B 站的视频页显示总结框。字幕会发给你选中的模型服务商，费用由你的 Key 承担。"
+    "message": "在 YouTube 和 B 站的视频页显示总结框。总结时会把字幕和可用的视频介绍（含作者信息）发给你选中的模型服务商，费用由你的 Key 承担。"
   },
   "options_video_auto": { "message": "打开视频时自动总结" },
   "options_video_youtube": { "message": "在 YouTube 显示" },

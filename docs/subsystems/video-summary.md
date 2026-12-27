@@ -1,7 +1,7 @@
 # 视频总结框
 
 打开 YouTube 播放页或 B 站视频页时，右栏自动出现总结框：一块总结整个视频，一块按时间列出章节，点时间就跳转。
-内容只来自字幕。侧边栏的总结、问答和 Agent 读到同样的页面时也先用字幕。原因与取舍见
+内容以字幕为依据，固定总结还可参考当前视频介绍区的文字。侧边栏的总结、问答和 Agent 读到同样的页面时也先用字幕。原因与取舍见
 [计划](../plans/2026-12-22-video-captions.md)。
 
 ## 事实来源
@@ -29,6 +29,9 @@
 - **字幕**：[readCaptions](../../packages/adapters/src/read.ts) 打包成 `captions.js`，由后台注入页面主世界，读完即结束，最多 14 秒。
   - [YouTube](../../packages/adapters/src/youtube.ts)：依次用播放器内存里的凭证、播放器自己的字幕请求、开关一次字幕（之后恢复开关和偏好）。放广告时立即返回 `ad`，框等广告结束再试。
   - [B 站](../../packages/adapters/src/bilibili.ts)：重发播放器已签名的 `x/player/wbi/v2` 请求，找不到就失败，不发未签名的。
+- **介绍区**：仅在字幕成功且确定要生成固定总结后，[readVideoIntro](../../apps/extension/src/platform/video-intro.ts) 向同一文档按需注入 `video-intro.js`。
+  [videoIntro](../../packages/adapters/src/intro.ts) 核对网址、播放器、标题与分 P，用限定区域的文本，不展开简介，不读取评论、推荐或操作状态；归属不明就只用字幕。换片或失去文档访问时终止。
+  背景不单独写入缓存或会话，不随交接、问答或 Agent 工具发送。
 - **带入追问**：「继续提问」选择总结标签的内容，不含章节；「问这章」选择该章标题、正文和开始秒数。点时间仍只跳转。框与后台用同一个 [splitChapters](../../packages/core/src/video.ts) 按展示顺序编号（从 0 开始），遇到下一个标题即结束，即使该标题没有时间。只有带时间的章可单独提问。
   `panel` 请求到达后，后台在任何等待前打开侧栏，按发送者绑定来源并投递引用。侧栏收件时检查 60 秒时限；[resolveVideoHandoff](../../apps/extension/src/video/handoff.ts) 在收件和发送时核对窗口、标签页、顶层文档、当前注入权限、视频和分 P，只从同版本缓存取内容。带入不重新生成，也不自动发送。
 - **侧边栏**：[read](../../apps/extension/src/platform/page-access.ts) 遇到视频页先读字幕，没有字幕或读取失败退回网页正文；放广告时返回 `ad`。
@@ -47,8 +50,8 @@
 - 会请求模型、改设置的按钮只接受 `event.isTrusted` 的点击；框内按键不传给网页。
 - 自动模式下，关掉了自动总结、私享视频、超过 2 小时的视频都要点击才请求模型。
 - 凭证和签名地址只发回原网站，不存、不记日志、不进夹具。字幕当作不可信数据过 [schema](../../packages/adapters/src/schema.ts)，放在 `<page>` 围栏里。
-- B 站切换视频后页面标题更新较晚，所以不把标题交给模型。
-- `video-box.js` 上限 15 kB gz，`captions.js` 上限 5 kB gz。
+- B 站切换视频后页面标题更新较晚。视频框不直接使用标签页标题，介绍区标题需与当前视频数据吻合；侧栏读页仍保留原有的标签页标题回退。
+- `video-box.js` 上限 15 kB gz，`captions.js` 和 `video-intro.js` 各自上限 5 kB gz。
 
 ## 失败与兼容
 

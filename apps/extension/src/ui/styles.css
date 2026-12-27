@@ -41,6 +41,9 @@
 }
 
 @layer components {
+  .summary-body > .md-paragraph:first-child + :is(ul, ol) {
+    @apply border-t border-divider pt-2;
+  }
   .work-row {
     @apply flex w-full min-w-0 items-center gap-1.5 py-1 text-start text-[0.8125rem] text-muted hover:text-ink;
   }
