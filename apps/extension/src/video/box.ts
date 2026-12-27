@@ -8,12 +8,12 @@ import { icon, mark } from "./icons";
 import { createTextView, el, plainText } from "./render";
 
 export type BoxAction =
-  "start" | "again" | "stop" | "auto" | "hide" | "undo" | "retry" | "settings" | "ask";
+  "start" | "again" | "stop" | "auto" | "hide" | "undo" | "retry" | "settings";
 export type BoxState =
   | { at: "busy"; label: string }
   | { at: "writing" }
   /** Finished or stopped; label says by which model, or that it was stopped. */
-  | { at: "done"; label: string }
+  | { at: "done"; label: string; revision?: string | undefined }
   | {
       at: "note";
       text: string;
@@ -24,7 +24,11 @@ export type BoxState =
     };
 
 export type Box = ReturnType<typeof createBox>;
-type Handlers = { act(name: BoxAction): void; seek(seconds: number): void };
+type Handlers = {
+  act(name: BoxAction): void;
+  ask(revision?: string, chapterIndex?: number): void;
+  seek(seconds: number): void;
+};
 
 function iconButton(name: Parameters<typeof icon>[0], label: string) {
   return el(
@@ -158,7 +162,15 @@ export function createBox(site: VideoSite, handlers: Handlers) {
     frame = 0;
     const { summary, chapters } = splitVideo(text);
     showSummary(summary);
-    showChapters(chapters);
+    const { state } = view;
+    showChapters(
+      chapters,
+      state.at === "done" && state.revision
+        ? (index) => {
+            if (view.state === state) handlers.ask(state.revision, index);
+          }
+        : undefined,
+    );
     if (chapters) ui.empty.remove();
     else {
       ui.empty.textContent = msg(
@@ -197,7 +209,9 @@ export function createBox(site: VideoSite, handlers: Handlers) {
   act(ui.again, "again");
   act(ui.auto, "auto");
   act(ui.hide, "hide");
-  act(ui.ask, "ask");
+  onClick(ui.ask, () => {
+    if (view.state.at === "done") handlers.ask(view.state.revision);
+  });
   onClick(ui.noteAction, () => {
     if (view.state.at === "note" && view.state.action) handlers.act(view.state.action.name);
   });

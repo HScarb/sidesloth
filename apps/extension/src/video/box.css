@@ -223,6 +223,9 @@ b {
   padding: 5px 6px;
   border-radius: 8px;
 }
+.item.chap {
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+}
 .item.chap:not(:first-child) {
   margin-top: 8px;
 }
@@ -279,6 +282,13 @@ b {
 }
 .btn:hover {
   background: var(--hover);
+}
+.chap .btn {
+  align-self: start;
+  max-width: 94px;
+  padding: 3px 6px;
+  font-size: 12px;
+  white-space: normal;
 }
 .btn.main {
   background: var(--action);

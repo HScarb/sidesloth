@@ -921,6 +921,7 @@
   },
   "video_seek": { "message": "Jump to $TIME$", "placeholders": { "time": { "content": "$1" } } },
   "video_ask": { "message": "Ask more" },
+  "video_ask_chapter": { "message": "Ask about this chapter" },
   "read_ad": { "message": "An ad is playing. The captions can be read when it ends." },
   "video_copy": { "message": "Copy" },
   "video_saved": {

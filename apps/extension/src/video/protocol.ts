@@ -17,8 +17,11 @@ export type VideoRequest =
   /** The box's words: a page cannot read the package's other languages. */
   | { type: "messages" }
   | { type: "options" }
-  /** Opens the side panel with this page attached. */
-  | { type: "panel" };
+  /** The box may identify a finished result, never supply the text or time. */
+  | {
+      type: "panel";
+      handoff?: { key: string; revision: string; chapterIndex?: number | undefined } | undefined;
+    };
 
 /** Why an opened page waits for a click. */
 export type ManualReason = "off" | "private" | "long";
@@ -45,6 +48,6 @@ export type VideoEvent =
   | { type: "progress"; done: number; total: number }
   /** An increment of the answer; times are already links like [2:15](time:135). */
   | { type: "text"; text: string }
-  | { type: "done"; model: string; cached: boolean }
+  | { type: "done"; model: string; cached: boolean; revision?: string | undefined }
   /** detail: the exact error, shown under the message. */
   | { type: "failed"; reason: VideoFailure; detail?: string };

@@ -137,6 +137,7 @@ function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
         run++;
         return box.set({
           at: "done",
+          revision: event.revision,
           label: event.cached ? msg("video_saved", event.model) : event.model,
         });
       case "manual":
@@ -206,9 +207,13 @@ function createRun(video: VideoRef, box: Box, signal: AbortSignal) {
       ask({ type: "show", value: true }, () => undefined, saved);
     },
     settings: () => tell({ type: "options" }),
-    ask: () => tell({ type: "panel" }),
   };
-  return { start, stop, act: (name: BoxAction) => actions[name]() };
+  const panel = (revision?: string, chapterIndex?: number) => {
+    if (signal.aborted) return;
+    const handoff = revision ? { key: videoKey(video), revision, chapterIndex } : undefined;
+    tell({ type: "panel", handoff });
+  };
+  return { start, stop, panel, act: (name: BoxAction) => actions[name]() };
 }
 
 const whenVisible = (signal: AbortSignal) =>
@@ -258,6 +263,7 @@ async function show(video: VideoRef, signal: AbortSignal) {
   if (signal.aborted) return;
   const box: Box = createBox(video.site, {
     act: (name) => run.act(name),
+    ask: (revision, index) => run.panel(revision, index),
     seek(seconds) {
       const player = mainVideo();
       if (player) player.currentTime = seconds;
