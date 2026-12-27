@@ -50,6 +50,17 @@ superseded-by: none
 - 用 MDN Fetch、Array、HTML Elements 及自写动态夹具验证首屏不发远端段落，原文、表格、代码、链接、引用和控件保持可用；撤销不覆盖站点自身更新。干净 Chrome / Edge 配置人工核对原生菜单；真实服务商需另行授权。
 - 跑 `pnpm check`、`pnpm test`、`pnpm build`、`pnpm size`、`pnpm test:e2e`、`pnpm bench`、`pnpm bench:memory`，记录未测项。未使用时零新增页面注入、轮询、模型调用。目标：独立脚本 ≤15 kB gzip、后台 ≤360 kB gzip、注入 P95 <50 ms、网页长任务 0；20 次开关后无观察器、端口、宿主或请求累积。对照默认和高并发，不上调既有门槛。
 
+## 5. 验收记录（2026-12-27）
+
+分支 `extension/page-translation`，基线 `83ab928`，实测 `f2de42a`，tree `1c90035fd36b0b8672270df7a38a56a27a533918`。该轮前后工作区干净；日志在本机 `bench/results/translation/f2de42a/`（不进 Git）。见[网页翻译运行路径](../subsystems/page-translation.md)。
+
+- 红测试：原菜单不调用服务商；不限流时 10 项一齐启动而非 7 项。浏览器用例另抓到 HTTP 页不能用 `randomUUID`、长容器末段提前外发、裁剪文字混入及 `#inbox/thread2` 路由未停止；单测抓到重新校验失败仍重复申请名额。均已修复。
+- `pnpm check` 通过（116 个 warning，32 条 info），`pnpm test` 785 项通过，`pnpm build` 检查权限并扫描 45 个文件，`pnpm size` 通过。相对同机基线，后台 354.83 → 357.14 kB gzip，侧栏 110.26 → 110.49，读页 14.22 → 14.31，操作 10.89 → 11.20，按需翻译脚本新增 5.14。无新权限或依赖。
+- `pnpm test:e2e` 112 项通过。`SIDESLOTH_E2E_EDGE=1 pnpm exec playwright test apps/extension/e2e/{translation,settings}.spec.ts -g 'translation|translator|article|hash route|right-click|revoked access|pinned|paragraph|hidden inline' --workers=1` 在 Edge 临时配置通过 12 项，含 320 px 深色最大字号、目标语言和手填 17 批。两台本机模拟服务分别收到翻译和总结，旧接收方地址改变后没有改投。跨窗口共用名额，测试中从 1 改为 7 放行等待批次；收缩由队列单测覆盖。
+- `pnpm bench` 通过：生产冷启动 P95 57.2 ms，输入到绘制 P95 32 ms，翻译脚本注册 P95 4.3 ms，网页长任务与意外外发均为 0。故障构建捕获预设的输入、侧栏长任务、读页三项故障；故障构建还测到 1 个操作页长任务，生产构建未出现。`pnpm bench:memory` 三轮整浏览器峰值增量 211.3 / 216.1 / 210.0 MB，这是常规侧栏场景，不能当成翻译占用。
+- `node bench/perf/translation.ts`：本地假服务商延迟 60 ms；192 段同时可见，分别以并发上限 2 / 32 开关 20 次。首次全部显示 1409.2 / 519.4 ms，缓存重开 P95 49.6 / 46.3 ms，恢复 P95 12.6 / 6.8 ms。两组首次均为 32 个请求，此后重发 0，关闭后观察器、端口、宿主、在途请求均为 0，长任务 0。服务端实测峰值分别为 2 / 6，设置的是上限，不保证 HTTP 连接数。
+- 未验收：自动化向扩展派发菜单事件与撤权事件，不能代替正式 Chrome / Edge 人工点击系统菜单和撤权；未使用真实 Key 或向真实服务商发送网站内容，未测翻译质量及真实账单。未在录制功能后来推进的 `origin/main` 上做合并验收。
+
 ## 变更记录
 
 | 日期 | 决定 | 同意人 |
