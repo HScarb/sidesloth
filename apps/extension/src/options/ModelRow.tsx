@@ -1,15 +1,10 @@
-import {
-  contextWindowOf,
-  type Model,
-  type Provider,
-  reasoningSupport,
-  toolSupport,
-} from "@sidesloth/llm";
+import { displayName, type Model, type Provider } from "@sidesloth/llm/settings";
 import { type Component, Match, Show, Switch, useContext } from "solid-js";
 import { Icon } from "../ui/Icon";
 import { msg } from "../ui/i18n";
+import { ModelFacts } from "../ui/ModelFacts";
 import { OptionsContext } from "./controller";
-import { formatMs, formatTokens, protocolName } from "./format";
+import { formatMs, protocolName } from "./format";
 
 export const ModelRow: Component<{ provider: Provider; model: Model; fresh: boolean }> = (
   props,
@@ -18,9 +13,8 @@ export const ModelRow: Component<{ provider: Provider; model: Model; fresh: bool
   const pid = () => props.provider.id;
   const result = () => options.state.status[pid()]?.models[props.model.id];
   const running = () => !!options.state.running[pid()]?.[`m:${props.model.id}`];
-  const tools = () => toolSupport(props.model, result());
   const gone = () => props.model.source === "list" && !props.model.listed;
-  const name = () => props.model.prefs.displayName.trim();
+  const name = () => displayName(props.model);
   const protocol = () => {
     const chosen = props.model.prefs.protocol;
     return chosen === "auto" ? null : chosen;
@@ -43,10 +37,16 @@ export const ModelRow: Component<{ provider: Provider; model: Model; fresh: bool
         }}
       />
       <div class="mid">
-        <span class="id mono" title={props.model.id}>
-          {props.model.id}
+        <span class="id option-name" title={name()}>
+          {name()}
         </span>
+        <Show when={name() !== props.model.id}>
+          <span class="option-id" title={props.model.id}>
+            {props.model.id}
+          </span>
+        </Show>
         <div class="tags">
+          <ModelFacts model={props.model} provider={props.provider} status={result()} />
           <Show when={props.fresh}>
             <span class="tag new">{msg("options_tag_new")}</span>
           </Show>
@@ -55,27 +55,6 @@ export const ModelRow: Component<{ provider: Provider; model: Model; fresh: bool
           </Show>
           <Show when={props.model.source === "manual"}>
             <span class="tag">{msg("options_tag_manual")}</span>
-          </Show>
-          <Show when={name()}>
-            <span class="tag set" title={msg("options_display_name")}>
-              {name()}
-            </span>
-          </Show>
-          <Show when={contextWindowOf(props.model)}>
-            <span class="tag" title={msg("options_context_window")}>
-              {formatTokens(contextWindowOf(props.model))}
-            </span>
-          </Show>
-          <Show when={tools() !== undefined}>
-            <span
-              class={["tag", { no: tools() === false }]}
-              title={msg(tools() ? "options_tools_yes" : "options_tools_no")}
-            >
-              {msg("options_tag_tools")}
-            </span>
-          </Show>
-          <Show when={reasoningSupport(props.model)}>
-            <span class="tag">{msg("options_tag_reasoning")}</span>
           </Show>
           <Show when={protocol()}>
             {(p) => <span class="tag set">{msg(protocolName[p()])}</span>}
@@ -98,13 +77,13 @@ export const ModelRow: Component<{ provider: Provider; model: Model; fresh: bool
         <Match when={result()?.ok}>
           <div class="mres ok">
             <span class="dot ok" />
-            <span>{formatMs(result()?.ms)}</span>
+            <span title={msg("model_passed")}>{formatMs(result()?.ms) || msg("model_passed")}</span>
           </div>
         </Match>
         <Match when={result()}>
           <div class="mres bad">
             <span class="dot bad" />
-            <span title={result()?.error}>{result()?.error}</span>
+            <span title={result()?.error}>{result()?.error || msg("menu_test_failed")}</span>
           </div>
         </Match>
       </Switch>

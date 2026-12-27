@@ -392,15 +392,92 @@ const two = () => {
   });
 };
 
-test("the model menu groups enabled models by provider and marks Q&A-only and failed ones", () => {
+test("the picker groups by maker, orders versions naturally and filters by channel and original ID", () => {
+  const duplicate = (id: string) =>
+    testModel(id, {
+      prefs: { ...testModel().prefs, displayName: "Daily" },
+    });
+  const read = modelsRead([
+    testProvider({ models: [duplicate("openai/gpt-5.9"), testModel("claude-opus-4")] }),
+    testProvider({
+      id: "second",
+      name: "Gateway",
+      models: [duplicate("openai/gpt-5.10"), testModel("plain")],
+    }),
+  ]);
+  const { el, click } = panel({}, read);
+  click("[data-model-menu]");
+  const ids = () =>
+    [...el.querySelectorAll("[data-model]")].map((row) => row.getAttribute("data-model"));
+  expect(ids()).toEqual(["claude-opus-4", "openai/gpt-5.10", "openai/gpt-5.9", "plain"]);
+  const row = el.querySelector('[data-model="openai/gpt-5.10"]');
+  expect(row?.textContent).toContain("Daily");
+  expect(row?.textContent).toContain("Gateway / openai/gpt-5.10");
+  const search = el.querySelector<HTMLInputElement>("[data-model-list] input");
+  if (!search) throw Error("missing search");
+  for (const [query, expected] of [
+    ["anthropic", ["claude-opus-4"]],
+    ["DAILY", ["openai/gpt-5.10", "openai/gpt-5.9"]],
+    ["gateway 5.10", ["openai/gpt-5.10"]],
+  ] as const) {
+    search.value = query;
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    expect(ids()).toEqual(expected);
+  }
+});
+
+test("a thousand models stay windowed and keyboard focus follows the selection across windows", () => {
+  const models = Array.from({ length: 1000 }, (_, i) => testModel(`entry-${i}`));
+  const { el, click } = panel(
+    {},
+    modelsRead([testProvider({ models })], {
+      selected: { provider: PROVIDER_ID, model: "entry-890" },
+      effort: {},
+    }),
+  );
+  expect(el.querySelector("[role=option]")).toBeNull();
+  click("[data-model-menu]");
+  expect(el.querySelectorAll("[role=option]").length).toBeLessThan(25);
+  expect(document.activeElement?.getAttribute("data-model")).toBe("entry-890");
+  for (const [key, model] of [
+    ["End", "entry-999"],
+    ["Home", "entry-0"],
+    ["ArrowDown", "entry-1"],
+  ] as const) {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    flush();
+    expect(document.activeElement?.getAttribute("data-model")).toBe(model);
+    expect(el.querySelectorAll("[role=option]").length).toBeLessThan(25);
+  }
+});
+
+test("the picker only offers the model's actual reasoning levels plus the provider default", () => {
+  const ref = { provider: PROVIDER_ID, model: "test" };
+  const read = (efforts: ("none" | "xhigh" | "max")[]) =>
+    modelsRead([testProvider({ models: [testModel("test", { info: { efforts } })] })], {
+      selected: ref,
+      effort: { [`${PROVIDER_ID}/test`]: "high" },
+    });
+  const { el, click, chat, updateModels } = panel({}, read(["none", "xhigh", "max"]));
+  click("[data-model-menu]");
+  expect(
+    [...el.querySelectorAll("[data-effort]")].map((button) => button.getAttribute("data-effort")),
+  ).toEqual(["default", "none", "xhigh", "max"]);
+  expect(el.querySelector('[data-effort="default"]')?.getAttribute("aria-checked")).toBe("true");
+  click('[data-effort="xhigh"]');
+  expect(chat.setEffort).toHaveBeenCalledWith(ref, "xhigh");
+  updateModels(read([]));
+  expect(el.querySelector("[data-effort]")).toBeNull();
+});
+
+test("the model menu marks Q&A-only and failed models and picks the correct channel", () => {
   const { el, click, chat } = panel({}, two());
   click("[data-model-menu]");
-  const groups = el.querySelectorAll("[data-model-list] fieldset");
-  expect([...groups].map((g) => g.getAttribute("aria-label"))).toEqual(["Test", "Gateway"]);
   const fast = el.querySelector('[data-model="vendor/fast"]');
   expect(fast?.textContent).toContain("menu_qa_only");
   expect(el.querySelector('[data-model="plain"]')?.textContent).toContain("menu_test_failed");
-  expect(el.querySelector('[data-model="test"]')?.getAttribute("aria-checked")).toBe("true");
+  expect(el.querySelector('[data-model="test"]')?.getAttribute("aria-selected")).toBe("true");
   click('[data-model="vendor/fast"]');
   expect(chat.selectModel).toHaveBeenCalledWith({
     provider: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",

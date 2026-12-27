@@ -1,11 +1,9 @@
-/* The options page, after docs/design/prototypes/2026-12-21-model-providers.html.
-   Colors come from src/ui/palette.css; --opt-ok (a passed test) is the one addition. */
+/* The options page, after docs/design/prototypes/2026-12-21-model-providers.html. */
 :root {
-  --opt-ok: #2e6b3d;
+  --opt-ok: var(--color-success);
   --opt-shadow: rgb(0 0 0 / 12%);
 }
 :root[data-theme="dark"] {
-  --opt-ok: #93cf9f;
   --opt-shadow: rgb(0 0 0 / 40%);
 }
 
@@ -14,13 +12,6 @@ body,
 #root {
   height: 100%;
   margin: 0;
-}
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
 }
 .mono {
   font-family: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
@@ -119,8 +110,8 @@ textarea {
   font-weight: 600;
   margin-bottom: 4px;
 }
-.defaults select {
-  width: min(420px, 100%);
+.defaults .field-popup {
+  width: min(28rem, 100%);
 }
 .defaults .say {
   font-size: 0.78125rem;
@@ -301,8 +292,16 @@ textarea {
   font-weight: 600;
   margin-bottom: 4px;
 }
-.pref select {
-  width: min(280px, 100%);
+.pref .field-popup {
+  width: min(18rem, 100%);
+}
+.pref,
+.sec,
+.seg {
+  min-width: 0;
+}
+.pref {
+  grid-template-columns: minmax(0, 1fr);
 }
 .data-hint {
   margin: 0 0 12px;
@@ -312,12 +311,6 @@ textarea {
   display: flex;
   gap: 8px;
   align-items: stretch;
-}
-.probe-row {
-  margin-top: 8px;
-}
-.probe-row input {
-  max-width: 360px;
 }
 .inp {
   min-width: 0;
@@ -359,32 +352,14 @@ textarea.inp {
   padding: 6px 12px;
   font-size: 0.8125rem;
   line-height: 1.4;
-  border: 1px solid transparent;
   white-space: nowrap;
-  background: transparent;
+}
+.btn:not(.btn-secondary) {
+  border: 1px solid transparent;
 }
 .btn.btn-sm {
-  padding: 3px 9px;
+  padding: 4px 9px;
   font-size: 0.78125rem;
-}
-.btn.btn-primary {
-  background: var(--color-action);
-  color: var(--color-on-action);
-  border-color: var(--color-action);
-}
-.btn.btn-primary:hover:enabled {
-  background: var(--color-action-hover);
-}
-.btn.btn-secondary {
-  color: var(--color-link);
-  border-color: var(--color-action-border);
-}
-.btn.btn-ghost {
-  color: var(--color-link);
-}
-.btn.btn-secondary:hover:enabled,
-.btn.btn-ghost:hover:enabled {
-  background: var(--color-hover);
 }
 .btn.btn-danger {
   background: var(--color-error);
@@ -740,27 +715,54 @@ textarea.inp {
   flex: 1;
 }
 .models {
+  container-type: inline-size;
   border: 1px solid var(--color-divider);
   border-radius: 10px;
 }
-.mscroll {
-  overflow-y: auto;
+.models .model-window {
+  --model-slot: 5rem;
+  max-height: 35rem;
   border-radius: 10px;
 }
-/* Fixed height: the list only renders the rows in view (ModelsSection ROW_HEIGHT). */
+.models .maker-label {
+  background: var(--color-raised);
+}
 .mrow {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) minmax(0, 190px) auto;
-  gap: 0 12px;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 20%) auto;
+  gap: 0 10px;
   align-items: center;
-  height: 56px;
+  height: var(--model-slot);
   padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--color-divider);
   font-size: 0.8125rem;
-  overflow: hidden;
 }
-.mrow:hover {
-  background: color-mix(in srgb, var(--color-raised) 60%, transparent);
+.mrow:is(:hover, :focus-within) {
+  background: var(--color-raised);
+}
+@container (width < 28rem) {
+  .models .model-window {
+    --model-slot: 7.25rem;
+  }
+  .mrow {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    grid-template-rows: 1fr auto;
+    padding: 4px 8px 6px;
+    column-gap: 8px;
+  }
+  .mrow .mid {
+    grid-column: 2 / -1;
+  }
+  .mrow .mres {
+    grid-column: 2;
+  }
+  .addmodel {
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+  .addmodel .inp {
+    flex-basis: 100%;
+  }
 }
 .mrow input[type="checkbox"] {
   width: 16px;
@@ -771,18 +773,13 @@ textarea.inp {
 .mid {
   min-width: 0;
 }
-.mid .id {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: block;
-}
 .mid .tags {
   display: flex;
+  align-items: center;
   gap: 4px;
-  margin-top: 2px;
-  overflow: hidden;
+  margin-top: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .tag {
   display: inline-flex;
@@ -1231,9 +1228,18 @@ details.adv[open] > summary .chev {
   .keyform {
     grid-template-columns: 1fr;
   }
-  /* Rows keep their fixed height: the result column only narrows. */
-  .mrow {
-    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 40%) auto;
+  .field-row,
+  .savebar {
+    flex-wrap: wrap;
+  }
+  .field-row .inp.grow {
+    flex-basis: 12rem;
+  }
+  .seg {
+    max-width: 100%;
+  }
+  .seg button {
+    padding-inline: 7px;
   }
   .mtools .search {
     max-width: none;

@@ -35,6 +35,8 @@ const paths = {
   right: "m9 6 6 6-6 6",
   models: "M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3ZM9 9h6v6H9z",
   probe: "M3 12h3l2.5-6 4 12 2.5-6H21",
+  tools: "M14 4a6 6 0 0 0-4 8l-7 7 2 2 7-7a6 6 0 0 0 8-7l-4 4-3-3 4-4Z",
+  image: "M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M16 8h.01",
 };
 
 export const Icon: Component<{ name: keyof typeof paths; size?: number }> = (props) => (

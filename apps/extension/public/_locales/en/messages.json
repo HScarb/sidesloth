@@ -494,6 +494,9 @@
   "skip_tab": { "message": "Skip this page" },
   "menu_choose": { "message": "Choose a model" },
   "menu_label": { "message": "Model" },
+  "model_other": { "message": "Other models" },
+  "model_search": { "message": "Search by model, ID, maker or provider" },
+  "model_passed": { "message": "Test passed" },
   "menu_trigger": { "message": "Model: $NAME$", "placeholders": { "name": { "content": "$1" } } },
   "menu_trigger_effort": {
     "message": "Model: $NAME$, reasoning effort $EFFORT$",
@@ -507,9 +510,13 @@
   "menu_effort": { "message": "Reasoning effort" },
   "effort_default": { "message": "Default" },
   "effort_default_hint": { "message": "Not sent; the provider decides" },
+  "effort_none": { "message": "Off" },
+  "effort_minimal": { "message": "Minimal" },
   "effort_low": { "message": "Low" },
   "effort_medium": { "message": "Medium" },
   "effort_high": { "message": "High" },
+  "effort_xhigh": { "message": "Extra high" },
+  "effort_max": { "message": "Max" },
   "no_model": { "message": "No model is available yet." },
   "no_model_open": { "message": "Open settings to add a provider" },
   "no_tools_named": {
@@ -782,7 +789,7 @@
   "options_copied": { "message": "Model ID copied" },
   "options_display_name": { "message": "Display name" },
   "options_display_name_hint": {
-    "message": "Shown in the side panel's model menu. Empty uses the model ID."
+    "message": "Shown in the side panel's model menu. Leave blank to use the detected name."
   },
   "options_protocol": { "message": "Protocol" },
   "options_protocol_auto": { "message": "Follow provider" },
@@ -799,18 +806,22 @@
   "options_tri_yes": { "message": "Supported" },
   "options_tri_no": { "message": "Not supported" },
   "options_unknown": { "message": "Unknown" },
-  "options_tools_auto": {
-    "message": "Auto follows the tool-call check of the last test: “$VALUE$”.",
+  "options_from_test": {
+    "message": "Test: $VALUE$",
     "placeholders": { "value": { "content": "$1" } }
   },
-  "options_reasoning_auto": {
-    "message": "Auto follows the provider's model list: “$VALUE$”.",
+  "options_from_list": {
+    "message": "Provider: $VALUE$",
+    "placeholders": { "value": { "content": "$1" } }
+  },
+  "options_from_catalog": {
+    "message": "Built-in catalog: $VALUE$",
     "placeholders": { "value": { "content": "$1" } }
   },
   "options_length": { "message": "Length" },
   "options_context_window": { "message": "Context window" },
   "options_context_hint": {
-    "message": "Long pages are split to fit it. Empty uses the value from the list."
+    "message": "Long pages are split to fit it. Leave blank to use the detected value."
   },
   "options_max_output": { "message": "Maximum output" },
   "options_max_output_placeholder": { "message": "Left to the provider" },
@@ -821,14 +832,14 @@
   "options_send": { "message": "Send" },
   "options_not_sent": { "message": "Not sent" },
   "options_effort": { "message": "Reasoning effort" },
-  "options_effort_default": { "message": "Default" },
-  "options_effort_low": { "message": "Low" },
-  "options_effort_medium": { "message": "Medium" },
-  "options_effort_high": { "message": "High" },
+  "options_effort_unknown": {
+    "message": "Levels unknown. You can try an effort manually or leave the default unset."
+  },
+  "options_effort_levelless": { "message": "This model has no selectable reasoning levels." },
   "options_effort_hint": {
     "message": "Applies at once; it is the same setting as in the side panel's model menu. Default sends nothing and leaves it to the provider."
   },
-  "options_effort_off": { "message": "Reasoning is set to not supported above." },
+  "options_effort_off": { "message": "Reasoning is disabled or not supported." },
   "options_extra_body": { "message": "Extra request body" },
   "options_extra_hint": {
     "message": "Merged into every request for this model. Where it conflicts with the settings above, it wins."
