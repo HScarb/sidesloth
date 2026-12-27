@@ -20,6 +20,7 @@
 | [加号菜单：网页、截图与文件](2026-12-22-composer-attachments.md) | in-progress | 2026-12-22 |
 | [Agent 操作网页（M2）](2026-12-22-page-actions.md) | in-progress | 2026-12-22 |
 | [API 请求录制：手动操作与 Agent 调研](2026-12-26-api-recording.md) | in-progress | 2026-12-26 |
+| [右键网页双语翻译与翻译模型](2026-12-27-page-translation.md) | in-progress | 2026-12-27 |
 
 ## 什么时候写计划
 
