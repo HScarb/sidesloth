@@ -195,7 +195,8 @@ export function createModelCatalog(data: unknown): (id: string, endpoint: string
     if (!match) {
       // One alphabetic channel word, and only in front of a known, versioned id.
       const rest = key.replace(/^[a-z]{2,24}-/, "");
-      if (rest !== key && /\d/.test(rest)) match = known(rest);
+      // A digit inside a word (e2e) isn't a version like gpt-4o or qwen3.8.
+      if (rest !== key && /(?:^|[-_.])v?\d|\d(?:$|[-_.])/.test(rest)) match = known(rest);
     }
     if (match) {
       if (mark) {
