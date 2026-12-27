@@ -67,7 +67,9 @@ async function typing(
   showAll = false,
 ) {
   const setup = await x.context.newPage();
-  await setup.goto(x.panelUrl);
+  // Seeding replaces the previous conversation. A live panel restoring that
+  // deleted ID can clear the window's new selection after seed() sets it.
+  await setup.goto(new URL("options.html", x.panelUrl).href);
   const replay = conversation(longAnswer ? 2 : messages, longAnswer);
   await seed(setup, replay);
   await setup.close();
