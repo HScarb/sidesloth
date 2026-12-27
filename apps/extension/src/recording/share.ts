@@ -49,22 +49,18 @@ export function evidence(rows: readonly Row[], indices: readonly number[]): stri
 /** A pending request can complete between calls. Emit it again only when its status changes. */
 export function increments() {
   const sent = new Map<number, Row["status"]>();
-  // The starting site stays unnumbered, even after another site appears in a later step.
-  const sites = new Map<Row["origin"], number>();
   return (rows: readonly Row[]) => {
     const lines: string[] = [];
-    let length = 0;
-    for (const [index, row] of rows.entries()) {
-      if (sent.get(index) === row.status) continue;
-      const text = line(row, index, row.origin ? siteNumber(sites, row.origin) : undefined);
-      if (lines.length >= 20 || length + text.length > 8100) {
+    for (const [i, { method, status, step, segment }] of rows.entries()) {
+      if (sent.get(i) === status) continue;
+      if (lines.length >= 20) {
         lines.push("Additional requests omitted from this step.");
         break;
       }
-      length += text.length + 1;
-      lines.push(text);
-      sent.set(index, row.status);
+      // Recording consent covers progress, never the contents of a request.
+      lines.push(`R${i + 1} ${JSON.stringify({ method, status, step, segment })}`);
+      sent.set(i, status);
     }
-    return lines.join("\n") || undefined;
+    return lines.length ? [`Requests: ${rows.length}`, ...lines].join("\n") : undefined;
   };
 }
