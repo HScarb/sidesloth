@@ -2,6 +2,8 @@ import {
   type ChatMessage,
   type ChatMetadata,
   type ChatPart,
+  type MarkdownRef,
+  markdownTaskOf,
   type StateSource,
   stripProviderState,
   type TurnState,
@@ -43,8 +45,18 @@ export type Execution = {
   update(parts: ChatPart[], calls: CallRecord[], checkpoint: boolean): Promise<void>;
 };
 
+export type MarkdownJob = Pick<Execution, "signal" | "onRead" | "file"> & {
+  user: ChatMessage;
+  target?: Target;
+};
+
+export type MarkdownOutcome =
+  | { ok: true; ref: MarkdownRef; blob: Blob; calls: CallRecord[] }
+  | { ok: false; turn: TurnState; calls?: CallRecord[] };
+
 type Options = {
   store: ChatStore;
+  executeMarkdown?(job: MarkdownJob): Promise<MarkdownOutcome>;
   target(): Promise<TargetRead>;
   execute(job: Execution): Promise<TurnState>;
   notify(change: ChangeNotice): void;
@@ -53,6 +65,19 @@ type Options = {
   badge?(text: string): void;
   summaryTitle(title: string): Promise<string>;
 };
+
+type Work =
+  | {
+      target: Target;
+      summary?: string;
+      session?: Session;
+      video?: { ref: VideoHandoff; origin: string };
+    }
+  | {
+      user: ChatMessage;
+      target?: Target;
+      executeMarkdown: NonNullable<Options["executeMarkdown"]>;
+    };
 
 type Answer = ChatMessage & { metadata: Extract<ChatMetadata, { turn: TurnState }> };
 type Run = {
@@ -68,6 +93,16 @@ const stopped: TurnState = { status: "stopped" };
 const failed: TurnState = { status: "failed", kind: "error" };
 const ok = (turn?: TurnState): Reply => ({ ok: true, turn });
 const failure: Reply = { ok: false, reason: "failed" };
+
+function hasMarkdown(chat: Conversation, id: string) {
+  return chat.messages.some(
+    (message) =>
+      message.role === "assistant" &&
+      "turn" in message.metadata &&
+      message.metadata.turn.status === "done" &&
+      message.parts.some((part) => part.type === "data-markdown" && part.data.id === id),
+  );
+}
 
 function lastAnswer(chat?: Conversation): Answer | undefined {
   const last = chat?.messages.at(-1);
@@ -148,10 +183,13 @@ export function createRuntime(options: Options) {
   let barrier: Promise<void> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
 
+  function announce({ id, status, updatedAt }: Conversation) {
+    notify({ id, status, updatedAt });
+  }
+
   async function save(chat: Conversation) {
     await store.put(chat);
-    const { id, status, updatedAt } = chat;
-    notify({ id, status, updatedAt });
+    announce(chat);
   }
 
   async function recover() {
@@ -163,7 +201,7 @@ export function createRuntime(options: Options) {
       const last = lastAnswer(chat);
       if (!chat || !last) continue;
       // A persisted ID is not permission to run a pending action in a new worker.
-      if (last.metadata.recordingId)
+      if (last.metadata.recordingId || last.metadata.markdownTask)
         await save(replace(chat, transition(decide(last, { approved: false }), stopped)));
       else if (row.status === "running")
         await save(replace(chat, transition(last, { status: "interrupted" })));
@@ -222,25 +260,54 @@ export function createRuntime(options: Options) {
     }
   }
 
-  async function start(
-    chat: Conversation,
-    answer: Answer,
-    target: Target,
-    summary?: string,
-    session?: Session,
-    video?: { ref: VideoHandoff; origin: string },
-  ): Promise<Reply> {
+  async function finishMarkdown(run: Run, outcome: MarkdownOutcome) {
+    const { signal } = run.abort;
+    if (runs.get(run.chat.id) !== run) return;
+    if (signal.aborted) return finish(run, stopped);
+    const metadata = { ...run.answer.metadata, calls: outcome.calls ?? [] };
+    run.answer = { ...run.answer, metadata };
+    if (!outcome.ok) return finish(run, outcome.turn);
+    const { ref, blob } = outcome;
+    const final = transition(
+      { ...run.answer, parts: [{ type: "data-markdown", data: ref }] },
+      { status: "done" },
+      run.starts,
+    );
+    // Publish the link only after its bytes and the conversation commit together.
+    const record = replace(run.chat, final);
+    try {
+      await store.put(record, { id: ref.id, blob, signal });
+    } catch {
+      return finish(run, signal.aborted ? stopped : failed);
+    }
+    try {
+      run.stream.finish(final);
+      announce(record);
+    } finally {
+      close(run);
+    }
+  }
+
+  async function start(previous: Conversation, answer: Answer, work: Work): Promise<Reply> {
     if (runs.size >= 3) return { ok: false, reason: "busy" };
+    const chat: Conversation = {
+      ...previous,
+      status: "running",
+      updatedAt: answer.metadata.updatedAt,
+      messages: [...previous.messages, answer],
+    };
     const { id } = chat;
+    const session = "session" in work ? work.session : undefined;
     const run: Run = {
       chat,
       answer,
       stream: subscription(answer, answer.metadata.runId),
       starts: new Map(),
       // The address this run's calls actually go to.
-      origins: new Set([new URL(endpointOf(target)).origin]),
+      origins: new Set(work.target ? [new URL(endpointOf(work.target)).origin] : []),
       abort: new AbortController(),
     };
+    const video = "video" in work ? work.video : undefined;
     if (video) run.origins.add(video.origin);
     for (const part of answer.parts) {
       // Pages that were only looked at or operated have no passages to cite.
@@ -267,6 +334,28 @@ export function createRuntime(options: Options) {
       throw error;
     }
     const { signal } = run.abort;
+    const onRead = (origin: string) => run.origins.add(origin);
+    if ("executeMarkdown" in work) {
+      const { user, target, executeMarkdown } = work;
+      const original = "windowId" in user.metadata ? user.metadata.markdown?.id : undefined;
+      const execute = async () =>
+        executeMarkdown({
+          user,
+          target,
+          signal,
+          onRead,
+          file: async (key) =>
+            key === original && !signal.aborted
+              ? store.file(key, { conversationId: id, kind: "markdown" })
+              : undefined,
+        });
+      void execute()
+        .catch((): MarkdownOutcome => ({ ok: false, turn: failed }))
+        .then((outcome) => serial(id, () => finishMarkdown(run, outcome)))
+        .catch(() => undefined);
+      return ok(answer.metadata.turn);
+    }
+    let { summary } = work;
     const beforeAction = session
       ? async (tabId?: number) => {
           try {
@@ -280,17 +369,17 @@ export function createRuntime(options: Options) {
     const job: Execution = {
       beforeAction,
       ...(video && { video: video.ref }),
-      target,
-      messages: chat.messages,
+      target: work.target,
+      messages: chat.messages.filter((message) => !markdownTaskOf(message)),
       signal,
-      file: store.file,
+      file: (key) => store.file(key, { conversationId: id, kind: "upload" }),
       evidence: () => {
         if (signal.aborted) return;
         const text = summary;
         summary = undefined;
         return text ?? session?.evidence();
       },
-      onRead: (origin) => run.origins.add(origin),
+      onRead,
       progress(value) {
         if (!signal.aborted) run.stream.update(run.answer, value);
       },
@@ -388,6 +477,16 @@ export function createRuntime(options: Options) {
       const text = user.parts.find((part) => part.type === "text")?.text;
       if (!text || (user.metadata.kind === "summary" && (!page || user.metadata.mode !== "qa")))
         return failure;
+      for (const part of user.parts) {
+        if (part.type !== "data-file" || !part.data.markdownId) continue;
+        if (
+          !chat ||
+          part.data.kind !== "text" ||
+          part.data.id === part.data.markdownId ||
+          !hasMarkdown(chat, part.data.markdownId)
+        )
+          return failure;
+      }
       if (chat && last?.metadata.turn.status === "waiting") {
         await end(id);
         chat = replace(chat, transition(decide(last, { approved: false }), stopped));
@@ -442,7 +541,7 @@ export function createRuntime(options: Options) {
         }
         parts = next.parts;
       } else {
-        if (last.metadata.recordingId) return failure;
+        if (last.metadata.recordingId || last.metadata.markdownTask) return failure;
         if (turn.status !== "interrupted" && !(turn.status === "failed" && turn.kind === "steps"))
           return ok(turn);
         if (last.metadata.mode === "agent") parts = last.parts;
@@ -458,13 +557,42 @@ export function createRuntime(options: Options) {
         metadata: { ...user.metadata, windowId: cmd.windowId },
       };
     }
-    const settings = await options.target();
-    if (settings.status !== "ok") return { ok: false, reason: "settings-unreadable" };
-    const { target } = settings;
-    if (!target) return { ok: false, reason: "no-provider" };
+    const task = markdownTaskOf(user);
+    const { markdown } = user.metadata;
+    if (task) {
+      if (
+        cmd.type !== "send" ||
+        cmd.video ||
+        user.metadata.video ||
+        cmd.capture ||
+        cmd.share ||
+        user.metadata.mode !== "qa"
+      )
+        return failure;
+      if (task === "extract") {
+        if (markdown || user.parts.length !== 2 || !user.parts.some((p) => p.type === "data-page"))
+          return failure;
+      } else if (!markdown || user.parts.length !== 1 || !hasMarkdown(chat, markdown.id))
+        return failure;
+    } else if (markdown) return failure;
+    let target: Target | undefined;
+    if (task !== "extract") {
+      const settings = await options.target();
+      if (settings.status !== "ok") return { ok: false, reason: "settings-unreadable" };
+      if (!settings.target) return { ok: false, reason: "no-provider" };
+      target = settings.target;
+    }
+    if (markdown) {
+      if (!target || markdown.recipient !== recipient(target)) return failure;
+      // The comparison includes the provider's address. Keep it out of durable history.
+      chat.messages[chat.messages.length - 1] = {
+        ...user,
+        metadata: { ...user.metadata, markdown: { ...markdown, recipient: "" } },
+      };
+    }
     let summary: string | undefined;
     let video: { ref: VideoHandoff; origin: string } | undefined;
-    if (cmd.type === "send") {
+    if (cmd.type === "send" && target) {
       if (user.metadata.video) return failure;
       if (cmd.video) {
         const { ref, recipient: to } = cmd.video;
@@ -497,10 +625,11 @@ export function createRuntime(options: Options) {
         summary = evidence(saved.rows, share.indices, saved.origin);
       }
     }
-    const source = sourceOf(target);
+    const source = target && sourceOf(target);
     // Reasoning and provider state from another model would be rejected by this one.
     const previous = last?.metadata.source;
     const same =
+      source &&
       previous?.provider === source.provider &&
       previous.model === source.model &&
       previous.protocol === source.protocol;
@@ -514,8 +643,9 @@ export function createRuntime(options: Options) {
       metadata: {
         mode: user.metadata.mode,
         // The name at the time of answering; a later rename does not change old answers.
-        model: displayName(target.model),
-        source,
+        model: target ? displayName(target.model) : "",
+        ...(task && { markdownTask: task }),
+        ...(source && { source }),
         calls,
         runId: crypto.randomUUID(),
         createdAt: cmd.type === "send" ? now : (last?.metadata.createdAt ?? now),
@@ -527,6 +657,11 @@ export function createRuntime(options: Options) {
         turn: { status: "running" },
       },
     };
+    if (task) {
+      if (!options.executeMarkdown) return failure;
+      return start(chat, answer, { user, target, executeMarkdown: options.executeMarkdown });
+    }
+    if (!target) return failure;
     let session = sessions.get(id);
     if (session && (session.answerId !== answer.id || session.recipient !== recipient(target)))
       return failure;
@@ -551,14 +686,7 @@ export function createRuntime(options: Options) {
       session = proposed;
     }
     if (session) answer.metadata.recordingId = session.recordingId;
-    return start(
-      { ...chat, status: "running", updatedAt: now, messages: [...chat.messages, answer] },
-      answer,
-      target,
-      summary,
-      session,
-      video,
-    );
+    return start(chat, answer, { target, summary, session, video });
   }
 
   async function command(cmd: Command): Promise<Reply> {

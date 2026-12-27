@@ -20,6 +20,7 @@ import { loadTarget, removeLegacySettings } from "../src/platform/settings";
 import { RECORDING_PORT } from "../src/recording/protocol";
 import { serveRecording } from "../src/recording/serve";
 import { execute, guardedLlm } from "../src/runtime/execute";
+import { executeMarkdown } from "../src/runtime/markdown";
 import { createRuntime } from "../src/runtime/runtime";
 import { TRANSLATION_PORT } from "../src/translation/protocol";
 import { registerTranslation, serveTranslation, toggleTranslation } from "../src/translation/serve";
@@ -104,6 +105,7 @@ export default defineBackground(() => {
     store,
     target: loadTarget,
     execute,
+    executeMarkdown,
     ping: () => void browser.runtime.getPlatformInfo(),
     summaryTitle,
     notify: (change) => channel.postMessage(change),
