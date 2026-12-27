@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, expect, type Page, test } from "@playwright/test";
 import type { browser } from "wxt/browser";
@@ -19,18 +18,15 @@ async function list(page: Page, number: number) {
   }, number);
 }
 
-// Chromium 160 only delivers webRequest events after restarting with the
-// optional grant. Both launches use the same disposable profile and actual build.
-test("grant once, restart, then record, export and revoke without a model", async () => {
+test("first launch records and exports without a restart or a model", async () => {
   test.slow();
   const info = test.info();
   const site = await gallery();
-  const profile = mkdtempSync(join(tmpdir(), "sidesloth-manual-"));
   const extension = join(info.config.rootDir, "apps/extension/.output/chrome-mv3");
   const unexpected: string[] = [];
   const errors: string[] = [];
-  async function session(run: (panel: Page, page: Page) => Promise<void>) {
-    const context = await chromium.launchPersistentContext(profile, {
+  try {
+    const context = await chromium.launchPersistentContext("", {
       channel: process.env.SIDESLOTH_RECORDING_EDGE === "1" ? "msedge" : "chromium",
       args: [
         `--disable-extensions-except=${extension}`,
@@ -57,31 +53,17 @@ test("grant once, restart, then record, export and revoke without a model", asyn
       await panel.setViewportSize({ width: 320, height: 720 });
       await panel.locator("[data-record]").click();
       await expect(panel.locator("[data-record-start]")).toBeVisible();
-      await run(panel, page);
-    } finally {
-      await context.close();
-    }
-  }
-  try {
-    await session(async (panel) => {
-      expect(
-        await panel.evaluate(() => chrome.permissions.contains({ permissions: ["webRequest"] })),
-      ).toBe(false);
-      await panel.locator("[data-record-start]").click();
-      await expect(panel.locator("[data-record-error=restart]")).toBeVisible();
       expect(
         await panel.evaluate(() => chrome.permissions.contains({ permissions: ["webRequest"] })),
       ).toBe(true);
-      await panel.locator("[data-record-close]").click();
-      await panel.locator("[data-record]").click();
-      await expect(panel.locator("[data-record-error=restart]")).toBeVisible();
+      expect(await worker.evaluate(() => chrome.webRequest.onBeforeRequest.hasListeners())).toBe(
+        false,
+      );
       expect(site.hits.filter((url) => url === "/gallery")).toHaveLength(1);
-    });
-    await session(async (panel, page) => {
       await expect(panel.locator("[data-reload]")).toBeChecked();
       await panel.locator("[data-record-start]").click();
       await expect(panel.locator("[data-record-live]")).toBeVisible();
-      expect(site.hits.filter((url) => url === "/gallery")).toHaveLength(3);
+      expect(site.hits.filter((url) => url === "/gallery")).toHaveLength(2);
       await list(page, 1);
       const second = await page.context().newPage();
       await second.goto(`${site.origin}/second`);
@@ -127,8 +109,6 @@ test("grant once, restart, then record, export and revoke without a model", asyn
       await clickPanel(panel, "[data-record-start]");
       await expect.poll(() => panelValues(panel, "[data-record-live]")).toHaveLength(1);
       await closePanel(panel);
-      const worker = panel.context().serviceWorkers()[0];
-      if (!worker) throw new Error("Missing worker");
       await expect
         .poll(() => worker.evaluate(() => chrome.webRequest.onBeforeRequest.hasListeners()))
         .toBe(false);
@@ -143,27 +123,24 @@ test("grant once, restart, then record, export and revoke without a model", asyn
       await expect
         .poll(() => panelValues(panel, "[data-record-live]"))
         .toEqual([expect.stringContaining("· 1 ·")]);
-      expect(
-        await panel.evaluate(() => chrome.permissions.remove({ permissions: ["webRequest"] })),
-      ).toBe(true);
-      await expect.poll(() => panelValues(panel, "[data-record-result=revoked]")).toHaveLength(1);
+      await page.goto(`${site.origin}/next`);
+      await expect.poll(() => panelValues(panel, "[data-record-result=changed]")).toHaveLength(1);
+      expect(await worker.evaluate(() => chrome.webRequest.onBeforeRequest.hasListeners())).toBe(
+        false,
+      );
       await list(page, 2);
       expect(await panelValues(panel, "[data-request]")).toHaveLength(1);
       expect(await panelValues(panel, "[data-request-detail]")).toEqual([
         expect.stringContaining("application/json"),
       ]);
-      expect(site.hits.filter((url) => url === "/gallery")).toHaveLength(3);
+      expect(site.hits.filter((url) => url === "/gallery")).toHaveLength(2);
       await closePanel(panel);
-      await openNative();
-      // A synthetic click from another view is not a user activation.
-      await clickPanel(panel, "[data-record-start]");
-      await expect.poll(() => panelValues(panel, "[data-record-error=permission]")).toHaveLength(1);
-      await closePanel(panel);
-    });
+    } finally {
+      await context.close();
+    }
     expect(unexpected).toEqual([]);
     expect(errors).toEqual([]);
   } finally {
     await site.close();
-    rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
   }
 });

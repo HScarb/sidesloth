@@ -4,9 +4,6 @@ import { browser } from "wxt/browser";
 import { site } from "../platform/page-access";
 import type { Failure } from "./protocol";
 
-// Chromium 160 may grant webRequest but not deliver events until the next session.
-export const pendingGrant = "recording:restart";
-
 export type Target = {
   tabId: number;
   windowId: number;
@@ -33,7 +30,6 @@ export function sensitive(url: string) {
 export async function target(
   windowId: number,
   signal: AbortSignal,
-  confirmed = false,
   expected?: Target,
   resume = false,
 ): Promise<Target | Failure> {
@@ -70,7 +66,7 @@ export async function target(
   const pattern = `${protocol}//${hostname}/*`;
   const granted = await browser.permissions.contains({
     origins: [pattern],
-    ...(confirmed && { permissions: ["webRequest"] }),
+    permissions: ["webRequest"],
   });
   if (!granted) return "permission";
   signal.throwIfAborted();

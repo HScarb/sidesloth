@@ -127,23 +127,6 @@ const RecordingPanel: Component<{
       </div>
       <div class="min-h-0 overflow-y-auto p-3">
         <Switch>
-          <Match when={props.state.type === "grant" && props.state.origin}>
-            {(origin) => (
-              <div class="grid gap-3">
-                <strong>{origin()}</strong>
-                <p>{msg("record_scope")}</p>
-                <p>{msg("record_first")}</p>
-                <button
-                  type="button"
-                  data-record-start
-                  class="btn-primary"
-                  onClick={() => props.onStart([], false)}
-                >
-                  {msg("record_enable")}
-                </button>
-              </div>
-            )}
-          </Match>
           <Match when={ready()}>
             {(offer) => (
               <div class="grid gap-3">
@@ -360,7 +343,6 @@ const RecordingPanel: Component<{
           <Match
             when={
               props.state.type !== "ready" &&
-              props.state.type !== "grant" &&
               props.state.type !== "result" &&
               props.state.type !== "error" &&
               props.state.type

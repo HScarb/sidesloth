@@ -277,7 +277,7 @@ test("action checks revalidate the document and stop on revocation before a late
     const job = jobs[0];
     if (!job?.beforeAction) throw Error("Missing recording guard");
     await job.beforeAction(page.tabId);
-    expect(probe).toHaveBeenCalledWith(page.windowId, expect.any(AbortSignal), true, page, true);
+    expect(probe).toHaveBeenCalledWith(page.windowId, expect.any(AbortSignal), page, true);
     await expect(job.beforeAction(page.tabId)).rejects.toThrow();
     expect(job.signal.aborted).toBe(true);
     expect(job.evidence?.()).toBeUndefined();

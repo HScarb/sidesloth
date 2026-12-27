@@ -265,7 +265,6 @@
   "record_start": { "message": "Start recording" },
   "record_reload_start": { "message": "Reload and record" },
   "record_inspecting": { "message": "Checking this tab…" },
-  "record_asking": { "message": "Waiting for browser permission…" },
   "record_preparing": {
     "message": "Preparing to record. Wait for recording to start before using the page."
   },
@@ -276,14 +275,9 @@
     "message": "Cannot record this tab. Open a regular web page with site access and try again."
   },
   "record_error_sensitive": { "message": "Recording is disabled on sensitive pages." },
-  "record_enable": { "message": "Grant recording permission" },
-  "record_first": {
-    "message": "The browser needs to restart after granting access. This step won’t refresh or record the page."
+  "record_error_permission": {
+    "message": "Check site access for this tab, then open recording again."
   },
-  "record_error_restart": {
-    "message": "Permission granted. Save your work, fully quit and reopen the browser, then start recording again. No page was refreshed or recorded."
-  },
-  "record_error_permission": { "message": "Permission was not granted. Recording did not start." },
   "record_error_changed": {
     "message": "The target changed. Check the tab and open recording again."
   },

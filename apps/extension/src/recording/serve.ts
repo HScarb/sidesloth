@@ -1,10 +1,10 @@
-import { type Browser, browser } from "wxt/browser";
+import type { Browser } from "wxt/browser";
 import * as z from "zod/mini";
 import { withDeadline } from "../platform/page-access";
 import type { Recording } from "./archive";
 import { type Capture, createCapture } from "./capture";
 import type { Command, Failure, StopReason, Update } from "./protocol";
-import { pendingGrant, type Target, target } from "./target";
+import { type Target, target } from "./target";
 import { detailed } from "./timeline";
 
 const commands = z.discriminatedUnion("type", [
@@ -21,12 +21,6 @@ const commands = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("stop") }),
   z.strictObject({ type: z.literal("discard") }),
 ]);
-
-export function onRecordingGrant(change: Browser.permissions.Permissions) {
-  if (change.permissions?.includes("webRequest")) {
-    void browser.storage.session.set({ [pendingGrant]: true });
-  }
-}
 
 const offers = new Map<string, Target>();
 const manual = new Set<() => void>();
@@ -112,20 +106,10 @@ export function serveRecording(
     if (command.type === "inspect" && !inspected) {
       inspected = true;
       conversationId = command.conversationId;
-      void withDeadline(
-        (deadline) =>
-          Promise.all([
-            target(command.windowId, deadline),
-            browser.permissions.contains({ permissions: ["webRequest"] }),
-            browser.storage.session.get(pendingGrant),
-          ]),
-        signal,
-      )
-        .then(([page, granted, session]) => {
+      void withDeadline((deadline) => target(command.windowId, deadline), signal)
+        .then((page) => {
           if (signal.aborted) return;
           if (typeof page === "string") return fail(page);
-          if (!granted) return post({ type: "grant", origin: page.origin });
-          if (session[pendingGrant]) return fail("restart");
           token = crypto.randomUUID();
           offers.set(token, page);
           const { origin, reloadAllowed, tabId, documentId } = page;

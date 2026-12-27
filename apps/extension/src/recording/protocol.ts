@@ -9,10 +9,9 @@ export type Command =
   | { type: "stop" | "discard" };
 
 export type Failure =
-  "unavailable" | "sensitive" | "permission" | "restart" | "changed" | "busy" | "interrupted";
+  "unavailable" | "sensitive" | "permission" | "changed" | "busy" | "interrupted";
 export type StopReason = "stopped" | "limit" | "timeout" | "changed" | "revoked" | "interrupted";
 export type Update =
-  | { type: "grant"; origin: string }
   | {
       type: "ready";
       origin: string;

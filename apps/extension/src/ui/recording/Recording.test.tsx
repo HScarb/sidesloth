@@ -57,7 +57,7 @@ async function setup() {
   const find = (selector: string) => el.querySelector<HTMLInputElement>(selector);
   expect(find("[data-no-model]")).not.toBeNull();
   expect(connect).not.toHaveBeenCalled();
-  const open = async (reloadAllowed = true, needsGrant = false, selector = "[data-record]") => {
+  const open = async (reloadAllowed = true, selector = "[data-record]") => {
     const current = port();
     connect.mockReturnValueOnce(
       current as unknown as ReturnType<typeof fakeBrowser.runtime.connect>,
@@ -70,11 +70,14 @@ async function setup() {
         ...(view.chat.state.conversationId && { conversationId: view.chat.state.conversationId }),
       }),
     );
-    current.emit(
-      needsGrant
-        ? { type: "grant", origin }
-        : { type: "ready", origin, reloadAllowed, token: "offer", tabId: 3, documentId: "doc" },
-    );
+    current.emit({
+      type: "ready",
+      origin,
+      reloadAllowed,
+      token: "offer",
+      tabId: 3,
+      documentId: "doc",
+    });
     await vi.waitFor(() => expect(find("[data-record-start]")).not.toBeNull());
     return current;
   };
@@ -165,7 +168,7 @@ test("approval upgrade keeps earlier fields, needs an addition and cannot refres
     s.recordings = [running];
   });
   flush();
-  const current = await open(true, false, "[data-allow=recording]");
+  const current = await open(true, "[data-allow=recording]");
   expect(find("[data-reload]")).toBeNull();
   expect(find("[data-record-start]")?.disabled).toBe(true);
   click("[data-preset=custom]");
@@ -195,7 +198,7 @@ test("a paused recording can be taken over only after Agent stops; manual start 
   });
   flush();
   expect(find("[data-record-agent-live]")?.textContent).toContain("record_paused");
-  const pending = open(true, false, "[data-record-takeover]");
+  const pending = open(true, "[data-record-takeover]");
   expect(stopRecording).toHaveBeenCalledWith(running);
   expect(fakeBrowser.runtime.connect).not.toHaveBeenCalled();
   stop.resolve(true);
@@ -269,20 +272,18 @@ test("when local storage fails the result stays exportable and does not claim to
   expect(find("[data-record-panel]")?.textContent).toContain("record_save_failed");
 });
 
-test("without a key, inspect first and request permission once in the final click; never start after denial", async () => {
-  const { find, open, request, el } = await setup();
-  request.mockResolvedValue(false);
-  const current = await open(true, true);
+test("without a key, opening just inspects and a double click starts once without a permission prompt", async () => {
+  const { find, open, request } = await setup();
+  const current = await open();
   expect(find("[data-record-panel]")?.textContent).toContain(origin);
-  expect(find("[data-reload]")).toBeNull();
-  expect(request).not.toHaveBeenCalled();
+  expect(find("[data-reload]")?.checked).toBe(true);
+  expect(current.postMessage).toHaveBeenCalledOnce();
   const start = find("[data-record-start]");
   start?.click();
   start?.click();
-  expect(request).toHaveBeenCalledExactlyOnceWith({ permissions: ["webRequest"] });
-  await vi.waitFor(() => expect(el.querySelector("[data-record-error=permission]")).not.toBeNull());
-  expect(current.postMessage).toHaveBeenCalledOnce();
-  expect(current.disconnect).toHaveBeenCalledOnce();
+  expect(request).not.toHaveBeenCalled();
+  expect(current.postMessage).toHaveBeenCalledTimes(2);
+  expect(current.postMessage).toHaveBeenLastCalledWith({ type: "start", fields, reload: true });
 });
 
 test("detailed requires explicit fallback, custom edits can be cancelled, video pages never reload", async () => {
@@ -367,21 +368,12 @@ test("Escape cancels a custom edit, then cancels the detailed offer without prom
   expect(current.disconnect).toHaveBeenCalledOnce();
 });
 
-test("cancel pending permission, ignore old callbacks after reopening and disconnect on panel disposal", async () => {
-  const { click, find, open, request } = await setup();
-  let grant = () => {};
-  request.mockReturnValueOnce(
-    new Promise((resolve) => {
-      grant = () => resolve(true);
-    }),
-  );
-  const old = await open(true, true);
-  click("[data-record-start]");
+test("ignore cancelled offers after reopening and disconnect on panel disposal", async () => {
+  const { click, find, open } = await setup();
+  const old = await open();
   click("[data-record-cancel]");
   expect(old.disconnect).toHaveBeenCalledOnce();
   const next = await open();
-  grant();
-  await Promise.resolve();
   old.emit({ type: "error", reason: "changed" });
   old.drop();
   expect(old.postMessage).toHaveBeenCalledOnce();
