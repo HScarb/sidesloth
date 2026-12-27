@@ -70,9 +70,77 @@ test("the models page keeps key tails, addresses and help text readable", async 
   const address = options.getByLabel("Chat Completions address");
   await expect(address).toHaveValue(url);
   expect((await address.boundingBox())?.width).toBeGreaterThan(200);
-  // The help text is not squeezed to the width of the select above it.
-  const help = await options.locator(".defaults .say").boundingBox();
-  expect(help?.width).toBeGreaterThan(420);
+  // Each hint gets the width of its column, even with short model names.
+  const fields = options.locator(".defaults .def");
+  await expect(fields).toHaveCount(2);
+  for (const field of await fields.all()) {
+    const help = await field.locator(".say").boundingBox();
+    expect(help?.width).toBeGreaterThan(380);
+    expect(help?.width).toBe((await field.boundingBox())?.width);
+  }
+});
+
+test("page translation has a searchable model choice and accepts typed batch limits independently", async ({
+  context,
+  extensionId,
+  panelTab,
+}) => {
+  await storeModels(
+    panelTab,
+    providerSettings({
+      endpoints: { chat: "https://one.provider.test/v1" },
+      models: [{ id: "main-model" }, { id: "translation-only" }],
+    }),
+  );
+  const options = await context.newPage();
+  await options.setViewportSize({ width: 360, height: 740 });
+  await options.goto(`chrome-extension://${extensionId}/options.html#/models`);
+  const picker = options.locator("#translation-model");
+  await expect(picker).toContainText("Follow the default model");
+  await picker.press("Enter");
+  const follow = options
+    .getByRole("dialog")
+    .getByRole("button", { name: "Follow the default model" });
+  await expect(follow).toBeFocused();
+  await expect(follow).toHaveAttribute("aria-pressed", "true");
+  const search = options.getByRole("dialog").getByRole("searchbox");
+  await search.fill("translation-only");
+  await search.press("Enter");
+  await expect(picker).toBeFocused();
+  await expect(picker).toContainText("E2E / translation-only");
+  await expect(options.locator("#model-choice")).toContainText("E2E / main-model");
+  const summary = options.locator(".translation summary");
+  await summary.press("Enter");
+  const input = options.getByRole("spinbutton", { name: "Maximum concurrency" });
+  await expect(input).toHaveValue("2");
+  for (const count of [1, 2, 17]) {
+    await input.fill(String(count));
+    await input.press("Enter");
+    await expect(summary).toContainText(`Concurrent batches: ${count}`);
+  }
+  await input.fill("");
+  await input.pressSequentially("33");
+  await input.press("Tab");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(options.locator(".translation [role=alert]")).toBeVisible();
+  await expect(options.locator("[data-savebar]")).toHaveCount(0);
+  expect(
+    await options.locator(".defaults").evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await options.reload();
+  await expect(summary).toContainText("Concurrent batches: 17");
+  await expect(picker).toContainText("E2E / translation-only");
+  await picker.click();
+  await follow.click();
+  await expect(picker).toContainText("Follow the default model");
+  expect(
+    await options.evaluate(() =>
+      chrome.storage.local.get(["model-choice", "translation-settings"]),
+    ),
+  ).toMatchObject({
+    "model-choice": { selected: { provider: PROVIDER_ID, model: "main-model" } },
+    "translation-settings": { model: "follow", language: "answer", concurrency: 17 },
+  });
 });
 
 test("the gear opens the options page once and switches to it after that", async ({

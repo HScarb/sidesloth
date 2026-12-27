@@ -102,7 +102,59 @@ body,
 .defaults {
   margin: 0 28px 16px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 28rem));
+  gap: 12px 20px;
+}
+.def .field-trigger {
+  min-height: 3.125rem;
+}
+.translation {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-top: 1px solid var(--color-divider);
+  padding-top: 6px;
+}
+.translation summary {
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+.translation summary:hover {
+  background: var(--color-hover);
+}
+.translation-status {
+  margin-inline-start: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  color: var(--color-muted);
+  font-size: 0.78125rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.translation > .hint {
+  max-width: 68em;
+}
+.translation .adv-body {
+  margin-bottom: 12px;
+  grid-template-columns: 11rem minmax(0, 1fr);
+}
+.translation label {
+  margin-top: 6px;
+}
+.batch-limit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.batch-limit input {
+  width: 5.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.translation [role="alert"] {
+  color: var(--color-error);
 }
 .defaults label {
   display: block;
@@ -1187,6 +1239,17 @@ details.adv[open] > summary .chev {
   .defaults,
   .page-notice {
     margin: 0 16px 14px;
+  }
+  .defaults,
+  .translation .adv-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .defaults .field-popup {
+    width: 100%;
+  }
+  .translation-status {
+    flex-basis: 100%;
+    padding-inline-start: 22px;
   }
   .work {
     margin: 0;

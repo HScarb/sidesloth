@@ -497,10 +497,42 @@
   "options_unreadable": {
     "message": "保存的模型设置读取失败。没有改动任何设置；刷新页面再试一次。"
   },
-  "options_choice": { "message": "使用的模型" },
+  "options_choice": { "message": "默认模型" },
   "options_choice_none": { "message": "还没有选择" },
   "options_choice_hint": {
-    "message": "问答、总结和 Agent 都用它，改了立即生效。侧边栏的模型菜单改的也是它。"
+    "message": "用于问答、总结和 Agent。也可以在侧边栏切换。"
+  },
+  "options_translation_model": { "message": "翻译模型" },
+  "options_translation_follow": { "message": "跟随默认模型" },
+  "options_translation_hint": { "message": "只用于右键菜单里的网页双语翻译。" },
+  "options_translation_unavailable": { "message": "模型不可用" },
+  "options_translation_reselect": {
+    "message": "请重新选择翻译模型。不会自动把网页内容发给其他服务商。"
+  },
+  "options_translation_unreadable": { "message": "网页翻译设置读取失败。请刷新页面再试一次。" },
+  "options_translation_settings": { "message": "网页翻译设置" },
+  "options_translation_language": { "message": "目标语言" },
+  "options_translation_answer": {
+    "message": "跟随回答语言（当前：$LANGUAGE$）",
+    "placeholders": { "language": { "content": "$1" } }
+  },
+  "options_translation_concurrency": { "message": "最大并发" },
+  "options_translation_batches": { "message": "批" },
+  "options_translation_limit": {
+    "message": "最多 $COUNT$ 批并发",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "options_translation_invalid": {
+    "message": "请输入 1 到 32 之间的整数。已保存的并发数没有改变。"
+  },
+  "options_translation_limit_hint": {
+    "message": "所有标签页同时等待翻译结果的批次数（1–32），不限制每秒速率或费用。"
+  },
+  "options_translation_disclosure": {
+    "message": "在网页上右键开启或停止翻译。滚动时，新进入视野的文字也会发给所选服务商，可能产生费用。"
+  },
+  "options_translation_changes": {
+    "message": "模型和语言下次开启翻译时生效。并发数从下一批起生效，不中断已发出的请求。"
   },
   "options_choice_no_tools": {
     "message": "这个模型不支持工具调用：能回答当前页，但 Agent 模式读不了其他标签页。"
