@@ -16,19 +16,19 @@ export type KnownHit = { file: RegExp; match: string; source: string };
 
 const dependencies: readonly KnownHit[] = [
   {
-    file: /^chunks\/api-[\w-]+\.js$/,
+    file: /^chunks\/schemas-[\w-]+\.js$/,
     match: "Function(",
     source:
       "zod 4.6.7 (a chunk shared by the side panel and the options page) probes whether new Function works before compiling fast object parsers; every entry imports zod-jitless first, so the probe never runs, and the page CSP would block it anyway",
   },
   {
-    file: /^chunks\/dist-[\w-]+\.js$/,
+    file: /^chunks\/sdk-[\w-]+\.js$/,
     match: "ai-gateway.vercel.sh",
     source:
       "ai 7.1.5 statically bundles @ai-sdk/gateway with this default base URL; sidesloth always passes a provider instance, and the E2E egress checks assert no request goes there",
   },
   {
-    file: /^chunks\/dist-[\w-]+\.js$/,
+    file: /^chunks\/sdk-[\w-]+\.js$/,
     match:
       "https://vercel.com/docs/ai-gateway/capabilities/video-generation#extending-timeouts-for-node.js",
     source:
