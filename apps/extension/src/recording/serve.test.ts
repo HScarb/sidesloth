@@ -46,7 +46,7 @@ function setup(url = `${origin}/gallery`, save?: (record: Recording) => Promise<
     status: "complete",
     incognito: false,
   } as Browser.tabs.Tab;
-  const state = { documentId: "first", allowed: true, sensitive: false };
+  const state = { documentId: "first", allowed: true };
   vi.spyOn(api.windows, "get").mockImplementation(
     async () => ({ type: "normal", id: 7 }) as Browser.windows.Window,
   );
@@ -57,7 +57,7 @@ function setup(url = `${origin}/gallery`, save?: (record: Recording) => Promise<
   const inject = vi
     .spyOn(api.scripting, "executeScript")
     .mockImplementation(async () => [
-      { frameId: 0, documentId: state.documentId, result: state.sensitive ? "sensitive" : "ready" },
+      { frameId: 0, documentId: state.documentId, result: "ready" },
     ]);
   // fake-browser has no implementation for these events.
   for (const event of [
@@ -517,18 +517,39 @@ test("a duplicate click cannot refresh twice or mix the old page into the new ti
 });
 
 test.each([
-  "https://paypal.com/pay",
+  "https://paypal.com/",
   "https://login.example.test/",
   "https://example.test/account/oauth2/authorize",
   "https://example.test/#/checkout",
-])("refuses sensitive page %s without observing", async (url) => {
-  const { last, before } = setup(url);
+  "https://example.test/items?code=123",
+  "https://example.test/search?q=100%",
+])("records %s only after confirmation regardless of URL keywords", async (url) => {
+  const { last, before, send } = setup(url);
   await flush();
-  expect(last()).toEqual({ type: "error", reason: "sensitive" });
+  expect(last()).toMatchObject({ type: "ready" });
   expect(before).not.toHaveBeenCalled();
+  send({ ...start, reload: false });
+  await flush();
+  expect(last()).toMatchObject({ type: "live" });
+  expect(before).toHaveBeenCalledOnce();
+  send({ type: "stop" });
 });
 
-test.each(["permission", "document", "sensitive", "schema", "occupied", "video"])(
+test("recording continues after a same-document checkout route change", async () => {
+  const { send, last, tab, before } = setup();
+  await flush();
+  send({ ...start, reload: false });
+  await flush();
+  tab.url = `${origin}/gallery#/checkout`;
+  await api.tabs.onUpdated.trigger(35, { url: tab.url }, tab);
+  await flush();
+  expect(last()).toMatchObject({ type: "live", switching: false });
+  before.mock.calls.at(-1)?.[0](request("after"));
+  send({ type: "stop" });
+  expect(last()).toMatchObject({ type: "result", reason: "stopped", rows: [{ method: "POST" }] });
+});
+
+test.each(["permission", "document", "schema", "occupied", "video"])(
   "no reload or observation after %s conflict",
   async (conflict) => {
     const { send, last, before, state, reload } = setup(
@@ -539,7 +560,6 @@ test.each(["permission", "document", "sensitive", "schema", "occupied", "video"]
     const owner = new AbortController();
     if (conflict === "permission") state.allowed = false;
     if (conflict === "document") state.documentId = "replacement";
-    if (conflict === "sensitive") state.sensitive = true;
     if (conflict === "occupied") expect(claim(35, owner.signal)).toBe(true);
     send(conflict === "schema" ? { ...start, fields: ["schema"] } : start);
     await flush();
@@ -645,9 +665,7 @@ test.each(["next", "stop", "revoke"])("a late navigation probe cannot undo %s", 
 
 test.each([
   ["permission", "revoked"],
-  ["form", "sensitive"],
   ["loading", "interrupted"],
-  ["url", "sensitive"],
   ["restricted", "changed"],
 ])("fails closed on %s during navigation", async (cause, reason) => {
   const { send, last, before, state, tab } = setup();
@@ -655,13 +673,7 @@ test.each([
   send({ ...start, reload: false });
   await flush();
   state.allowed = cause !== "permission";
-  state.sensitive = cause === "form";
-  tab.url =
-    cause === "url"
-      ? `${origin}/login`
-      : cause === "restricted"
-        ? "chrome://settings/"
-        : "https://next.test/";
+  tab.url = cause === "restricted" ? "chrome://settings/" : "https://next.test/";
   tab.status = cause === "loading" ? "loading" : "complete";
   await api.tabs.onUpdated.trigger(35, { status: tab.status, url: tab.url }, tab);
   await vi.advanceTimersByTimeAsync(16_000);

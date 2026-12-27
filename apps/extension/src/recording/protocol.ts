@@ -13,8 +13,8 @@ export type Command =
   | { type: "start"; fields: Field[]; reload: boolean }
   | { type: "stop" | "discard" };
 
-export type Failure =
-  "unavailable" | "sensitive" | "permission" | "changed" | "busy" | "interrupted";
+export type Failure = "unavailable" | "permission" | "changed" | "busy" | "interrupted";
+// Older recordings can still carry the "sensitive" stop reason.
 export type StopReason =
   "stopped" | "limit" | "timeout" | "sensitive" | "changed" | "revoked" | "interrupted";
 export type Update =

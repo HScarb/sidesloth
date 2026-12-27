@@ -50,7 +50,8 @@ export async function gallery() {
       if (url === "/next") return response.end('<img src="/hold">');
       response.end(
         url === "/gallery"
-          ? `<script>window.early = fetch('/api/filters?page=9').then(r => r.json())</script><iframe src="/child"></iframe>`
+          ? `<script>window.early = fetch('/api/filters?page=9').then(r => r.json())</script><iframe src="/child"></iframe>
+             <div hidden><input type="password"><input autocomplete="one-time-code"><input autocomplete="cc-number"></div>`
           : "Local gallery",
       );
     }

@@ -223,7 +223,7 @@
   },
   "step_request_recording": { "message": "申请录制 API 请求" },
   "record_scope": {
-    "message": "请只在有权调试的网页上使用。录制会跟随此标签页跨站跳转，只记录各页顶层文档的同源 Fetch/XHR。核验新页面时可能漏掉早期请求。"
+    "message": "请只在有权调试的网页上使用。录制会跟随此标签页跨站跳转，进入登录或支付页也不会自动停止。只记录各页顶层文档的同源 Fetch/XHR，核验新页面时可能漏掉早期请求。"
   },
   "record_target": {
     "message": "切换标签页不会转移录制。要换目标，请先取消，再从目标页重新打开。"
@@ -263,7 +263,6 @@
   "record_error_unavailable": {
     "message": "此页无法录制。请打开已授予站点访问权限的普通网页后重试。"
   },
-  "record_error_sensitive": { "message": "敏感页面不允许录制。" },
   "record_error_permission": { "message": "请检查此标签页的站点访问权限，再重新打开录制。" },
   "record_error_changed": { "message": "目标页面已变化。请核对标签页，重新打开录制。" },
   "record_error_busy": { "message": "其他任务正在使用此页，请等任务结束再试。" },
