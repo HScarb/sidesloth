@@ -13,7 +13,9 @@ export const GATES = {
   panelLongTasks: 5,
   /** highlight.js injection, P95. */
   highlightInjectMs: 50,
-  /** Long tasks on the page while highlighting (reading itself is reported only). */
+  /** translate.js registration only, P95 strictly below this value. */
+  translateInjectMs: 50,
+  /** Page long tasks during highlighting or translation (reading itself is reported only). */
   pageLongTasksOutsideRead: 0,
   /** actor.js injection on a page of 13,000 elements, P95. */
   actorInjectMs: 50,
