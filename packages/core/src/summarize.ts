@@ -12,6 +12,7 @@ import {
   mergeSystem,
   renderParts,
   renderPassages,
+  summaryPrompt,
   summaryRequest,
   videoGroupSystem,
   videoMergeSystem,
@@ -53,6 +54,7 @@ export async function* summarize(
   doc: PageDoc,
   llm: Llm,
   opts: FlowOptions,
+  videoContext?: string,
 ): AsyncGenerator<AnswerEvent> {
   const passages = numberChunks([doc]);
   yield { type: "sources", sources: passages.map(toCitation) };
@@ -73,13 +75,14 @@ export async function* summarize(
   const budget = budgetFor(opts.contextTokens);
   const output = isVideo ? Math.min(VIDEO_OUTPUT_TOKENS, Math.floor(budget / 4)) : OUTPUT_TOKENS;
 
-  if (estimateTokens(whole) <= room([system], output, budget)) {
+  const context = isVideo ? videoContext : undefined;
+  const spare = room([system, whole], output, budget);
+  if (spare >= 0) {
     const call = yield* answer(
       llm,
       {
         reasoning: !isVideo,
-        system,
-        messages: [{ role: "user", content: whole }],
+        ...summaryPrompt(system, whole, context, spare),
         maxOutputTokens: output,
         signal: opts.signal,
       },
@@ -129,12 +132,14 @@ export async function* summarize(
       done++;
       yield { type: "progress", done, total: groups.length };
     }
+    const merge = withInstructions(prompts.merge(lang), instructions);
+    const content = renderParts(parts);
+    const remaining = context ? room([merge, content], output, budget) : 0;
     const call = yield* answer(
       llm,
       {
         reasoning: !isVideo,
-        system: withInstructions(prompts.merge(lang), instructions),
-        messages: [{ role: "user", content: renderParts(parts) }],
+        ...summaryPrompt(merge, content, context, remaining),
         maxOutputTokens: output,
         signal: controller.signal,
       },
