@@ -49,6 +49,72 @@ function route(rules: [RegExp | string, Answer | ((sent: Sent) => Answer)][]) {
 }
 
 describe("model lists", () => {
+  test("reads magpie, relay and vendor capabilities without confusing missing fields and no", async () => {
+    const { fetch } = route([
+      [
+        "https://provider.test",
+        {
+          body: JSON.stringify({
+            data: [
+              {
+                id: "gateway/flash",
+                display_name: "Flash",
+                tool_call: true,
+                reasoning: true,
+                supported_reasoning_levels: [
+                  { effort: "low" },
+                  { effort: "high" },
+                  { effort: "max" },
+                ],
+                modalities: { input: ["image/png", "application/pdf", "text"] },
+                max_output_tokens: 12000,
+              },
+              {
+                id: "text",
+                name: "Text Only",
+                tool_call: false,
+                input_modalities: ["text"],
+                output_modalities: ["image"],
+                reasoning: false,
+              },
+              {
+                id: "relay",
+                supported_parameters: ["tools", "reasoning"],
+                reasoning_levels: ["high", "extra_high", "unknown", "high"],
+              },
+              { id: "kimi", reasoning: { type: "only" }, supports_images: true },
+              {
+                id: "broken",
+                input_modalities: [null, 7],
+                supported_reasoning_levels: [],
+                supported_parameters: [],
+              },
+            ],
+          }),
+        },
+      ],
+    ]);
+    expect(await listModels(provider(), "chat", { fetch })).toEqual({
+      ok: true,
+      models: [
+        {
+          id: "gateway/flash",
+          name: "Flash",
+          tools: true,
+          reasoning: true,
+          efforts: ["low", "high", "max"],
+          images: true,
+          pdf: true,
+          maxOutput: 12000,
+        },
+        { id: "text", name: "Text Only", tools: false, images: false, reasoning: false },
+        { id: "relay", tools: true, reasoning: true, efforts: ["high", "xhigh"] },
+        { id: "kimi", reasoning: true, alwaysThinks: true, images: true },
+        { id: "broken" },
+      ],
+    });
+  });
+
   test("OpenAI style: data or models, every page, context windows only from the list", async () => {
     const { fetch, sent } = route([
       [

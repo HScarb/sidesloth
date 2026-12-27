@@ -12,6 +12,7 @@
       "!!**/.output",
       "!!**/.output-faults",
       "!!bench/results",
+      "!!apps/extension/public/model-catalog.json",
       "!!bench/fixtures/pages"
     ]
   },

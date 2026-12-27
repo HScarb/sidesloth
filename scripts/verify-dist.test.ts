@@ -47,6 +47,16 @@ test.each([
   expect(() => verifyDist(base, { "chunks/nested.js": code })).toThrow(/chunks\/nested.js/);
 });
 
+test("the catalog may identify a host, not supply a gateway URL", () => {
+  const hosts = { "ai-gateway.vercel.sh": [["", "vercel"]] };
+  const file = (data: object) => ({ "model-catalog.json": JSON.stringify(data) });
+  verifyDist(base, file({ hosts }));
+  expect(() => verifyDist(base, file({ hosts, url: "https://ai-gateway.vercel.sh/v1" }))).toThrow(
+    /gateway/,
+  );
+  expect(() => verifyDist(base, { "code.js": JSON.stringify({ hosts }) })).toThrow(/gateway/);
+});
+
 test("local imports, function timers and inert links remain valid", () => {
   verifyDist(base, {
     "sidepanel.html": '<a href="https://example.test/">source</a><script src="/panel.js"></script>',

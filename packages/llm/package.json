@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./settings": "./src/settings.ts",
+    "./model-catalog": "./src/model-catalog.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {

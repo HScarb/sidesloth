@@ -77,6 +77,14 @@ export function verifyDist(
     }
     for (const rule of prohibited) {
       for (const match of source.matchAll(new RegExp(rule, `${rule.flags}g`))) {
+        // The offline index maps an already configured host to a catalog id.
+        // Permit only this literal key/value, not a URL or executable code.
+        if (
+          path === "model-catalog.json" &&
+          match[0] === "ai-gateway.vercel.sh" &&
+          source.startsWith('"ai-gateway.vercel.sh":[["","vercel"]]', match.index - 1)
+        )
+          continue;
         const known = allowed.find((hit) => hit.file.test(path) && hit.match === match[0]);
         if (!known) throw new Error(`${path} at offset ${match.index}: ${match[0]}`);
         used.add(known);
