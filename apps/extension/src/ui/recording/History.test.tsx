@@ -334,11 +334,14 @@ test("one timeline opens details on demand and keeps original request numbers ac
   click("[data-record-clear]");
   click("[data-select-all]");
   click("[data-share-recording]");
-  expect(shareRecording).toHaveBeenCalledWith({
-    id: "saved",
-    recipient: "private-url",
-    indices: rows.flatMap((_, i) => (i % 2 ? [i] : [])),
-  });
+  expect(shareRecording).toHaveBeenCalledWith(
+    {
+      id: "saved",
+      recipient: "private-url",
+      indices: rows.flatMap((_, i) => (i % 2 ? [i] : [])),
+    },
+    expect.any(String),
+  );
 });
 
 test("changing page size keeps the inspected row; implicit matches require review even for one request", () => {
@@ -448,11 +451,14 @@ test("preview only selected requests for this provider, and reset the selection 
   expect(root.querySelector("[data-share-request]:checked")).toBeNull();
   click('[data-share-request="0"]');
   click("[data-share-recording]");
-  expect(shareRecording).toHaveBeenCalledExactlyOnceWith({
-    id: "saved",
-    indices: [0],
-    recipient: "another-model",
-  });
+  expect(shareRecording).toHaveBeenCalledExactlyOnceWith(
+    {
+      id: "saved",
+      indices: [0],
+      recipient: "another-model",
+    },
+    evidence(rows, [0], header.origin),
+  );
   expect(done).toHaveBeenCalledOnce();
 });
 
@@ -480,20 +486,26 @@ test("selecting all pages keeps every request until a complete batch is chosen",
   expect(indices[0]).toBeGreaterThan(0);
   expect(text).toBe(evidence(requests, indices, header.origin));
   click("[data-share-batch]");
-  expect(shareRecording).toHaveBeenCalledExactlyOnceWith({
-    id: "saved",
-    recipient: "private-url",
-    indices,
-  });
+  expect(shareRecording).toHaveBeenCalledExactlyOnceWith(
+    {
+      id: "saved",
+      recipient: "private-url",
+      indices,
+    },
+    text,
+  );
 });
 
 test("an open request can be cited directly without selecting its neighbours", () => {
   const { shareRecording } = preview();
   click('[data-request="0"]');
   click("[data-share-recording]");
-  expect(shareRecording).toHaveBeenCalledExactlyOnceWith({
-    id: "saved",
-    recipient: "private-url",
-    indices: [0],
-  });
+  expect(shareRecording).toHaveBeenCalledExactlyOnceWith(
+    {
+      id: "saved",
+      recipient: "private-url",
+      indices: [0],
+    },
+    evidence(rows, [0], header.origin),
+  );
 });

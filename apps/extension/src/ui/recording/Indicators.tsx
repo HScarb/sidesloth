@@ -26,6 +26,7 @@ export function pendingConsent(chat: Chat) {
 }
 
 export const RecordingChip: Component<{ chat: Chat; review: (id: string) => void }> = (props) => {
+  const preview = (draft: RecordingDraft) => "id" in draft && draft.preview;
   const title = (draft: RecordingDraft) => {
     if ("id" in draft) {
       if (!draft.indices || !draft.label) return msg("record_review");
@@ -69,6 +70,16 @@ export const RecordingChip: Component<{ chat: Chat; review: (id: string) => void
               >
                 {msg("record_preview")}
               </button>
+              <Show when={preview(draft())}>
+                {(text) => (
+                  <code
+                    data-draft-preview
+                    class="mt-1 block max-h-12 overflow-auto rounded bg-surface px-1.5 py-1 whitespace-pre-wrap text-ink"
+                  >
+                    {text()}
+                  </code>
+                )}
+              </Show>
             </Show>
           </div>
           <button

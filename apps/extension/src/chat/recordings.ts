@@ -44,14 +44,21 @@ export function createRecordingDraft(
     include(false);
     show({ id });
   }
-  function shareRecording(share: Share) {
+  function shareRecording(share: Share, preview: string) {
     const target = recordingRecipient();
-    if (busy() || !target || target.recipient !== share.recipient || !share.indices.length)
+    if (
+      busy() ||
+      !target ||
+      target.recipient !== share.recipient ||
+      !share.indices.length ||
+      !preview
+    )
       return false;
     clear();
     draft = { id: share.id, share: { ...share, indices: [...share.indices] } };
     include(false);
-    show({ id: share.id, label: target.label, indices: draft.share?.indices });
+    // Keep the bounded preview in the UI only, never in the share sent to the worker.
+    show({ id: share.id, label: target.label, indices: draft.share?.indices, preview });
     return true;
   }
   function matches(tabId: number, origin: string) {

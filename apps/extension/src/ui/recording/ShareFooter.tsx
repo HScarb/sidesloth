@@ -153,7 +153,8 @@ export const ShareFooter: Component<{
       open({ batches: [indices], oversized: [], replace: true });
       return;
     }
-    if (!props.chat.shareRecording({ id, recipient, indices })) {
+    const preview = evidence(props.result.rows, indices, props.result.origin);
+    if (!props.chat.shareRecording({ id, recipient, indices }, preview)) {
       setState((s) => ({ ...s, review: null, rejected: true }));
       return;
     }

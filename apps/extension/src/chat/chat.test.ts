@@ -514,8 +514,14 @@ test("a local recording requires preview and shares only its reference once with
     indices: [3],
     recipient: chat.recordingRecipient()?.recipient ?? "",
   };
-  expect(chat.shareRecording(share)).toBe(true);
+  const preview = 'R4 {"path":"/private-preview"}';
+  expect(chat.shareRecording(share, preview)).toBe(true);
+  flush();
+  expect(chat.state.recording).toMatchObject({ preview });
   expect(await chat.ask("Review")).toBe(true);
+  expect(JSON.stringify(handle.mock.calls.at(-1)?.[0])).not.toContain("private-preview");
+  flush();
+  expect(chat.state.recording).toBeUndefined();
   expect(handle.mock.calls.at(-1)?.[0]).toMatchObject({
     share,
     message: {
@@ -540,10 +546,10 @@ test("switching provider endpoints invalidates the selection even after switchin
     indices: [0],
     recipient: chat.recordingRecipient()?.recipient ?? "",
   };
-  expect(chat.shareRecording(share)).toBe(true);
+  expect(chat.shareRecording(share, "R1 {}")).toBe(true);
   setModels(modelsRead([testProvider({ endpoints: { chat: "https://another.test" } })]));
   flush();
-  expect(chat.shareRecording(share)).toBe(false);
+  expect(chat.shareRecording(share, "R1 {}")).toBe(false);
   setModels(modelsRead());
   flush();
   expect(await chat.ask("Review")).toBe(false);
