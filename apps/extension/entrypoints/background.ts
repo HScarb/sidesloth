@@ -1,6 +1,7 @@
 import "../src/platform/zod-jitless";
 import { type Browser, browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
+import { issuePanelProof, panelIdentity } from "../src/network/panel-proof";
 import { consumeNetwork, serveNetwork } from "../src/network/serve";
 import { readCaptions } from "../src/platform/captions";
 import { createChatStore } from "../src/platform/chat-store";
@@ -161,11 +162,18 @@ export default defineBackground(() => {
     },
   });
   onAccessRevoked(runtime.revoke);
+  self.addEventListener("message", issuePanelProof);
   onMessage("chat", ({ sender, data }) => {
     const request = commandSchema.safeParse(data);
     if (!request.success || !accepts(sender, request.data))
       return { ok: false, reason: "failed" } as const;
-    return runtime.command(request.data, sender.documentId);
+    const cmd = request.data;
+    if (cmd.type === "send" && cmd.network) {
+      if (sender.url !== browser.runtime.getURL("/sidepanel.html"))
+        return { ok: false, reason: "failed" } as const;
+      return runtime.command(cmd, panelIdentity(sender.documentId, cmd.networkProof));
+    }
+    return runtime.command(cmd);
   });
   registerTranslation();
   browser.runtime.onConnect.addListener((port) => {

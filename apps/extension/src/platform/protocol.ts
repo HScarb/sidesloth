@@ -44,12 +44,14 @@ export const commandSchema = z.discriminatedUnion("type", [
       video: z.optional(z.strictObject({ ref: videoHandoffSchema, recipient: id })),
       capture: z.optional(capture),
       network: z.optional(z.uuid()),
+      networkProof: z.optional(z.uuid()),
     })
     .check(
       z.refine(
-        ({ network, share, capture, message }) =>
-          !network ||
-          (!share &&
+        ({ network, networkProof, share, capture, message }) =>
+          (!network && !networkProof) ||
+          (!!network &&
+            !share &&
             !capture &&
             message.role === "user" &&
             "windowId" in message.metadata &&

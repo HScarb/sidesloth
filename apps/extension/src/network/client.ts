@@ -1,6 +1,7 @@
 import { type Browser, browser } from "wxt/browser";
 import { networkEvidence } from "../recording/share";
 import type { Field } from "../recording/timeline";
+import { panelProof } from "./panel-proof";
 import {
   type Command,
   type Failure,
@@ -97,8 +98,8 @@ export function connectNetwork(
     onExpired();
   }
 
-  function connect() {
-    const channel = browser.runtime.connect({ name: PANEL });
+  function connect(proof?: string) {
+    const channel = browser.runtime.connect({ name: proof ? `${PANEL}:${proof}` : PANEL });
     channel.onDisconnect.addListener(() => {
       if (port !== channel) return;
       // MV3 can stop an idle worker. Reconnect on the next user action, never replay an in-flight request.
@@ -117,6 +118,12 @@ export function connectNetwork(
   async function send(command: Command): Promise<Reply> {
     if (closed || frozen) throw Error("changed");
     if (waiting) throw Error("failed");
+    if (!port) {
+      const proof = await panelProof();
+      if (closed || frozen) throw Error("changed");
+      if (waiting) throw Error("failed");
+      port ??= connect(proof);
+    }
     const result = await new Promise<Reply>((resolve) => {
       const fail = (code: Failure) => waiting?.({ type: "error", code });
       const timer = setTimeout(() => {
@@ -130,8 +137,7 @@ export function connectNetwork(
         resolve(value);
       };
       try {
-        port ??= connect();
-        port.postMessage(command);
+        port?.postMessage(command);
       } catch {
         fail("unavailable");
       }

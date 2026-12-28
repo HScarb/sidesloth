@@ -1,6 +1,9 @@
 import { join } from "node:path";
 import { chromium, expect, type Page } from "@playwright/test";
+import type { browser } from "wxt/browser";
 import { test as base } from "../provider";
+
+declare const chrome: typeof browser;
 
 // Use the real Network panel, not a mock of getHAR. Set SIDESLOTH_NETWORK_BROWSER to
 // chrome or msedge to repeat against a locally installed browser with a fresh profile.
@@ -56,12 +59,7 @@ const test = base.extend({
   },
 });
 
-async function openNetwork(panel: Page, page: Page) {
-  await page.goto("https://one.test/");
-  await page.bringToFront();
-  await panel.locator("[data-record]").click();
-  await panel.locator("[data-network-open]").click();
-  await expect(panel.locator('[data-network-error="network_offline"]')).toBeVisible();
+async function devtools(page: Page) {
   const browser = page.context().browser();
   if (!browser) throw Error("Missing browser");
   const session = await browser.newBrowserCDPSession();
@@ -72,6 +70,19 @@ async function openNetwork(panel: Page, page: Page) {
     targetId: target.targetId,
     panelId: "network",
   });
+  return async () => {
+    await session.send("Target.closeTarget", { targetId: tools.targetId });
+    await session.detach();
+  };
+}
+
+async function openNetwork(panel: Page, page: Page) {
+  await page.goto("https://one.test/");
+  await page.bringToFront();
+  await panel.locator("[data-record]").click();
+  await panel.locator("[data-network-open]").click();
+  await expect(panel.locator('[data-network-error="network_offline"]')).toBeVisible();
+  const close = await devtools(page);
   const retry = panel.locator("[data-network-retry]");
   await expect
     .poll(
@@ -92,11 +103,75 @@ async function openNetwork(panel: Page, page: Page) {
   await expect(panel.locator("[data-request]")).toHaveCount(12);
   await expect(panel.locator("[data-request]").nth(1)).toContainText("two.test");
   await expect(panel.locator("[data-network-panel]")).not.toContainText("PRIVATE");
-  return async () => {
-    await session.send("Target.closeTarget", { targetId: tools.targetId });
-    await session.detach();
-  };
+  return close;
 }
+
+// Native panels, unlike tabs showing the same extension URL, may have no sender.documentId.
+test("the native side panel can reference requests from before it opened and send once", async ({
+  panelTab: helper,
+  page,
+  provider,
+}) => {
+  await page.goto("https://one.test/");
+  await page.bringToFront();
+  const close = await devtools(page);
+  await expect
+    .poll(() =>
+      helper.evaluate(
+        async () =>
+          (await chrome.runtime.getContexts({ contextTypes: ["DEVELOPER_TOOLS"] })).length,
+      ),
+    )
+    .toBe(1);
+  await page.evaluate(async () => {
+    for (const n of [1, 2]) await (await fetch(`/before-panel?page=${n}`)).text();
+  });
+  await helper.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: "https://one.test/*" });
+    if (!tab?.id) throw Error("Missing inspected tab");
+    await chrome.sidePanel.open({ tabId: tab.id });
+  });
+  const action = (selector: string, click = false) =>
+    helper.evaluate(
+      ({ selector, click }) => {
+        const panel = (chrome.extension.getViews() as Window[]).find(
+          (v) => v !== window && v.location.pathname === "/sidepanel.html",
+        );
+        const control = panel?.document.querySelector<HTMLButtonElement>(selector);
+        if (!control || control.disabled) return null;
+        if (click) control.click();
+        return control.textContent;
+      },
+      { selector, click },
+    );
+  const click = async (selector: string) => {
+    await expect.poll(() => action(selector), { message: selector }).not.toBeNull();
+    await action(selector, true);
+  };
+  await click("[data-record]");
+  await click("[data-network-open]");
+  await click("[data-network-read]");
+  await click('[data-request="1"]');
+  await expect.poll(() => action("[data-request-detail]")).toContain("before-panel?page=2");
+  await click("[data-share-recording]");
+  await expect.poll(() => action("[data-draft-preview]")).toContain("R2 ");
+  await helper.evaluate(() => {
+    const panel = (chrome.extension.getViews() as Window[]).find(
+      (v) => v !== window && v.location.pathname === "/sidepanel.html",
+    );
+    const input = panel?.document.querySelector("textarea");
+    if (!input) throw Error("Missing native panel");
+    input.value = "Which request?";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click("[data-send]");
+  const call = await provider.next();
+  expect(call.body).toContain("/before-panel");
+  call.finish("Second.");
+  await expect.poll(() => action("[data-message=done]")).toContain("Second.");
+  expect(provider.calls).toHaveLength(1);
+  await close();
+});
 
 test("Network is inspectable offline without a model and refresh does not reload the page", async ({
   panelTab: panel,
