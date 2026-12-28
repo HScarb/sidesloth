@@ -1,6 +1,7 @@
 import type { Browser } from "wxt/browser";
 import { withDeadline } from "../platform/page-access";
 import { type Target, target } from "../recording/target";
+import { panelIdentity } from "./panel-proof";
 import {
   commands,
   type Failure,
@@ -132,11 +133,10 @@ async function route(
 }
 
 export function serveNetwork(port: Port): boolean {
-  const panel = port.name === PANEL;
+  const panel = port.name === PANEL || port.name.startsWith(`${PANEL}:`);
   if (!panel && !port.name.startsWith(SOURCE)) return false;
   // Chrome omits documentId for DevTools. The per-page session must still exist on every call.
-  const panelId = port.sender?.documentId;
-  if ((panel && !panelId) || !from(port.sender, panel ? "/sidepanel.html" : "/devtools.html")) {
+  if (!from(port.sender, panel ? "/sidepanel.html" : "/devtools.html")) {
     port.disconnect();
     return true;
   }
@@ -144,6 +144,11 @@ export function serveNetwork(port: Port): boolean {
     const accept = probes.get(port.name.slice(SOURCE.length));
     if (accept) accept(port);
     else port.disconnect();
+    return true;
+  }
+  const panelId = panelIdentity(port.sender?.documentId, port.name.slice(PANEL.length + 1));
+  if (!panelId) {
+    port.disconnect();
     return true;
   }
   const lifetime = new AbortController();

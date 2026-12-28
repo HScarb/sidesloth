@@ -110,7 +110,14 @@ export function listenNetwork(tools?: Tools) {
   const off = onNotice(({ type, id }, sender) => {
     if (type === "network-release" && from(sender, "/sidepanel.html")) {
       const session = sessions.get(id);
-      if (sender.documentId && session?.panelId === sender.documentId) {
+      // A native panel has no sender.documentId. The random session is disclosed only on
+      // release/expiry; this notice can cancel it but never read or consume anything.
+      if (
+        session &&
+        (sender.documentId
+          ? session.panelId === sender.documentId
+          : session.panelId.startsWith("client:"))
+      ) {
         session.claim?.abort();
         sessions.delete(id);
       }

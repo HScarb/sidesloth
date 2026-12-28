@@ -20,6 +20,7 @@ import { createEffect, createStore, onSettled } from "solid-js";
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
 import type { MarkdownDocument } from "../markdown/document";
+import { panelProof } from "../network/panel-proof";
 import { MAX_PAGES } from "../platform/chat-schema";
 import { EXCERPT_CHARS, MAX_EXCERPTS } from "../platform/excerpt-limits";
 import { openSetup } from "../platform/open-options";
@@ -753,8 +754,10 @@ export function createChat(deps: ChatDeps) {
       const destination = id ?? crypto.randomUUID();
       const ids = sent.map((file) => file.id);
       if (ids.length) await deps.store.addFiles(destination, sent);
-      // A model change, a lost offer or a different chat while storing files cancels this send.
-      if (mine.signal.aborted || !recording.valid(draft, chosen, attached)) {
+      const proof = draft && "network" in draft ? await panelProof().catch(() => null) : undefined;
+      if (proof === null && !mine.signal.aborted) update({ error: "not-sent" });
+      // A model change, a lost offer or a different chat while preparing the send cancels it.
+      if (proof === null || mine.signal.aborted || !recording.valid(draft, chosen, attached)) {
         if (ids.length) await deps.store.removeFiles(ids).catch(() => undefined);
         return false;
       }
@@ -783,6 +786,7 @@ export function createChat(deps: ChatDeps) {
         ...(draft && "id" in draft && { share: draft.share }),
         ...(draft && "capture" in draft && { capture: draft.capture }),
         ...(draft && "network" in draft && { network: draft.network }),
+        ...(proof && { networkProof: proof }),
       });
       // The worker can commit the turn and disappear before the receipt arrives. Never replay a token.
       if (
