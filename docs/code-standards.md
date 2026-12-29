@@ -267,12 +267,11 @@ checkout 拷过来的文件。
 每个提交的信息是为这个提交新写的。推送前把标题和 diff 对一遍：`git log -1 --format=%B`
 必须描述 `git show --stat HEAD` 改了什么。
 
-## 发布（M0 起细化）
+## 发布
 
-- 版本号 `vX.Y.Z` 的 tag 打在 `main` 上，而且这个提交（或包含它的更晚提交）的 CI 跑完是绿的。
-  被下一次推送取消的运行不算通过。
-- manifest 的 `version` 与 tag 一致。CI 从 tag 构建 zip，同一个 zip 提交 Chrome Web Store 和
-  Edge Add-ons。
-- 打 tag 前 `git fetch --tags`，确认版本号没被占用、这个提交没被打过 tag。
-- 提交商店前在 Chrome 和 Edge 上各做一次真实使用冒烟，记录在 release 说明里。
-- 商店上的权限说明、数据用途填报与隐私政策和 manifest 一致。
+- 按[发版流程](release.md)执行。只有 owner 明确授权发版时，才允许把只改
+  `apps/extension/package.json` 的 `version` 的提交快进推送到 `main`。其他改动照常走 PR。
+- 只给当前 `origin/main` 上 CI 通过的那个提交打 `vX.Y.Z`。取消、跳过或其他提交的绿灯不算。
+  版本和提交都不能重复打发布 tag；扩展包和产物 manifest 的版本都必须是 `X.Y.Z`。
+- 只发布从该 tag 构建并下载核验过的 ZIP 和 `SHA256SUMS`。商店沿用同一 ZIP；提交前在
+  Chrome 和 Edge 各做一次真实使用冒烟，记录在发布说明里，核对权限说明、数据用途、隐私政策和 manifest。

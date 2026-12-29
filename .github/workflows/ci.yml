@@ -25,7 +25,8 @@ jobs:
       - run: node scripts/third-party-notices.mjs --check
       - run: pnpm check
       - run: pnpm test
-      - run: pnpm build
+      - run: python -I scripts/test_release_zip.py
+      - run: pnpm zip
       - run: pnpm size
       - run: pnpm exec playwright install --with-deps --no-shell chromium
       - run: pnpm test:e2e --reporter=list,json

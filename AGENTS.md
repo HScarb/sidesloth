@@ -19,6 +19,8 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 4. [代码规范](docs/code-standards.md)：写改动和检视改动都按它来。
 5. [LESSONS.md](LESSONS.md)：近期合并的工作哪里做错了，以及本可以拦住它的规则。
 6. 检视社区 PR 之前读[贡献者](docs/contributors.md)：哪些情况先停下检视，哪些直接关闭。
+7. 准备或执行发版先读[发版流程](docs/release.md)。owner 明确要求发版即授权 agent 完成这一次
+   GitHub 发布，无需二次确认；“准备发版”不授权发布。只有发版时的纯版本提交可直接推 `main`，商店由 owner 手动提交。
 
 ## 硬约束
 
@@ -71,6 +73,9 @@ Shadow DOM 里。
 | `pnpm bench:memory` | 内存与残留报告（只出报告，不进 CI） |
 | `pnpm eval` | 网页问答评测（Node 里跑，真实模型或回放，不进 CI） |
 | `pnpm eval:actions` | 操作网页评测：12 个任务与 10 个注入用例，走真实扩展；没有 Key 时由脚本代替模型，不进 CI |
+| `pnpm release:check [patch\|minor\|major\|X.Y.Z]` | 检查 `origin/main`、CI 和版本占用，给出建议版本 |
+| `pnpm release:prepare [patch\|minor\|major\|X.Y.Z]` | 同样检查后仅更新扩展版本，不提交；首发保持 `1.0.0` |
+| `pnpm release:verify vX.Y.Z [--draft]` | 下载核验远端 Release；正式版还检查 Latest |
 
 脚本名是 M0 要实现的约定；改名时同步本表和[代码规范](docs/code-standards.md#验收标准)。
 

@@ -24,7 +24,7 @@ flowchart LR
 
 | 角色 | 做什么 |
 | --- | --- |
-| owner | 定计划、同意偏离计划、同意权限与门槛变化、放行被"先查伤害"拦下的 PR、发布上架 |
+| owner | 定计划、同意偏离计划、同意权限与门槛变化、放行被"先查伤害"拦下的 PR、明确授权 GitHub 发版、按需手动上架商店 |
 | 编码 agent | 按计划实现，跑验收检查，在提交正文和 PR 里留记录 |
 | 检视 agent | 不是写这个改动的那个会话。拉取、跑起来、故意弄坏、核对来源，写检视记录后合并 |
 
@@ -52,7 +52,8 @@ git config core.hooksPath .githooks
   `git fetch && git worktree add ../sidesloth-<slug> -b <area>/<slug> origin/main`。
 - 分支名 `<area>/<slug>`，area 与提交标题的区域一致（例如 `sidepanel/stream-late-chunks`、
   `docs/init`）。
-- 不在别人的 worktree 里切分支、提交或清理；不直接推送 `main`。所有改动都经过 PR。
+- 不在别人的 worktree 里切分支、提交或清理。所有改动走 PR，不直接推送 `main`，
+  唯一例外是[授权发版时的纯版本提交](code-standards.md#发布)。
 
 ## 3. 实现
 
@@ -91,7 +92,8 @@ PR 头、本地实测的提交和代码树分开记，各自跑了什么、完�
 ## 8. 合并之后
 
 - 计划状态：全部完成改为 `done` 并链接到子系统参考（开工时已改为 `in-progress`，见第 1 步）。
-- 发布按[发布](code-standards.md#发布m0-起细化)。
+- owner 明确要求发版后，agent 按[发版流程](release.md)完成 GitHub 发布与核验，不再二次确认。
+  “准备发版”不授权发布；商店另由 owner 按需手动提交。
 - issue 在原场景里确认修复后才关闭（见[议题与报告](code-standards.md#议题与报告)）。
 - 每个里程碑结束（以及合并量多的日子），检视者复盘这段时间合并的提交，写进
   [LESSONS.md](../LESSONS.md)；在 3 个不同日子出现的教训移进代码规范，能自动检查的补检查。
