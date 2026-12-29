@@ -25,6 +25,7 @@
 | [右键网页双语翻译与翻译模型](2026-12-27-page-translation.md) | in-progress | 2026-12-27 |
 | [在对话中提取、预览和引用网页 Markdown](2026-12-27-markdown-preview.md) | in-progress | 2026-12-27 |
 | [网页翻译：导航、按钮、标签和链接卡片](2026-12-29-translation-coverage.md) | in-progress | 2026-12-29 |
+| [通用网页视频总结：有可读字幕时才显示侧栏按钮](2026-12-30-generic-video.md) | draft | 2026-12-30 |
 
 ## 什么时候写计划
 
