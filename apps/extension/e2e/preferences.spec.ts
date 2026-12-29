@@ -71,6 +71,11 @@ test("the largest text fits a 320 px panel without scrolling sideways", async ({
   await expect(record).toBeFocused();
   await expect(record.locator("span")).toBeVisible();
   expect(await overflow(panelTab)).toEqual([]);
+  // Exercise wider font metrics even on hosts where the default label fits.
+  await record.locator("span").evaluate((el) => {
+    el.style.letterSpacing = "0.15em";
+  });
+  expect(await overflow(panelTab)).toEqual([]);
   await options.setViewportSize({ width: 400, height: 700 });
   expect(await overflow(options)).toEqual([]);
 });

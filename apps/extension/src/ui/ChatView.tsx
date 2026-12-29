@@ -80,7 +80,7 @@ export const ChatView: Component<{ chat: Chat; onSettings: () => void }> = (prop
       </svg>
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute bottom-full left-0 z-10 hidden rounded-md bg-action px-2 py-1 text-xs whitespace-nowrap text-on-action group-hover:block group-focus-visible:block"
+        class="pointer-events-none absolute bottom-full left-0 z-10 hidden w-max max-w-[65vw] rounded-md bg-action px-2 py-1 text-xs whitespace-normal text-on-action group-hover:block group-focus-visible:block"
       >
         {recordLabel()}
       </span>
