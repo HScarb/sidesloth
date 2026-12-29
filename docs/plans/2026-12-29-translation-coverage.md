@@ -1,6 +1,6 @@
 ---
 title: 网页翻译：导航、按钮、标签和链接卡片
-status: accepted
+status: in-progress
 date: 2026-12-29
 updated: 2026-12-29
 owner: Scarb
@@ -105,3 +105,4 @@ superseded-by: none
 | 2026-12-29 | 对照两仓库源码，区分分段与插入，补短标题、视觉基准、可见性复核、同文缓存和回归用例。 | 待 owner 同意 |
 | 2026-12-29 | 按文字来源划分隐私边界：排除输入和编辑内容，允许翻译可见错误、状态提示和网站回显，补充动态更新与外发验收。 | owner 同意此项范围调整 |
 | 2026-12-29 | 确认方案，按上述范围开始实施。 | Scarb |
+| 2026-12-29 | 在 `perception/translation-coverage` 分支实施。 | Scarb |
