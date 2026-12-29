@@ -42,16 +42,124 @@ async function prepare(page: Page, panel: Page, html: string, concurrency = 2) {
   return worker;
 }
 
-function translate(
-  { body, finish }: { body: string; finish(content: string): void },
-  prefix = "译文哨兵",
-) {
+type Call = { body: string; finish(content: string): void };
+
+function items({ body }: Call) {
   const content = JSON.parse(body).messages.at(-1).content as string;
-  const items = JSON.parse(content.replace(/^<page>\s*|\s*<\/page>$/g, "")) as {
+  return JSON.parse(content.replace(/^<page>\s*|\s*<\/page>$/g, "")) as {
     id: number;
     text: string;
   }[];
-  finish(JSON.stringify(items.reverse().map(({ id, text }) => ({ id, text: prefix + text }))));
+}
+
+function translate(call: Call, prefix = "译文哨兵") {
+  call.finish(
+    JSON.stringify(
+      items(call)
+        .reverse()
+        .map(({ id, text }) => ({ id, text: prefix + text })),
+    ),
+  );
+}
+
+// Batches can split differently depending on when language detection finishes.
+async function answer(provider: { next(): Promise<Call> }, expected: string[], prefix = "译") {
+  const sent: string[] = [];
+  while (sent.length < expected.length) {
+    const call = await provider.next();
+    sent.push(...items(call).map(({ text }) => text));
+    translate(call, prefix);
+  }
+  expect(sent.sort()).toEqual([...expected].sort());
+}
+
+// Measure the ink inside the closed root, not the empty host or its leading spaces.
+async function unreadable(worker: Worker, selector: string) {
+  return worker.evaluate(
+    async ({ selector, host }) => {
+      const [tab] = await chrome.tabs.query({ url: "https://one.test/*" });
+      if (!tab?.id) throw Error("No tab");
+      const [result] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        args: [selector, host],
+        func: (selector: string, host: string) => {
+          function lines(root: Node) {
+            const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+              const value = node.nodeValue ?? "";
+              if (!value.trim()) continue;
+              const range = document.createRange();
+              range.setStart(node, value.length - value.trimStart().length);
+              range.setEnd(node, value.trimEnd().length);
+              return [...range.getClientRects()];
+            }
+            return [];
+          }
+          const errors: string[] = [];
+          for (const el of document.querySelectorAll(selector)) {
+            const source = el.textContent.trim();
+            const translated = el.matches(".clamp")
+              ? el.nextElementSibling
+              : el.querySelector(host);
+            const root =
+              translated instanceof HTMLElement && translated.matches(host)
+                ? chrome.dom.openOrClosedShadowRoot(translated)
+                : null;
+            if (!translated || !root || root.textContent?.trim() !== `译${source}`) {
+              errors.push(`missing or misplaced: ${source}`);
+              continue;
+            }
+            const rects = lines(root);
+            const first = rects[0];
+            const last = lines(el).at(-1);
+            if (
+              !first ||
+              !last ||
+              !translated.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+            ) {
+              errors.push(`hidden: ${source}`);
+              continue;
+            }
+            if (el.matches(".beside") && !(first.left > last.right && first.top < last.bottom))
+              errors.push(`not beside: ${source}`);
+            if (el.matches(".below") && first.top < last.bottom)
+              errors.push(`not below: ${source}`);
+            let left = 0,
+              top = 0,
+              right = innerWidth,
+              bottom = innerHeight;
+            for (let p = translated.parentElement; p; p = p.parentElement) {
+              const css = getComputedStyle(p);
+              const box = p.getBoundingClientRect();
+              if (css.overflowX !== "visible" || p.matches(".column")) {
+                left = Math.max(left, box.left);
+                right = Math.min(right, box.right);
+              }
+              if (css.overflowY !== "visible") {
+                top = Math.max(top, box.top);
+                bottom = Math.min(bottom, box.bottom);
+              }
+            }
+            if (
+              rects.some(
+                (r) =>
+                  !r.width ||
+                  !r.height ||
+                  r.left < left - 1 ||
+                  r.right > right + 1 ||
+                  r.top < top - 1 ||
+                  r.bottom > bottom + 1,
+              )
+            )
+              errors.push(`clipped: ${source}`);
+          }
+          return errors;
+        },
+      });
+      return result?.result;
+    },
+    { selector, host },
+  );
 }
 
 test("a protected store page explains the restriction without sending any text", async ({
@@ -87,18 +195,22 @@ test("right-click translates visible prose without a panel; repeated toggles res
     page,
     panelTab,
     `<main><p>Read the <a href="#details">guide</a> for <code>fetch()</code>.</p>
-  <p hidden>HiddenTrap</p><p contenteditable>EditorTrap</p><form><p>FormTrap</p><input type=password value="PasswordTrap"></form>
+  <p hidden>HiddenTrap</p><p contenteditable>EditorTrap</p><form><p>FormTrap</p><input type=password value="PasswordTrap"><button>Save</button></form>
   <div style="height:3000px"></div><p id="details">Remote paragraph after scrolling.</p></main>`,
   );
   await panelTab.close();
   const original = await page.locator("main").evaluate((e) => e.outerHTML);
   expect(provider.calls).toHaveLength(0);
   await toggle(worker, page);
-  const first = await provider.next();
-  expect(first.body).toContain("guide");
-  expect(first.body).not.toMatch(/Trap|Remote paragraph|one\.test|fetch\(\)/);
-  translate(first);
-  await expect(page.locator(host)).toHaveCount(1);
+  await answer(provider, ["Read the guide for {{0}}.", "FormTrap", "Save"], "译文哨兵");
+  for (const call of provider.calls)
+    expect(call.body).not.toMatch(
+      /HiddenTrap|EditorTrap|PasswordTrap|Remote paragraph|one\.test|fetch\(\)/,
+    );
+  await expect(page.locator(`main > p > ${host}`)).toHaveCount(1);
+  await expect(page.locator(`form p > ${host}`)).toHaveCount(1);
+  await expect(page.locator(`form button > ${host}`)).toHaveCount(1);
+  const requests = provider.calls.length;
   const observed = await worker.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ url: "https://one.test/*" });
     if (!tab?.id) throw Error("No tab");
@@ -122,13 +234,14 @@ test("right-click translates visible prose without a panel; repeated toggles res
   });
   expect(observed.text).toContain("译文哨兵");
   expect(observed.text).toContain("fetch()");
+  expect(JSON.stringify(observed.view)).toContain("Save");
   expect(JSON.stringify([observed.read, observed.view])).not.toContain("译文哨兵");
   await toggle(worker, page);
   await expect(page.locator(host)).toHaveCount(0);
   expect(await page.locator("main").evaluate((e) => e.outerHTML)).toBe(original);
   await toggle(worker, page);
-  await expect(page.locator(host)).toHaveCount(1);
-  expect(provider.calls).toHaveLength(1);
+  await expect(page.locator(host)).toHaveCount(3);
+  expect(provider.calls).toHaveLength(requests);
   await page.getByRole("link").click();
   const next = await provider.next();
   expect(next.body).toContain("Remote paragraph");
@@ -336,6 +449,275 @@ test("direct text below a tall article is not sent before scrolling", async ({
   await expect(page.locator(host)).toHaveCount(2);
 });
 
+test("form copy and live feedback translate without reading fields or changing native actions", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<form id="account">
+    <h2>Account details</h2><fieldset><legend>Profile</legend>
+      <p>Choose a public name.</p>
+      <label for="name">Display name</label><input id="name" name="closest" value="ValueTrap" placeholder="HintTrap">
+      <label>Private key<input name="childNodes" type="password" value="PasswordTrap">Required</label>
+      <button>Save</button><button type="reset">Reset</button>
+      <textarea>TextareaTrap</textarea><select><option>OptionTrap</option></select>
+      <output>OutputTrap</output><input type="submit" value="SubmitTrap">
+      <div contenteditable><div role="status">EditableTrap</div></div>
+      <div role="textbox"><span role="alert">TextboxTrap</span></div>
+      <div role="searchbox" aria-live="polite">SearchTrap</div>
+      <div hidden role="alert">HiddenTrap</div><div translate="no" aria-live="polite">BlockedTrap</div>
+      <div role="alert">Account alex@example.com not found</div><div role="status">Checking account</div>
+      <div aria-live="polite">Two attempts left</div>
+    </fieldset></form>
+    <button form="account">Confirm</button><a href="#UrlTrap" aria-label="LabelTrap">Help</a>
+    <div role="alert">Network error</div><div role="status">Retry available</div>
+    <div aria-live="assertive">Reconnect now</div>`,
+  );
+  await page.evaluate(() => {
+    document.body.dataset.submits = "0";
+    document.addEventListener("submit", (event) => {
+      event.preventDefault();
+      document.body.dataset.submits = String(Number(document.body.dataset.submits) + 1);
+    });
+  });
+  const copy =
+    "h2, legend, p, label[for], button, a, fieldset > div:not([hidden],[translate],[contenteditable],[role=textbox],[role=searchbox]), body > div";
+  const sources = await page.locator(copy).allTextContents();
+  await toggle(worker, page);
+  await answer(provider, [...sources, "Private key", "Required"]);
+  await expect(page.locator(host)).toHaveCount(sources.length + 2);
+  expect(await unreadable(worker, copy)).toEqual([]);
+  await expect(page.locator(`label > ${host} + input`)).toHaveCount(1);
+  await expect(page.locator(`label > input ~ ${host}`)).toHaveCount(1);
+  await expect(
+    page.locator(
+      `:is(button, a, label, legend, [role=alert], [role=status], [aria-live]) ${host}:not([aria-hidden=true])`,
+    ),
+  ).toHaveCount(0);
+  await expect(page.locator(`button:first-of-type > ${host}`).first()).toHaveCSS(
+    "pointer-events",
+    "none",
+  );
+  await page.locator("label[for]").click();
+  await expect(page.locator("#name")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("input[type=password]")).toBeFocused();
+  await page.keyboard.press("Tab");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeFocused();
+  await expect(page.locator("body")).toHaveAttribute("data-submits", "0");
+  await save.click();
+  await expect(page.locator("body")).toHaveAttribute("data-submits", "1");
+  await page.getByRole("button", { name: "Confirm", exact: true }).press("Enter");
+  await expect(page.locator("body")).toHaveAttribute("data-submits", "2");
+  await toggle(worker, page);
+  await expect(page.locator(host)).toHaveCount(0);
+  await expect(page.locator("body")).toHaveAttribute("data-submits", "2");
+  expect(provider.calls.map((call) => call.body).join("")).not.toContain("Trap");
+});
+
+test("only the latest visible feedback receives a translation", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const worker = await prepare(page, panelTab, `<div role="status">Checking details</div>`, 1);
+  await toggle(worker, page);
+  const stale = await provider.next();
+  expect(items(stale).map((row) => row.text)).toEqual(["Checking details"]);
+  await page.locator("[role=status]").evaluate((el) => {
+    el.textContent = "Please wait";
+    const removed = document.createElement("div");
+    removed.setAttribute("role", "alert");
+    removed.textContent = "Removed message";
+    el.after(removed);
+    requestAnimationFrame(() => {
+      el.textContent = "Account ready";
+      removed.remove();
+    });
+  });
+  translate(stale);
+  await answer(provider, ["Account ready"]);
+  const status = page.locator("[role=status]");
+  await expect(status.locator(host)).toHaveCount(1);
+  expect(await unreadable(worker, "[role=status]")).toEqual([]);
+  await status.evaluate((el) => {
+    el.setAttribute("aria-live", "assertive");
+    const next = document.createElement("div");
+    next.setAttribute("role", "alert");
+    next.textContent = "Review account";
+    el.after(next);
+  });
+  await answer(provider, ["Review account"]);
+  await expect(page.locator(host)).toHaveCount(2);
+  await expect(status).toHaveAttribute("aria-live", "assertive");
+  expect(provider.calls).toHaveLength(3);
+});
+
+test("two batches of unchanged names clear the wait prompt without stopping prose or poisoning its cache", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const names = Array.from({ length: 12 }, (_, i) => `Atlas ${i}`);
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<style>h3{margin:0}</style>${names.map((name) => `<h3>${name}</h3>`).join("")}`,
+    1,
+  );
+  await toggle(worker, page);
+  const notice = page.locator("[data-translation-notice]");
+  await expect(notice).toHaveCount(1);
+  await answer(provider, names, "");
+  await expect(notice).toHaveCount(0);
+  await expect(page.locator(host)).toHaveCount(0);
+  const count = provider.calls.length;
+  expect(count).toBeGreaterThanOrEqual(2);
+  await page.evaluate(() => {
+    const p = document.createElement("p");
+    p.textContent = "A comparison of reasoning models.";
+    document.body.prepend(p);
+  });
+  await answer(provider, ["A comparison of reasoning models."]);
+  await expect(page.locator(`p > ${host}`)).toHaveCount(1);
+  await toggle(worker, page);
+  await expect(page.locator(host)).toHaveCount(0);
+  await toggle(worker, page);
+  await expect(page.locator(`p > ${host}`)).toHaveCount(1);
+  await page
+    .locator("h3")
+    .first()
+    .evaluate((heading) => {
+      const p = document.createElement("p");
+      p.textContent = heading.textContent;
+      heading.replaceWith(p);
+    });
+  await answer(provider, ["Atlas 0"]);
+  await expect(page.locator(`p > ${host}`)).toHaveCount(2);
+  expect(await unreadable(worker, "p")).toEqual([]);
+  expect(provider.calls).toHaveLength(count + 2);
+});
+
+for (const tag of ["p", "h3"]) {
+  const problem = tag === "p" ? "echoed prose" : "duplicate IDs for unchanged names";
+  test(`two batches of ${problem} stop translation`, async ({ page, panelTab, provider }) => {
+    const rows = Array.from(
+      { length: 13 },
+      (_, i) => `<${tag} style="margin:0">Atlas ${i}</${tag}>`,
+    );
+    const worker = await prepare(page, panelTab, rows.join(""), 1);
+    await toggle(worker, page);
+    for (let batch = 0; batch < 2; batch++) {
+      const call = await provider.next();
+      const input = items(call);
+      call.finish(JSON.stringify(tag === "p" ? input : [...input, ...input]));
+    }
+    await expect
+      .poll(() =>
+        worker.evaluate(async () => {
+          const [tab] = await chrome.tabs.query({ url: "https://one.test/*" });
+          if (!tab?.id) throw Error("No tab");
+          const [notice] = await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            func: () => {
+              const el = document.querySelector<HTMLElement>("[data-translation-notice]");
+              const root = el && chrome.dom.openOrClosedShadowRoot(el);
+              return (
+                root?.querySelector("[role=status]")?.textContent ===
+                chrome.i18n.getMessage("translate_failed")
+              );
+            },
+          });
+          return notice?.result;
+        }),
+      )
+      .toBe(true);
+    expect(provider.calls).toHaveLength(2);
+    await expect(page.locator(host)).toHaveCount(0);
+  });
+}
+
+test("the evaluation directory translates only exposed items, once per distinct source", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  await page.setViewportSize({ width: 1908, height: 958 });
+  const nav = ["Models", "Images", "Video", "Audio", "Benchmarks", "Pricing", "Reports", "About"];
+  const filters = Array.from({ length: 24 }, (_, i) => (i ? `Skill ${i}` : "Reasoning"));
+  const tags = ["Math", "Code", "Vision", "Tools", "Safety", "Chat", "Logic"];
+  const cards = Array.from(
+    { length: 47 },
+    (_, i) => `
+    <a class="card" href="#eval-${i}">
+      <h3>Eval ${i}</h3>
+      <p class="clamp">Evaluation ${i} measures how well language models follow instructions and solve challenging problems across several tasks in realistic settings.</p>
+      <div class="tags">${tags
+        .slice(0, i < 10 ? 7 : 6)
+        .map((tag) => `<span class="tag">${tag}</span>`)
+        .join("")}</div>
+    </a>`,
+  );
+  const header = `<header>
+    <nav>${nav.map((name) => `<a tabindex="0" href="#home">${name}</a>`).join("")}<button>More</button></nav>
+    <menu hidden><li role="menuitem">Developer resources</li></menu>
+    <a id="custom" href="#build"><svg width="16" height="16"></svg>Build Custom Evals</a>
+    <div id="scroll"><div role="toolbar">${filters.map((name) => `<button><span><span>${name}</span></span></button>`).join("")}</div></div>
+  </header>`;
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<style>
+    body {margin:0;font:14px/20px Arial} section {height:100vh} header {height:180px}
+    nav, #custom, .tags, [role=toolbar] {display:flex;align-items:center}
+    nav, .tags {gap:12px} menu {margin:0} #scroll {width:1080px;overflow:auto}
+    [role=toolbar] {width:max-content} #scroll button {width:180px;height:42px}
+    main {display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:240px;gap:8px}
+    .card {display:flex;flex-direction:column;padding:8px;background:#fafafa}
+    h3, p {margin:4px 0} .clamp {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+    .tags {flex-wrap:wrap;font-size:12px}
+    </style>${Array.from({ length: 4 }, (_, i) => `<section id="s${i}">${i ? "" : header}<main>${cards.slice(i * 12, i * 12 + 12).join("")}</main></section>`).join("")}`,
+  );
+  await page.locator("nav button").evaluate((button) => {
+    button.addEventListener("click", () =>
+      document.querySelector("menu")?.removeAttribute("hidden"),
+    );
+  });
+  const seen = new Set<string>();
+  let positions = 0;
+  async function check(selector: string) {
+    const sources = await page.locator(selector).allTextContents();
+    const fresh = [...new Set(sources)].filter((text) => !seen.has(text));
+    for (const text of fresh) seen.add(text);
+    positions += sources.length;
+    await answer(provider, fresh);
+    await expect(page.locator(host)).toHaveCount(positions);
+    expect(await unreadable(worker, selector)).toEqual([]);
+    expect(provider.calls.flatMap(items)).toHaveLength(seen.size);
+  }
+  const card = (i: number) => `#s${i} .card :is(h3,p,.tag)`;
+  await toggle(worker, page);
+  await check(`nav > :is(a,button), #custom, #scroll button:nth-child(-n+6), ${card(0)}`);
+  await page.getByRole("button", { name: "More" }).click();
+  await check("[role=menuitem]");
+  for (let i = 6; i < 24; i += 6) {
+    await page.locator("#scroll").evaluate((el, x) => el.scrollTo(x, 0), i * 180);
+    await check(`#scroll button:nth-child(n+${i + 1}):nth-child(-n+${i + 6})`);
+  }
+  for (let i = 1; i < 4; i++) {
+    await page.locator(`#s${i}`).evaluate((el) => el.scrollIntoView());
+    await check(card(i));
+  }
+  expect(positions).toBe(9 + 1 + 24 + 47 + 47 + 292 + 1); // plus the expanded menu item
+  await expect(page.locator(`.card > p + ${host} + .tags`)).toHaveCount(47);
+  await toggle(worker, page);
+  await expect(page.locator(host)).toHaveCount(0);
+});
+
 test("translations stay in their column and short labels stay beside their text", async ({
   page,
   panelTab,
@@ -344,37 +726,144 @@ test("translations stay in their column and short labels stay beside their text"
   const worker = await prepare(
     page,
     panelTab,
-    `<main style="width:320px">
-      <div style="display:grid;grid-template-columns:1fr 1fr"><span id="left">Left column</span><span id="right">Right column</span></div>
-      <div style="display:flex"><span id="title">Article title</span><button>Save</button></div>
-      <div><span id="label">Reading time</span></div>
-      <h2>Summary</h2>
+    `<main style="width:320px;font:11px Arial">
+      <div style="display:grid;grid-template-columns:1fr 1fr"><span class="column beside">Left column</span><span class="column beside">Right column</span></div>
+      <div style="display:flex"><span class="column beside">Article title</span><button><span><span class="beside">Save</span></span></button></div>
+      <div><span class="beside">Reading time</span></div>
+      <h2 class="beside">Summary</h2>
+      <h2 class="below"><span>How to compare the results of several evaluations</span></h2>
     </main>`,
   );
   await toggle(worker, page);
-  const call = await provider.next();
-  expect(call.body).not.toContain("Left columnRight column");
-  translate(call);
-  await expect(page.locator(host)).toHaveCount(5);
-  for (const selector of ["#left", "#right", "#title", "#label", "h2"]) {
-    const box = await page.locator(selector).evaluate((el, host) => {
-      const translated = el.querySelector(host);
-      if (!el.firstChild || !translated) throw Error(`Missing text in ${el.id || el.localName}`);
-      const range = document.createRange();
-      range.selectNodeContents(el.firstChild);
-      const original = range.getBoundingClientRect();
-      const translation = translated.getBoundingClientRect();
-      const container = el.getBoundingClientRect();
-      return {
-        below: translation.top >= original.bottom,
-        beside: translation.left > original.right && translation.top < original.bottom,
-        inside: translation.left >= container.left && translation.right <= container.right + 1,
-      };
-    }, host);
-    expect(box.inside, selector).toBe(true);
-    expect(selector === "#label" ? box.beside : box.below, selector).toBe(true);
-  }
-  await page.getByRole("button", { name: "Save" }).click();
+  const labels = ".beside,.below";
+  await answer(provider, await page.locator(labels).allTextContents());
+  await expect(page.locator(host)).toHaveCount(7);
+  expect(await unreadable(worker, labels)).toEqual([]);
+  await expect(page.locator(`button > span > span > ${host}`)).toHaveCount(1);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+});
+
+test("clamped summaries follow the original paragraph and disappear when it is replaced or removed", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<style>
+    a {display:flex;flex-direction:column;width:300px}
+    p {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+    </style><a href="#first"><p class="clamp">Short introduction</p></a><a href="#next"></a>`,
+    1,
+  );
+  await toggle(worker, page);
+  await answer(provider, ["Short introduction"]);
+  await expect(page.locator(`a:first-of-type > p + ${host}`)).toHaveCount(1);
+  await page.locator("p").evaluate((p) => document.querySelector("a:last-of-type")?.append(p));
+  await expect(page.locator(`a:last-of-type > p + ${host}`)).toHaveCount(1);
+  await expect(page.locator(host)).toHaveCount(1);
+  await page.locator("p").evaluate((p) => {
+    p.textContent = "Old card";
+  });
+  const stale = await provider.next();
+  expect(items(stale).map((row) => row.text)).toEqual(["Old card"]);
+  await page.locator("p").evaluate((p) => {
+    const next = p.cloneNode();
+    next.textContent = "New card";
+    p.replaceWith(next);
+  });
+  translate(stale);
+  await answer(provider, ["New card"]);
+  await expect(page.locator(`p + ${host}`)).toHaveCount(1);
+  expect(await unreadable(worker, "p")).toEqual([]);
+  await page.locator("p").evaluate((p) => p.remove());
+  await expect(page.locator(host)).toHaveCount(0);
+  expect(provider.calls).toHaveLength(3);
+});
+
+test("narrow flex text stays separate around a working button without widening the page", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<div style="display:flex;align-items:center;font:12px Arial">Showing results<button>Filter</button>By skill</div>`,
+  );
+  const button = page.getByRole("button", { name: "Filter", exact: true });
+  await button.evaluate((el) =>
+    el.addEventListener("click", () => el.setAttribute("aria-pressed", "true")),
+  );
+  await toggle(worker, page);
+  await answer(provider, ["Showing results", "Filter", "By skill"]);
+  await expect(page.locator(host)).toHaveCount(3);
+  expect(
+    await page
+      .locator(`div > ${host}`)
+      .evaluateAll((els) => els.map((el) => el.previousSibling?.textContent)),
+  ).toEqual(["Showing results", "By skill"]);
+  expect(await unreadable(worker, "button")).toEqual([]);
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("a truncated label uses its button, and a clipped button retries only after widening", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<style>
+    button {text-align:left;white-space:nowrap;font:14px Arial}
+    span.truncated {display:inline-block;vertical-align:middle;width:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #fixed {width:62px;overflow:hidden;height:28px}
+  </style><button><span class="truncated">Reasoning</span></button><button id="fixed">Submit</button>`,
+  );
+  await toggle(worker, page);
+  await answer(provider, ["Reasoning", "Submit"]);
+  await expect(page.locator(`.truncated + ${host}`)).toHaveCount(1);
+  await expect(page.locator(`#fixed ${host}`)).toHaveCount(0);
+  await page.locator("#fixed").evaluate((el) => {
+    el.style.width = "165px";
+  });
+  await expect(page.locator(`#fixed ${host}`)).toHaveCount(1);
+  expect(await unreadable(worker, "button")).toEqual([]);
+  expect(provider.calls.flatMap(items)).toHaveLength(2);
+});
+
+test("reordering 172 grid labels keeps each translation with its source without sending it twice", async ({
+  page,
+  panelTab,
+  provider,
+}) => {
+  const labels = Array.from({ length: 172 }, (_, i) => `<span class="cell">Tag ${i % 8}</span>`);
+  const worker = await prepare(
+    page,
+    panelTab,
+    `<div style="display:grid;grid-template-columns:repeat(10,1fr);font:12px/24px Arial">${labels.join("")}</div>`,
+  );
+  await toggle(worker, page);
+  await answer(provider, [...new Set(await page.locator(".cell").allTextContents())]);
+  await expect(page.locator(host)).toHaveCount(172);
+  await page.locator("div").evaluate((grid) => {
+    grid.replaceChildren(...[...grid.children].reverse());
+    const marker = document.createElement("p");
+    marker.textContent = "Grid updated";
+    grid.after(marker);
+  });
+  await answer(provider, ["Grid updated"]);
+  await expect(page.locator(host)).toHaveCount(173);
+  expect(await unreadable(worker, ".cell")).toEqual([]);
+  expect(provider.calls.flatMap(items)).toHaveLength(9);
+  await toggle(worker, page);
+  await expect(page.locator(host)).toHaveCount(0);
 });
 
 test("a narrow scrolling grid does not send a distant column or widen for a long translation", async ({

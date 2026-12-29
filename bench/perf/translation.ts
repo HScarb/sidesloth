@@ -22,6 +22,37 @@ const html = `<!doctype html><html lang="en"><style>
     `<p>At station ${i + 1}, the team used <code>read()</code> to measure the water level before dawn.</p>`,
 ).join("")}</body></html>`;
 
+// Keep the entire directory in view too. The first ten cards have seven tags,
+// the remaining 37 have six, so 292 positions share only seven source texts.
+const tags = ["Math", "Coding", "Reasoning", "Writing", "Vision", "Audio", "Tools"];
+const directory = `<!doctype html><html lang="en"><style>
+  body { font:14px/20px sans-serif }
+  nav, menu, .tags { display:flex; flex-wrap:wrap; gap:8px; padding:0 }
+  main { display:grid; grid-template-columns:repeat(3,1fr); gap:16px }
+  main a { display:flex; flex-direction:column; gap:4px }
+  h3, p { margin:0 }
+  p { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+</style><body>
+  <nav>
+    ${["Models", "Evaluations", "Data", "Charts", "News", "Pricing", "About", "Reports", "Help"]
+      .map((label) => `<a href="#${label}">${label}</a>`)
+      .join("")}
+    <a href="#build" style="display:flex"><svg width="16" height="16"><circle cx="8" cy="8" r="5"/></svg>Build Custom Evals</a>
+  </nav>
+  <menu>${Array.from({ length: 24 }, (_, i) => `<button>Filter ${i + 1}</button>`).join("")}</menu>
+  <main>${Array.from(
+    { length: 47 },
+    (_, i) => `<a href="#evaluation-${i + 1}">
+      <h3>Evaluation ${i + 1}</h3>
+      <p>In test ${i + 1}, each model compares several proposed solutions to a practical problem and explains which approach meets the requirements with the fewest assumptions.</p>
+      <div class="tags">${tags
+        .slice(0, i < 10 ? 7 : 6)
+        .map((tag) => `<span>${tag}</span>`)
+        .join("")}</div>
+    </a>`,
+  ).join("")}</main>
+</body></html>`;
+
 type Resources = { observers: number; ports: number; peakPorts: number };
 declare const chrome: {
   tabs: { query(q: { url: string }): Promise<{ id?: number }[]> };
@@ -84,7 +115,8 @@ function resources(worker: Worker, tabId: number) {
   }, tabId);
 }
 
-function provider() {
+function provider(isDirectory: boolean) {
+  const sources = new Set<string>();
   const stats = { requests: 0, activeRequests: 0, peakRequests: 0, paragraphs: 0 };
   const server = createServer((req, res) => {
     if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
@@ -106,13 +138,18 @@ function provider() {
         const rows: { id: number; text: string }[] = JSON.parse(
           prompt.replace(/^<page>\s*|\s*<\/page>$/g, ""),
         );
+        for (const { text } of rows) sources.add(text);
         content = JSON.stringify(
           rows.map(({ id, text }) => ({
             id,
-            text: text.replace(
-              /At station (\d+), the team used (.+) to measure the water level before dawn\./,
-              "黎明前，团队在第$1站用$2测量了水位。",
-            ),
+            text: isDirectory
+              ? text.startsWith("In test ")
+                ? "模型需要比较多个方案，并解释哪个方案以最少的假设满足要求。"
+                : "译文"
+              : text.replace(
+                  /At station (\d+), the team used (.+) to measure the water level before dawn\./,
+                  "黎明前，团队在第$1站用$2测量了水位。",
+                ),
           })),
         );
         stats.paragraphs += rows.length;
@@ -129,11 +166,13 @@ function provider() {
       res.once("close", () => clearTimeout(timer));
     });
   });
-  return { server, stats };
+  return { server, stats, sources };
 }
 
-async function measure(concurrency: number) {
-  const { server, stats } = provider();
+async function measure(concurrency: number, scenario: "field-notes" | "directory") {
+  const isDirectory = scenario === "directory";
+  const positions = isDirectory ? 9 + 1 + 24 + 47 * 2 + 292 : COUNT;
+  const { server, stats, sources } = provider(isDirectory);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
@@ -160,14 +199,19 @@ async function measure(concurrency: number) {
       );
       const page = await x.context.newPage();
       await page.setViewportSize({ width: 1280, height: 6400 });
-      await page.route(PAGE, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.route(PAGE, (route) =>
+        route.fulfill({ contentType: "text/html", body: isDirectory ? directory : html }),
+      );
       await page.goto(PAGE);
       await page.bringToFront();
       const [tab] = await worker.evaluate((url) => chrome.tabs.query({ url }), PAGE);
       if (!tab?.id) throw new Error("Missing translation tab");
       const tabId = tab.id;
       const probe = () => resources(worker, tabId);
-      const original = await page.evaluate(() => document.body.outerHTML);
+      const original = await page.evaluate(() => document.documentElement.outerHTML);
+      const labels = isDirectory
+        ? await page.locator("nav a, menu button, h3, p, .tags > span").allTextContents()
+        : [];
       const toggle = async (count: number) => {
         const start = performance.now();
         await worker.evaluate(
@@ -188,7 +232,7 @@ async function measure(concurrency: number) {
         } catch (cause) {
           const shown = await page.locator(HOST).count();
           throw new Error(
-            `Expected ${count} hosts, saw ${shown} after ${stats.requests} requests`,
+            `${scenario}: expected ${count} hosts, saw ${shown} after ${stats.requests} requests`,
             { cause },
           );
         }
@@ -202,14 +246,30 @@ async function measure(concurrency: number) {
       const closes: number[] = [];
       let firstRequests = 0;
       for (let i = 0; i < CYCLES; i++) {
-        opens.push(await toggle(COUNT));
+        opens.push(await toggle(positions));
         if (i === 0) {
           firstRequests = stats.requests;
-          expect(stats.paragraphs).toBe(COUNT);
+          expect(stats.paragraphs).toBe(sources.size);
+          if (isDirectory) {
+            expect(labels).toHaveLength(positions);
+            expect(sources).toEqual(new Set(labels));
+          } else expect(stats.paragraphs).toBe(COUNT);
           expect((await probe()).observers).toBeGreaterThan(0);
         }
+        if (isDirectory) {
+          // Count translated originals, not just hosts. A clamped description needs a sibling.
+          const covered = await page.evaluate(
+            (host) =>
+              document.querySelectorAll(
+                `nav a:has(${host}), menu button:has(${host}), h3:has(${host}),
+                 p:has(+ ${host} + .tags), .tags > span:has(${host})`,
+              ).length,
+            HOST,
+          );
+          expect(covered).toBe(positions);
+        }
         closes.push(await toggle(0));
-        expect(await page.evaluate(() => document.body.outerHTML)).toBe(original);
+        expect(await page.evaluate(() => document.documentElement.outerHTML)).toBe(original);
         expect(await probe()).toMatchObject({ observers: 0, ports: 0 });
         expect(stats.requests).toBe(firstRequests);
       }
@@ -219,8 +279,11 @@ async function measure(concurrency: number) {
       const hosts = await page.locator(HOST).count();
       console.log(
         JSON.stringify({
+          scenario,
           concurrency,
           cycles: CYCLES,
+          positions,
+          uniqueSources: sources.size,
           firstMs: opens[0],
           cachedP95Ms: p95(opens.slice(1)),
           restoreP95Ms: p95(closes),
@@ -249,4 +312,7 @@ async function measure(concurrency: number) {
   }
 }
 
-for (const concurrency of [2, 32]) await measure(concurrency);
+for (const concurrency of [2, 32]) {
+  await measure(concurrency, "field-notes");
+  await measure(concurrency, "directory");
+}
