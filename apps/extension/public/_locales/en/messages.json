@@ -986,7 +986,7 @@
     "message": "How many batches can be in progress across all tabs (1–32). This isn’t a rate or spending limit."
   },
   "options_translation_disclosure": {
-    "message": "Right-click a page to start or stop translation. As you scroll, newly visible text is sent to the selected provider, which may charge for it."
+    "message": "Right-click a page to start or stop translation. Your selected provider receives visible text, including new text as you scroll. Charges may apply. Translation doesn’t read input fields or editable areas, but it may send usernames, email addresses or other personal information shown in menus, form instructions, validation errors or status messages."
   },
   "options_translation_changes": {
     "message": "Model and language changes apply next time you start translation. The new limit applies to upcoming batches."
