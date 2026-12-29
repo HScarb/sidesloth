@@ -11,6 +11,7 @@ const SWITCHES: { name: keyof VideoSettings; label: MessageKey }[] = [
   { name: "auto", label: "options_video_auto" },
   { name: "youtube", label: "options_video_youtube" },
   { name: "bilibili", label: "options_video_bilibili" },
+  { name: "x", label: "options_video_x" },
 ];
 
 /** Changes apply at once; the box on a video page writes the same settings. */
@@ -40,6 +41,7 @@ export const VideoSwitches: Component<{ onError: () => void }> = (props) => {
               class="switch"
               role="switch"
               data-video-switch={item.name}
+              aria-describedby={item.name === "x" ? "video-x-hint" : undefined}
               aria-checked={settings()?.[item.name] ? "true" : "false"}
               disabled={!settings()}
               onClick={() => toggle(item.name)}
@@ -50,6 +52,9 @@ export const VideoSwitches: Component<{ onError: () => void }> = (props) => {
           </div>
         )}
       </For>
+      <p id="video-x-hint" class="hint">
+        {msg("options_video_x_hint")}
+      </p>
     </div>
   );
 };

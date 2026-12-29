@@ -1264,9 +1264,11 @@
   "options_video_hint": {
     "message": "在 YouTube 和 B 站的视频页显示总结框。总结时会把字幕和可用的视频介绍（含作者信息）发给你选中的模型服务商，费用由你的 Key 承担。"
   },
-  "options_video_auto": { "message": "打开视频时自动总结" },
+  "options_video_auto": { "message": "打开 YouTube 或 B 站视频时自动总结" },
   "options_video_youtube": { "message": "在 YouTube 显示" },
   "options_video_bilibili": { "message": "在 B 站显示" },
+  "options_video_x": { "message": "在 X 显示视频总结入口" },
+  "options_video_x_hint": { "message": "只在你点击总结时，将这条视频的字幕发给所选模型。" },
   "options_video_failed": { "message": "设置没能保存，再试一次。" },
   "options_nav_preferences": { "message": "偏好设置" },
   "prefs_lead": { "message": "改动会立即保存并生效。" },

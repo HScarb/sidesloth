@@ -1,4 +1,4 @@
-// The three switches and the finished summaries, both in chrome.storage.local.
+// Video settings and finished summaries, both in chrome.storage.local.
 // Content scripts cannot read them (access level TRUSTED_CONTEXTS).
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
@@ -8,13 +8,14 @@ const SUMMARIES_KEY = "video-summaries";
 const MAX_SUMMARIES = 100;
 
 const settingsSchema = z.object({
-  /** Summarize when a video is opened. */
+  /** Summarize when a YouTube or Bilibili video is opened. */
   auto: z.boolean(),
   youtube: z.boolean(),
   bilibili: z.boolean(),
+  x: z.catch(z.boolean(), false),
 });
 export type VideoSettings = z.infer<typeof settingsSchema>;
-const DEFAULTS: VideoSettings = { auto: true, youtube: true, bilibili: true };
+const DEFAULTS: VideoSettings = { auto: true, youtube: true, bilibili: true, x: false };
 
 const summarySchema = z.object({
   key: z.string(),
