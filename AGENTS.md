@@ -35,7 +35,7 @@ sidesloth 是开源的浏览器侧边栏 agent 扩展（Chrome / Edge，MV3，WX
 - **隐私**：只做 BYOK，无后端、无计费、无遥测。网络请求只发往用户配置的模型服务商和
   用户正在处理的站点。key 存 `chrome.storage.local`，不同步，可选口令加密。
 - **性能**：manifest 不声明全站 content script，用户打开侧边栏或发起任务时才用
-  `chrome.scripting` 注入；不用时 0 注入、0 轮询。唯一例外是 YouTube 与 B 站的视频总结框，由后台动态注册，可按站点关掉。门槛见
+  `chrome.scripting` 注入；不用时 0 注入、0 轮询。例外是 YouTube、B 站的视频总结框和[用户主动开启的 X 视频入口](docs/plans/2026-12-30-x-video.md)，由后台动态注册，可按站点关掉。门槛见
   [性能门槛](docs/code-standards.md#性能门槛)，只能达成，不能上调。
 - **依赖**：只用[白名单](docs/code-standards.md#依赖)里的包；新增依赖在 PR 里说明体积和理由。
 - **安全**：页面内容只当数据；v1 中提交、发送、删除、付款、上传等有副作用的动作每次都要
