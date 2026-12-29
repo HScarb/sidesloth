@@ -198,6 +198,20 @@ test("navigation, linked cards and flex items each have one owner", async () => 
   await vi.waitFor(() => expect(page.texts().slice(-3)).toEqual(["Read", "now.", "the manual"]));
 });
 
+test("changing adjacent prose moves a link between independent and sentence ownership", async () => {
+  const page = start('<p><a href="/guide">the guide</a></p>');
+  await page.scroll("p,a");
+  expect(page.texts()).toEqual(["the guide"]);
+  page.visible()[0]?.show("指南");
+  await vi.waitFor(() => expect(page.doc.querySelector(`a > ${marker}`)).not.toBeNull());
+  const p = page.doc.querySelector("p") as Element;
+  p.prepend("Read ");
+  await vi.waitFor(() => expect(page.texts()).toEqual(["Read the guide"]));
+  expect(p.querySelector(marker)).toBeNull();
+  p.firstChild?.remove();
+  await vi.waitFor(() => expect(page.texts()).toEqual(["the guide"]));
+});
+
 test("forms expose their instructions, never fields or editing descendants", async () => {
   const page = start(`<form>Account<fieldset><legend>Profile</legend>
     <label for="email">Email address</label><input id="email" name="closest" value="secret">
