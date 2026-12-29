@@ -26,7 +26,7 @@ export type BoxState =
 export type Box = ReturnType<typeof createBox>;
 type Handlers = {
   act(name: BoxAction): void;
-  ask(revision?: string, chapterIndex?: number): void;
+  ask?(revision?: string, chapterIndex?: number): void;
   seek(seconds: number): void;
 };
 
@@ -77,7 +77,7 @@ function createParts() {
     { class: "card", "aria-label": msg("video_title") },
     ...[head, note, tabs, panels, foot, menu],
   );
-  return { ...parts, card, tabs, panels, foot, note, menu };
+  return { ...parts, head, name, card, tabs, panels, foot, note, menu };
 }
 type Parts = ReturnType<typeof createParts>;
 
@@ -122,13 +122,18 @@ function paint(ui: Parts, { state, tab, isFolded, auto }: View, isMenuOpen: bool
   ui.more.setAttribute("aria-expanded", String(isMenuOpen));
 }
 
-export function createBox(site: VideoSite, handlers: Handlers) {
+export function createBox(site: VideoSite | "x", handlers: Handlers) {
   const host = el("div", { "data-site": site, "data-sidesloth-video": "" });
   const root = host.attachShadow({ mode: "open" });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);
   root.adoptedStyleSheets = [sheet];
   const ui = createParts();
+  if (site === "x") {
+    ui.ask.remove();
+    ui.more.remove();
+    ui.menu.remove();
+  }
   root.append(ui.card);
 
   let view: View = {
@@ -165,9 +170,9 @@ export function createBox(site: VideoSite, handlers: Handlers) {
     const { state } = view;
     showChapters(
       chapters,
-      state.at === "done" && state.revision
+      site !== "x" && state.at === "done" && state.revision
         ? (index) => {
-            if (view.state === state) handlers.ask(state.revision, index);
+            if (view.state === state) handlers.ask?.(state.revision, index);
           }
         : undefined,
     );
@@ -210,7 +215,7 @@ export function createBox(site: VideoSite, handlers: Handlers) {
   act(ui.auto, "auto");
   act(ui.hide, "hide");
   onClick(ui.ask, () => {
-    if (view.state.at === "done") handlers.ask(view.state.revision);
+    if (view.state.at === "done") handlers.ask?.(view.state.revision);
   });
   onClick(ui.noteAction, () => {
     if (view.state.at === "note" && view.state.action) handlers.act(view.state.action.name);
@@ -240,6 +245,9 @@ export function createBox(site: VideoSite, handlers: Handlers) {
 
   return {
     host,
+    head: ui.head,
+    title: ui.name,
+    expand: () => change({ isFolded: false }),
     closeMenu: () => setMenu(false),
     setDark: (isDark: boolean) => ui.card.classList.toggle("dark", isDark),
     setAuto: (auto: boolean) => change({ auto }),
