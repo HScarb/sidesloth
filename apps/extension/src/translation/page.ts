@@ -20,24 +20,29 @@ import {
 // A small, document-local cache of templates. The code behind {{0}} stays
 // with the original node, never in a request or a saved conversation.
 class Recent {
-  private readonly rows = new Map<string, string>();
+  // null means a validated unchanged name, undefined is a miss.
+  private readonly rows = new Map<string, string | null>();
   private size = 0;
-  get(source: string) {
-    const value = this.rows.get(source);
-    if (value) {
-      this.rows.delete(source);
-      this.rows.set(source, value);
-    }
+  get({ text, allowUnchanged }: TranslationUnit) {
+    const value = this.rows.get(text);
+    if (value === undefined || (value === null && !allowUnchanged)) return undefined;
+    this.rows.delete(text);
+    this.rows.set(text, value);
     return value;
   }
-  add(source: string, value: string) {
-    if (this.rows.has(source)) return;
-    this.size += source.length + value.length;
+  add(source: string, value: string | null) {
+    const old = this.rows.get(source);
+    if (old !== undefined) {
+      if (old !== null || value === null) return;
+      this.rows.delete(source);
+      this.size -= source.length;
+    }
+    this.size += source.length + (value?.length ?? 0);
     this.rows.set(source, value);
     for (const [key, entry] of this.rows) {
       if (this.rows.size <= 256 && this.size <= 65536) break;
       this.rows.delete(key);
-      this.size -= key.length + entry.length;
+      this.size -= key.length + (entry?.length ?? 0);
     }
   }
 }
@@ -100,7 +105,12 @@ function notice() {
   return { clear, show };
 }
 
-type Pending = { ticket: string; port: Browser.runtime.Port; texts?: string[] };
+type Pending = {
+  ticket: string;
+  port: Browser.runtime.Port;
+  // Keep the categories present at dispatch, not references to the DOM.
+  groups: Map<string, Set<boolean>>;
+};
 
 /** At most one unclaimed slot per page. A grant pulls the latest visible
  * paragraphs, then the next page can join the queue while the model works. */
@@ -116,7 +126,8 @@ function read(
   const { signal } = life;
   const active = new Set<Pending>();
   const sent = new Set<string>();
-  const skipped = new WeakSet<TranslationUnit>();
+  const skipped = new WeakMap<TranslationUnit, boolean>();
+  const isSkipped = (unit: TranslationUnit) => skipped.get(unit) === unit.allowUnchanged;
   const ready = new WeakSet<TranslationUnit>();
   const checked = new WeakSet<TranslationUnit>();
   let waiting: Pending | undefined;
@@ -126,9 +137,9 @@ function read(
   let failures = 0;
   let shown = false;
   let halted = false;
-  const page = observeTranslation(document, refresh);
-  const hint = setTimeout(() => {
-    if (!shown && !halted) note.show(count ? "translate_wait" : "translate_empty");
+  const page = observeTranslation(document, refresh, destination.language);
+  let hint: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+    note.show(count ? "translate_wait" : "translate_empty");
   }, 1500);
 
   function cancel() {
@@ -151,8 +162,13 @@ function read(
   function refresh() {
     if (!halted && !frame) frame = requestAnimationFrame(schedule);
   }
+  function answered() {
+    if (hint === undefined) return;
+    clearTimeout(hint);
+    hint = undefined;
+    note.clear();
+  }
   function display(unit: TranslationUnit, value: string) {
-    if (!shown) note.clear();
     shown = true;
     unit.show(value);
   }
@@ -162,15 +178,16 @@ function read(
     let needsSlot = false;
     let checking = 0;
     for (const unit of page.visible()) {
-      if (skipped.has(unit)) continue;
-      const value = cache.get(unit.text);
-      if (value) {
-        display(unit, value);
+      const value = cache.get(unit);
+      if (value !== undefined) {
+        answered();
+        if (value) display(unit, value);
+        else skipped.set(unit, unit.allowUnchanged);
         continue;
       }
-      if (sent.has(unit.text)) continue;
+      if (isSkipped(unit) || sent.has(unit.text)) continue;
       if (unit.text.length > MAX_PASSAGE) {
-        skipped.add(unit);
+        skipped.set(unit, unit.allowUnchanged);
         note.show("translate_skipped");
         continue;
       }
@@ -182,7 +199,9 @@ function read(
       checked.add(unit);
       checking++;
       void sameLanguage(unit.text, destination.language).then((same) => {
-        (same ? skipped : ready).add(unit);
+        checked.delete(unit);
+        if (same) skipped.set(unit, unit.allowUnchanged);
+        else ready.add(unit);
         refresh();
       });
     }
@@ -196,6 +215,7 @@ function read(
       // randomUUID is unavailable in an ordinary HTTP document.
       const request: Pending = {
         port,
+        groups: new Map(),
         ticket: crypto.getRandomValues(new Uint32Array(4)).join("-"),
       };
       waiting = request;
@@ -207,25 +227,32 @@ function read(
         if (!active.delete(request) || changed()) return;
         if (waiting === request) waiting = undefined;
         if ("error" in reply) return fail(reply.error);
-        const texts = request.texts ?? [];
-        if (texts.length) {
-          const values = new Map<string, string>();
-          texts.forEach((text, index) => {
+        const { groups } = request;
+        if (groups.size) {
+          const values = new Map<string, string | null>();
+          let missed = false;
+          let index = 0;
+          for (const [text, categories] of groups) {
             sent.delete(text);
             const value = reply.texts[index];
-            if (value) {
-              cache.add(text, value);
-              values.set(text, value);
-            }
-          });
+            if (value) values.set(text, value);
+            else if (reply.unchanged.includes(index) && categories.has(true)) {
+              values.set(text, null);
+              if (categories.has(false)) missed = true;
+            } else missed = true;
+            index++;
+          }
+          if (values.size) answered();
+          for (const [text, value] of values) cache.add(text, value);
           for (const unit of page.visible()) {
             const value = values.get(unit.text);
             if (value) display(unit, value);
-            else if (texts.includes(unit.text)) skipped.add(unit);
+            else if (groups.get(unit.text)?.has(unit.allowUnchanged))
+              skipped.set(unit, unit.allowUnchanged);
           }
           failures = values.size ? 0 : failures + 1;
           if (failures >= 2) return fail("translate_failed");
-          if (values.size < texts.length) note.show("translate_skipped");
+          if (missed) note.show("translate_skipped");
         }
         refresh();
       });
@@ -240,34 +267,46 @@ function read(
     if (!request || request.ticket !== ticket || changed() || halted) return null;
     waiting = undefined;
     if (document.hidden) return null;
-    const texts: string[] = [];
+    const { groups } = request;
+    const visible = page.visible();
     let size = 0;
-    for (const unit of page.visible()) {
+    for (const unit of visible) {
       const text = unit.text;
       if (
         !ready.has(unit) ||
-        skipped.has(unit) ||
+        isSkipped(unit) ||
         sent.has(text) ||
-        cache.get(text) ||
+        cache.get(unit) !== undefined ||
         !unit.current()
       )
         continue;
-      if (texts.length && size + text.length > BATCH_CHARS) break;
+      if (groups.size && size + text.length > BATCH_CHARS) break;
       if (chars + text.length > 100_000) {
         chars = 100_000;
         break;
       }
       sent.add(text);
-      texts.push(text);
+      groups.set(text, new Set([unit.allowUnchanged]));
       size += text.length;
       chars += text.length;
-      if (texts.length >= BATCH_SIZE) break;
+      if (groups.size >= BATCH_SIZE) break;
     }
-    if (!texts.length) return null;
+    if (!groups.size) return null;
+    // A matching title or paragraph may appear after the batch cutoff.
+    for (const unit of visible) {
+      const categories = groups.get(unit.text);
+      if (
+        categories &&
+        !categories.has(unit.allowUnchanged) &&
+        !isSkipped(unit) &&
+        cache.get(unit) === undefined &&
+        unit.current()
+      )
+        categories.add(unit.allowUnchanged);
+    }
     count++;
-    request.texts = texts;
     refresh();
-    return { ...destination, texts };
+    return { ...destination, texts: [...groups.keys()] };
   }
   const revoke = (message: unknown, sender: Browser.runtime.MessageSender) => {
     if (message === REVOKE_TRANSLATION && sender.id === browser.runtime.id) stop();
