@@ -56,6 +56,36 @@ describe("translateBatch", () => {
       opts(["Missing", "Twice", "Blank", "Hello", "Bad", "Bye"]),
     );
     expect(result.texts).toEqual([null, null, null, null, null, "再见"]);
+    expect(result.unchanged).toEqual([3]);
+  });
+
+  test("marks normalized echoes by input index without normalizing the request or translation", async () => {
+    const rows = [
+      { id: 2, text: "</page>" },
+      { id: 1, text: "版本 Ａ  B" },
+      { id: 0, text: "gpt\n  V2 {{0}}" },
+    ];
+    const llm = createFakeLlm([{ text: [JSON.stringify(rows)] }]);
+    const source = "ＧＰＴ\u00a0v2 {{0}}";
+    const result = await translateBatch(llm, opts([source, "Version A B", "</page>"]));
+    expect(llm.calls[0]?.messages[0]?.content).toContain(source);
+    expect(result.texts).toEqual([null, "版本 Ａ  B", null]);
+    expect(result.unchanged).toEqual([0, 2]);
+  });
+
+  test("never credits duplicate IDs, damaged placeholders or echoes of escaped data alone", async () => {
+    const rows = [
+      { id: 0, text: "Name" },
+      { id: 0, text: null },
+      { id: 1, text: "A {{０}}" },
+      { id: 2, text: "<  /PAGE>" },
+      { id: 3, text: "同名" },
+      { id: 3, text: "Duplicate" },
+    ];
+    const llm = createFakeLlm([{ text: [JSON.stringify(rows)] }]);
+    const result = await translateBatch(llm, opts(["Name", "A {{0}}", "</page>", "Duplicate"]));
+    expect(result.texts).toEqual([null, null, null, null]);
+    expect(result.unchanged).toEqual([]);
   });
 
   test("allows fenced JSON and reordering but not dropped, added, repeated or renamed placeholders", async () => {
@@ -97,9 +127,12 @@ describe("translateBatch", () => {
   test.each([{ finish: "length" }, { finish: "content-filter" }, { error: "network" }] as const)(
     "discards valid-looking text on %j and preserves the record",
     async (end) => {
-      const llm = createFakeLlm([{ text: [reply], ...end }]);
-      const result = await translateBatch(llm, opts(["Hello"]));
-      expect(result.texts).toEqual([null]);
+      const llm = createFakeLlm([
+        { text: ['[{"id":0,"text":"你好"},{"id":1,"text":"GPT"}]'], ...end },
+      ]);
+      const result = await translateBatch(llm, opts(["Hello", "GPT"]));
+      expect(result.texts).toEqual([null, null]);
+      expect(result.unchanged).toEqual([]);
       expect(result.call).toMatchObject(
         "error" in end ? { outcome: "failed", error: { kind: end.error } } : end,
       );
@@ -131,7 +164,7 @@ describe("translateBatch", () => {
     expect(req.maxOutputTokens).toBeGreaterThan(0);
     expect(requestTokens(req)).toBeLessThanOrEqual(budgetFor(input.contextTokens));
     const skipped = await translateBatch(llm, { ...input, texts: ["汉".repeat(1500), "Hi"] });
-    expect(skipped).toEqual({ texts: [null, null], call: null });
+    expect(skipped).toEqual({ texts: [null, null], unchanged: [], call: null });
     expect(llm.calls).toHaveLength(1);
   });
 });

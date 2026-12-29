@@ -11,7 +11,7 @@ export const MAX_PASSAGE = 6000;
 export type Destination = { ref: ModelRef; language: string; stamp: string };
 export type Start = { destination: Destination | null; error?: MessageKey };
 export type Batch = Destination & { texts: string[] };
-export type Reply = { texts: (string | null)[] } | { error: MessageKey };
+export type Reply = { texts: (string | null)[]; unchanged: number[] } | { error: MessageKey };
 
 /** Only the worker invokes these, in the extension's isolated world. */
 export type PageTranslation = {

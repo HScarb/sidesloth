@@ -196,7 +196,7 @@ async function run(
     contextTokens: contextWindowOf(target.model) ?? undefined,
   });
   if (result.call?.error) return { error: errorMessage[result.call.error.kind] };
-  return { texts: result.texts };
+  return { texts: result.texts, unchanged: result.unchanged };
 }
 
 export function serveTranslation(port: Browser.runtime.Port) {
@@ -252,7 +252,7 @@ export function serveTranslation(port: Browser.runtime.Port) {
       void run(tabId, documentId, ticket, signal)
         .catch((): Reply => ({ error: "translate_failed" }))
         .then((reply) => {
-          if (!signal.aborted) port.postMessage(reply ?? { texts: [] });
+          if (!signal.aborted) port.postMessage(reply ?? { texts: [], unchanged: [] });
         })
         .finally(finish);
     });
