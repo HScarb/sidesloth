@@ -17,7 +17,10 @@
     "bench:memory": "node bench/report/memory.ts",
     "eval": "node bench/eval/run.ts",
     "eval:actions": "pnpm build:e2e && playwright test apps/extension/eval --workers=1",
-    "zip": "pnpm --filter @sidesloth/extension exec wxt zip && node scripts/check-build.mjs"
+    "release:check": "node scripts/release.mjs check",
+    "release:prepare": "node scripts/release.mjs prepare",
+    "release:verify": "node scripts/release.mjs verify",
+    "zip": "pnpm --filter @sidesloth/extension exec wxt zip && node scripts/check-build.mjs && node scripts/release.mjs archive"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

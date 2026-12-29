@@ -5,7 +5,7 @@ import { defineConfig } from "wxt";
 export default defineConfig({
   // The bench's fault build goes elsewhere so it can never be mistaken for the production one.
   outDir: process.env.WXT_BENCH_FAULTS ? ".output-faults" : ".output",
-  zip: { artifactTemplate: "sidesloth-{{version}}-{{browser}}.zip" },
+  zip: { artifactTemplate: "sidesloth-{{version}}.zip" },
   imports: false,
   vite: () => ({ plugins: [solid(), tailwindcss()], build: { target: "chrome116" } }),
   manifest: {
