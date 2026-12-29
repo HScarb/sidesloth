@@ -428,12 +428,14 @@ export function observeTranslation(doc: Document, onChange: () => void, language
         if (stopped) return;
         const el = node as Element;
         if (isTranslationHost(el)) continue;
-        if (!doc.contains(el) && waiting.has(el)) {
+        const candidate = isBlock(el);
+        if (!candidate && !viewport.has(el) && !entries.has(el) && !waiting.has(el)) continue;
+        const connected = doc.contains(el);
+        if (!connected && waiting.has(el)) {
           clearTimeout(waiting.get(el));
           waiting.delete(el);
         }
-        if (!isBlock(el) && !viewport.has(el) && !entries.has(el)) continue;
-        if (doc.contains(el) && isBlock(el)) {
+        if (connected && candidate) {
           intersections.observe(el);
           // Reparenting can change eligibility without changing the box.
           if (viewport.has(el)) {
@@ -456,6 +458,7 @@ export function observeTranslation(doc: Document, onChange: () => void, language
 
   const changes = new view.MutationObserver((records) => {
     if (stopped) return;
+    const owners = new Set<Element>();
     for (const record of records) {
       if (record.type === "childList") {
         let external = false;
@@ -474,7 +477,10 @@ export function observeTranslation(doc: Document, onChange: () => void, language
           : parentOf(record.target);
       if (!target || isTranslationHost(target)) continue;
       const block = closest(target, blocks);
-      if (block && viewport.has(block)) dirty.add(block);
+      if (block && viewport.has(block)) {
+        dirty.add(block);
+        owners.add(block);
+      }
       const roleChange = record.attributeName === "role" || record.attributeName === "aria-live";
       if ((block && is(block, links)) || roleChange) {
         const parent = parentOf(block ?? target);
@@ -484,6 +490,16 @@ export function observeTranslation(doc: Document, onChange: () => void, language
       if (roleChange) roots.add(target);
       if (record.type === "attributes" && target) {
         for (const el of viewport) if (view.Node.prototype.contains.call(target, el)) dirty.add(el);
+      }
+    }
+    // A sibling can turn a stand-alone link into part of a sentence without
+    // moving the link or triggering a new intersection. Reconcile both owners.
+    if (owners.size) {
+      for (const el of viewport) {
+        if (!is(el, links) || dirty.has(el)) continue;
+        const parent = parentOf(el);
+        const owner = parent && closest(parent, blocks);
+        if (owner && owners.has(owner)) dirty.add(el);
       }
     }
     if (roots.size) void scan();
