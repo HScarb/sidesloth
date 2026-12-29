@@ -1,10 +1,12 @@
 import { isTranslationHost, markTranslationHost } from "./translation-host";
 import {
   blocks,
+  bounds,
   closest,
+  controls,
   documentOf,
   form,
-  inView,
+  intersects,
   is,
   isBlock,
   links,
@@ -63,36 +65,94 @@ function translationColor(el: Element, colors: Map<Element, string>, depth = 0):
   return color;
 }
 
-function placement({ parent, first, last, text }: Source, colors: Map<Element, string>) {
-  // Descend into a single label, but keep the translated text outside any
-  // inline link/emphasis and before controls following the last text node.
-  const label =
-    first.nodeType === 1 &&
-    first.contains(last) &&
-    (first as Element).matches("span:not([tabindex],[role=link])");
-  const target = label ? (first as Element) : parent;
-  let after = last;
-  while (after.parentElement && after.parentElement !== target) after = after.parentElement;
-  const inline =
-    label &&
-    is(parent, "div,section,aside,span") &&
+function placement(source: Source, colors: Map<Element, string>, view: Window) {
+  const { parent, first, last, text } = source;
+  const css = view.getComputedStyle(parent);
+  const outer = parentOf(parent);
+  const external =
+    outer &&
+    is(parent, "p") &&
+    Number(css.webkitLineClamp) > 0 &&
+    /clip|hidden/.test(css.overflowY) &&
+    closest(outer, links) &&
+    view.getComputedStyle(outer).flexDirection === "column";
+  let target = parent;
+  let after: Node = last;
+  // Walk up from the last word to the deepest span containing the entire run.
+  // A sentence ending in a link or emphasis keeps its translation outside it.
+  while (after.parentElement && after.parentElement !== parent) {
+    const wrapper = after.parentElement;
+    if (wrapper.matches("span:not([tabindex],[role=link])") && wrapper.contains(first)) {
+      target = wrapper;
+      break;
+    }
+    after = wrapper;
+  }
+  if (external) {
+    target = outer;
+    after = parent;
+  }
+  const control = closest(parent, `${controls},${links}`);
+  const compact = is(parent, `span,${controls},${links}`) || css.display.includes("flex");
+  const short =
+    !source.multiline &&
     text.length <= 24 &&
-    text.split(" ").length <= 4;
-  return { target, after, inline, color: translationColor(target, colors) };
+    text.split(" ").length <= 4 &&
+    css.display !== "contents";
+  const mode = external
+    ? "external"
+    : compact || (!source.split && (short || css.display.startsWith("inline")))
+      ? "inline"
+      : "block";
+  const style = external ? css : view.getComputedStyle(target);
+  const font = external
+    ? `font-size:${style.fontSize}!important;font-weight:${style.fontWeight}!important;`
+    : "";
+  const height = style.lineHeight === "0px" ? "normal" : external ? style.lineHeight : "inherit";
+  return {
+    target,
+    after,
+    mode,
+    control,
+    compact,
+    hidden: !!(control || source.region || is(parent, "span")),
+    font: `${font}line-height:${height}!important;`,
+    color: translationColor(external ? parent : target, colors),
+  };
 }
+
+type Position = ReturnType<typeof placement>;
 
 type Entry = {
   source: Source;
   unit: TranslationUnit;
   answer?: string;
   host?: HTMLElement;
+  content?: HTMLSpanElement;
+  alternate?: boolean;
+  layout?: string;
+  hiddenAt?: string;
 };
 
 /** Viewport discovery and all writes are asynchronous. visible() is a cached
  * snapshot; current() rechecks the live document even before observers run. */
-export function observeTranslation(doc: Document, onChange: () => void) {
+export function observeTranslation(doc: Document, onChange: () => void, language = "") {
   if (!doc.defaultView) throw new Error("Translation requires a live document");
   const view = doc.defaultView;
+  // Chromium updates every live range on each DOM edit, even before GC of
+  // unreachable ranges. Share one for synchronous measurements in this run.
+  const range = doc.createRange();
+  function originalBox(source: Source) {
+    range.setStartBefore(source.first);
+    range.setEndAfter(source.last);
+    return range.getBoundingClientRect();
+  }
+  function inView(source: Source) {
+    return (
+      !source.partial ||
+      intersects(originalBox(source), parentOf(source.first) ?? source.parent, view)
+    );
+  }
   // Keys identify runs within their observed block.
   const entries = new WeakMap<Element, Map<Node, Entry>>();
   const viewport = new Set<Element>();
@@ -133,7 +193,7 @@ export function observeTranslation(doc: Document, onChange: () => void) {
           if (!owned()) return false;
           const now = readBlock(block).find((run) => run.key === source.key);
           if (now && matches(source, now))
-            return inView(block, now, view) && !(now.region && waiting.has(now.region));
+            return inView(now) && !(now.region && waiting.has(now.region));
           // CSS can hide part of a sentence without a new intersection or an
           // observed mutation. Don't keep applying for a slot for stale text.
           dirty.add(block);
@@ -155,25 +215,138 @@ export function observeTranslation(doc: Document, onChange: () => void) {
   }
 
   function remove(entry: Entry) {
+    checks.delete(entry);
     if (entry.host) {
       hosts.delete(entry.host);
       entry.host.remove();
     }
   }
 
-  function display(entry: Entry, { target, after, inline, color }: ReturnType<typeof placement>) {
+  // Inspect new compact translations on the next frame, before any new writes.
+  const checks = new Map<Entry, (writes: (() => void)[]) => void>();
+  const resize = () => {
+    for (const block of viewport) if (entries.has(block)) dirty.add(block);
+    if (dirty.size) schedule();
+  };
+  view.addEventListener("resize", resize);
+
+  function arrange(block: Element, entry: Entry, pos: Position, writes: (() => void)[]) {
+    if (!pos.compact) {
+      writes.push(() => display(entry, pos));
+      return;
+    }
+    const source = entry.source;
+    const parent = source.parent;
+    if (entry.alternate && pos.target !== parent) {
+      let after = pos.after;
+      while (after.parentElement && after.parentElement !== parent) after = after.parentElement;
+      pos.target = parent;
+      pos.after = after;
+    }
+    if (
+      entry.host?.isConnected &&
+      pos.after.nextSibling === entry.host &&
+      entry.layout === pos.mode
+    ) {
+      writes.push(() => display(entry, pos));
+      return;
+    }
+    const before = bounds(parent);
+    const size = [before.width, before.height, view.innerWidth].join(":");
+    if (entry.hiddenAt === size) return;
+    const original = originalBox(source);
+    const pageWidth = doc.documentElement.scrollWidth;
+    const neighbors = [source.first.previousSibling, source.last.nextSibling].filter(
+      (node): node is Element =>
+        !!node &&
+        node.nodeType === 1 &&
+        is(node as Element, controls) &&
+        bounds(node as Element).width > 0,
+    );
+    writes.push(() => {
+      display(entry, pos);
+      checks.set(entry, (pending) => {
+        if (!entry.content || !entry.host?.isConnected || !live(block) || dirty.has(block)) return;
+        range.selectNodeContents(entry.content);
+        const ink = range.getBoundingClientRect();
+        const now = originalBox(source);
+        let clipped = false;
+        for (let el: Element | null = pos.target; el; el = parentOf(el)) {
+          const css = view.getComputedStyle(el);
+          const box = bounds(el);
+          if (
+            (/hidden|clip/.test(css.overflowX) &&
+              (ink.left < box.left - 1 ||
+                ink.right > box.right + 1 ||
+                now.left >= box.right ||
+                now.right <= box.left)) ||
+            (/hidden|clip/.test(css.overflowY) &&
+              (ink.top < box.top - 1 ||
+                ink.bottom > box.bottom + 1 ||
+                now.top >= box.bottom ||
+                now.bottom <= box.top))
+          ) {
+            clipped = true;
+            break;
+          }
+          if (el === parent) break;
+        }
+        if (clipped && !entry.alternate && pos.control && pos.target !== parent) {
+          entry.alternate = true;
+          dirty.add(block);
+          return;
+        }
+        if (
+          clipped ||
+          (original.width && !now.width) ||
+          doc.documentElement.scrollWidth > Math.max(pageWidth, view.innerWidth) ||
+          neighbors.some((el) => {
+            const b = bounds(el);
+            return (
+              !b.width ||
+              (ink.left < b.right && ink.right > b.left && ink.top < b.bottom && ink.bottom > b.top)
+            );
+          })
+        ) {
+          entry.hiddenAt = size;
+          pending.push(() => entry.host?.remove());
+        }
+      });
+      schedule();
+    });
+  }
+  function display(entry: Entry, pos: Position) {
     if (!entry.answer) return;
-    if (!entry.host) {
+    const { target, after, mode, hidden, color, font } = pos;
+    if (!entry.host || !entry.content) {
       const host = doc.createElement("span");
       markTranslationHost(host);
       host.setAttribute("data-sidesloth-translation", "");
-      host.attachShadow({ mode: "closed" }).textContent = entry.answer;
+      const root = host.attachShadow({ mode: "closed" });
+      const content = doc.createElement("span");
+      content.lang = language;
+      content.dir = "auto";
+      if (/^zh(?:-CN|-Hans)?$/i.test(language))
+        content.style.fontFamily = '"PingFang SC", "Microsoft YaHei", sans-serif';
+      content.textContent = entry.answer;
+      root.append(content);
       hosts.add(host);
       entry.host = host;
+      entry.content = content;
     }
-    const host = entry.host;
-    const layout = inline ? "margin-inline-start: .5em" : "display: block";
-    const style = `all: unset !important; ${layout} !important; color: ${color} !important; white-space: normal !important; overflow-wrap: anywhere !important`;
+    const { host, content } = entry;
+    if (entry.layout !== mode) {
+      entry.layout = mode;
+      content.style.display = mode === "inline" ? "inline" : "inline-block";
+      content.style.margin = mode === "inline" ? "0" : "8px 0";
+      const root = content.getRootNode() as ShadowRoot;
+      if (mode === "external") root.replaceChildren(content);
+      else root.replaceChildren(mode === "inline" ? "  " : doc.createElement("br"), content);
+    }
+    if (hidden) host.setAttribute("aria-hidden", "true");
+    else host.removeAttribute("aria-hidden");
+    const layout = mode === "external" ? "display:block!important;" : "min-width:0!important;";
+    const style = `all:unset!important;${layout}${font}color:${color}!important;white-space:${pos.compact ? "inherit" : "normal"}!important;overflow-wrap:anywhere!important;${hidden ? "pointer-events:none!important;" : ""}`;
     if (host.getAttribute("style") !== style) host.setAttribute("style", style);
     if (after.nextSibling !== host)
       view.Node.prototype.insertBefore.call(target, host, after.nextSibling);
@@ -187,6 +360,11 @@ export function observeTranslation(doc: Document, onChange: () => void) {
     for (const block of queued) dirty.add(block);
     queued.clear();
     const start = performance.now();
+    for (const [entry, check] of checks) {
+      checks.delete(entry);
+      check(writes);
+      if (performance.now() - start >= 4) break;
+    }
     for (const block of dirty) {
       dirty.delete(block);
       const previous = entries.get(block);
@@ -200,8 +378,8 @@ export function observeTranslation(doc: Document, onChange: () => void) {
         entry.source = source;
         next.set(source.key, entry);
         if (entry.answer) {
-          const position = placement(source, colors);
-          writes.push(() => display(entry, position));
+          const position = placement(source, colors, view);
+          arrange(block, entry, position, writes);
         } else if (source.partial && viewport.has(block)) partial.add(block);
       }
       previous?.forEach((entry, boundary) => {
@@ -214,7 +392,7 @@ export function observeTranslation(doc: Document, onChange: () => void) {
     // All layout reads precede the first DOM write; no yield between checking
     // a source and attaching its translation.
     for (const write of writes) write();
-    if (dirty.size) schedule();
+    if (dirty.size || checks.size) schedule();
     onChange();
   }
 
@@ -340,7 +518,7 @@ export function observeTranslation(doc: Document, onChange: () => void) {
           if (
             !entry.answer &&
             !(entry.source.region && waiting.has(entry.source.region)) &&
-            inView(block, entry.source, view)
+            inView(entry.source)
           )
             out.push(entry.unit);
       }
@@ -350,6 +528,8 @@ export function observeTranslation(doc: Document, onChange: () => void) {
       stopped = true;
       changes.disconnect();
       doc.removeEventListener("scroll", scroll, true);
+      view.removeEventListener("resize", resize);
+      checks.clear();
       partial.clear();
       for (const timer of waiting.values()) clearTimeout(timer);
       waiting.clear();

@@ -72,14 +72,6 @@ export type Source = {
   region: Element | null;
 };
 
-export function inView(block: Element, { parent, first, last, partial }: Source, view: Window) {
-  if (!partial) return true;
-  const range = documentOf(block).createRange();
-  range.setStartBefore(first);
-  range.setEndAfter(last);
-  return intersects(range.getBoundingClientRect(), parent, view);
-}
-
 // A wide row can be wholly visible to its own children but clipped by a scroller above it.
 export function intersects(box: DOMRect, parent: Element, view: Window) {
   let top = Math.max(0, box.top),
@@ -212,7 +204,7 @@ export function readBlock(block: Element): Source[] {
         if (grid && direct) return true;
         const value = node.nodeValue ?? "";
         if (value.trim()) {
-          first ??= anchor;
+          first ??= node;
           last = node;
           lineBreak = false;
         }
