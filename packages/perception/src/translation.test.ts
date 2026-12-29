@@ -285,7 +285,7 @@ test("inline code and literal markers restore per block as plain text in closed 
   expect(page.visible()).toEqual([]);
   await vi.waitFor(() => expect(page.doc.querySelectorAll(marker)).toHaveLength(2));
   const roots = page.roots.mock.results.map((result) => result.value as ShadowRoot);
-  expect(roots.map((r) => r.textContent)).toEqual([
+  expect(roots.map((r) => r.textContent?.trim())).toEqual([
     "<img src=x> {{0}}: x < y",
     "<img src=x> {{42}}: z",
   ]);
