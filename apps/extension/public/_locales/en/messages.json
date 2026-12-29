@@ -1390,9 +1390,13 @@
   "options_video_hint": {
     "message": "Shows a summary box on YouTube and Bilibili video pages. Summaries send captions and the available video introduction (including creator information) to your selected model provider, at your key's cost."
   },
-  "options_video_auto": { "message": "Summarize when a video opens" },
+  "options_video_auto": { "message": "Summarize videos automatically on YouTube and Bilibili" },
   "options_video_youtube": { "message": "Show on YouTube" },
   "options_video_bilibili": { "message": "Show on Bilibili" },
+  "options_video_x": { "message": "Show the video summary button on X" },
+  "options_video_x_hint": {
+    "message": "Your selected model receives that video’s captions only when you click Summarize."
+  },
   "options_video_failed": { "message": "The setting was not saved. Try again." },
   "options_nav_preferences": { "message": "Preferences" },
   "prefs_lead": { "message": "Changes are saved and applied at once." },

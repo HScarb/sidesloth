@@ -706,14 +706,24 @@ test("the video switches apply at once and follow changes made in the box", asyn
   await seed([]);
   await mount();
   const checked = (name: string) => $(`[data-video-switch=${name}]`).getAttribute("aria-checked");
-  expect(["auto", "youtube", "bilibili"].map(checked)).toEqual(["true", "true", "true"]);
+  const switches = ["auto", "youtube", "bilibili", "x"];
+  expect(switches.map(checked)).toEqual(["true", "true", "true", "false"]);
+  const x = byText("options_video_x");
+  expect($(`#${x.getAttribute("aria-describedby")}`).textContent).toContain("options_video_x_hint");
+  await click(x);
+  expect(switches.map(checked)).toEqual(["true", "true", "true", "true"]);
   await click($("[data-video-switch=auto]"));
-  expect(await stored(VIDEO_SETTINGS_KEY)).toEqual({ auto: false, youtube: true, bilibili: true });
+  expect(await stored(VIDEO_SETTINGS_KEY)).toEqual({
+    auto: false,
+    youtube: true,
+    bilibili: true,
+    x: true,
+  });
   await fakeBrowser.storage.local.set({
     [VIDEO_SETTINGS_KEY]: { auto: false, youtube: false, bilibili: true },
   });
   await settle();
-  expect(["auto", "youtube", "bilibili"].map(checked)).toEqual(["false", "false", "true"]);
+  expect(switches.map(checked)).toEqual(["false", "false", "true", "false"]);
   expect(savebar()).toBeNull();
 });
 

@@ -326,7 +326,7 @@ test("the menu turns automatic summaries off and hides the box", async ({
   await box(page).getByRole("menuitemcheckbox").click();
   await expect
     .poll(() => panelTab.evaluate(() => chrome.storage.local.get("video-settings")))
-    .toEqual({ "video-settings": { auto: false, youtube: true, bilibili: true } });
+    .toEqual({ "video-settings": { auto: false, youtube: true, bilibili: true, x: false } });
   await page.evaluate((url) => Reflect.get(window, "open_video")(url), VIDEO_B);
   await expect(box(page).getByRole("button", { name: "Summarize", exact: true })).toBeVisible();
   expect(await height(page)).toBeLessThan(130);

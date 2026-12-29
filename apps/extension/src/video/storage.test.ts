@@ -11,12 +11,24 @@ import {
 
 beforeEach(() => fakeBrowser.reset());
 
+test("X is opt-in on install and when upgrading existing video settings", () => {
+  expect(parseVideoSettings(undefined)).toEqual({
+    auto: true,
+    youtube: true,
+    bilibili: true,
+    x: false,
+  });
+  const legacy = { auto: false, youtube: false, bilibili: true };
+  expect(parseVideoSettings(legacy)).toEqual({ ...legacy, x: false });
+  expect(parseVideoSettings({ ...legacy, x: "true" })).toEqual({ ...legacy, x: false });
+});
+
 test("damaged settings never start summaries on their own", () => {
-  expect(parseVideoSettings(undefined).auto).toBe(true);
   expect(parseVideoSettings({ auto: "yes" })).toEqual({
     auto: false,
     youtube: true,
     bilibili: true,
+    x: false,
   });
 });
 
@@ -54,7 +66,19 @@ test("scripts are registered for the sites that show the box, and taken back whe
     "https://www.youtube.com/*",
     "https://www.bilibili.com/video/*",
   ]);
-  await updateVideoSettings({ youtube: false });
+  await updateVideoSettings({ youtube: false, x: true });
+  await syncVideoScripts();
+  expect(registered.get("video-x")).toEqual({
+    id: "video-x",
+    js: ["x-video.js"],
+    matches: ["https://x.com/*"],
+    runAt: "document_idle",
+    allFrames: false,
+  });
+  await updateVideoSettings({ auto: false });
+  await syncVideoScripts();
+  expect([...registered.keys()]).toEqual(["video-bilibili", "video-x"]);
+  await updateVideoSettings({ x: false });
   await syncVideoScripts();
   expect([...registered.keys()]).toEqual(["video-bilibili"]);
 });
