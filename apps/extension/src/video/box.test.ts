@@ -7,6 +7,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+test("X offers copying but never auto-summary, page or chapter handoff", () => {
+  vi.useFakeTimers();
+  vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key) => key);
+  const box = createBox("x", { act: vi.fn(), seek: vi.fn() });
+  try {
+    box.add("Intro\n### First [0:00](time:0)\n- point [0:05](time:5)");
+    box.set({ at: "done", label: "model", revision: "rev" });
+    vi.advanceTimersToNextFrame();
+    const root = box.host.shadowRoot;
+    expect(root?.textContent).toContain("video_copy");
+    expect(root?.textContent).not.toContain("video_ask");
+    expect(root?.querySelector('[role="menu"]')).toBeNull();
+  } finally {
+    box.dispose();
+  }
+});
+
 test("only timed chapters of a completed version offer a question; scripted clicks do nothing", () => {
   vi.useFakeTimers();
   vi.spyOn(fakeBrowser.i18n, "getMessage").mockImplementation((key) => key);
