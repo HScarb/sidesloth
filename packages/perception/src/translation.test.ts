@@ -154,7 +154,100 @@ test("moving the same text into a label repositions its translation without a ne
   );
 });
 
-test("hidden, interactive and editing text is excluded even inside readable blocks", async () => {
+test("linked headings, descriptions and navigation paragraphs are readable on their own", async () => {
+  const page = start(
+    `<nav><p>Menu</p></nav><a href="/eval"><h3>Score</h3><p>How scores work.</p></a>`,
+  );
+  await page.scroll("p,h3");
+  expect(page.texts()).toEqual(["Menu", "Score", "How scores work."]);
+});
+
+test("navigation, linked cards and flex items each have one owner", async () => {
+  const page = start(`<nav><button style="display:inline-flex">Models</button><a>AI Trends</a></nav>
+    <a style="display:inline-flex"><svg></svg>Build Custom Evals</a>
+    <a style="display:flex"><h3>Ability Index</h3><p>Evaluate this model.</p>
+      <div style="display:flex"><span style="display:inline-flex">Business</span><span>Skills</span></div></a>
+    <div style="display:flex">Showing<!-- --> results <button>Filter</button> today</div>
+    <p>Read <a href="/" tabindex="0">this guide</a> now.</p><div style="display:grid">Grid text</div>`);
+  await page.scroll("nav,button,a,h3,p,div");
+  await vi.waitFor(() =>
+    expect(page.texts()).toEqual([
+      "Models",
+      "AI Trends",
+      "Build Custom Evals",
+      "Ability Index",
+      "Evaluate this model.",
+      "Business",
+      "Skills",
+      "Showing results",
+      "today",
+      "Filter",
+      "Read this guide now.",
+    ]),
+  );
+  expect(
+    page
+      .visible()
+      .filter((unit) => unit.allowUnchanged)
+      .map((unit) => unit.text),
+  ).toEqual(["Ability Index", "Business", "Skills"]);
+  const link = page.doc.querySelector("p a") as Element;
+  link.textContent = "the manual";
+  await vi.waitFor(() => expect(page.texts()).toContain("Read the manual now."));
+  link.setAttribute("role", "button");
+  await vi.waitFor(() => expect(page.texts().slice(-3)).toEqual(["Read", "now.", "the manual"]));
+});
+
+test("forms expose their instructions, never fields or editing descendants", async () => {
+  const page = start(`<form>Account<fieldset><legend>Profile</legend>
+    <label for="email">Email address</label><input id="email" name="closest" value="secret">
+    <label>Send<input name="childNodes" type="password" value="secret">a copy</label>
+    <textarea>draft</textarea><select><option>choice</option></select><output>private</output>
+    <div role="searchbox"><p>typing</p></div><button>Save</button></fieldset></form>`);
+  await page.scroll("form,fieldset,legend,label,p,button");
+  expect(page.texts()).toEqual(["Account", "Profile", "Email address", "Send", "a copy", "Save"]);
+  for (const unit of page.visible()) unit.show("译文");
+  await vi.waitFor(() =>
+    expect(page.doc.querySelector(`label > ${marker} + input + ${marker}`)).not.toBeNull(),
+  );
+});
+
+test("live feedback waits for a stable source, cancels stale replies and ignores announcement changes", async () => {
+  const page = start(
+    `<form><span role="alert">Initial</span><div contenteditable><p role="status">secret</p></div></form>`,
+  );
+  const alert = page.doc.querySelector("span") as Element;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await page.scroll("form,span,p");
+    expect(page.texts()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(299);
+    alert.textContent = "Account alex@example.com not found";
+    await new Promise<void>((resolve) => page.change.mockImplementationOnce(resolve));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(page.texts()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(page.texts()).toEqual(["Account alex@example.com not found"]);
+    const [old] = page.visible();
+    alert.setAttribute("aria-live", "polite");
+    await page.scroll("span");
+    expect(page.visible()[0]).toBe(old);
+    alert.textContent = "Changed";
+    old?.show("迟到");
+    await page.scroll("span");
+    expect(page.doc.querySelector(marker)).toBeNull();
+    alert.remove();
+    await page.scroll("form");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(page.visible()).toEqual([]);
+    page.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("visible interface copy is readable but hidden and editing text remains excluded", async () => {
   const page = start(`<nav><p>Menu</p></nav><div role="navigation"><p>Next</p></div>
     <form><p>Form label</p><textarea>Draft</textarea></form><div contenteditable><p>Editing</p></div>
     <div role="textbox"><p>Typing</p></div><div role="button"><p>Click</p></div>
@@ -163,8 +256,16 @@ test("hidden, interactive and editing text is excluded even inside readable bloc
     <p translate="no">Keep</p><p>123.4!</p><p><code>only_code</code></p>
     <p class="sr-only">Accessible hint</p><p class="visually-hidden">Hidden hint</p>
     <p>Public <span style="display:none">secret</span><span style="visibility:hidden">secret</span><span hidden>secret</span><button>Click</button><span contenteditable>Draft</span><span class="katex">formula</span><input type=password value="secret">words.</p>`);
-  await page.scroll("div,p");
-  expect(page.texts()).toEqual(["Public words."]);
+  await page.scroll("div,p,button");
+  expect(page.texts()).toEqual([
+    "Menu",
+    "Next",
+    "Form label",
+    "Click",
+    "Public",
+    "words.",
+    "Click",
+  ]);
   page.doc.querySelector("details")?.setAttribute("open", "");
   await vi.waitFor(() => expect(page.texts()).toContain("Closed"));
 });

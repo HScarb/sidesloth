@@ -24,7 +24,7 @@
 | [日常体验：视频总结高度、带入追问、上下文建议和首次连接](2026-12-27-daily-ux.md) | in-progress | 2026-12-27 |
 | [右键网页双语翻译与翻译模型](2026-12-27-page-translation.md) | in-progress | 2026-12-27 |
 | [在对话中提取、预览和引用网页 Markdown](2026-12-27-markdown-preview.md) | in-progress | 2026-12-27 |
-| [网页翻译：导航、按钮、标签和链接卡片](2026-12-29-translation-coverage.md) | accepted | 2026-12-29 |
+| [网页翻译：导航、按钮、标签和链接卡片](2026-12-29-translation-coverage.md) | in-progress | 2026-12-29 |
 
 ## 什么时候写计划
 
