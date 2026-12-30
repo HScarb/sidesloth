@@ -29,7 +29,7 @@ import { registerTranslation, serveTranslation, toggleTranslation } from "../src
 import { format, loadMessages } from "../src/ui/i18n";
 import { VIDEO_PORT } from "../src/video/protocol";
 import { syncVideoScripts } from "../src/video/register";
-import { serveVideo } from "../src/video/serve";
+import { abortXVideos, serveVideo } from "../src/video/serve";
 import { clearSummaries, watchVideoSettings } from "../src/video/storage";
 
 /** The sender's page in this extension, compared by origin and path: the options page has a hash. */
@@ -154,6 +154,7 @@ export default defineBackground(() => {
     summaryTitle,
     notify: (change) => channel.postMessage(change),
     async clearSelections() {
+      abortXVideos();
       await clearSummaries();
       const keys = Object.keys(await browser.storage.session.get(null));
       await browser.storage.session.remove(
@@ -233,7 +234,29 @@ export default defineBackground(() => {
     void syncVideoScripts();
   });
   browser.runtime.onStartup.addListener(() => void syncVideoScripts());
-  watchVideoSettings(() => void syncVideoScripts());
+  // Unregistering a script does not tear it down in already open documents.
+  const stopX = () => {
+    abortXVideos();
+    void browser.tabs.query({}).then((tabs) => {
+      for (const { id, url } of tabs) {
+        if (id !== undefined && (!url || url.startsWith("https://x.com/")))
+          void browser.tabs.sendMessage(id, "stop-x-video", { frameId: 0 }).catch(() => undefined);
+      }
+    });
+  };
+  watchVideoSettings((settings) => {
+    if (!settings.x) stopX();
+    void syncVideoScripts();
+  });
+  browser.permissions.onRemoved.addListener(({ origins }) => {
+    if (
+      origins?.some(
+        (origin) =>
+          origin === "<all_urls>" || ["*", "*.x.com", "x.com"].includes(origin.split("/")[2] ?? ""),
+      )
+    )
+      stopX();
+  });
 
   browser.action.onClicked.addListener((tab) => void openPanel(tab));
   browser.contextMenus.onClicked.addListener((info, tab) => {

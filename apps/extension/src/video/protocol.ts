@@ -12,6 +12,14 @@ export type VideoRequest =
    * uses it to wait until the tab's own address says the same.
    */
   | { type: "start"; mode: "auto" | "user" | "fresh"; key: string }
+  /** A one-use selection in the sending document, never a client-supplied cache key. */
+  | {
+      type: "start-x";
+      selectionId: string;
+      postId: string;
+      mediaId: string;
+      mode: "user" | "fresh";
+    }
   | { type: "auto"; value: boolean }
   | { type: "show"; value: boolean }
   /** The box's words: a page cannot read the package's other languages. */

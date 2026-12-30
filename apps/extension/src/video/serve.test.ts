@@ -5,7 +5,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { updatePreferences } from "../platform/preferences";
 import { testTarget } from "../testing/models";
 import type { VideoEvent, VideoRequest } from "./protocol";
-import { serveVideo } from "./serve";
+import { abortXVideos, serveVideo } from "./serve";
 import { loadVideoSettings, saveSummary, updateVideoSettings } from "./storage";
 
 const URL_A = "https://www.youtube.com/watch?v=abcdefghijk";
@@ -96,6 +96,249 @@ function setup() {
     },
   };
 }
+
+const home = "https://x.com/home";
+const postId = "1999999999999999999";
+const mediaId = "1999999999999999998";
+const snapshot = {
+  postId,
+  mediaId,
+  author: "Lin",
+  url: `https://x.com/Lin/status/${postId}`,
+  lang: "zh",
+  duration: 90,
+  cues: [
+    { start: 0.16, end: 41, text: "字幕甲" },
+    { start: 50, end: 89.8, text: "字幕乙" },
+  ],
+};
+const select = () =>
+  ({ type: "start-x", mode: "user", postId, mediaId, selectionId: crypto.randomUUID() }) as const;
+
+async function setupX(enabled = true) {
+  const env = setup();
+  await updateVideoSettings({ x: enabled });
+  let url = home;
+  const navigate = (next: string) => {
+    url = next;
+    env.set({ url });
+  };
+  navigate(home);
+  const probe = env.intro.mockImplementation(async () => [
+    { frameId: 0, documentId: "doc", result: url },
+  ]);
+  const grant = vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(async () => true);
+  const take = vi.spyOn(fakeBrowser.tabs, "sendMessage").mockImplementation(async () => snapshot);
+  const connect = (sender: object = {}) => env.connect({ url, documentId: "doc", ...sender });
+  const request = async (message: VideoRequest = select(), sender?: object) => {
+    const box = connect(sender);
+    box.send(message);
+    await box.closed;
+    return box.events;
+  };
+  return { ...env, navigate, probe, grant, take, connect, request };
+}
+
+test("X takes only the selected document's captions, then reuses them across home and detail", async () => {
+  const { request, navigate, llm, captions, probe, take } = await setupX();
+  const click = select();
+  const events = await request(click);
+  expect(take).toHaveBeenCalledExactlyOnceWith(
+    5,
+    { type: "take-x", selectionId: click.selectionId },
+    { documentId: "doc" },
+  );
+  expect(events.at(-1)).toMatchObject({
+    type: "done",
+    cached: false,
+    revision: expect.any(String),
+  });
+  expect(JSON.stringify(events)).toContain("[0:50](time:50)");
+  expect(events.some((e) => e.type === "ready")).toBe(false);
+  const content = llm.calls[0]?.messages[0]?.content;
+  expect(content).toContain(`<page url="${snapshot.url}" title="X 视频">`);
+  expect(content).toContain("字幕甲");
+  expect(content).not.toContain(home);
+  expect(content).not.toContain("Lin's workshop");
+  expect(captions).not.toHaveBeenCalled();
+  for (const [call] of probe.mock.calls) {
+    expect(call.target).toEqual({ tabId: 5, documentIds: ["doc"] });
+    expect(call.files).toBeUndefined();
+  }
+  const saved = JSON.stringify(await fakeBrowser.storage.local.get());
+  expect(saved).toContain(`x:${postId}:${mediaId}:zh:`);
+  expect(saved).not.toContain("字幕甲");
+  expect(saved).not.toContain(snapshot.url);
+  navigate(`${snapshot.url}?s=20`);
+  take.mockImplementationOnce(async () => null);
+  expect((await request()).at(-1)).toMatchObject({ type: "failed" });
+  expect((await request()).at(-1)).toEqual({ ...events.at(-1), cached: true });
+  expect(take).toHaveBeenCalledTimes(3);
+  expect(llm.calls).toHaveLength(1);
+});
+
+test("X SPA navigation uses the live route, not the document's initial sender URL", async () => {
+  const { request, navigate, llm } = await setupX();
+  const explore = { url: "https://x.com/explore", origin: "https://x.com" };
+  navigate(snapshot.url);
+  expect((await request({ type: "messages" }, explore)).at(-1)).toMatchObject({ type: "messages" });
+  expect((await request(select(), explore)).at(-1)).toMatchObject({ type: "done" });
+  navigate(home);
+  const previous = { url: "https://x.com/Other/status/77" };
+  expect((await request(select(), previous)).at(-1)).toMatchObject({ type: "done", cached: true });
+  navigate(previous.url);
+  expect((await request(select(), { url: home })).at(-1)).toMatchObject({ type: "failed" });
+  expect(llm.calls).toHaveLength(1);
+});
+
+test("X cache separates media, times, caption and answer languages; failed fresh keeps the old revision", async () => {
+  const { request, take, reply, llm } = await setupX();
+  const done = (await request()).at(-1);
+  reply({ text: [] });
+  expect((await request({ ...select(), mode: "fresh" })).at(-1)).toMatchObject({ reason: "empty" });
+  expect((await request()).at(-1)).toEqual({ ...done, cached: true });
+  reply({});
+  for (const change of [
+    { mediaId: "1999999999999999997" },
+    { lang: "en" },
+    { cues: snapshot.cues.map((cue) => ({ ...cue, start: cue.start + 0.1 })) },
+    { cues: snapshot.cues.map((cue) => ({ ...cue, text: `${cue.text}修订` })) },
+  ]) {
+    const track = { ...snapshot, ...change };
+    take.mockImplementationOnce(async () => track);
+    expect((await request({ ...select(), mediaId: track.mediaId })).at(-1)).toMatchObject({
+      type: "done",
+      cached: false,
+    });
+  }
+  await updatePreferences({ answerLanguage: "ja" });
+  expect((await request()).at(-1)).toMatchObject({ type: "done", cached: false });
+  expect(llm.calls).toHaveLength(7);
+});
+
+test("X only accepts messages, options and an exact manual selection from an enabled X document", async () => {
+  const { request, take, services, navigate } = await setupX(false);
+  expect(await request({ type: "messages" })).toEqual([{ type: "hidden" }]);
+  expect(await request()).toEqual([{ type: "hidden" }]);
+  await request({ type: "options" });
+  expect(services.openOptions).not.toHaveBeenCalled();
+  await updateVideoSettings({ x: true });
+  expect((await request({ type: "messages" })).at(-1)).toMatchObject({ type: "messages" });
+  await request({ type: "options" });
+  expect(services.openOptions).toHaveBeenCalledOnce();
+  for (const extra of [
+    { key: KEY_A },
+    { mode: "auto" },
+    { model: "m" },
+    { text: "answer" },
+    { url: snapshot.url },
+    { postId: "1".repeat(21) },
+    { mediaId: 42 },
+    { selectionId: "not-a-uuid" },
+  ])
+    await request({ ...select(), ...extra } as VideoRequest);
+  await request({ type: "panel" });
+  await request({ type: "auto", value: false });
+  await request({ type: "show", value: false });
+  await request({ type: "start", mode: "auto", key: KEY_A });
+  await request(select(), { documentId: undefined });
+  await request(select(), { url: URL_A });
+  await request(select(), { origin: "https://x.com.example" });
+  navigate("https://x.com/Lin/status/88");
+  await request();
+  navigate("https://x.com/search");
+  await request();
+  expect(services.openPanel).not.toHaveBeenCalled();
+  expect(await loadVideoSettings()).toMatchObject({ auto: true, x: true });
+  expect(take).not.toHaveBeenCalled();
+});
+
+test("X rejects mismatched identities, malformed, partial and truncated tracks before generation", async () => {
+  const { request, take, llm } = await setupX();
+  for (const invalid of [
+    { postId: "42" },
+    { mediaId: "42" },
+    { author: "other" },
+    { url: `${snapshot.url}?signed=1` },
+    { lang: "zh:injected" },
+    { duration: 110 },
+    { duration: Infinity },
+    { cues: [] },
+    { cues: [{ start: 0, end: 90, text: " " }] },
+    { cues: [{ start: 0, end: 90, text: "a".repeat(200_001) }] },
+    // The track fits, but the space inserted between the last two cues wouldn't.
+    {
+      cues: [
+        { start: 0, end: 70, text: "a".repeat(199_998) },
+        { start: 71, end: 76, text: "b" },
+        { start: 76, end: 89, text: "c" },
+      ],
+    },
+    {
+      cues: [
+        { start: 0, end: 90, text: "a" },
+        { start: 89, end: 88, text: "b" },
+      ],
+    },
+  ]) {
+    take.mockImplementationOnce(async () => ({ ...snapshot, ...invalid }));
+    expect((await request()).at(-1)).toMatchObject({ type: "failed" });
+  }
+  expect(llm.calls).toHaveLength(0);
+});
+
+test("X rechecks the live route, top document, setting and access after waiting for the model", async () => {
+  const { request, services, llm, probe, grant, take, navigate } = await setupX();
+  for (const change of [
+    () => navigate(snapshot.url),
+    () =>
+      probe.mockImplementationOnce(async () => [{ frameId: 0, documentId: "other", result: home }]),
+    () =>
+      probe.mockImplementationOnce(async () => [
+        { frameId: 0, documentId: "doc", result: snapshot.url },
+      ]),
+    () => probe.mockRejectedValueOnce(new Error("revoked")),
+    () => updateVideoSettings({ x: false }),
+  ]) {
+    services.target.mockImplementationOnce(async () => {
+      await change();
+      return { status: "ok", target: testTarget() as never };
+    });
+    expect((await request()).at(-1)?.type).not.toBe("done");
+    navigate(home);
+  }
+  expect(services.target).toHaveBeenCalledTimes(5);
+  await updateVideoSettings({ x: true });
+  grant.mockImplementation(async () => false);
+  await request();
+  expect(take).toHaveBeenCalledTimes(5);
+  expect(llm.calls).toHaveLength(0);
+});
+
+test("revoking X closes in-flight ports, including a pending claim; late work cannot write", async () => {
+  const { connect, take, llm, hold } = await setupX();
+  const held = Promise.withResolvers<void>();
+  hold(held.promise);
+  const first = connect();
+  first.send(select());
+  await vi.waitFor(() => expect(llm.calls).toHaveLength(1));
+  const pending = Promise.withResolvers<typeof snapshot>();
+  take.mockImplementationOnce(() => pending.promise);
+  const other = connect({ tab: { id: 6 } });
+  other.send(select());
+  await vi.waitFor(() => expect(take).toHaveBeenCalledTimes(2));
+  abortXVideos();
+  expect(llm.calls[0]?.signal.aborted).toBe(true);
+  expect(first.port.disconnect).toHaveBeenCalledOnce();
+  expect(other.port.disconnect).toHaveBeenCalledOnce();
+  pending.resolve(snapshot);
+  held.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(first.events).toEqual([]);
+  expect(other.events).toEqual([]);
+  expect(llm.calls).toHaveLength(1);
+  expect(await fakeBrowser.storage.local.get("video-summaries")).toEqual({});
+});
 
 beforeEach(() => fakeBrowser.reset());
 afterEach(() => {
@@ -251,7 +494,12 @@ test("the box can switch automatic summaries off and hide itself on its own site
     box.send(request);
     await box.closed;
   }
-  expect(await loadVideoSettings()).toEqual({ auto: false, youtube: false, bilibili: true });
+  expect(await loadVideoSettings()).toEqual({
+    auto: false,
+    youtube: false,
+    bilibili: true,
+    x: false,
+  });
   expect(await run("user")).toEqual([{ type: "hidden" }]);
   expect(llm.calls).toHaveLength(0);
 });
