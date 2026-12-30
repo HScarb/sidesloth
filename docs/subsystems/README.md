@@ -13,7 +13,7 @@
 | Agent 看页面、操作控件、打开网页 | [操作网页](page-actions.md) |
 | 活动页、读页与高亮 | [页面读取](page-reading.md) |
 | 原位双语阅读、翻译队列与缓存 | [网页翻译](page-translation.md) |
-| YouTube 与 B 站的视频总结框、字幕 | [视频总结框](video-summary.md) |
+| YouTube、B 站与 X 的视频入口、字幕 | [视频总结框](video-summary.md) |
 | 模型网关 | [模型网关](model-gateway.md) |
 | 设置页（模型服务、偏好设置、对话与数据） | [设置页](settings-page.md) |
 | 固定流程（总结、问答） | [固定流程](fixed-flows.md) |

@@ -45,7 +45,7 @@
 - API Key 保存后只显示末四位，输入框不回填。
 - "偏好设置"（[PreferencesPage](../../apps/extension/src/options/PreferencesPage.tsx)）：每项改动立即写入，不经过保存条；系统提示词停止输入 400 ms
   后写入，离开输入框或页面时补存。各项的作用见下一节。
-- "对话与数据"上方是[视频总结](video-summary.md)的三个开关（[VideoSwitches](../../apps/extension/src/options/VideoSwitches.tsx)），立即生效，不经过保存栏。
+- "对话与数据"上方是[视频总结](video-summary.md)的四个开关（[VideoSwitches](../../apps/extension/src/options/VideoSwitches.tsx)），不经过保存栏。自动总结只影响 YouTube 和 B 站。X 入口默认关闭，旧设置保留已有三项；开启后已打开的页面需刷新，关闭后撤下现有入口并中止请求。
 - "对话与数据"（[DataPage](../../apps/extension/src/options/DataPage.tsx)）分别确认后发送 `clear`（删除对话，保留录制）或 `clear-recordings`（停止录制任务并清空录制，保留对话）。后台只接受设置页的这两种命令，
   其他命令仍只接受侧边栏（[background](../../apps/extension/entrypoints/background.ts) 的 `accepts`，按 origin 加 pathname 核对，
   忽略 hash）。

@@ -4,7 +4,7 @@
 
 An open-source browser side-panel agent for Chrome and Edge (Manifest V3). It works in the
 browser you are already signed in to: summarize and ask about pages, summarize video
-subtitles (YouTube, Bilibili), extract and tidy data, research web pages and APIs, and
+subtitles (YouTube, Bilibili, opt-in X posts), extract and tidy data, research web pages and APIs, and
 automate forms and chats — with you confirming anything that submits or sends.
 
 - **Bring your own key.** No backend, no account, no telemetry. Your key is stored locally
