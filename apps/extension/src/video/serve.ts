@@ -1,6 +1,6 @@
 // The background side of the box: checks who asks, reads the captions, streams
 // the summary back and keeps finished ones.
-import { matchVideo, toVideoDoc, type VideoRef, videoKey } from "@sidesloth/adapters";
+import { matchVideo, toVideoDoc, type VideoRef, videoKey, xRoute } from "@sidesloth/adapters";
 import { type OutputLang, summarize } from "@sidesloth/core";
 import { linkTimes } from "@sidesloth/core/video";
 import { contextWindowOf, displayName, type Llm, type Target } from "@sidesloth/llm";
@@ -15,6 +15,7 @@ import { loadMessages } from "../ui/i18n";
 import { type VideoHandoff, videoInboxKey, videoSelectionSchema } from "./handoff";
 import type { VideoEvent, VideoRequest } from "./protocol";
 import { findSummary, loadVideoSettings, saveSummary, updateVideoSettings } from "./storage";
+import { takeX, xStartSchema } from "./x-serve";
 
 const LONG_SECONDS = 2 * 60 * 60;
 /** Chrome stops an idle background after 30 seconds, also while a model is thinking. */
@@ -23,6 +24,7 @@ const PING_MS = 20_000;
 const SETTLE_MS = 1500;
 
 const requestSchema: z.ZodMiniType<VideoRequest> = z.discriminatedUnion("type", [
+  xStartSchema,
   z.object({ type: z.literal("start"), mode: z.enum(["auto", "user", "fresh"]), key: z.string() }),
   z.object({ type: z.literal("auto"), value: z.boolean() }),
   z.object({ type: z.literal("show"), value: z.boolean() }),
@@ -39,14 +41,14 @@ type Services = {
   openPanel(tab: Browser.tabs.Tab): Promise<void>;
 };
 type Start = Extract<VideoRequest, { type: "start" }>["mode"];
-type Job = {
-  tabId: number;
-  video: VideoRef;
-  url: string;
-  mode: Start;
+type Run = {
   signal: AbortSignal;
   post(event: VideoEvent): void;
 };
+type Job = Run & { tabId: number; mode: Start } & (
+    | { video: VideoRef; url: string }
+    | NonNullable<Awaited<ReturnType<typeof takeX>>>
+  );
 
 /** The tab's address now, not one a message claims. */
 async function playing(tabId: number) {
@@ -66,22 +68,32 @@ async function waitFor(tabId: number, key: string, signal: AbortSignal) {
 }
 
 async function start(job: Job, services: Services) {
-  const { mode, post, signal, video } = job;
-  const key = videoKey(video);
+  const { mode, post, signal } = job;
+  const key = "video" in job ? videoKey(job.video) : job.key;
   const settings = await loadVideoSettings();
-  if (!settings[video.site]) return post({ type: "hidden" });
-  post({ type: "ready", auto: settings.auto });
+  if ("video" in job) {
+    if (!settings[job.video.site]) return post({ type: "hidden" });
+    post({ type: "ready", auto: settings.auto });
+  } else if (!settings.x) return post({ type: "hidden" });
   const lang = outputLang(await loadPreferences());
   const saved = mode === "fresh" ? undefined : await findSummary(key);
   // One in another language is written again; those from before languages were kept still count.
   if (saved && (saved.lang ?? lang.tag) === lang.tag) {
+    if ("current" in job && !(await job.current()))
+      return post({ type: "failed", reason: "changed" });
     post({ type: "text", text: saved.text });
     return post({ type: "done", model: saved.model, cached: true, revision: saved.revision });
   }
   if (mode === "auto" && !settings.auto) return post({ type: "manual", reason: "off" });
+  if (signal.aborted) return;
   const read = await services.target();
   if (read.status !== "ok") return post({ type: "failed", reason: "settings-unreadable" });
   if (!read.target) return post({ type: "failed", reason: "no-provider" });
+  if ("doc" in job) {
+    if (!(await job.current()) || signal.aborted)
+      return post({ type: "failed", reason: "changed" });
+    return write(job, key, job.doc, lang, read.target, services.llm(read.target));
+  }
 
   const { result, documentId } = await services.captions(job.tabId);
   if (signal.aborted) return;
@@ -104,6 +116,7 @@ async function start(job: Job, services: Services) {
     return post({ type: "failed", reason: "changed" });
   await write(
     job,
+    key,
     toVideoDoc(captions, job.url),
     lang,
     read.target,
@@ -113,12 +126,13 @@ async function start(job: Job, services: Services) {
 }
 
 async function write(
-  { post, signal, video }: Job,
+  { post, signal }: Run,
+  key: string,
   doc: ReturnType<typeof toVideoDoc>,
   lang: OutputLang,
   target: Target,
   llm: Llm,
-  intro: string,
+  intro?: string,
 ) {
   const starts = doc.chunks.map((chunk) => chunk.time?.start);
   const model = displayName(target.model);
@@ -153,7 +167,7 @@ async function write(
       if (event.finish === "content-filter")
         return post({ type: "failed", reason: "filtered", detail });
       if (!text.trim()) return post({ type: "failed", reason: "empty", detail });
-      const revision = await saveSummary({ key: videoKey(video), text, model, lang: lang.tag });
+      const revision = await saveSummary({ key, text, model, lang: lang.tag });
       post({ type: "done", model, cached: false, revision });
     }
   }
@@ -167,6 +181,35 @@ async function handle(
   post: (event: VideoEvent) => void,
   services: Services,
 ) {
+  const url = sender.url ?? sender.tab?.url ?? "";
+  if (
+    request.type === "start-x" ||
+    sender.origin === "https://x.com" ||
+    url.startsWith("https://x.com/")
+  ) {
+    const { documentId } = sender;
+    // Chrome can report the initial document URL after history.pushState.
+    // Use it for the origin only. takeX also checks the live top document.
+    if (
+      !documentId ||
+      !url.startsWith("https://x.com/") ||
+      (sender.origin !== undefined && sender.origin !== "https://x.com")
+    )
+      return;
+    if (request.type !== "start-x" && request.type !== "messages" && request.type !== "options")
+      return;
+    if (!(await loadVideoSettings()).x) return post({ type: "hidden" });
+    if (signal.aborted) return;
+    if (request.type === "options") return services.openOptions();
+    if (request.type === "start-x") {
+      const route = xRoute((await browser.tabs.get(tabId)).url ?? "");
+      if (!route || signal.aborted) return post({ type: "failed", reason: "changed" });
+      const selection = await takeX(request, tabId, documentId, route, signal);
+      if (signal.aborted) return;
+      if (!selection) return post({ type: "failed", reason: "changed" });
+      return start({ ...selection, tabId, mode: request.mode, signal, post }, services);
+    }
+  }
   if (request.type === "panel") {
     if (!sender.tab) return;
     // Chrome needs the original click. Open before any await, even for an expired selection.
@@ -204,6 +247,13 @@ async function handle(
   }
 }
 
+const xRuns = new Map<string, () => void>();
+
+/** Disabling X, revoking access and clearing data also stop pending claims. */
+export function abortXVideos(): void {
+  for (const close of xRuns.values()) close();
+}
+
 /** Takes one request from a box and closes the port when it is answered. */
 export function serveVideo(port: Browser.runtime.Port, services: Services) {
   const { sender } = port;
@@ -212,9 +262,17 @@ export function serveVideo(port: Browser.runtime.Port, services: Services) {
     return port.disconnect();
   const abort = new AbortController();
   const ping = setInterval(() => void browser.runtime.getPlatformInfo(), PING_MS);
+  let run: string | undefined;
   const stop = () => {
     clearInterval(ping);
+    if (run) xRuns.delete(run);
+    run = undefined;
     abort.abort();
+  };
+  const close = () => {
+    if (abort.signal.aborted) return;
+    stop();
+    port.disconnect();
   };
   port.onDisconnect.addListener(stop);
   const receive = (message: unknown) => {
@@ -222,11 +280,14 @@ export function serveVideo(port: Browser.runtime.Port, services: Services) {
     const post = (event: VideoEvent) => {
       if (!abort.signal.aborted) port.postMessage(event);
     };
-    const request = requestSchema.safeParse(message);
-    const work = request.success
-      ? handle(request.data, tabId, sender, abort.signal, post, services)
-      : Promise.resolve();
-    void work
+    const request = requestSchema.safeParse(message).data;
+    if (!request) return close();
+    if (request.type === "start-x" && sender.documentId) {
+      run = `${tabId}:${sender.documentId}`;
+      xRuns.get(run)?.();
+      xRuns.set(run, close);
+    }
+    void handle(request, tabId, sender, abort.signal, post, services)
       .catch((error) =>
         post({
           type: "failed",
@@ -234,10 +295,7 @@ export function serveVideo(port: Browser.runtime.Port, services: Services) {
           detail: error instanceof Error ? error.message : String(error),
         }),
       )
-      .finally(() => {
-        if (!abort.signal.aborted) port.disconnect();
-        stop();
-      });
+      .finally(close);
   };
   port.onMessage.addListener(receive);
 }
