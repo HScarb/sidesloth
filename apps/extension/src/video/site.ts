@@ -34,7 +34,7 @@ export function place(site: VideoSite, box: HTMLElement): boolean {
 
 const MIN_LIMIT = 220;
 
-function summaryLimit(box: DOMRect, picture?: DOMRect) {
+export function summaryLimit(box: DOMRect, picture?: DOMRect) {
   // Test overlap against the minimum open height, not the box's current (possibly folded) size.
   if (
     !picture ||

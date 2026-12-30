@@ -27,7 +27,7 @@ const manual = (reason: ManualReason): BoxState => ({
   action: { name: "start", label: msg("video_start") },
 });
 
-function failure(reason: VideoFailure): Extract<BoxState, { at: "note" }> {
+export function failure(reason: VideoFailure): Extract<BoxState, { at: "note" }> {
   const retry = { name: "retry" as const, label: msg("video_retry") };
   const settings = { name: "settings" as const, label: msg("video_settings") };
   switch (reason) {
@@ -60,7 +60,7 @@ function failure(reason: VideoFailure): Extract<BoxState, { at: "note" }> {
 }
 
 /** One request to the background. The returned function closes it early. */
-function ask(request: VideoRequest, receive: (event: VideoEvent) => void, lost: () => void) {
+export function ask(request: VideoRequest, receive: (event: VideoEvent) => void, lost: () => void) {
   let port: ReturnType<typeof browser.runtime.connect> | undefined;
   try {
     port = browser.runtime.connect({ name: VIDEO_PORT });
