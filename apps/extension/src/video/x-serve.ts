@@ -3,6 +3,7 @@ import { captionsResultSchema } from "@sidesloth/adapters/schema";
 import { browser } from "wxt/browser";
 import * as z from "zod/mini";
 import { withDeadline } from "../platform/page-access";
+import { DIRECT_X_FEED } from "./protocol";
 import { loadVideoSettings } from "./storage";
 
 const id = z.string().check(z.regex(/^\d{1,20}$/));
@@ -33,7 +34,7 @@ export async function takeX(
   signal: AbortSignal,
 ) {
   const { postId, mediaId, selectionId } = request;
-  if (route !== "home" && route !== postId) return;
+  if (route === "home" ? !DIRECT_X_FEED : route !== postId) return;
 
   // The tab URL alone may lag a same-document navigation. Check live access
   // without depending on the player still being mounted after the claim.

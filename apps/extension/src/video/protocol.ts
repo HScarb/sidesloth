@@ -5,6 +5,9 @@ import type { Messages } from "../ui/i18n";
 
 export const VIDEO_PORT = "sidesloth-video";
 
+// Home still needs a live, complete track on the same post as the detail page.
+export const DIRECT_X_FEED = import.meta.env.MODE === "e2e" || import.meta.env.MODE === "test";
+
 export type VideoRequest =
   /**
    * auto: the page was opened. user: the reader asked. fresh: again, ignoring
