@@ -1334,6 +1334,18 @@
   "video_handoff_changed": {
     "message": "The video, summary or model changed. Choose the video context again or remove it."
   },
+  "video_x_summary": { "message": "Summarize video" },
+  "video_x_track": { "message": "Choose captions" },
+  "video_x_cc": { "message": "No readable captions yet. Turn on CC, then try again." },
+  "video_x_partial": { "message": "Only part of the captions loaded. Try again later." },
+  "video_x_open": { "message": "Open original post" },
+  "video_x_seek": { "message": "Video out of view. Open the original post." },
+  "video_x_switch": { "message": "Stop the current summary and switch to" },
+  "video_x_check": { "message": "Check captions" },
+  "video_x_original": { "message": "Read captions in the original post" },
+  "video_x_select": { "message": "Choose a video on the post" },
+  "video_x_view": { "message": "View summary" },
+  "video_x_back": { "message": "Back to video" },
   "video_title": { "message": "Video summary" },
   "video_tab_summary": { "message": "Summary" },
   "video_tab_chapters": { "message": "Chapters" },
