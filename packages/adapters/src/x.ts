@@ -1,3 +1,4 @@
+import { yieldToPage } from "@sidesloth/perception/yield";
 import type { Cue } from "./types";
 
 export type XVideo = { postId: string; mediaId: string; author: string; url: string };
@@ -85,7 +86,7 @@ async function clean(list: TextTrackCueList, signal: AbortSignal): Promise<Cue[]
     if (bytes > MAX_BYTES) return null;
     raw.push(text);
     if (performance.now() - slice >= 4) {
-      await scheduler.yield();
+      await yieldToPage();
       if (signal.aborted) return null;
       slice = performance.now();
     }
@@ -96,7 +97,7 @@ async function clean(list: TextTrackCueList, signal: AbortSignal): Promise<Cue[]
   const seen = new Set<string>();
   for (let i = 0; i < count; i++) {
     if (performance.now() - slice >= 4) {
-      await scheduler.yield();
+      await yieldToPage();
       if (signal.aborted) return null;
       slice = performance.now();
     }
