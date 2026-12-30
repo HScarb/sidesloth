@@ -3,6 +3,7 @@ import { clock } from "@sidesloth/core/video";
 import { type Browser, browser } from "wxt/browser";
 import { msg, setMessages } from "../ui/i18n";
 import { mark } from "./icons";
+import { DIRECT_X_FEED } from "./protocol";
 import { el } from "./render";
 import { isDark, summaryLimit } from "./site";
 import { ask } from "./watch";
@@ -32,6 +33,7 @@ function column(author?: string) {
 function entry(
   player: Player,
   inline: boolean,
+  linkOnly: boolean,
   choose: ReturnType<typeof createSelection>["choose"],
 ) {
   const { ref, video } = player;
@@ -39,23 +41,36 @@ function entry(
   const root = host.attachShadow({ mode: "open" });
   const label = el("span");
   const note = el("small", { role: "status" });
-  const button = el("button", { type: "button" }, mark(), label);
+  const button = linkOnly
+    ? el("a", { href: ref.url, target: "_blank", rel: "noopener noreferrer" }, mark(), label)
+    : el("button", { type: "button" }, mark(), label);
   const style = el(
     "style",
     {},
-    `:host{all:initial;display:block;font:14px/1.4 system-ui;color:light-dark(#222221,#e6e5e2)}button,small:not(:empty){display:flex;align-items:center;gap:6px;background:light-dark(white,#1e1e1d);color:inherit;border:1px solid #8885;padding:8px 12px;border-radius:12px;font:inherit}button{width:100%;cursor:pointer}button:hover{border-color:#888}button:focus-visible{outline:2px solid #1d9bf0}svg{width:22px;height:22px}small:not(:empty){font-size:13px;max-width:230px;flex-wrap:wrap}:host([data-sidesloth-x=pick]){position:fixed;z-index:5}:host([data-sidesloth-x=pick]) button{padding:5px;background:#222e;color:white;border-radius:20px;width:auto}@media(hover:hover){:host([data-sidesloth-x=pick]) button:not(:hover,:focus-visible) span{display:none}}`,
+    `:host{all:initial;display:block;font:14px/1.4 system-ui;color:light-dark(#222221,#e6e5e2)}:is(a,button),small:not(:empty){display:flex;align-items:center;gap:6px;background:light-dark(white,#1e1e1d);color:inherit;border:1px solid #8885;padding:8px 12px;border-radius:12px;font:inherit}:is(a,button){width:100%;cursor:pointer;text-decoration:none;box-sizing:border-box}:is(a,button):hover{border-color:#888}:is(a,button):focus-visible{outline:2px solid #1d9bf0}svg{width:22px;height:22px}small:not(:empty){font-size:13px;max-width:230px;flex-wrap:wrap}:host([data-sidesloth-x=pick]){position:fixed;z-index:5}:host([data-sidesloth-x=pick]) :is(a,button){padding:5px;background:#222e;color:white;border-radius:20px;width:auto}@media(hover:hover){:host([data-sidesloth-x=pick]) :is(a,button):not(:hover,:focus-visible) span{display:none}}`,
   );
   root.append(style, button, note);
   button.onclick = (e) => {
-    if (e.isTrusted) void choose(player, note);
+    if (!e.isTrusted || !video.isConnected || !same(xVideo(video), ref)) return e.preventDefault();
+    if (!linkOnly) void choose(player, note);
   };
   for (const type of ["click", "keydown", "keyup"])
     host.addEventListener(type, (e) => e.stopPropagation());
   const update = (selected: boolean) => {
     const track = captionTracks(video)[0];
-    const action = msg(selected ? "video_x_view" : track ? "video_x_summary" : "video_x_check");
+    const action = msg(
+      linkOnly
+        ? "video_x_original"
+        : selected
+          ? "video_x_view"
+          : track
+            ? "video_x_summary"
+            : "video_x_check",
+    );
     const time = Number.isFinite(video.duration) ? ` · ${clock(video.duration)}` : "";
-    label.textContent = inline ? `${action} · ${track?.language || "CC"}${time}` : action;
+    const text = inline ? `${action} · ${track?.language || "CC"}${time}` : action;
+    if (label.textContent === text) return;
+    label.textContent = text;
     button.setAttribute("aria-label", `${action} @${ref.author}${time}`);
     host.style.colorScheme = isDark(document.body) ? "dark" : "light";
   };
@@ -84,6 +99,7 @@ function follow(route: string, signal: AbortSignal) {
     entries.get(v)?.host.remove();
     entries.delete(v);
   };
+  let placed: HTMLElement | undefined;
   let lastAnchor: Element | undefined;
   let repairs = 0;
   function draw() {
@@ -94,9 +110,13 @@ function follow(route: string, signal: AbortSignal) {
       const ref = xVideo(video);
       if (ref && (home || ref.postId === route)) players.push({ video, ref });
     }
-    const rail = column(home ? undefined : (selected ?? players[0]?.ref)?.author);
+    const rail =
+      home && !selected
+        ? undefined
+        : column(home ? undefined : (selected ?? players[0]?.ref)?.author);
     if (lastAnchor !== rail?.anchor) {
       lastAnchor = rail?.anchor;
+      placed = undefined;
       repairs = 0;
     }
     const inline = !home && rail && repairs < 3;
@@ -122,14 +142,15 @@ function follow(route: string, signal: AbortSignal) {
         let item = entries.get(video);
         if (!item || !same(item.ref, ref) || item.inline !== alone) {
           remove(video);
-          item = entry(player, alone, selection.choose);
+          item = entry(player, alone, home && !DIRECT_X_FEED, selection.choose);
           entries.set(video, item);
         }
         item.update(!!selected && same(selected, ref));
         if (alone && rail) {
           if (rail.anchor.nextElementSibling !== item.host) {
+            if (placed === item.host) repairs++;
+            placed = item.host;
             rail.anchor.after(item.host);
-            repairs++;
           }
         } else {
           if (!item.host.isConnected) document.body.append(item.host);
@@ -138,12 +159,16 @@ function follow(route: string, signal: AbortSignal) {
         }
       }
     for (const v of entries.keys()) if (!keep.has(v)) remove(v);
-    if (!selected) return;
+    if (!selected) {
+      if (!entries.size) placed = undefined;
+      return;
+    }
     card.style.display = blocked ? "none" : "block";
     if (inline && rail) {
       if (rail.anchor.nextElementSibling !== card) {
+        if (placed === card) repairs++;
+        placed = card;
         rail.anchor.after(card);
-        repairs++;
       }
       card.style.position = "static";
       card.style.width = "auto";
@@ -232,6 +257,7 @@ function follow(route: string, signal: AbortSignal) {
     refresh();
   };
   document.addEventListener("pointerover", over, { signal });
+  document.addEventListener("loadedmetadata", refresh, { capture: true, signal });
   document.addEventListener("focusin", over, { signal });
   document.addEventListener(
     "timeupdate",

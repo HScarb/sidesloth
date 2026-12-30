@@ -34,7 +34,7 @@ async function trackFor(video: HTMLVideoElement, signal: AbortSignal) {
 }
 
 export type Player = { video: HTMLVideoElement; ref: XVideo };
-export type Source = Pick<XSnapshot, "author" | "url" | "postId" | "mediaId" | "duration" | "lang">;
+type Source = Omit<XSnapshot, "cues">;
 
 /** The selection outlives a recycled player. Only the one-shot receipt holds cues and DOM. */
 export function createSelection(find: (ref: XVideo) => Player | undefined, refresh: () => void) {
@@ -101,7 +101,7 @@ export function createSelection(find: (ref: XVideo) => Player | undefined, refre
   const style = el(
     "style",
     {},
-    `:host{margin:0!important}.x-info{display:flex;gap:6px;justify-content:space-between;padding:0 12px 6px;color:var(--muted);font-size:12px}.x-info a{color:inherit}.name{overflow:hidden;text-overflow:ellipsis}.card:has(.folded){height:auto}.head:has([data-label=video_unfold])+.x-info{display:none}.head{gap:5px}.head button:last-child{font-size:20px}`,
+    `:host{margin:0!important}.x-info{display:flex;gap:6px;justify-content:space-between;padding:0 12px 6px;color:var(--muted);font-size:12px}.x-info a{color:inherit}.name{overflow:hidden;text-overflow:ellipsis}.head:has([data-label=video_unfold])+.x-info{display:none}.head{gap:5px}.head button:last-child{font-size:20px}`,
   );
   host.shadowRoot?.append(style);
 
@@ -250,6 +250,7 @@ export function createSelection(find: (ref: XVideo) => Player | undefined, refre
       note.textContent = msg(track?.cues?.length ? "video_x_partial" : "video_x_cc");
       return;
     }
+    reading = undefined;
     if (running && !running.signal.aborted && !confirm(`${msg("video_x_switch")} @${ref.author}?`))
       return;
     start(video, track, data, fresh);

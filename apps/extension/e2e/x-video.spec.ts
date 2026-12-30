@@ -5,9 +5,6 @@ import { DETAIL, HOME, openX, serveX } from "./x-video-page";
 
 declare const chrome: typeof browser;
 
-// The provider fixture normally selects the separate E2E build.
-test.use({ build: "chrome-mv3" });
-
 const card = (page: Page) => page.locator("[data-sidesloth-x=card]");
 const picks = (page: Page) => page.locator("[data-sidesloth-x=pick]").getByRole("button");
 const pick = (page: Page, name: string) =>
@@ -205,28 +202,69 @@ test("a partial B track cannot replace A or reach the provider", async ({
   await expect(card(page).getByText("Finch result.")).toHaveCount(0);
 });
 
-test("a narrow detail opens from the player and keeps its stream across layout changes", async ({
-  page,
-  panelTab,
-  provider,
-}) => {
-  await setX(panelTab, true);
-  await page.setViewportSize({ width: 700, height: 720 });
-  await openX(page, DETAIL);
-  const box = card(page);
-  await expect(box).toHaveCount(0);
-  await pick(page, "Finch").click();
-  const call = await provider.next();
-  call.write("Narrow result. ".repeat(100));
-  await expect(box.getByText("Narrow result.")).toBeVisible();
-  expect((await box.boundingBox())?.height).toBeLessThanOrEqual(397);
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.locator("#people + [data-sidesloth-x=card]")).toBeVisible();
-  call.finish("Complete.");
-  await expect(box.getByText("main-model")).toBeVisible();
-  await page.setViewportSize({ width: 700, height: 720 });
-  await expect(box.getByText("Complete.")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(box).toHaveCount(0);
-  expect(provider.calls).toHaveLength(1);
+test.describe("shipping build", () => {
+  test.use({ build: "chrome-mv3" });
+
+  test("home links to the selected original post without reading other captions", async ({
+    page,
+    panelTab,
+    provider,
+  }) => {
+    await setX(panelTab, true);
+    await openX(page, HOME);
+    const links = page.locator("[data-sidesloth-x=pick]").getByRole("link");
+    await expect(links).toHaveCount(2);
+    await expect(
+      links.filter({ hasText: "Read captions" }).and(page.locator('a[href="' + DETAIL + '"]')),
+    ).toHaveCount(1);
+    await expect(card(page)).toHaveCount(0);
+    expect(provider.calls).toHaveLength(0);
+  });
+
+  test("closing and reopening a detail keeps the card in the author rail", async ({
+    page,
+    panelTab,
+    provider,
+  }) => {
+    await setX(panelTab, true);
+    await openX(page, DETAIL);
+    const slot = page.locator("#people + [data-sidesloth-x=card] + #trends");
+    for (let i = 0; i < 3; i++) {
+      await expect(slot).toBeVisible();
+      await card(page)
+        .getByRole("button", { name: /Summarize video/ })
+        .click();
+      if (i === 0) (await provider.next()).finish("On the river.");
+      await expect(card(page).getByText("On the river.")).toBeVisible();
+      await card(page).getByRole("button", { name: "Close", exact: true }).click();
+    }
+    await expect(slot).toBeVisible();
+    expect(provider.calls).toHaveLength(1);
+  });
+
+  test("a narrow detail opens from the player and keeps its stream across layout changes", async ({
+    page,
+    panelTab,
+    provider,
+  }) => {
+    await setX(panelTab, true);
+    await page.setViewportSize({ width: 700, height: 720 });
+    await openX(page, DETAIL);
+    const box = card(page);
+    await expect(box).toHaveCount(0);
+    await pick(page, "Finch").click();
+    const call = await provider.next();
+    call.write("Narrow result. ".repeat(100));
+    await expect(box.getByText("Narrow result.")).toBeVisible();
+    expect((await box.boundingBox())?.height).toBeLessThanOrEqual(397);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(page.locator("#people + [data-sidesloth-x=card]")).toBeVisible();
+    call.finish("Complete.");
+    await expect(box.getByText("main-model")).toBeVisible();
+    await page.setViewportSize({ width: 700, height: 720 });
+    await expect(box.getByText("Complete.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    expect(provider.calls).toHaveLength(1);
+  });
 });
