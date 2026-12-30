@@ -4,10 +4,17 @@
 内容以字幕为依据，固定总结还可参考当前视频介绍区的文字。侧边栏的总结、问答和 Agent 读到同样的页面时也先用字幕。原因与取舍见
 [计划](../plans/2026-12-22-video-captions.md)。
 
+## X：按点击选择视频
+
+- [注册](../../apps/extension/src/video/register.ts)：`x` 默认关闭。开启后只在 `https://x.com/*` 顶层动态注册 `x-video.js`。非目标路由不观察 DOM。帖子详情优先在右栏人物卡后插入，窄屏从视频角标打开底部卡片。生产版首页入口只链接原帖；测试构建另覆盖选中视频后继续滚动、换片确认和离屏回收。
+- [页面控制器](../../apps/extension/src/video/x-watch.ts)以最近文章的唯一原帖链接和受支持的封面媒体编号识别视频，过滤回复或归属不明的引用。仅可信点击发起[选片](../../apps/extension/src/video/x-selection.ts)。不读资源记录，不把首页当成单视频，普通侧栏仍按网页处理；不提供视频交接或自动生成。
+- [字幕适配器](../../packages/adapters/src/x.ts)在隔离世界读取已加载的 `subtitles` / `captions`，不改播放和 CC。总等待 5 秒，按时长、稳定边界、条数及字节限制筛查，拒绝部分或超限轨；长片头或片尾无对白可能被保守拒绝。
+- [后台](../../apps/extension/src/video/x-serve.ts)只接受当前顶层 X 文档的一次性选择，按浏览器实时路由、站点开关、注入权与文档 ID 复验，不依赖 SPA 初始 URL。核对字幕后才查帖子、媒体、语言和字幕摘要值组成的缓存键。共享完成缓存与固定总结，不附帖子文字。停用、撤权、清空对话会中止运行；离开路由释放观察器和端口。
+
 ## 事实来源
 
-- 哪个视频：标签页当前网址，由 [matchVideo](../../packages/adapters/src/match.ts) 判断。后台不信消息里的视频编号，只用它等浏览器的网址更新。
-- 设置与结果都在 `chrome.storage.local`（[storage](../../apps/extension/src/video/storage.ts)）：`video-settings` 三个开关，
+- YouTube、B 站的哪个视频：标签页当前网址，由 [matchVideo](../../packages/adapters/src/match.ts) 判断。后台不信消息里的视频编号，只用它等浏览器的网址更新。
+- 设置与结果都在 `chrome.storage.local`（[storage](../../apps/extension/src/video/storage.ts)）：`video-settings` 四个开关，
   后台与设置页都写；`video-summaries` 最多 100 个写完的总结，只有后台写，最久未看的先删。键是站点、视频和分 P，不分模型。每次写完分配新的 `revision`，命中缓存沿用原版本。
 - [视频收件箱](../../apps/extension/src/video/handoff.ts)在 `chrome.storage.session`，每窗口一个 `panel:video:<windowId>`。只存点击时间、来源标签页和文档、视频键、缓存版本、可选的章节序号，不存正文。
 - 模型是侧边栏当前选中的模型，请求经同一个受限的 fetch（[guardedLlm](../../apps/extension/src/runtime/execute.ts)）。
@@ -51,7 +58,7 @@
 - 自动模式下，关掉了自动总结、私享视频、超过 2 小时的视频都要点击才请求模型。
 - 凭证和签名地址只发回原网站，不存、不记日志、不进夹具。字幕当作不可信数据过 [schema](../../packages/adapters/src/schema.ts)，放在 `<page>` 围栏里。
 - B 站切换视频后页面标题更新较晚。视频框不直接使用标签页标题，介绍区标题需与当前视频数据吻合；侧栏读页仍保留原有的标签页标题回退。
-- `video-box.js` 上限 15 kB gz，`captions.js` 和 `video-intro.js` 各自上限 5 kB gz。
+- `video-box.js` 与 `x-video.js` 各自上限 15 kB gz，`captions.js` 和 `video-intro.js` 各自上限 5 kB gz。
 
 ## 失败与兼容
 
@@ -60,6 +67,8 @@
 旧 `panel` 请求、没有版本的旧缓存和中途停止的结果仍可打开侧栏，不提供章节交接。来源变化、权限撤回、版本被替换或删除、章节不存在或所选正文超过 12,000 字符时交接失效，不改用整份总结或当前页。
 
 ## 验证
+
+[X 端到端测试](../../apps/extension/e2e/x-video.spec.ts)使用本地原生字幕和模拟模型，分别检查生产与测试构建。
 
 [adapters 单测](../../packages/adapters/src)覆盖凭证顺序、恢复字幕、广告、预览播放器、分 P、错视频和时限；
 [video 单测](../../apps/extension/src/video)覆盖后台流程、缓存、注册和插入时机。[video.spec.ts](../../apps/extension/e2e/video.spec.ts)
