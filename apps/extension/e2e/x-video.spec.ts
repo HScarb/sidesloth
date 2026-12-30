@@ -221,6 +221,52 @@ test.describe("shipping build", () => {
     expect(provider.calls).toHaveLength(0);
   });
 
+  test("one hundred recycled posts and twenty site toggles leave no old entries", async ({
+    page,
+    panelTab,
+    provider,
+  }) => {
+    test.setTimeout(90000);
+    for (let i = 0; i < 20; i++) {
+      await setX(panelTab, true);
+      await openX(page, HOME);
+      const entries = page.locator("[data-sidesloth-x=pick]");
+      await expect(entries).toHaveCount(2);
+      if (i === 0) {
+        await page.evaluate(async () => {
+          const article = document.querySelector("#a");
+          if (!article) throw new Error("Missing article");
+          const main = article.parentElement;
+          if (!main) throw new Error("Missing timeline");
+          const originals = Array.from(main.children);
+          for (let n = 1; n <= 100; n++) {
+            const next = article.cloneNode(true) as HTMLElement;
+            const link = next.querySelector("a");
+            const video = next.querySelector("video");
+            if (!link || !video) throw new Error("Missing player");
+            link.href = "/Finch/status/" + n;
+            video.addTextTrack("captions", "en", "en");
+            main.append(next);
+            next.scrollIntoView();
+            await new Promise(requestAnimationFrame);
+            if (n === 1) for (const node of originals) node.remove();
+            while (main.children.length > 3) main.firstElementChild?.remove();
+          }
+          main.lastElementChild?.scrollIntoView();
+        });
+        await expect(entries.locator('a[href="https://x.com/Finch/status/100"]')).toHaveCount(1);
+        await expect(entries.locator('a[href*="/Pine/"]')).toHaveCount(0);
+      }
+      await setX(panelTab, false);
+      await expect(page.locator("[data-sidesloth-x]")).toHaveCount(0);
+      await push(page, DETAIL);
+      await push(page, HOME);
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await expect(page.locator("[data-sidesloth-x]")).toHaveCount(0);
+    }
+    expect(provider.calls).toHaveLength(0);
+  });
+
   test("closing and reopening a detail keeps the card in the author rail", async ({
     page,
     panelTab,
