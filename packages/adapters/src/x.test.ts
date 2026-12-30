@@ -209,6 +209,14 @@ it("waits for metadata but rejects a track replaced before the deadline", async 
   expect(await unstable).toBeNull();
 });
 
+it("finishes a sliced read on Chrome versions without scheduler.yield", async () => {
+  vi.stubGlobal("scheduler", {});
+  vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(5);
+  const result = subtitles(full()).read();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(await result).toEqual(snapshot);
+});
+
 it("stops between slices when the selection is cancelled", async () => {
   const cues = full();
   const { read, controller } = subtitles(cues);
