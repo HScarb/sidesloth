@@ -10,6 +10,7 @@ export default defineConfig({
   vite: () => ({ plugins: [solid(), tailwindcss()], build: { target: "chrome116" } }),
   manifest: {
     name: "__MSG_app_name__",
+    description: "__MSG_app_description__",
     default_locale: "en",
     minimum_chrome_version: "116",
     action: {},

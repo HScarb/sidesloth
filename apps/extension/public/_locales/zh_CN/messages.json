@@ -31,6 +31,9 @@
   },
   "network_inspector_replace": { "message": "确认替换" },
   "app_name": { "message": "sidesloth" },
+  "app_description": {
+    "message": "网页太长、视频太久、表单太烦？交给侧边栏里的 sidesloth：总结、问答、双语翻译，还能替你操作网页。自带 API Key，不经任何中间服务器。"
+  },
   "md_reader_title": {
     "message": "提取为 Markdown"
   },

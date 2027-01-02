@@ -10,12 +10,33 @@ test("the build keeps exactly the approved permissions, including tabs", () => {
   expect(() => verifyDist({ ...base, permissions: withoutTabs }, {})).toThrow(/permissions/);
 });
 
+const described = { ...base, description: "__MSG_app_description__" };
+const locale = (message: string) => JSON.stringify({ app_description: { message } });
+const locales = {
+  "_locales/en/messages.json": locale("Reads pages"),
+  "_locales/zh_CN/messages.json": locale("读网页"),
+};
+
+test("the store description is localized and fits the 132 character limit", () => {
+  const manifest = { ...described, devtools_page: "devtools.html" };
+  const files = { "manifest.json": "{}", "devtools.html": "<p></p>", ...locales };
+  verifyDist(manifest, files);
+  expect(() => verifyDist({ ...manifest, description: undefined }, files)).toThrow(/description/);
+  for (const message of ["", " ", "x".repeat(133)]) {
+    expect(() =>
+      verifyDist(manifest, { ...files, "_locales/zh_CN/messages.json": locale(message) }),
+    ).toThrow(/zh_CN.*description/);
+  }
+  verifyDist(manifest, { ...files, "_locales/en/messages.json": locale("x".repeat(132)) });
+});
+
 test("the packaged Network entry must point to the bundled DevTools page", () => {
   const files = {
+    ...locales,
     "manifest.json": "{}",
     "devtools.html": '<script type="module" src="/chunks/devtools.js"></script>',
   };
-  const manifest = { ...base, devtools_page: "devtools.html" };
+  const manifest = { ...described, devtools_page: "devtools.html" };
   verifyDist(manifest, files);
   expect(() => verifyDist(manifest, { "manifest.json": "{}" })).toThrow(/devtools/);
   expect(() => verifyDist(base, files)).toThrow(/devtools/);

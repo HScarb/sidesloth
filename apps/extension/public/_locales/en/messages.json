@@ -35,6 +35,9 @@
   },
   "network_inspector_replace": { "message": "Confirm replacement" },
   "app_name": { "message": "sidesloth" },
+  "app_description": {
+    "message": "Your browser's AI sidekick: sum up pages and videos, translate, ask, and get web tasks done. Your own API key, no middleman."
+  },
   "md_reader_title": {
     "message": "Extract as Markdown"
   },

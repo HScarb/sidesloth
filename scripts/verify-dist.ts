@@ -63,6 +63,17 @@ export function verifyDist(
     (manifest.devtools_page !== "devtools.html" || !files["devtools.html"])
   )
     throw new Error("manifest.json must register the bundled devtools.html");
+  if (Object.hasOwn(files, "manifest.json")) {
+    if (manifest.description !== "__MSG_app_description__")
+      throw new Error("manifest.json must use the localized description the stores require");
+    // The Chrome Web Store rejects a description longer than 132 characters.
+    for (const locale of ["en", "zh_CN"]) {
+      const messages = JSON.parse(files[`_locales/${locale}/messages.json`] ?? "{}");
+      const text: string = messages.app_description?.message ?? "";
+      if (!text.trim() || text.length > 132)
+        throw new Error(`${locale} description must have 1 to 132 characters: ${text.length}`);
+    }
+  }
   for (const field of ["content_scripts", "web_accessible_resources"]) {
     if (Object.hasOwn(manifest, field)) throw new Error(`manifest.json forbids ${field}`);
   }
