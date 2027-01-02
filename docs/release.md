@@ -76,6 +76,7 @@ pnpm release:verify vX.Y.Z [--draft]
 ## 商店
 
 owner 如需上架 Chrome Web Store 或 Edge Add-ons，使用同一份已核验的 GitHub ZIP，不重新构建。
+填报文案、权限理由、数据用途和图片见[上架材料](store-listing.md)。
 提交前在 Chrome 和 Edge 各做真实使用冒烟，记录在发布说明里；对照 manifest 和
 [隐私说明](privacy.md)核对权限、数据用途及商店填报。首发前请 owner 复核[银行和支付站点名单](plans/2026-12-22-page-actions.md)，并按 M0 清单验证未公开安装。若商店已接收 `1.0.0` 后必须改包，先停下核对商店版本限制，不能用新包覆盖已发布的 `1.0.0`。
 
